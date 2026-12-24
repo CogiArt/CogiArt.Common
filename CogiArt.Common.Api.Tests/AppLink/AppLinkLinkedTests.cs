@@ -916,6 +916,18 @@ public class AppLinkLinkedTests
     }
 
     [Test]
+    public async Task A_connect_through_the_web_drops_the_same_server_mark()
+    {
+        await ConnectAndApplyAsync();
+        await SqlAsync("UPDATE app_link_source SET same_server_link_id = link_id, protected_token = 'broken', protected_link_key = 'broken'");
+
+        await ConnectAsync();
+
+        await InScopeAsync(async context =>
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
+    }
+
+    [Test]
     public async Task Lost_link_secrets_allow_a_new_connect_that_keeps_the_shared_entries()
     {
         await ConnectAndApplyAsync();

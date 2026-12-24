@@ -22,6 +22,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   With `kc-panel-frame` there is nothing else to wire: the frame shows a failed jump. A panel without that frame shows
   `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
   empties it at the next jump and when the page is hidden.
+- **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
+  the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
+  Nothing sets it yet.
 - **Sign-in at the house (`Auth.SignInAtHouse`; a migration for every app with the Auth area).** `owner_account` has the new column
   `sign_in_at_house`. The setting (only from the environment or the installation settings) and the column are two marks, and either
   alone closes the app's own door: no setup, no setup code, no password sign-in, no session opened with a password. The setting needs
