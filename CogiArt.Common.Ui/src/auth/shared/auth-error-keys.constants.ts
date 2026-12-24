@@ -17,5 +17,6 @@ export const AuthErrorKeys = {
   NOT_POSSIBLE: 'auth.error.not-possible',
   PROOF_NEEDED: 'auth.proof.needed',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
+  NOT_FROM_HERE: 'auth.error.not-from-here',
   RECOVERY_RESTRICTED: RECOVERY_RESTRICTED_ERROR_KEY,
 } as const;

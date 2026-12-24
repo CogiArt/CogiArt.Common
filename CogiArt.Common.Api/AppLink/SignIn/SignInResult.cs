@@ -11,8 +11,10 @@ namespace CogiArt.Common.Api.AppLink.SignIn;
 public sealed class SignInResult
 {
     private SignInResult(
-        SignInResultKind kind, string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null)
+        SignInResultKind kind, string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null,
+        bool restricted = false)
     {
+        Restricted = restricted;
         Kind = kind;
         SessionReference = sessionReference;
         Remaining = remaining;
@@ -27,6 +29,9 @@ public sealed class SignInResult
 
     public SignInResultKind Kind { get; }
 
+    /// <summary>The yes comes from a restricted session: what it opens is restricted too.</summary>
+    public bool Restricted { get; }
+
     /// <summary>The reference of a yes; null everywhere else.</summary>
     public string? SessionReference { get; }
 
@@ -37,8 +42,9 @@ public sealed class SignInResult
     public TimeSpan? SinceSignOutEverywhere { get; }
 
     public static SignInResult Alive(
-        string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null) =>
-        new(SignInResultKind.Alive, sessionReference, remaining, sinceSignOutEverywhere);
+        string? sessionReference = null, TimeSpan? remaining = null, TimeSpan? sinceSignOutEverywhere = null,
+        bool restricted = false) =>
+        new(SignInResultKind.Alive, sessionReference, remaining, sinceSignOutEverywhere, restricted);
 
     public static SignInResult Ended(TimeSpan? sinceSignOutEverywhere = null) =>
         new(SignInResultKind.Ended, sinceSignOutEverywhere: sinceSignOutEverywhere);

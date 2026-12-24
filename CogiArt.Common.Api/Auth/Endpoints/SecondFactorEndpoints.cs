@@ -223,7 +223,8 @@ public static class SecondFactorEndpoints
         }
 
         var common = options.Value;
-        if (!common.Auth.NeedsAuthenticatorAtSetup(common.Hosting) || await owners.FindAsync(cancellationToken) is not null)
+        if (common.Auth.SignInAtHouse || !common.Auth.NeedsAuthenticatorAtSetup(common.Hosting)
+            || await owners.FindAsync(cancellationToken) is not null)
         {
             return Results.NotFound();
         }

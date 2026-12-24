@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -72,10 +74,24 @@ public sealed class SignInLinkedTests
             map: app => app.MapCogiArtCommonSignInSource((_, _) => { }));
         _link = await SignInTestLink.CreateAsync(_source);
         _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler());
-        _linked = await AuthTestHost.StartAsync<SignInLinkedTestDbContext>(
-            time: _time, logs: _logs,
+        _linked = await StartLinkedAsync(atHouseOnServer: false);
+        _ownCookie = await _linked.SetUpOwnerAsync();
+        await ConnectAsync();
+    }
+
+    private Task<AuthTestHost> StartLinkedAsync(bool atHouseOnServer) =>
+        AuthTestHost.StartAsync<SignInLinkedTestDbContext>(
+            auth => auth.SignInAtHouse = atHouseOnServer,
+            time: _time, logs: _logs, serverMode: atHouseOnServer,
             common: options =>
             {
+                if (atHouseOnServer)
+                {
+                    options.Hosting.Mode = KcHostingMode.Server;
+                    options.Hosting.PublicOrigin = "https://app.example.test";
+                    options.Auth.SetupCodeFile = Path.Combine(Path.GetTempPath(), "kc-house-" + Guid.NewGuid().ToString("N"), "code.txt");
+                }
+
                 options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = "tests.llm.v1";
                 options.AppLink.LinkedEnabled = true;
@@ -104,9 +120,6 @@ public sealed class SignInLinkedTests
                 app.MapCogiArtCommonDevices();
                 app.MapCogiArtCommonAppLinkLinked(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
             });
-        _ownCookie = await _linked.SetUpOwnerAsync();
-        await ConnectAsync();
-    }
 
     [TearDown]
     public async Task TearDown()
@@ -114,6 +127,33 @@ public sealed class SignInLinkedTests
         await _linked.DisposeAsync();
         await _source.DisposeAsync();
         _wire.Dispose();
+    }
+
+    [Test]
+    public async Task On_a_server_an_owner_from_the_house_signs_in_with_no_password_anywhere()
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        await WithLinkedAsync(async (context, services) =>
+        {
+            await context.Set<OwnerSession>().ExecuteDeleteAsync();
+            await context.Set<OwnerAccount>().ExecuteDeleteAsync();
+            await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(_time.GetUtcNow().UtcDateTime);
+            await context.Set<AppLinkSource>()
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, row => row.LinkId));
+        });
+
+        var cookie = await SignInAsync();
+
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+        (await SignedInViaAsync(cookie)).ShouldBe("Source");
+        using var login = await _linked.PostAsync("/api/session/login", new { password = AuthTestHost.Password });
+        login.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        using var password = await _linked.PostAsync(
+            "/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "another long password" }, cookie);
+        password.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+        using var disconnect = await _linked.SendAsync(HttpMethod.Delete, "/" + AppLinkRoutes.Source, cookie: cookie);
+        disconnect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
     }
 
     [Test]

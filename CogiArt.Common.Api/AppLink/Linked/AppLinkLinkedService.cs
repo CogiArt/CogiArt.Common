@@ -128,6 +128,8 @@ public sealed class AppLinkLinkedService(
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
         source.LinkId = grant.LinkId;
+        // What root attested was the link before this one.
+        source.SameServerLinkId = null;
         source.SourceAddress = code.Address;
         source.SourceName = TextSanitizer.CleanName(grant.SourceName, AppLinkLimits.NameLength);
         source.ProtectedToken = protector.Protect(System.Text.Encoding.UTF8.GetBytes(grant.Token));

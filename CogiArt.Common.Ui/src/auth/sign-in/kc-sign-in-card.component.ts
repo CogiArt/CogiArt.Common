@@ -3,7 +3,8 @@
 /**
  * Card "Sign in": the password and, when the owner has an authenticator (or the API asks for one, 400), its current code or, after a
  * switch, one of the recovery codes. A success loads the session state again and emits signedIn; a refusal shows its text (for 429 with
- * the seconds to wait). A sign-out posted by the client shell aborts a running sign-in. Typed values live only in the signals of the card and are cleared after every answer; the card stores nothing.
+ * the seconds to wait). A sign-out posted by the client shell aborts a running sign-in. Typed values live only in the signals of the card and are cleared after every answer; the card stores nothing. Where the owner signs in at the
+ * house there is no form, only the text that says so.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -38,6 +39,7 @@ export class KcSignInCardComponent {
   private readonly session = inject(SessionStateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly signedOutByShell = new Subject<void>();
+  protected readonly atHouse = computed(() => this.session.state()?.signInAtHouse === true);
   protected readonly needsCode = computed(() => this.codeAsked() || this.session.state()?.secondFactorRequired === true);
 
   constructor() {

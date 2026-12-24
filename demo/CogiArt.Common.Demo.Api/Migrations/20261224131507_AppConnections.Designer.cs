@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace CogiArt.Common.Demo.Api.Migrations
 {
     [DbContext(typeof(DemoDbContext))]
-    [Migration("20261224130800_AppConnections")]
+    [Migration("20261224131507_AppConnections")]
     partial class AppConnections
     {
         /// <inheritdoc />
@@ -50,6 +50,12 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("protected_totp_secret");
+
+                    b.Property<bool>("SignInAtHouse")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sign_in_at_house");
 
                     b.Property<DateTime?>("TotpEnrolledUtc")
                         .HasColumnType("timestamp with time zone")

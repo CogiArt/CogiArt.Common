@@ -16,6 +16,22 @@ namespace CogiArt.Common.Api.Auth.Accounts;
 public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerAccountRepository
     where TContext : DbContext
 {
+    public async Task MarkSignInAtHouseAsync(DateTime nowUtc)
+    {
+        var marked = await context.Set<OwnerAccount>().Where(owner => owner.Id == SingleOwnerId.OwnerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.SignInAtHouse, true), CancellationToken.None);
+        if (marked == 0)
+        {
+            var owner = new OwnerAccount
+            {
+                Id = SingleOwnerId.OwnerId, SignInAtHouse = true, CreatedUtc = nowUtc, PasswordChangedUtc = nowUtc,
+            };
+            context.Set<OwnerAccount>().Add(owner);
+            await context.SaveChangesAsync(CancellationToken.None);
+            context.Entry(owner).State = EntityState.Detached;
+        }
+    }
+
     public Task<OwnerAccount?> FindAsync(CancellationToken cancellationToken) =>
         context.Set<OwnerAccount>().AsNoTracking().FirstOrDefaultAsync(owner => owner.Id == SingleOwnerId.OwnerId, cancellationToken);
 

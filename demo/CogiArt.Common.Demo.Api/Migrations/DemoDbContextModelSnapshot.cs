@@ -48,6 +48,12 @@ namespace CogiArt.Common.Demo.Api.Migrations
                         .HasColumnType("character varying(4000)")
                         .HasColumnName("protected_totp_secret");
 
+                    b.Property<bool>("SignInAtHouse")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sign_in_at_house");
+
                     b.Property<DateTime?>("TotpEnrolledUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("totp_enrolled_utc");

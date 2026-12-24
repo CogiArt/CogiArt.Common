@@ -45,8 +45,9 @@ public sealed class SignInSourceService(
         }
 
         var client = await clients.FindAsync(request.LinkId, cancellationToken);
-        if (session.Restricted || request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active
-            || !await right.IsGrantedAsync(request.LinkId, cancellationToken))
+        if (request.Kind != SignInKind.Open || client?.State != AppLinkClientState.Active
+            || !await right.IsGrantedAsync(request.LinkId, cancellationToken)
+            || (session.Restricted && !await HoldsRestrictedAsync(session, cancellationToken)))
         {
             return refused;
         }
@@ -63,6 +64,7 @@ public sealed class SignInSourceService(
             VerifierHash = request.VerifierHash,
             ReleaseValueHash = release.Hash(),
             SessionId = session.Id,
+            Restricted = session.Restricted,
             ApprovedUtc = now,
         };
         if (!await approvals.TryAddAsync(approval))
@@ -150,6 +152,7 @@ public sealed class SignInSourceService(
         var approval = await approvals.FindAsync(linkId, request.AttemptId, cancellationToken);
         var now = Now();
         if (approval is not { CollectedUtc: null, EndedUtc: null } || approval.Kind != kind
+            || (approval.Restricted && !request.AcceptsRestricted)
             || !SignInLimits.IsWithin(approval.ApprovedUtc, now, SignInLimits.ApprovalLifetime)
             || !SignInCollectionCheck.Matches(
                 SignInVerifier.Parse(request.Verifier), SignInReleaseValue.Parse(request.ReleaseValue), approval.VerifierHash,
@@ -159,14 +162,14 @@ public sealed class SignInSourceService(
         }
 
         var session = await sessions.FindAsync(approval.SessionId, cancellationToken);
-        if (session is not { Restricted: false } || session.EndsUtc - now < MinimumRemaining)
+        if (session is null || !await StillAsApprovedAsync(approval, session, cancellationToken) || session.EndsUtc - now < MinimumRemaining)
         {
             return no;
         }
 
         var reference = SignInSessionReference.Create();
         return await approvals.CollectAsync(approval.Id, SignInSessionReference.Hash(reference), now)
-            ? SignInResult.Alive(reference, session.EndsUtc - now)
+            ? SignInResult.Alive(reference, session.EndsUtc - now, restricted: approval.Restricted)
             : no;
     }
 
@@ -192,7 +195,7 @@ public sealed class SignInSourceService(
 
         var session = await sessions.FindAsync(approval.SessionId, cancellationToken);
         var now = Now();
-        if (session is not { Restricted: false } || session.EndsUtc - now < MinimumRemaining)
+        if (session is null || !await StillAsApprovedAsync(approval, session, cancellationToken) || session.EndsUtc - now < MinimumRemaining)
         {
             await approvals.EndAsync(approval.Id, now);
             return ended;
@@ -205,6 +208,15 @@ public sealed class SignInSourceService(
 
         return SignInResult.Alive(remaining: session.EndsUtc - now, sinceSignOutEverywhere: since);
     }
+
+    private async Task<bool> StillAsApprovedAsync(SignInApproval approval, SignInSourceSession session, CancellationToken cancellationToken) =>
+        session.Restricted == approval.Restricted
+        && (!approval.Restricted || await HoldsRestrictedAsync(session, cancellationToken));
+
+    // A restricted yes holds only until the owner signs in normally at the source, counted from the start of the restricted session:
+    // counted from the yes, an old emergency session would just say yes again after that sign-in.
+    private async Task<bool> HoldsRestrictedAsync(SignInSourceSession session, CancellationToken cancellationToken) =>
+        session.StartedUtc is { } started && !await sessions.SignedInNormallySinceAsync(started, cancellationToken);
 
     private async Task<SignInApproval?> ReferencedAsync(
         Guid linkId, SignInKind kind, Guid attemptId, string reference, CancellationToken cancellationToken)

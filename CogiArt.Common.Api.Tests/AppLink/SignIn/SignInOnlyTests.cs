@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -92,6 +93,42 @@ public sealed class SignInOnlyTests
 
         derived.Derived.ShouldBeTrue();
         derived.EndsUtc.ShouldBeLessThanOrEqualTo(Now() + TimeSpan.FromDays(6));
+    }
+
+    [Test]
+    public async Task After_an_emergency_way_at_the_source_an_app_that_can_opens_a_restricted_session_until_a_normal_sign_in()
+    {
+        _app.AcceptsRestricted = true;
+        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = true, StartedUtc = Now() };
+
+        var derived = await SignInAsync();
+
+        _app.Restricted.ShouldContain(derived.Id);
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeTrue();
+
+        _source.SignedInNormally = true;
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeFalse();
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task On_a_server_the_sign_in_runs_only_over_a_link_attested_as_same_server(bool attestedForAnotherLink)
+    {
+        await using var server = await StartLinkedAsync(_app, onServer: true);
+        await ConnectAsync<SignInOnlyTestDbContext>(server.App.Services);
+        if (attestedForAnotherLink)
+        {
+            await AttestAsync(server, Guid.NewGuid());
+        }
+
+        using var refused = SameOrigin(SignInRoutes.Start);
+        using var no = await server.App.GetTestClient().SendAsync(refused);
+        no.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        await AttestAsync(server, _link.Id);
+        await SignInAsync(server.App.GetTestClient());
     }
 
     [Test]
@@ -206,13 +243,27 @@ public sealed class SignInOnlyTests
         failure.ToString().ShouldContain(nameof(ISignInAppSessions));
     }
 
-    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app) =>
+    private static async Task AttestAsync(AuthTestHost host, Guid linkId)
+    {
+        await using var scope = host.App.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<SignInOnlyTestDbContext>().Set<AppLinkSource>()
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, linkId));
+    }
+
+    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false) =>
         AuthTestHost.StartAsync<SignInOnlyTestDbContext>(
             time: _time,
+            serverMode: onServer,
             common: options =>
             {
                 options.AppLink.SignInOnlyEnabled = true;
                 options.AppLink.SecretPurpose = "tests.app-link.v1";
+                if (onServer)
+                {
+                    options.Hosting.Mode = KcHostingMode.Server;
+                    options.Hosting.PublicOrigin = "https://app.example.test";
+                    options.Auth.SetupCodeFile = Path.Combine(Path.GetTempPath(), "kc-sign-in-" + Guid.NewGuid().ToString("N"), "code.txt");
+                }
             },
             services: services =>
             {
