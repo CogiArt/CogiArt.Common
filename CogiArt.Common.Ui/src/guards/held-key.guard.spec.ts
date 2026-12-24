@@ -10,8 +10,8 @@ import { collectFiles } from '../testing/source-files.testing';
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REFUSAL = 'hostDirectives: [KcRefuseHeldKeyDirective]';
-const DIALOG_OR_STEP_UP = /-dialog\.component\.ts$|kc-step-up-form\.component\.ts$/;
-const CONFIRMS = /KcConfirmDialogComponent,|<kc-step-up-form/;
+const DIALOG_OR_STEP_UP = /-dialog\.component\.ts$|kc-step-up-(form|again)\.component\.ts$/;
+const CONFIRMS = /KcConfirmDialogComponent,|<kc-step-up-form|<kc-step-up-again/;
 
 describe('held keys never confirm', () => {
   const components = collectFiles(SOURCE, (path) => path.endsWith('.component.ts'));

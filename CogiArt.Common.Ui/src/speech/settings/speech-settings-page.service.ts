@@ -19,6 +19,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, EMPTY, map, Observable, of, repeat, switchMap, tap } from 'rxjs';
+import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
+import { authFailure } from '../../auth/shared/auth-failure.helper';
 import { HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SPEECH_MODEL_POLL_MS, SpeechModelInstallState } from '../shared/speech.constants';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
@@ -31,6 +33,7 @@ import { SpeechSettingsRevisionService } from './speech-settings-revision.servic
 
 const CLOUD_CONSENT_OUTDATED_KEY = 'settings.speech.cloud-consent.outdated';
 const CLOUD_HOST_CHANGED_KEY = 'settings.speech.cloud-host-changed';
+const HOUSE_KEYS: readonly string[] = [AuthErrorKeys.NOT_FROM_HERE, AuthErrorKeys.HOUSE_UNREACHABLE];
 
 @Injectable()
 export class SpeechSettingsPageService {
@@ -102,6 +105,8 @@ export class SpeechSettingsPageService {
         if (conflict !== undefined && status === HttpStatus.CONFLICT) {
           return of<WriteResult>({ errorKey: conflict(), sessionEnded: false });
         }
+        const failure = authFailure(error);
+        if (failure.freshSignInRequired || HOUSE_KEYS.includes(failure.errorKey)) return of<WriteResult>({ errorKey: failure.errorKey, sessionEnded: false });
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
           sessionEnded: status === HttpStatus.UNAUTHORIZED,

@@ -35,10 +35,14 @@ import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { McpClientCredentialEdit } from '../connections/mcp-client-credential-edit.interface';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 
 @Component({
   selector: 'kc-mcp-client-credentials-form',
-  imports: [TranslateModule],
+  hostDirectives: [KcRefuseHeldKeyDirective],
+  imports: [TranslateModule, KcStepUpAgainComponent],
   templateUrl: './kc-mcp-client-credentials-form.component.html',
   styleUrl: './kc-mcp-client-credentials-form.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +61,7 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
   protected readonly address = signal('');
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.busy() || this.entryFilled() || this.changedAddress() });
@@ -74,11 +79,16 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
     field.value = '';
     this.entryFilled.set(false);
     const id = this.connection().id;
-    const write: Observable<McpClientWriteResult> =
-      this.mode() === 'address' ? this.page.changeEndpoint(id, this.address(), secret) : this.page.replaceSecret(id, secret, this.connection().name);
+    const [mode, address, name] = [this.mode(), this.address(), this.connection().name];
+    this.send(() => (mode === 'address' ? this.page.changeEndpoint(id, address, secret) : this.page.replaceSecret(id, secret, name)));
+  }
+
+  // The secret stays only in the kept call, until the proof the server asks for is given or the owner gives up.
+  private send(write: () => Observable<McpClientWriteResult>): void {
     this.busy.set(true);
     this.result.set(null);
-    write
+    this.repeat.set(null);
+    write()
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -86,8 +96,20 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
       .subscribe((result) => {
         if (result.sessionEnded || result.handledByApp === true) return;
         this.result.set(result);
+        if (result.errorKey === McpClientErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.send(write));
         if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.done.emit();
       });
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.result.set(null);
   }
 
   protected readEntry(): void {

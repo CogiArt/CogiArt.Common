@@ -22,7 +22,7 @@ import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-h
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { finalize } from 'rxjs';
+import { finalize, Observable } from 'rxjs';
 import { KcIconCommandDirective } from '../../core';
 import { McpClientPageService } from '../connections/mcp-client-page.service';
 import { MCP_CLIENT_ICONS } from '../connections/mcp-client-icons.constants';
@@ -31,13 +31,15 @@ import { McpClientLimits } from '../shared/mcp-client-limits.constants';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { suggestConnectionKey } from '../shared/suggest-connection-key.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
 
 const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
 
 @Component({
   selector: 'kc-mcp-client-add-panel',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcStepUpAgainComponent],
   templateUrl: './kc-mcp-client-add-panel.component.html',
   styleUrl: './kc-mcp-client-add-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -62,6 +64,7 @@ export class KcMcpClientAddPanelComponent {
   protected readonly reachesOutside = signal(true);
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   constructor() {
     kcReportUnsavedInput({
@@ -91,10 +94,16 @@ export class KcMcpClientAddPanelComponent {
     const secret = field.value;
     field.value = '';
     this.entryFilled.set(false);
+    const [key, name, address, outside] = [this.key(), this.name(), this.address(), this.reachesOutside()];
+    this.send(() => this.page.add(key, name, address, secret, outside));
+  }
+
+  // The secret stays only in the kept call, until the proof the server asks for is given or the owner gives up.
+  private send(write: () => Observable<McpClientWriteResult>): void {
     this.busy.set(true);
     this.result.set(null);
-    this.page
-      .add(this.key(), this.name(), this.address(), secret, this.reachesOutside())
+    this.repeat.set(null);
+    write()
       .pipe(
         finalize(() => this.busy.set(false)),
         takeUntilDestroyed(this.destroyRef),
@@ -102,8 +111,20 @@ export class KcMcpClientAddPanelComponent {
       .subscribe((result) => {
         if (result.sessionEnded || result.handledByApp === true) return;
         this.result.set(result);
+        if (result.errorKey === McpClientErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.send(write));
         if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.added.emit();
       });
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.result.set(null);
   }
 
   protected readEntry(): void {

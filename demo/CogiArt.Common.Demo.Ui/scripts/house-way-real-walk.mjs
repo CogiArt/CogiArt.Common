@@ -4,7 +4,8 @@
  * Walks through the sign-in at the house with the real server: two demo APIs (house and app) with databases of their own, created
  * for this run and dropped at its end, paired on the command line, each behind a small proxy that serves the built demo UI, and a
  * headless Edge or Chrome of its own. Needs a built demo API and demo UI, the PostgreSQL of the demo's settings and psql (PSQL
- * names it, else it is taken from the path). The database login is the one of the demo's appsettings; passwords of the owners are
+ * names it, else it is taken from the path). One sensitive step is closed without
+ * the proof at the house and open with it. The database login is the one of the demo's appsettings; passwords of the owners are
  * made up for the run and nothing secret is printed or kept. Run it with: npm run house-way-real-walk
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -117,9 +118,10 @@ function totp(secret, step) {
   return String((hash.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
 
-async function call(origin, method, path, body, cookie) {
+async function call(origin, method, path, body, cookie, proof) {
   const headers = { 'X-Kc-Demo-Request': '1', 'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors', Origin: origin, 'Content-Type': 'application/json' };
   if (cookie) headers.Cookie = cookie;
+  if (proof) headers.Authorization = `KcProof ${Buffer.from(JSON.stringify(proof)).toString('base64url')}`;
   const answer = await fetch(`${origin}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await answer.text();
   const set = answer.headers.getSetCookie().find((value) => /session=./.test(value))?.split(';')[0];
@@ -148,8 +150,8 @@ async function connect(browser, profile) {
   return { send, stop: () => send('Browser.close').catch(() => child.kill()) };
 }
 
-async function tab(cdp) {
-  const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
+async function tab(cdp, existing) {
+  const targetId = existing ?? (await cdp.send('Target.createTarget', { url: 'about:blank' })).targetId;
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
   const send = (method, params) => cdp.send(method, params, sessionId);
   await send('Page.enable');
@@ -163,11 +165,12 @@ async function tab(cdp) {
       if (await read(expression).catch(() => false)) return;
       await sleep(100);
     }
-    throw new Error(`timed out: ${what}; page: ${await read(`location.href + ' | ' + document.body.innerText`).catch(() => '(gone)')}`);
+    throw new Error(`timed out: ${what}; page: ${await read(`location.origin + location.pathname + ' | ' + document.body.innerText`).catch(() => '(gone)')}`);
   };
   const click = async (id) => {
     await until(`!!document.querySelector('#${id}:not([disabled])')`, `button #${id}`);
-    await read(`document.querySelector('#${id}').click()`);
+    // A user gesture, so that a link into a tab of its own is not taken for a pop-up.
+    await send('Runtime.evaluate', { expression: `document.querySelector('#${id}').click()`, userGesture: true });
   };
   return {
     read, until, click,
@@ -200,7 +203,7 @@ try {
   servers.push(proxy(houseBack, 'house'), proxy(appBack, 'app'));
   const HOUSE = `http://127.0.0.1:${await listen(servers[0])}`;
   const APP = `http://127.0.0.1:${await listen(servers[1])}`;
-  const houseEnv = environment('Source', DB_HOUSE, `${HOUSE}/`, '', houseBack);
+  const houseEnv = { ...environment('Source', DB_HOUSE, `${HOUSE}/`, '', houseBack), Demo__SignIn__FreshProof: 'true' };
   const appEnv = { ...environment('Linked', DB_APP, `${HOUSE}/`, APP, appBack), Demo__SignIn__EmergencyLinkFile: join(LINKS, 'emergency.html') };
   for (const env of [houseEnv, appEnv]) processes.push(spawn('dotnet', [DLL], { cwd: BIN, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   const log = [];
@@ -214,13 +217,19 @@ try {
   const step = () => Math.floor(Date.now() / 30000);
   const setup = await call(HOUSE, 'POST', '/session/setup', { password: PASSWORD });
   if (setup.status >= 300) throw new Error(`house setup ${setup.status} ${JSON.stringify(setup.json)}`);
-  const enrolment = await call(HOUSE, 'POST', '/session/totp/enrolment', {}, setup.cookie);
+  const enrolment = await call(HOUSE, 'POST', '/session/totp/enrolment', {}, setup.cookie, { password: PASSWORD });
   if (!enrolment.json?.secret) throw new Error(`enrolment ${enrolment.status} ${JSON.stringify(enrolment.json)}`);
   let used = step();
-  const enabled = await call(HOUSE, 'POST', '/session/totp', { code: totp(enrolment.json.secret, used) }, setup.cookie);
+  const enabled = await call(HOUSE, 'POST', '/session/totp', { code: totp(enrolment.json.secret, used) }, setup.cookie, { password: PASSWORD });
   if (enabled.status >= 300) throw new Error(`totp ${enabled.status} ${JSON.stringify(enabled.json)}`);
   const recovery = enabled.json.recoveryCodes;
   setup.cookie = enabled.cookie ?? setup.cookie;
+  // A code works once: every proof takes the next one.
+  const nextCode = async () => {
+    while (step() <= used) await sleep(1000);
+    used = step();
+    return totp(enrolment.json.secret, used);
+  };
   const appSetup = await call(APP, 'POST', '/session/setup', { password: PASSWORD });
   if (appSetup.status >= 300) throw new Error(`app setup ${appSetup.status}`);
 
@@ -237,19 +246,18 @@ try {
 
   const clients = await call(HOUSE, 'GET', '/app-link/clients', undefined, setup.cookie);
   const id = clients.json.clients.find((c) => c.state === 'Active').id;
-  const granted = await call(HOUSE, 'PUT', `/app-link/clients/${id}/sign-in`, {}, setup.cookie);
+  const granted = await call(HOUSE, 'PUT', `/app-link/clients/${id}/sign-in`, {}, setup.cookie, { password: PASSWORD, code: await nextCode() });
   if (granted.status !== 204) throw new Error(`grant ${granted.status} ${JSON.stringify(granted.json)}`);
   psql(DB_APP, 'update owner_account set sign_in_at_house = true');
 
   cdp = await connect(findBrowser(failFor('real-walk')), join(OUT, '.browser-profile'));
   const page = await tab(cdp);
-  const atHouse = async (how) => {
+  const main = page;
+  const atHouse = async (how, emergencyCode = 0, page = main) => {
     await page.dropCookies('source_owner');
     await page.go(`${HOUSE}/`);
     await page.until(`document.readyState === 'complete' && !!document.body`, 'house loaded');
-    while (step() <= used) await sleep(1000);
-    used = step();
-    const body = how === 'code' ? { password: PASSWORD, code: totp(enrolment.json.secret, used) } : { password: PASSWORD, recoveryCode: recovery[0] };
+    const body = how === 'code' ? { password: PASSWORD, code: await nextCode() } : { password: PASSWORD, recoveryCode: recovery[emergencyCode] };
     const status = await page.read(`fetch('/api/session/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Kc-Demo-Request': '1' }, body: ${JSON.stringify(JSON.stringify(body))} }).then((r) => r.status)`);
     if (status !== 204) throw new Error(`house sign-in ${status}`);
   };
@@ -301,14 +309,6 @@ try {
     await page.until(`location.origin === '${APP}' && !!document.querySelector('#kc-house-sign-in:not([disabled])')`, 'card again');
     return `card usable again, app ${await appState()}`;
   });
-  await scenario('cancel: That was not me', async () => {
-    await freshApp();
-    await toHouse();
-    await page.click('demo-house-refuse');
-    await sleep(2000);
-    await page.shot('r3-refuse');
-    return `page says: ${await page.read(`location.origin === '${APP}' ? document.body.innerText : 'still at the house: ' + document.body.innerText.replace(/\\n+/g, ' / ')`)}`;
-  });
   await scenario('house unreachable at the start', async () => {
     await freshApp();
     switches.houseDown = true;
@@ -333,6 +333,69 @@ try {
       await sleep(1000);
     }
     return `first: "${first.replace(/\n+/g, ' / ')}"; retry button ${retry}; then app ${await appState()}, page "${(await page.read('document.body.innerText')).slice(0, 80).replace(/\n+/g, ' / ')}"`;
+  });
+  const signInToSensitiveStep = async () => {
+    await freshApp();
+    await toHouse();
+    await page.click('demo-house-allow');
+    await page.until(`location.origin === '${APP}' && !!document.querySelector('#demo-sign-out')`, 'signed in');
+    await page.go(`${APP}/sensitive`);
+    await page.click('demo-sensitive');
+    await page.until(`!!document.querySelector('#kc-house-proof-link')`, 'the step stays closed without a proof');
+    if ((await page.read(`document.querySelector('#demo-sensitive-result').textContent`)).includes('Done')) throw new Error('done without a proof');
+    if (await page.read(`!!document.querySelector('#kc-step-up-password')`)) throw new Error('the app asks for a password');
+  };
+  const newTab = async () => {
+    const before = new Set((await cdp.send('Target.getTargets')).targetInfos.map((target) => target.targetId));
+    await page.click('kc-house-proof-link');
+    for (let waited = 0; waited < 20000; waited += 100) {
+      const found = (await cdp.send('Target.getTargets')).targetInfos.find((target) => target.type === 'page' && !before.has(target.targetId));
+      if (found) return { id: found.targetId, ...(await tab(cdp, found.targetId)) };
+      await sleep(100);
+    }
+    throw new Error('the link opened no tab');
+  };
+  const type = (in_, id, value) =>
+    in_.read(`(() => { const field = document.querySelector('#${id}'); field.value = ${JSON.stringify('')} + ${JSON.stringify(value)}; field.dispatchEvent(new Event('input')); })()`);
+  await scenario('a sensitive step: closed without a proof, open with it', async () => {
+    await signInToSensitiveStep();
+    await page.shot('r8-proof-wanted');
+    const second = await newTab();
+    await second.until(`location.origin === '${HOUSE}' && !!document.querySelector('#demo-house-allow')`, 'the house asks in the new tab');
+    await second.click('demo-house-allow');
+    await second.until(`!!document.querySelector('#kc-own-proof-password')`, 'the proof dialog');
+    await type(second, 'kc-own-proof-password', PASSWORD);
+    await second.until(`!!document.querySelector('#kc-own-proof-code')`, 'the code field');
+    await type(second, 'kc-own-proof-code', await nextCode());
+    await second.click('kc-own-proof-submit');
+    await page.until(`document.querySelector('#demo-sensitive-result')?.textContent.includes('Done')`, 'the step repeated by itself');
+    await page.shot('r9-proof-given');
+    switches.houseDown = true;
+    await page.click('demo-sensitive');
+    await page.text('cannot be reached');
+    await page.shot('r11-step-house-unreachable');
+    switches.houseDown = false;
+    await page.click('demo-sensitive');
+    await page.until(`document.querySelector('#demo-sensitive-result')?.textContent.includes('Done')`, 'done once the house answers');
+    const houseTab = await tab(cdp);
+    await atHouse('code', 0, houseTab);
+    await houseTab.read(`fetch('/api/demo/sign-in/sign-out-everywhere', { method: 'POST', headers: { 'X-Kc-Demo-Request': '1' } }).then((r) => r.status)`);
+    await page.click('demo-sensitive');
+    await page.until(`!!document.querySelector('#kc-house-sign-in')`, 'signed out at the house leads to the sign-in');
+    await atHouse('code', 0, houseTab);
+    await sleep(500);
+    const open = (await cdp.send('Target.getTargets')).targetInfos.some((target) => target.targetId === second.id);
+    return `closed first, done after the proof; house away: says so and works again; signed out at the house: the sign-in; the second tab ${open ? 'stayed open' : 'closed itself'}`;
+  });
+  await scenario('a proof refused: That was not me', async () => {
+    await signInToSensitiveStep();
+    const second = await newTab();
+    await second.until(`location.origin === '${HOUSE}' && !!document.querySelector('#demo-house-refuse')`, 'the house asks in the new tab');
+    await second.click('demo-house-refuse');
+    await second.until(`location.origin === '${APP}' && !!document.querySelector('#kc-house-back')`, 'back at the app');
+    await page.click('demo-sensitive');
+    await page.until(`!!document.querySelector('#kc-house-proof-link')`, 'still closed');
+    return `the tab says "${(await second.read(`document.querySelector('[role=status]').textContent`)).trim()}", the step stays closed`;
   });
   await scenario('emergency link', async () => {
     const made = spawnSync('dotnet', [DLL, '--emergency-link', '--to-file'], { cwd: BIN, env: appEnv, encoding: 'utf8', timeout: 30000 });
@@ -363,6 +426,16 @@ try {
     await page.until(`location.origin === '${APP}' && (!!document.querySelector('#demo-sign-out') || !!document.querySelector('#kc-house-back'))`, 'an outcome');
     await page.shot('r7-emergency-code');
     return `app ${await appState()}; page "${(await page.read('document.body.innerText')).slice(0, 200).replace(/\n+/g, ' / ')}"`;
+  });
+  await atHouse('code');
+  await scenario('a proof with an emergency sign-in at the house', async () => {
+    await signInToSensitiveStep();
+    await atHouse('recovery', 1, await tab(cdp));
+    const second = await newTab();
+    await second.until(`location.origin === '${HOUSE}' && !!document.querySelector('#demo-house-may-not')`, 'the house says why it may not');
+    await second.shot('r10-may-not-allow');
+    if (await second.read(`!!document.querySelector('#demo-house-allow')`)) throw new Error('an allow button is shown');
+    return `no button to allow, "${await second.read(`document.querySelector('#demo-house-may-not').textContent.trim()`)}"`;
   });
 } catch (error) {
   results.push(`FAIL setup: ${error.stack.slice(0, 1500)}`);

@@ -268,5 +268,9 @@
         <p class="error-text">{{ key | translate }}</p>
       }
     </div>
+
+    @if (repeat()) {
+      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    }
   </div>
 </section>

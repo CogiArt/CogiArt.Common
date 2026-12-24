@@ -35,6 +35,9 @@ import { McpClientToolPolicy } from '../shared/mcp-client-tool-policy.type';
 import { McpClientToolState } from '../shared/mcp-client-tool-state.type';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
+import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 
 const POLICIES: readonly McpClientToolPolicy[] = ['Off', 'Confirm', 'Allowed'];
 const OFF: McpClientToolPolicy = 'Off';
@@ -47,7 +50,8 @@ const JSON_INDENT = 2;
 
 @Component({
   selector: 'kc-mcp-client-tools-panel',
-  imports: [TranslateModule, KcTimestampPipe],
+  hostDirectives: [KcRefuseHeldKeyDirective],
+  imports: [TranslateModule, KcTimestampPipe, KcStepUpAgainComponent],
   templateUrl: './kc-mcp-client-tools-panel.component.html',
   styleUrl: './kc-mcp-client-tools-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -65,6 +69,7 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly choices = signal<ReadonlyMap<string, McpClientToolPolicy>>(new Map());
   protected readonly savingId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
+  protected readonly repeat = signal<(() => void) | null>(null);
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.page.tools().some((tool) => this.canSave(tool)) });
@@ -136,11 +141,16 @@ export class KcMcpClientToolsPanelComponent {
   }
 
   protected save(tool: McpClientTool): void {
+    this.savePolicy(tool, this.choice(tool));
+  }
+
+  private savePolicy(tool: McpClientTool, policy: McpClientToolPolicy): void {
     if (this.savingId() !== null) return;
     this.savingId.set(tool.id);
     this.errorKey.set(null);
+    this.repeat.set(null);
     this.page
-      .setPolicy(tool, this.choice(tool))
+      .setPolicy(tool, policy)
       .pipe(
         finalize(() => this.savingId.set(null)),
         takeUntilDestroyed(this.destroyRef),
@@ -149,9 +159,21 @@ export class KcMcpClientToolsPanelComponent {
         if (result.sessionEnded || result.handledByApp === true) return;
         const key = result.errorKey ?? result.fieldErrorKeys.Policy ?? null;
         this.errorKey.set(key);
+        if (key === McpClientErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.savePolicy(tool, policy));
         if (key === null || result.toolChanged) this.forget(tool);
         if (key === null) this.notifier.success?.(COMMON_SAVED_KEY);
       });
+  }
+
+  protected proven(): void {
+    const repeat = this.repeat();
+    this.repeat.set(null);
+    repeat?.();
+  }
+
+  protected cancelProof(): void {
+    this.repeat.set(null);
+    this.errorKey.set(null);
   }
 
   private forget(tool: McpClientTool): void {

@@ -18,6 +18,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **`deploy/server`: `DB_EXTENSIONS` in app.conf.** Setup creates the PostgreSQL extensions an app needs and may not create itself (a fixed
   list, today `vector`) in its database, and backup, restore and the way back of an upgrade carry them. The app must not create or update
   them in a migration. Apps without the key need no change. See `deploy/server/README.md`, "Extensions".
+- **The proof at the house, pages.** `kc-step-up-form` shows `kc-house-proof` where the owner signs in at the house; an app with a
+  dialog of its own uses that component. A house page shows no button to allow while `KcHouseWayService.mayAllow()` is false. The
+  client shell's requests for a proof are no longer approved by `KcSignInAnswerService` but handed to the page at `/allow`, which
+  the house therefore needs. The speech card, the default question of the shared settings card and the switches of a tool connection
+  show the step when the answer asks for it and then send the same change again, as do the access tokens, the pairing code and
+  the other writes of the tool connections (`kc-step-up-again`). New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
@@ -74,8 +80,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   used at every sign-in and after a "signed out everywhere" of the house, also when no link was ever made: raise the version and add
   the migration together. Optional
   setting `AppLink.EmergencyLinkFile` (local mode). New `OwnerAuthMethod.EmergencyLink` (5), log kinds 10005 and 10006, and
-  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. The page `/from-house` does not
-  use such a link yet. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
+  `signedInVia` can be `EmergencyLink`. `EndOpenedUntilAsync` opens a transaction of its own. An app that lets a restricted session use a route of its own keeps the session of an emergency link out with
   `AllowRecoveryRestrictedSessionExceptEmergencyLink()`. See the README, "Emergency link".
   The page at `from-house` takes the link from there: it says what the link gives and uses it only after a click.
 - **Apps with sessions of their own: emergency link.** Add a migration (table `emergency_link`, now part of

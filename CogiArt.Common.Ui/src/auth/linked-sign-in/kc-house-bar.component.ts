@@ -42,6 +42,6 @@ export class KcHouseBarComponent {
     this.ready = true;
     this.bridge.signal(KC_SHELL_READY_PATH);
     this.bridge.start();
-    this.answering.start();
+    this.answering.start(true);
   }
 }

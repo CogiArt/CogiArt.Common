@@ -11,6 +11,7 @@ import { ApplicationConfig, importProvidersFrom, inject, provideAppInitializer }
 import { provideRouter } from '@angular/router';
 import { TranslateLoader, TranslateModule } from '@ngx-translate/core';
 import { tap } from 'rxjs';
+import { kcOwnProofInterceptor } from '@cogiart/common/auth';
 import { kcTranslateLoader, provideCogiArtCommon, UI_LANGUAGES } from '@cogiart/common/core';
 import { PreferenceSyncService } from '@cogiart/common/appearance';
 import { LanguageService } from '@cogiart/common/language';
@@ -26,6 +27,7 @@ import { demoRequestInterceptor } from './demo-request.interceptor';
 import { demoSessionInterceptor } from './demo-session.interceptor';
 import { demoHouseClock } from './house-page/demo-house-clock';
 import { DemoHousePageComponent } from './house-page/demo-house-page.component';
+import { DemoSensitivePageComponent } from './sensitive-page/demo-sensitive-page.component';
 import { DemoTranslateLoader } from './demo-translate-loader';
 
 export const appConfig: ApplicationConfig = {
@@ -33,9 +35,10 @@ export const appConfig: ApplicationConfig = {
     provideRouter([
       { path: 'from-house', component: KcHouseReturnComponent },
       { path: 'allow', component: DemoHousePageComponent },
+      { path: 'sensitive', component: DemoSensitivePageComponent },
       { path: '**', children: [] },
     ]),
-    provideHttpClient(withInterceptors([demoRequestInterceptor, demoSessionInterceptor])),
+    provideHttpClient(withInterceptors([demoRequestInterceptor, demoSessionInterceptor, kcOwnProofInterceptor])),
     provideCogiArtCommon({
       storagePrefix: DEMO_STORAGE_PREFIX,
       appName: DEMO_APP_NAME,
