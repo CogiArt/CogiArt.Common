@@ -39,7 +39,9 @@ public sealed class SignInLinkedService(
     IOptions<CogiArtCommonOptions> options,
     TimeProvider time)
 {
-    public async Task<SignInStartOutcome> StartAsync(CancellationToken cancellationToken)
+    /// <param name="callerAddress">The address the request came from; it shares its few open attempts</param>
+    /// <param name="cancellationToken">Cancels the work</param>
+    public async Task<SignInStartOutcome> StartAsync(string callerAddress, CancellationToken cancellationToken)
     {
         var generation = attempts.Generation;
         await keeper.ApplyRevocationAsync(cancellationToken);
@@ -68,10 +70,11 @@ public sealed class SignInLinkedService(
         }
 
         var verifier = SignInVerifier.Create();
-        var attempt = new SignInAttempt(Guid.NewGuid(), link.LinkId, verifier.Hash(), Now());
-        if (!attempts.TryAdd(attempt, generation))
+        var attempt = new SignInAttempt(Guid.NewGuid(), link.LinkId, verifier.Hash(), Now(), callerAddress);
+        var admission = attempts.TryAdd(attempt, generation);
+        if (admission != SignInAttemptAdmission.Added)
         {
-            return Refused(SignInStartReasons.SignOutPending);
+            return Refused(admission == SignInAttemptAdmission.Full ? SignInStartReasons.TooMany : SignInStartReasons.SignOutPending);
         }
 
         return new SignInStartOutcome

@@ -285,11 +285,11 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
-    public async Task At_most_ten_attempts_are_open_and_the_oldest_gives_way()
+    public async Task At_most_three_attempts_of_one_address_are_open_and_its_oldest_gives_way()
     {
         var oldest = await StartAsync();
         var release = await ApproveAsync(oldest.Request);
-        for (var index = 0; index < SignInLimits.MaxOpenAttempts; index++)
+        for (var index = 0; index < SignInLimits.MaxOpenAttemptsPerAddress; index++)
         {
             await StartAsync();
         }

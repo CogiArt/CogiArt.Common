@@ -51,7 +51,7 @@ public static class SignInLinkedEndpoints
     {
         context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         await keeper.DropStaleCookiesAsync(context, cancellationToken);
-        var outcome = await service.StartAsync(cancellationToken);
+        var outcome = await service.StartAsync(context.Connection.RemoteIpAddress?.ToString() ?? string.Empty, cancellationToken);
         if (outcome.Answer is null)
         {
             return Results.Json(

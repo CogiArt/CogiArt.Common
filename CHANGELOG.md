@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (sign-in attempts per caller)
+
+- A caller address has at most three open sign-in attempts (its oldest gives way); nobody else's is dropped for it. When all ten places
+  are taken, `start` refuses with reason `too-many`.
+
 ## Unreleased (jump to one entry of an app)
 
 - `KcItemJumpService` (`@cogiart/common/frame`): `offered()` and `jump(role, item)` ask the shell for an entry of another app (only with

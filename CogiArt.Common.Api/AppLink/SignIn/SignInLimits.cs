@@ -4,12 +4,13 @@ namespace CogiArt.Common.Api.AppLink.SignIn;
 
 /// <summary>
 /// The default limits of the sign-in: how long an attempt and a yes live, how often the linked app asks for the status, how long a
-/// session keeps working while the source cannot be reached, how many attempts may be open at once, and the largest request text and
+/// session keeps working while the source cannot be reached, how many attempts may be open at once, in all and per caller address, and the largest request text and
 /// answer body.
 /// </summary>
 public static class SignInLimits
 {
     public const int MaxOpenAttempts = 10;
+    public const int MaxOpenAttemptsPerAddress = 3;
     public const int MaxRequestLength = 160;
     public const int MaxAnswerBytes = 2048;
 

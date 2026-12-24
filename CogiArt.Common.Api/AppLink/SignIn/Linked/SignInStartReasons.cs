@@ -9,4 +9,5 @@ public static class SignInStartReasons
     public const string NoRight = "no-right";
     public const string SignOutPending = "sign-out-pending";
     public const string Unreachable = "unreachable";
+    public const string TooMany = "too-many";
 }

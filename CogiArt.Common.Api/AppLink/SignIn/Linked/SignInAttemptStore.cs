@@ -3,7 +3,8 @@
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>
-/// The open attempts, in memory: a restart voids them. At most <see cref="SignInLimits.MaxOpenAttempts"/>; the oldest gives way.
+/// The open attempts, in memory: a restart voids them. A caller address has at most <see cref="SignInLimits.MaxOpenAttemptsPerAddress"/>,
+/// its oldest giving way; in all at most <see cref="SignInLimits.MaxOpenAttempts"/>. No attempt gives way to another address.
 /// <see cref="EnterAsync"/> makes "use up the attempt and open its session" and a sign-out exclude each other.
 /// </summary>
 public sealed class SignInAttemptStore : IDisposable
@@ -28,24 +29,29 @@ public sealed class SignInAttemptStore : IDisposable
 
     /// <param name="attempt">The new attempt</param>
     /// <param name="generation">The <see cref="Generation"/> read before the attempt was prepared</param>
-    /// <returns>False when the attempts were dropped since then</returns>
-    public bool TryAdd(SignInAttempt attempt, int generation)
+    /// <returns>Whether it was added, and why not</returns>
+    public SignInAttemptAdmission TryAdd(SignInAttempt attempt, int generation)
     {
         lock (_gate)
         {
             if (generation != _generation)
             {
-                return false;
+                return SignInAttemptAdmission.Dropped;
             }
 
             Expire(attempt.CreatedUtc);
-            while (_attempts.Count >= SignInLimits.MaxOpenAttempts)
+            var own = _attempts.Count(open => string.Equals(open.Address, attempt.Address, StringComparison.Ordinal));
+            if (own >= SignInLimits.MaxOpenAttemptsPerAddress || (own > 0 && _attempts.Count >= SignInLimits.MaxOpenAttempts))
             {
-                _attempts.RemoveAt(0);
+                _attempts.RemoveAt(_attempts.FindIndex(open => string.Equals(open.Address, attempt.Address, StringComparison.Ordinal)));
+            }
+            else if (_attempts.Count >= SignInLimits.MaxOpenAttempts)
+            {
+                return SignInAttemptAdmission.Full;
             }
 
             _attempts.Add(attempt);
-            return true;
+            return SignInAttemptAdmission.Added;
         }
     }
 

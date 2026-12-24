@@ -3,4 +3,4 @@
 namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 
 /// <summary>One open attempt: of the verifier only the hash is kept.</summary>
-public sealed record SignInAttempt(Guid Id, Guid LinkId, string VerifierHash, DateTime CreatedUtc);
+public sealed record SignInAttempt(Guid Id, Guid LinkId, string VerifierHash, DateTime CreatedUtc, string Address);
