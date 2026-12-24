@@ -1224,6 +1224,13 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   **Retention:** a background service deletes tokens whose revocation or expiry lies more than `TokenRetentionDays` (30) back, at
   the start and every 6 hours (a failing run logs its exception type and tries again; it never stops the host); until then they
   stay in the list as revoked/expired. `IMcpTokenRepository` gained `DeleteEndedBeforeAsync`.
+- **Tokens issued for another app:** such a row carries the app in `issued_for` (at most one row per app, unique index) and is never
+  cleaned up, so a revocation stays on record. `McpAppTokenService.RenewAsync(id, issuedFor, scope, ct)` renews its **secret** in the
+  same row for another 90 days: id, owner and scope stay, running jobs go on. The current secret works until the renewed one signs in for the
+  first time; then only the renewed one does. One nobody uses lapses after 10 minutes, and another renewal replaces only the waiting one.
+  It answers null, and changes nothing, unless the row is active, issued for exactly this app and has exactly this scope; a token the
+  owner created is never renewed. A revocation ends both secrets. The 365 days of `TokenLifetimeDays` are a limit per secret, not per
+  row. The list carries `IssuedFor` and `RenewedUtc`. There is no route for it.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
   `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddCogiArtCommon` (scoped; asked at every sign-in and by

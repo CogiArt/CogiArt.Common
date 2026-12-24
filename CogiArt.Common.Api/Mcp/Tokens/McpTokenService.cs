@@ -111,7 +111,7 @@ public sealed class McpTokenService(
         var counts = await CountsAsync(stored.Select(token => token.Id).ToList(), cancellationToken);
         return stored.Select(token => new McpTokenSummary(
                 token.Id, token.Label, prefix, token.DisplaySuffix, token.Scope, token.StateAt(now), token.CreatedUtc, token.ExpiresUtc,
-                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, token.Id)))
+                token.LastUsedUtc, token.RevokedUtc, CountOf(counts, token.Id), token.IssuedFor, token.RenewedUtc))
             .ToList();
     }
 
