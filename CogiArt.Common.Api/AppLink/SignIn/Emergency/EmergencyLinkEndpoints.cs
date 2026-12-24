@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Core.Http;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
@@ -19,20 +20,41 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Emergency;
 /// </summary>
 internal static class EmergencyLinkEndpoints
 {
-    internal static void Map(IEndpointRouteBuilder endpoints, string ownerScheme, Action<RouteHandlerBuilder, KcEndpointKind> configure)
+    /// <summary>For an app with the library's sessions.</summary>
+    internal static void Map(IEndpointRouteBuilder endpoints, string ownerScheme, Action<RouteHandlerBuilder, KcEndpointKind> configure) =>
+        Map(endpoints, notices => notices.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession(), configure);
+
+    /// <summary>For an app with sessions of its own, which says whether a request has an unrestricted one.</summary>
+    internal static void MapForAppSessions(IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure) =>
+        Map(endpoints, notices => notices.RequireUnrestrictedOwnerSession().AddEndpointFilter(RequireUnrestrictedAppSessionAsync), configure);
+
+    private static void Map(
+        IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder> protect, Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
         var flood = new SignInFloodGate();
         var once = endpoints.MapPost(SignInRoutes.Once, UseAsync);
         once.AllowAnonymous().AddEndpointFilter(flood.FilterAsync);
         configure(once, KcEndpointKind.Write);
         var notices = endpoints.MapGet(SignInRoutes.OnceNotices, NoticesAsync);
-        configure(notices.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession(), KcEndpointKind.Read);
+        protect(notices);
+        configure(notices, KcEndpointKind.Read);
         var seen = endpoints.MapPost(SignInRoutes.OnceNoticeSeen, SeenAsync);
-        configure(seen.RequireScheme(ownerScheme).RequireUnrestrictedOwnerSession(), KcEndpointKind.Write);
+        protect(seen);
+        configure(seen, KcEndpointKind.Write);
+    }
+
+    private static async ValueTask<object?> RequireUnrestrictedAppSessionAsync(
+        EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    {
+        var http = invocation.HttpContext;
+        var app = http.RequestServices.GetRequiredService<ISignInAppSessions>();
+        return await app.EmergencySessionOfAsync(http) is null && await app.HasUnrestrictedSessionAsync(http)
+            ? await next(invocation)
+            : Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
     private static async Task<IResult> UseAsync(
-        HttpRequest request, EmergencyLinkSignIn signIn, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, IEmergencyLinkSignIn signIn, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         request.HttpContext.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
         var (input, refusal) = await JsonRequestBody.ReadAsync<EmergencyLinkInput>(

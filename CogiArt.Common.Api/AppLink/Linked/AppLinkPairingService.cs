@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -32,6 +33,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="signIn">The sign-in calls, where the sign-in is registered</param>
 /// <param name="derivedSessions">The sessions that came from the house, where the sign-in is registered</param>
 /// <param name="derivedRows">Their rows, where the sign-in is registered</param>
+/// <param name="emergencyLinks">The emergency links, where the sign-in is registered</param>
 public sealed class AppLinkPairingService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -47,7 +49,8 @@ public sealed class AppLinkPairingService(
     SignInLinkReader? links = null,
     SignInSourceClient? signIn = null,
     ISignInLinkedSessions? derivedSessions = null,
-    ISignInLinkedRepository? derivedRows = null)
+    ISignInLinkedRepository? derivedRows = null,
+    IEmergencyLinkRepository? emergencyLinks = null)
 {
     /// <param name="codeText">The code of the house's pairing offer</param>
     public async Task<AppLinkPairingOutcome> PairAsync(string codeText, CancellationToken cancellationToken)
@@ -97,7 +100,7 @@ public sealed class AppLinkPairingService(
 
     /// <summary>
     /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
-    /// paired again.
+    /// paired again. The emergency links and their sessions end too.
     /// </summary>
     /// <returns>False on a database from before the attested link, which has nothing to forget</returns>
     public async Task<bool> ForgetSameServerAsync(CancellationToken cancellationToken)
@@ -120,6 +123,12 @@ public sealed class AppLinkPairingService(
         {
             await derivedSessions.RevokeDerivedAsync();
             await derivedRows.RemoveDerivedRowsAsync(null);
+        }
+
+        // The backup may be from before their table.
+        if (emergencyLinks is not null && await emergencyLinks.IsReadyAsync(cancellationToken))
+        {
+            await emergencyLinks.RevokeAllAsync(time.GetUtcNow().UtcDateTime);
         }
 
         return true;

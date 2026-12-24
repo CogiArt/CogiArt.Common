@@ -18,7 +18,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// Maps start, finish and the source's name of the linked app. All are anonymous (there is no session yet) behind a flood limit; the
 /// app's callback attaches its write guard to start and finish. The name route answers <c>{"name": …, "returnOrigin": …}</c>: the name
 /// is null without a usable link, the origin is this app's own setting, and nothing else is said about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
-/// An app with the library's sessions also gets the routes of the emergency link (<see cref="EmergencyLinkEndpoints"/>).
+/// Both ways also map the routes of the emergency link (<see cref="EmergencyLinkEndpoints"/>).
 /// </summary>
 public static class SignInLinkedEndpoints
 {
@@ -45,6 +45,7 @@ public static class SignInLinkedEndpoints
             throw new InvalidOperationException(KcAppLinkOptions.SignInOnlyNotEnabledMessage);
         }
 
+        EmergencyLinkEndpoints.MapForAppSessions(endpoints, configure);
         return Map(endpoints, configure);
     }
 

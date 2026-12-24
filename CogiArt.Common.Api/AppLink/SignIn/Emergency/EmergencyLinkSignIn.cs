@@ -19,11 +19,9 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Emergency;
 /// <param name="options">The app's setting of the sign-in at the house</param>
 /// <param name="time">The clock</param>
 public sealed class EmergencyLinkSignIn(
-    SignInSessionKeeper keeper, IEmergencyLinkRepository links, EmergencyLinkFile file, IOptions<CogiArtCommonOptions> options, TimeProvider time)
+    SignInSessionKeeper keeper, IEmergencyLinkAccountRepository links, EmergencyLinkFile file, IOptions<CogiArtCommonOptions> options,
+    TimeProvider time) : IEmergencyLinkSignIn
 {
-    /// <param name="http">The request, which gets the session cookie</param>
-    /// <param name="text">The presented value</param>
-    /// <returns>True when this browser is signed in now; one that was already uses no link up</returns>
     public async Task<bool> SignInAsync(HttpContext http, string? text, CancellationToken cancellationToken)
     {
         await keeper.ApplyRevocationAsync(cancellationToken);

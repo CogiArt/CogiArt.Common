@@ -24,12 +24,14 @@ public sealed class SignInOnlyLink(
         attempts.Clear();
         using (await attempts.EnterAsync(CancellationToken.None))
         {
+            var linked = true;
             for (var attempt = 1; ; attempt++)
             {
                 var link = await store.OpenAsync(cancellationToken);
                 if (link is null)
                 {
-                    return false;
+                    linked = false;
+                    break;
                 }
 
                 store.Remove(link);
@@ -43,10 +45,11 @@ public sealed class SignInOnlyLink(
                 }
             }
 
-            await sessions.RevokeDerivedAsync();
+            // Like a link the source revoked, also when another call removed the row first: the derived sessions and that of an emergency
+            // link end, the app's own stay.
+            await sessions.RevokeForLinkAsync();
             await rows.RemoveDerivedRowsAsync(null);
+            return linked;
         }
-
-        return true;
     }
 }
