@@ -21,6 +21,7 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedRepository, SignInLinkedRepository<TContext>>();
         services.AddScoped<SignInLinkReader>();
         services.AddScoped<SignInSourceClient>();
+        services.AddScoped<ISignInLinkedSessions, LibrarySignInSessions>();
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
         services.AddScoped<SignInLinkedService>();

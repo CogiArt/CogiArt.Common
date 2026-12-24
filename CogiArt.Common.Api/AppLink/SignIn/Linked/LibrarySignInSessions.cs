@@ -1,0 +1,78 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Auth.Web;
+using CogiArt.Common.Api.Core;
+using Microsoft.AspNetCore.Http;
+
+namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
+
+/// <summary>
+/// The shared sign-in of an app that signs its owner in with the library's Auth area: everything of the owner follows the source.
+/// </summary>
+/// <param name="owners">The owner account</param>
+/// <param name="sessions">The owner sessions</param>
+/// <param name="rows">What the shared sign-in keeps</param>
+/// <param name="recorder">The sign-in log</param>
+/// <param name="time">The clock</param>
+public sealed class LibrarySignInSessions(
+    IOwnerAccountRepository owners,
+    IOwnerSessionRepository sessions,
+    ISignInLinkedRepository rows,
+    SignInEventRecorder recorder,
+    TimeProvider time) : ISignInLinkedSessions
+{
+    public Task<bool> IsActiveAsync(Guid sessionId) => sessions.IsActiveAsync(sessionId, Now(), CancellationToken.None);
+
+    public Task RevokeAsync(Guid sessionId) => sessions.RevokeAsync(sessionId, Now());
+
+    public Task RevokeForLinkAsync() => sessions.RevokeOthersAsync(null, Now());
+
+    public Task RevokeDerivedAsync() => rows.EndDerivedAsync(Now());
+
+    public Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc) =>
+        signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
+
+    public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
+        (await owners.FindAsync(cancellationToken))?.PasswordHash;
+
+    public async Task<bool> HasSessionAsync(HttpContext http) => await OwnerCookieSession.ReadAsync(http) is not null;
+
+    public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp)
+    {
+        var now = Now();
+        var absolute = now.AddDays(OwnerSessionDefaults.AbsoluteDays);
+        absolute = sourceEndsUtc < absolute ? sourceEndsUtc : absolute;
+        var idle = now.AddHours(OwnerSessionDefaults.IdleHours);
+        var token = OwnerSessionTokens.New();
+        var device = SignInDeviceReader.Read(http);
+        var session = new OwnerSession
+        {
+            Id = sessionId,
+            OwnerId = SingleOwnerId.OwnerId,
+            TokenHash = token.Hash,
+            AuthMethod = OwnerAuthMethod.Linked,
+            CreatedUtc = now,
+            LastSeenUtc = now,
+            AuthenticatedUtc = DateTime.UnixEpoch,
+            IdleExpiresUtc = idle < absolute ? idle : absolute,
+            AbsoluteExpiresUtc = absolute,
+            DevicePlatform = device.Platform,
+            DeviceBrowser = device.Browser,
+            CreatedIp = device.Ip,
+        };
+        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, null) ? token.PlainToken : null;
+    }
+
+    public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)
+    {
+        await http.SignInOwnerAsync(secret);
+        await recorder.RecordAsync(
+            SignInEventKind.SignIn, SignInEventOutcome.Succeeded, OwnerAuthMethod.Linked, SignInDeviceReader.Read(http), sessionId);
+    }
+
+    private DateTime Now() => time.GetUtcNow().UtcDateTime;
+}
