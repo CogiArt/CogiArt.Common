@@ -36,7 +36,8 @@ export class KcStepUpAgainComponent {
       .secondFactor()
       .pipe(
         map((status) => status.totpEnabled === true),
-        catchError(() => of(false)),
+        // Without the answer the form could miss the code field: none is shown.
+        catchError(() => of(undefined)),
       ),
   );
 }
