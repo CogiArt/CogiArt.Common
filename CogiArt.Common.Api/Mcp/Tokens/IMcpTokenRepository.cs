@@ -9,7 +9,8 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 /// </summary>
 public interface IMcpTokenRepository
 {
-    /// <summary>Adds the token unless its owner already has <paramref name="maxActive"/> active ones; one step under a table lock.</summary>
+    /// <summary>Adds the token unless its owner already has <paramref name="maxActive"/> active ones; one step under a table lock.
+    /// The token route calls it inside a transaction on the app's database context: join that one instead of opening another.</summary>
     Task<bool> AddWithinLimitAsync(McpAccessToken token, int maxActive, DateTime nowUtc, CancellationToken cancellationToken);
 
     /// <summary>The active token this hash opens: its own, or that of a renewed secret still waiting for its first use (then the caller

@@ -7,7 +7,8 @@ namespace CogiArt.Common.Api.McpClient.Store;
 
 /// <summary>
 /// The McpClient store over the app's database context. Adding a connection counts the owner's connections and checks the key under a
-/// table lock in one transaction, so two parallel adds cannot pass the limit or take the same key. Writes are not cancellable once begun.
+/// table lock in one transaction (the caller's when one is open), so two parallel adds cannot pass the
+/// limit or take the same key. Writes are not cancellable once begun.
 /// Audit rows are an owner's when their connection is the owner's or gone (the area has one owner per installation in practice).
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
@@ -26,7 +27,9 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
     public async Task<McpClientAddOutcome> AddAsync(McpClientConnection connection, int maxConnections, params McpClientCall[] audits)
     {
         var none = CancellationToken.None;
-        await using var transaction = await context.Database.BeginTransactionAsync(none);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(none)
+            : null;
         await context.Database.ExecuteSqlRawAsync(McpClientTables.LockSql, none);
         var owned = context.Set<McpClientConnection>().AsNoTracking().Where(row => row.OwnerId == connection.OwnerId);
         if (await owned.AnyAsync(row => row.Key == connection.Key, none))
@@ -42,7 +45,11 @@ public sealed class McpClientRepository<TContext>(TContext context) : IMcpClient
         context.Set<McpClientConnection>().Add(connection);
         context.Set<McpClientCall>().AddRange(audits);
         await context.SaveChangesAsync(none);
-        await transaction.CommitAsync(none);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(none);
+        }
+
         return McpClientAddOutcome.Added;
     }
 

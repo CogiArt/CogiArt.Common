@@ -23,9 +23,5 @@ public static class AppLinkErrorTexts
     public const string ApplyFailedTitle = "appLinkApplyFailed";
     public const string BodyKey = "$";
 
-    /// <summary>The problem field and its value of a link code refused because the owner's sign-in changed meanwhile; the card reads it.</summary>
-    internal const string CodeField = "code";
-    internal const string AccessDataMovedCode = "access-data-moved";
-
     public const string BodyNotValid = "The body is not a valid JSON request.";
 }

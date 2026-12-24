@@ -4,6 +4,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **An access that outlives the session is stored only while the session holds (security).** A request already under way could still store
+  an access token, a tool connection or a link to a source after an owner reset or a sign-out everywhere. With the library's sessions
+  `POST api/mcp/tokens`, `POST api/mcp-client/connections`, `PUT` of a connection's address or token and `POST api/app-link/source` now
+  check the session and the credential number again in the transaction that stores: 401 when the session ended meanwhile, 409 with
+  `code: "access-data-moved"` when only the number moved. A source whose code was used up by a refused link is told, as well as it can be.
+  Signing out keeps what is already stored, as before. **An app with sessions of its own has to close this window itself**, and an app
+  that implements `IMcpTokenRepository` or `IMcpClientRepository` itself has to join the open transaction of its database context when it
+  adds a row. No migration.
 - **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
   `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
   authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with

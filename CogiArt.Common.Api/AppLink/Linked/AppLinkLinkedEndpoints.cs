@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Hosting;
@@ -21,7 +22,9 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>
 /// Maps the linked side: status, the copied picture, connect with a code, preview, apply, adopt, the answer about the default model, refresh and disconnect, all pinned to the owner scheme.
 /// Connect, apply and adopt decide where prompts may go and need a fresh sign-in (<see cref="KcAppLinkFreshSignIn"/>). The app's callback attaches its policy by
-/// <see cref="KcEndpointKind"/>. Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
+/// <see cref="KcEndpointKind"/>. With the library's own sessions a new link is stored only while the session holds: 401 when it ended
+/// meanwhile, 409 with a <c>code</c> when only the owner's sign-in changed.
+/// Connect and apply are refused while the provider settings are locked. No answer holds a key, a token
 /// or a code, and every answer carries <c>Cache-Control: no-store</c>.
 /// </summary>
 public static class AppLinkLinkedEndpoints
@@ -58,7 +61,11 @@ public static class AppLinkLinkedEndpoints
             routes.MapGet(AppLinkRoutes.SourcePicture, PictureAsync).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
-        var connect = routes.MapPost(AppLinkRoutes.Source, ConnectAsync);
+        var librarySessions = OwnerSessionHold.AppliesTo(options.Auth, ownerScheme);
+        var connect = routes.MapPost(
+            AppLinkRoutes.Source,
+            (HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+                ConnectAsync(request, service, json, librarySessions, cancellationToken));
         configure(connect, KcEndpointKind.SecretWrite);
         connect.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(connect, freshSignIn);
@@ -102,15 +109,30 @@ public static class AppLinkLinkedEndpoints
     }
 
     private static async Task<IResult> ConnectAsync(
-        HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, bool librarySessions, CancellationToken cancellationToken)
     {
+        // Read first: whatever changes from here on, also while the source is asked, is found when the link is stored.
+        var session = librarySessions ? await OwnerSessionHold.ReadAsync(request.HttpContext, cancellationToken) : null;
+        if (librarySessions && session is null)
+        {
+            return Results.Unauthorized();
+        }
+
         var (input, refusal) = await ReadAsync<AppLinkCodeInput>(request, json, cancellationToken);
         if (input is null)
         {
             return refusal!;
         }
 
-        var outcome = await service.ConnectAsync(input.Code, cancellationToken);
+        var connected = session is null
+            ? await service.ConnectAsync(input.Code, replace: false, cancellationToken)
+            : await service.ConnectWhileAsync(input.Code, replace: false, session.StoreAsync, cancellationToken);
+        if (connected is null)
+        {
+            return await session!.ChangedAsync(cancellationToken);
+        }
+
+        var outcome = connected.Outcome;
         return outcome == AppLinkOutcome.Done
             ? Results.Ok(await service.StatusAsync(cancellationToken))
             : Refused(outcome);

@@ -1421,7 +1421,7 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
 | `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
 | `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner, confirmScopes, callCountWindowDays }` (`confirmScopes` is `[]` without confirm scopes, `callCountWindowDays` `null` without a call counter) |
 | `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc, callCount }` (`callCount` `null` without a call counter), never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
-| `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens |
+| `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens; with the library's sessions 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` when only the sign-in changed |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
 
 #### UI (`@cogiart/common/mcp`)
@@ -1955,7 +1955,9 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   recovery codes also needs its own session to be active. Raising it also deletes every waiting link code of a source, one offered by root
   included; connected apps stay. Ending a single session (signing out, a sign-off from a linked app) deletes the waiting
   codes too, without raising the number; a sign-in that replaces or pushes out a session leaves them. A link code is stored only while its session and
-  the number hold (401 when the session ended, 409 with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
+  the number hold (401 when the session ended, 409 with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. A new
+  access token, a new tool connection or its new address or token, and a new link to a source are stored under the same check, with the same
+  answers; what is already stored stays when a session ends. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
