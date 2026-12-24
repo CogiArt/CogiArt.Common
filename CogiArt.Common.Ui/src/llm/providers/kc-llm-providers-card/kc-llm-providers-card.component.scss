@@ -108,6 +108,11 @@
   cursor: pointer;
 }
 
+.other-providers summary {
+  cursor: pointer;
+  color: var(--colorInactive);
+}
+
 .no-match {
   @include page.settings-card-note;
 }

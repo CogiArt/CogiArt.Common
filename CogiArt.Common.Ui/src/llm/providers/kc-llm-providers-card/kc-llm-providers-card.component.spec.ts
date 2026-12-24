@@ -679,6 +679,44 @@ describe('KcLlmProvidersCardComponent', () => {
     });
   });
 
+  describe('while providers are shared from another app', () => {
+    const shared = providerOf({ providerId: 'shared', providerName: 'Shared', isShared: true });
+    const own = providerOf({ providerId: 'own', providerName: 'Own' });
+    const empty = providerOf({ providerId: 'anthropic', providerName: 'Anthropic', hasApiKey: false });
+    const local = providerOf({ providerId: 'ollama', providerName: 'Ollama', requiresApiKey: false, hasApiKey: false });
+    const unused = providerOf({ providerId: 'lmstudio', providerName: 'LM Studio', requiresApiKey: false, hasApiKey: false, isEnabled: false });
+    const others = (): HTMLDetailsElement => host.querySelector('details.other-providers') as HTMLDetailsElement;
+    const names = (scope: Element): string[] => Array.from(scope.querySelectorAll('li.provider-row .name'), (name) => textOf(name));
+
+    it('lists the shared ones and those in use, the rest in a closed part without a warning', async () => {
+      await open([shared, own, empty, local, unused]);
+
+      expect(names(host.querySelector('.card-body > ul.rows') as Element)).toEqual(['Shared', 'Own', 'Ollama']);
+      expect(others().open).toBe(false);
+      expect(textOf(others().querySelector('summary'))).toBe('A provider of this app only');
+      expect(names(others())).toEqual(['Anthropic', 'LM Studio']);
+      expect(others().querySelector('.key-missing')).toBeNull();
+      expect(others().querySelector('.edit-button')).not.toBeNull();
+    });
+
+    it('opens the closed part for a search that finds something in it', async () => {
+      await open([shared, empty]);
+
+      typeInto(host.querySelector('#kc-providers-search') as HTMLInputElement, 'anthr');
+      await settle(fixture);
+
+      expect(others().open).toBe(true);
+    });
+
+    it('lists everything as before without a shared provider', async () => {
+      await open([own, empty]);
+
+      expect(others()).toBeNull();
+      expect(names(host)).toEqual(['Own', 'Anthropic']);
+      expect(host.querySelector('.key-missing')).not.toBeNull();
+    });
+  });
+
   it('shows at the provider why its models were not fetched after the discovery', async () => {
     await open([providerOf({ providerId: 'ollama', providerName: 'Ollama' })]);
     const page = TestBed.inject(LlmSettingsPageService);

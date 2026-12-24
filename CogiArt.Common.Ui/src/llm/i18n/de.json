@@ -145,6 +145,7 @@
   "ai-settings.provider.state-off": "Anbieter ausgeschaltet",
   "ai-settings.provider.state-on": "Anbieter eingeschaltet",
   "ai-settings.provider.step-up-linked": "Du bist über die Anmeldung der anderen App hier. Zum Bestätigen braucht es das eigene Passwort dieser App.",
+  "ai-settings.provider.this-app-only": "Eigener Anbieter nur für diese App",
   "ai-settings.provider.title": "Anbieter",
   "ai-settings.readiness.address-missing": "der Anbieter «{{provider}}» des Standardmodells «{{model}}» keine Adresse hat. Trage sie in der Karte «Anbieter» mit dem Stift-Symbol ein.",
   "ai-settings.readiness.address-not-allowed": "die Adresse des Anbieters «{{provider}}» (Standardmodell «{{model}}») nicht erlaubt ist: Ein Schlüssel geht nur über https oder an den Rechner, auf dem {{appName}} läuft. Ändere die Adresse in der Karte «Anbieter» mit dem Stift-Symbol.",

@@ -145,6 +145,7 @@
   "ai-settings.provider.state-off": "Provider switched off",
   "ai-settings.provider.state-on": "Provider switched on",
   "ai-settings.provider.step-up-linked": "You are here through the other app's sign-in. Confirming needs this app's own password.",
+  "ai-settings.provider.this-app-only": "A provider of this app only",
   "ai-settings.provider.title": "Providers",
   "ai-settings.readiness.address-missing": "the provider \"{{provider}}\" of the default model \"{{model}}\" has no address. Enter it in the card \"Providers\" with the pencil icon.",
   "ai-settings.readiness.address-not-allowed": "the address of the provider \"{{provider}}\" (default model \"{{model}}\") is not allowed: a key is only sent over https or to the computer running {{appName}}. Change the address in the card \"Providers\" with the pencil icon.",

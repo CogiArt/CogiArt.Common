@@ -145,6 +145,7 @@
   "ai-settings.provider.state-off": "Fournisseur désactivé",
   "ai-settings.provider.state-on": "Fournisseur activé",
   "ai-settings.provider.step-up-linked": "Vous êtes ici grâce à la connexion de l'autre application. Pour confirmer, il faut le mot de passe propre à cette application.",
+  "ai-settings.provider.this-app-only": "Un fournisseur pour cette application seulement",
   "ai-settings.provider.title": "Fournisseurs",
   "ai-settings.readiness.address-missing": "le fournisseur « {{provider}} » du modèle par défaut « {{model}} » n'a pas d'adresse. Saisissez-la dans la carte « Fournisseurs » avec l'icône en forme de crayon.",
   "ai-settings.readiness.address-not-allowed": "l'adresse du fournisseur « {{provider}} » (modèle par défaut « {{model}} ») n'est pas autorisée : une clé n'est envoyée que via https ou à l'ordinateur où tourne {{appName}}. Modifiez l'adresse dans la carte « Fournisseurs » avec l'icône en forme de crayon.",

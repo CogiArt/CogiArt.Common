@@ -19,6 +19,9 @@
  * setup guide that may open now); never while the result dialog is still open. A confirmation (deleted) goes to KC_NOTIFIER.success when
  * the app offers one. Dialogs open through KC_DIALOG_OPENER.
  * Why the models of an imported provider could not be fetched stands below its address.
+ * While providers come from a linked source, the list shows the shared ones and those in use here (a stored key, the default model, or
+ * switched on without needing a key); the others stand, without a warning, in a closed part for a provider of this app only, which a
+ * search that finds one of them opens.
  * A shared provider (managed at a linked source) is read-only: no pencil, no trash, a note with the source's name that links to it,
  * and an unreadable key is plain text.
  * While the provider settings are locked (KcLlmOptions.ProviderSettingsLocked on the server), the card shows only the list and a note: no plus, no magnifier,
@@ -30,6 +33,7 @@
  * @param defaultProviderIds - The ids of the providers that own the default model
  * @param addTone - The plus is marked (attention) while the list is loaded and empty, so adding is the next step
  */
+import { NgTemplateOutlet } from '@angular/common';
 import { kcDisplayAddress } from '../../../core/address/kc-display-address.helper';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal } from '@angular/core';
 import { focusCardHeading } from '../../../core/focus/kc-focus-card-heading.helper';
@@ -67,7 +71,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 @Component({
   selector: 'kc-llm-providers-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
+  imports: [NgTemplateOutlet, KcListSearchComponent, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent],
   templateUrl: './kc-llm-providers-card.component.html',
   styleUrl: './kc-llm-providers-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -87,6 +91,9 @@ export class KcLlmProvidersCardComponent {
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly term = signal('');
   protected readonly shownProviders = computed(() => filterByName(this.page.providers(), this.term(), (entry) => entry.providerName));
+  private readonly connected = computed(() => this.page.managedSource() !== null || this.page.providers().some((entry) => entry.isShared));
+  protected readonly listedProviders = computed(() => this.shownProviders().filter((entry) => !this.connected() || this.inUse(entry)));
+  protected readonly otherProviders = computed(() => this.shownProviders().filter((entry) => this.connected() && !this.inUse(entry)));
   protected readonly addTone = computed<IconCommandTone>(() =>
     this.page.providers().length === 0 && !this.page.loading() && this.page.loadErrorKey() === null ? 'attention' : 'default',
   );
@@ -95,6 +102,16 @@ export class KcLlmProvidersCardComponent {
   );
 
   protected readonly managedAddress = safeWebAddress;
+
+  private inUse(provider: LlmProvider): boolean {
+    return (
+      provider.isShared ||
+      provider.hasApiKey ||
+      provider.keyUnreadable ||
+      (!provider.requiresApiKey && provider.isEnabled) ||
+      this.defaultProviderIds().has(provider.providerId)
+    );
+  }
 
   protected add(): void {
     this.actionErrorKey.set(null);
