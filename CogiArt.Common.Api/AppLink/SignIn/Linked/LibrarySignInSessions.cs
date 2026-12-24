@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -43,7 +44,7 @@ public sealed class LibrarySignInSessions(
         signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
 
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
-        (await owners.FindAsync(cancellationToken))?.PasswordHash;
+        (await owners.FindAsync(cancellationToken))?.CredentialVersion.ToString(CultureInfo.InvariantCulture);
 
     public bool AcceptsRestricted => true;
 
@@ -59,6 +60,11 @@ public sealed class LibrarySignInSessions(
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
+        if (!long.TryParse(ownerStamp, NumberStyles.None, CultureInfo.InvariantCulture, out var credentialVersion))
+        {
+            return null;
+        }
+
         var now = Now();
         var absolute = now.AddDays(OwnerSessionDefaults.AbsoluteDays);
         absolute = sourceEndsUtc < absolute ? sourceEndsUtc : absolute;
@@ -82,7 +88,7 @@ public sealed class LibrarySignInSessions(
             CreatedIp = device.Ip,
         };
         var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
-        return await sessions.AddAsync(session, ownerStamp, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
+        return await sessions.AddAsync(session, credentialVersion, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

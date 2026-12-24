@@ -100,7 +100,7 @@ public static class OwnerAccountEndpoints
         }
 
         if (!await owners.SavePasswordAsync(
-                context.Items[OwnProofGate.VerifiedPasswordHash] as string ?? owner.PasswordHash, hasher.Hash(input.NewPassword), time.GetUtcNow().UtcDateTime, session.Id))
+                OwnProofGate.CredentialVersionOf(context, owner), hasher.Hash(input.NewPassword), time.GetUtcNow().UtcDateTime, session.Id))
         {
             return Results.Conflict();
         }

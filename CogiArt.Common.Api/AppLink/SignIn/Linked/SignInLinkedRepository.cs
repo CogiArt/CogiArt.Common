@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.EntityFrameworkCore;
 
@@ -69,11 +70,17 @@ public sealed class SignInLinkedRepository<TContext>(TContext context) : ISignIn
         await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
         await EmergencyLinkLifecycle.LockOwnerAsync(context);
         // The session of an emergency link counts from the link on: the signal may be older than the session and newer than the link.
-        await context.Set<OwnerSession>()
+        var ended = await context.Set<OwnerSession>()
             .Where(session => session.RevokedUtc == null && (session.CreatedUtc <= createdUntilUtc
                 || (session.AuthMethod == OwnerAuthMethod.EmergencyLink
                     && context.Set<EmergencyLink>().Any(link => link.SessionId == session.Id && link.CreatedUtc <= createdUntilUtc))))
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, nowUtc), CancellationToken.None);
+        // The source repeats the signal with every answer: only one that ended something is new.
+        if (ended > 0)
+        {
+            await OwnerCredentials.RaiseAsync(context);
+        }
+
         await EmergencyLinkLifecycle.InvalidateOpenAsync(context, nowUtc, createdUntilUtc);
         await transaction.CommitAsync(CancellationToken.None);
     }

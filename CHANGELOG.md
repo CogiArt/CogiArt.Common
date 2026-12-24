@@ -4,6 +4,13 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
+  password, setting up or removing the authenticator and signing out everywhere. A sign-in opens a session only while the number it
+  was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
+  it to be active. Apps with the Auth area: add a migration (column `credential_version` in `owner_account`; existing rows get their
+  random start from its default). Breaking for apps that implement or call them: `IOwnerSessionRepository.AddAsync`,
+  `IOwnerAccountRepository.SavePasswordAsync`, `IOwnerSecondFactorRepository.EnableTotpAsync`, `DisableTotpAsync` and
+  `ReplaceRecoveryCodesAsync`, and `OwnerSessionIssuer.OpenAsync` take the number instead of the password hash.
 - **AppLink: an empty list of the source deletes nothing (behaviour change).** Until a linked app has taken over an AI provider
   of the source over the current connection, it keeps the providers it copied earlier, with their keys and its default model; one it
   refuses or that waits for the owner's consent does not count. `--link-to-house` and the source card say so in the four languages.

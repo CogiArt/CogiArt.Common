@@ -1949,6 +1949,10 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   `Hosting.OriginRuleCookieNames` by itself when the app declared that list (an empty list already counts every cookie).
 - **Owner id:** a single row `owner_account.id = 1` (`ICurrentOwnerId` default); with the MCP area on, `IMcpOwnerGate` is replaced by
   `AuthMcpOwnerGate` (active only while the owner row exists).
+- **Credential version (`owner_account.credential_version`):** a number with a random start per row, raised under the lock of the owner row
+  by a new password, setting up or removing the authenticator and signing out everywhere (not by new recovery codes or a rehash). A
+  sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
+  recovery codes also needs its own session to be active. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).

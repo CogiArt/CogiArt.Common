@@ -20,9 +20,10 @@ public interface IOwnerAccountRepository
 
     /// <summary>
     /// Stores a new password hash and revokes every other session and every paired device (Devices area), in one transaction; false, and
-    /// nothing changes, when the hash is no longer <paramref name="verifiedPasswordHash"/>.
+    /// nothing changes, when the credential version is no longer <paramref name="verifiedCredentialVersion"/> or the session
+    /// <paramref name="keptSessionId"/>, which makes the change, is not active any more.
     /// </summary>
-    Task<bool> SavePasswordAsync(string verifiedPasswordHash, string passwordHash, DateTime changedUtc, Guid keptSessionId);
+    Task<bool> SavePasswordAsync(long verifiedCredentialVersion, string passwordHash, DateTime changedUtc, Guid keptSessionId);
 
     /// <summary>Replaces the hash after a rehash, only while it is still <paramref name="verifiedPasswordHash"/>.</summary>
     Task<bool> SavePasswordHashAsync(string verifiedPasswordHash, string passwordHash);
