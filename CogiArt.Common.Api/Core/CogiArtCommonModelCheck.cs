@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Mcp.Tokens;
+using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Profile;
@@ -115,6 +116,16 @@ public static class CogiArtCommonModelCheck
         "The profile area is off (CogiArtCommonOptions.Profile.Enabled = false) but the app's model has the profile table: call " +
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Profile, or switch it on in the AddCogiArtCommon callback.";
 
+    public const string OwnerNoticesWithoutTablesMessage =
+        "The owner notices are on (CogiArtCommonOptions.OwnerNotices.Enabled = true) but the app's model has no table for them: pass " +
+        "CogiArtCommonAreas.OwnerNotices to ApplyCogiArtCommonConfigurations, or leave them off.";
+
+    public const string OwnerNoticesTablesWithoutAreaMessage =
+        "The owner notices are off (CogiArtCommonOptions.OwnerNotices.Enabled = false) but the app's model has the table for them: call " +
+        "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.OwnerNotices, or switch them on in the AddCogiArtCommon callback.";
+
+    private static readonly Type[] OwnerNoticesEntities = [typeof(OwnerNotice)];
+
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
 
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
@@ -147,11 +158,12 @@ public static class CogiArtCommonModelCheck
     /// <param name="appLinkSourceEnabled">The AppLink source switch</param>
     /// <param name="appLinkLinkedEnabled">The switch of the linked side of AppLink</param>
     /// <param name="signInOnlyEnabled">The switch of the sign-in-only side</param>
+    /// <param name="ownerNoticesEnabled">The switch of the owner notices</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
         bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
-        bool profileEnabled = false, bool signInOnlyEnabled = false)
+        bool profileEnabled = false, bool signInOnlyEnabled = false, bool ownerNoticesEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -178,6 +190,8 @@ public static class CogiArtCommonModelCheck
         }
 
         AddMismatch(mismatches, model, ProfileEntities, profileEnabled, ProfileWithoutTablesMessage, ProfileTablesWithoutAreaMessage);
+        AddMismatch(
+            mismatches, model, OwnerNoticesEntities, ownerNoticesEnabled, OwnerNoticesWithoutTablesMessage, OwnerNoticesTablesWithoutAreaMessage);
         return mismatches;
     }
 

@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Security notices kept by the library (optional, off by default).** `options.OwnerNotices.Enabled`, `CogiArtCommonAreas.OwnerNotices`,
+  `MapCogiArtCommonOwnerNotices` and `<kc-owner-notices />` keep the notices of `IOwnerSecurityNotices` in a table and show them until the
+  owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
+  `IOwnerSecurityNotices` leaves it off and changes nothing; with both the start fails.
 - **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
   five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
   other way round. Nothing to do for apps.

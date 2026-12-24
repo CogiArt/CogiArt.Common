@@ -1,0 +1,29 @@
+.notices {
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0 0 var(--spaceSm);
+  font-size: var(--fontSizeBase);
+}
+
+.list {
+  display: grid;
+  gap: var(--spaceMd);
+  margin: 0 0 var(--spaceMd);
+  padding: 0;
+  list-style: none;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+}
+
+.when {
+  font-size: var(--fontSizeLabel);
+}
+
+.further {
+  margin: 0 0 var(--spaceMd);
+}

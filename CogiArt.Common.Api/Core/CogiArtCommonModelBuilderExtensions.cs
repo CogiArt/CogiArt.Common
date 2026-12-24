@@ -7,6 +7,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Profile;
 using CogiArt.Common.Api.Speech;
@@ -95,6 +96,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.Profile))
         {
             ProfileModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.OwnerNotices))
+        {
+            OwnerNoticeModelConfiguration.Apply(modelBuilder);
         }
 
         return modelBuilder;
