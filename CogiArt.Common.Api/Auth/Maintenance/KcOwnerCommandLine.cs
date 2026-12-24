@@ -1,7 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.LocalApps;
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Auth.Setup;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Core;
@@ -32,6 +36,17 @@ public static class KcOwnerCommandLine
     public const string WayBackSwitch = "--way-back";
     public const string HouseSettingOn = "house-setting=on";
     public const string HouseSettingOff = "house-setting=off";
+    public const string AskHouseSwitch = "--ask-house";
+    public const string OwnerNone = "owner=none";
+    public const string OwnerOwn = "owner=own";
+    public const string OwnerHouse = "owner=house";
+    public const string HouseLinkPaired = "house-link=paired";
+    public const string HouseLinkNone = "house-link=none";
+    public const string AppNameKey = "app-name=";
+    public const string HouseAnswerNone = "house-answer=none";
+    public const string HouseAnswerHolds = "house-answer=holds";
+    public const string HouseAnswerEnded = "house-answer=ended";
+    public const string HouseAnswerUnreachable = "house-answer=unreachable";
     public const int NotReadyExitCode = 4;
     public const int NoSuchSideExitCode = 9;
 
@@ -93,7 +108,9 @@ public static class KcOwnerCommandLine
             var atHouse = await SignsInAtHouseAsync(services, common);
             if (args.Length <= ConfirmIndex || !string.Equals(args[ConfirmIndex], ConfirmSwitch, StringComparison.Ordinal))
             {
-                var exists = await reset.OwnerExistsAsync(CancellationToken.None);
+                var origin = await reset.OwnerOriginAsync(CancellationToken.None);
+                var exists = origin != OwnerOrigin.None;
+                await output.WriteLineAsync(OwnerLine(origin));
                 await output.WriteLineAsync((exists, atHouse) switch
                 {
                     (_, true) => $"The owner signs in at the house. Run again with {ResetSwitch} {ConfirmSwitch} to remove every session, every MCP token and every link and to lift every lock; the app stays closed until it is connected to the house again.",
@@ -160,6 +177,8 @@ public static class KcOwnerCommandLine
                 return NotReadyExitCode;
             }
 
+            await SayStateAsync(
+                scope.ServiceProvider, reset, common, args.Skip(ConfirmIndex).Contains(AskHouseSwitch, StringComparer.Ordinal), output);
             if (!common.Auth.SignInAtHouse && !await reset.HasHouseTraceAsync(CancellationToken.None)
                 && await reset.OwnerExistsAsync(CancellationToken.None))
             {
@@ -193,6 +212,34 @@ public static class KcOwnerCommandLine
             return FailedExitCode;
         }
     }
+
+    // Read by the server script that joins an app to its house. Only with the switch is the house asked: the way back works without it.
+    private static async Task SayStateAsync(
+        IServiceProvider services, IOwnerReset reset, CogiArtCommonOptions common, bool askHouse, TextWriter output)
+    {
+        var none = CancellationToken.None;
+        var pairing = services.GetService<AppLinkPairingService>();
+        await output.WriteLineAsync(OwnerLine(await reset.OwnerOriginAsync(none)));
+        await output.WriteLineAsync(pairing is not null && await pairing.IsPairedAsync(none) ? HouseLinkPaired : HouseLinkNone);
+        await output.WriteLineAsync(AppNameKey + TextSanitizer.CleanName(common.AppLink.AppName, AppLinkLimits.NameLength));
+        if (askHouse)
+        {
+            await output.WriteLineAsync((pairing is null ? AppLinkHouseAnswer.None : await pairing.AskNowAsync(none)) switch
+            {
+                AppLinkHouseAnswer.Holds => HouseAnswerHolds,
+                AppLinkHouseAnswer.Ended => HouseAnswerEnded,
+                AppLinkHouseAnswer.Unreachable => HouseAnswerUnreachable,
+                _ => HouseAnswerNone,
+            });
+        }
+    }
+
+    private static string OwnerLine(OwnerOrigin origin) => origin switch
+    {
+        OwnerOrigin.Own => OwnerOwn,
+        OwnerOrigin.House => OwnerHouse,
+        _ => OwnerNone,
+    };
 
     // A database that cannot be read leaves the setting to speak; the command after this one reports the failure.
     private static async Task<bool> SignsInAtHouseAsync(IServiceProvider services, CogiArtCommonOptions common)

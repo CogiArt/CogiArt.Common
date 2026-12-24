@@ -651,6 +651,65 @@ public sealed class SignInLinkedTests
     }
 
     [Test]
+    public async Task The_state_for_root_tells_a_new_app_an_own_owner_and_a_paired_app_apart()
+    {
+        // Linked on the web page, with a password of its own: not paired by root.
+        (await StateAsync(_linked, ask: false)).ShouldBe(
+            [KcOwnerCommandLine.HouseSettingOff, KcOwnerCommandLine.OwnerOwn, KcOwnerCommandLine.HouseLinkNone, AppNameLine]);
+        await _linked.DisposeAsync();
+        await TestDatabase.ResetAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+
+        (await StateAsync(_linked, ask: true)).ShouldBe(
+            [KcOwnerCommandLine.HouseSettingOn, KcOwnerCommandLine.OwnerNone, KcOwnerCommandLine.HouseLinkNone, AppNameLine,
+                KcOwnerCommandLine.HouseAnswerNone]);
+    }
+
+    [Test]
+    public async Task The_state_for_root_asks_the_house_only_when_told_and_changes_nothing()
+    {
+        await PairShouldEndAsync(await OfferedCodeAsync("http://127.0.0.1:5100"), AppLinkPairingOutcome.Paired);
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+
+        (await StateAsync(_linked, ask: false)).ShouldContain(KcOwnerCommandLine.HouseLinkPaired);
+        calls.ShouldBe(0);
+        (await StateAsync(_linked, ask: true)).ShouldContain(KcOwnerCommandLine.HouseAnswerHolds);
+
+        _wire.Before = _ => throw new HttpRequestException();
+        (await StateAsync(_linked, ask: true)).ShouldContain(KcOwnerCommandLine.HouseAnswerUnreachable);
+
+        _wire.Before = _ => Task.CompletedTask;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>().RevokeAllAsync(CancellationToken.None);
+        }
+
+        var ended = await StateAsync(_linked, ask: true);
+        ended.ShouldContain(KcOwnerCommandLine.HouseLinkPaired);
+        ended.ShouldContain(KcOwnerCommandLine.HouseAnswerEnded);
+    }
+
+    private const string AppNameLine = KcOwnerCommandLine.AppNameKey + AppLinkLinkedHost.AppName;
+
+    private static async Task<IReadOnlyList<string>> StateAsync(AuthTestHost app, bool ask)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        string[] args = ask ? [KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.AskHouseSwitch] : [KcOwnerCommandLine.WayBackSwitch];
+        (await KcOwnerCommandLine.RunAsync(app.App.Services, args, output, error))
+            .ShouldBe(KcOwnerCommandLine.SucceededExitCode, error.ToString());
+        return output.ToString().Split('\n').Select(line => line.Trim())
+            .Where(line => line.Contains('=', StringComparison.Ordinal) && !line.Contains(' ', StringComparison.Ordinal)
+                || line.StartsWith(KcOwnerCommandLine.AppNameKey, StringComparison.Ordinal))
+            .ToList();
+    }
+
+    [Test]
     public async Task The_way_back_leads_out_of_a_new_installation_that_was_never_paired()
     {
         await using var fresh = await StartLinkedAsync(atHouseOnServer: true);
