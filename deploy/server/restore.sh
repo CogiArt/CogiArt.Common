@@ -170,6 +170,7 @@ fi
 
 trap '' HUP PIPE
 stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
+current_unit || die "systemd could not reload $UNIT; nothing was changed."
 change "stop $UNIT"
 stopped=1
 systemctl stop "$UNIT"

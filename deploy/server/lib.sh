@@ -39,11 +39,12 @@ interrupted() { # <exit code>
   stop_commands $LOCKED_APPS || echo "A command of $LOCKED_APPS could not be stopped." >&2 || true
   exit "$1"
 }
+# INT and TERM alone: a script that has begun to ignore a lost terminal keeps ignoring it.
 watch_interrupt() {
-  trap 'interrupted 129' HUP
   trap 'interrupted 130' INT
   trap 'interrupted 143' TERM
 }
+trap 'interrupted 129' HUP
 watch_interrupt
 note() { echo "note: $*" || true; }
 # say: a message on the way back; an output that is gone must not stop it.
@@ -532,6 +533,11 @@ restore_dump() { # <database> <dump>
     && as_app "${load[@]}" --use-list="$list" < "$2" || status=1
   rm -f -- "$list"
   return "$status"
+}
+
+# A unit file changed without a reload leaves systemd with the old unit, which may not know the mark that keeps a service closed.
+current_unit() {
+  [[ "$(systemctl show -p NeedDaemonReload --value "$UNIT" 2>/dev/null)" != yes ]] || systemctl daemon-reload
 }
 
 database_exists() { [[ "$(pg -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == 1 ]]; }

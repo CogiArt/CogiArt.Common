@@ -622,6 +622,29 @@ kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
 env_drop kcbeta House__SignIn
 sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
 
+# Checked to the end of the run, so one run shows every case that does not hold.
+gaps=""
+gap() { echo "DOES NOT HOLD: $*" >&2; gaps+="$*; "; }
+healthy_alpha() { for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || return 0; sleep 1; done; return 1; }
+# interrupt_at <verb> <command...>: the command of kcalpha with that verb hangs; then Ctrl-C reaches the script and its children.
+interrupt_at() {
+  rm -f /var/lib/kcalpha/hanging
+  env_line kcalpha "Test__Hang=$1"
+  set -m
+  KC_COMMAND_SECONDS=40 "${@:2}" > "$out/interrupt.log" 2>&1 &
+  local job=$!
+  set +m
+  for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
+  [[ -s /var/lib/kcalpha/hanging ]] || { cat "$out/interrupt.log" >&2; fail "$1 was not reached"; }
+  env_drop kcalpha Test__Hang
+  kill -INT -- "-$job"
+  wait "$job" || true
+  ! systemctl is-active --quiet "$(cat /var/lib/kcalpha/hanging)" \
+    && [[ "$(systemctl show -p ActiveState --value "$(cat /var/lib/kcalpha/hanging)")" != activating ]] \
+    || gap "the command $1 goes on after its script was interrupted"
+  systemctl stop "$(cat /var/lib/kcalpha/hanging)" 2>/dev/null || true
+}
+
 step "the move of a sign-in: --check says ready and changes nothing"
 [[ ! -e /usr/local/sbin/kcalpha-move-sign-in && -x /usr/local/sbin/kcbeta-move-sign-in ]] || fail "the command is not where it belongs"
 pair > "$out/move-pair.log" 2>&1 || { cat "$out/move-pair.log" >&2; fail "pairing before the move"; }
@@ -660,6 +683,10 @@ grep -q '^Ready: ' "$out/move.log" || fail "the dry run does not say ready"
 ! grep -q '^change: ' "$out/move.log" || fail "the dry run changed something"
 expect "$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)" "$before" "backups and services after the dry run"
 not_begun "after the dry run"
+
+step "an interrupted move leaves no command of the house running"
+interrupt_at owner-import-check kcbeta-move-sign-in
+not_begun "after an interrupted move"
 
 step "the move refuses before it begins"
 for side in kcbeta kcalpha; do
@@ -976,29 +1003,6 @@ start_afresh
 sql kcbeta "DELETE FROM house_link; DELETE FROM app_owner"
 sql kcalpha "DELETE FROM app_link"
 
-# Checked to the end of the run, so one run shows every case that does not hold.
-gaps=""
-gap() { echo "DOES NOT HOLD: $*" >&2; gaps+="$*; "; }
-healthy_alpha() { for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || return 0; sleep 1; done; return 1; }
-# interrupt_at <verb> <command...>: the command of kcalpha with that verb hangs; then Ctrl-C reaches the script and its children.
-interrupt_at() {
-  rm -f /var/lib/kcalpha/hanging
-  env_line kcalpha "Test__Hang=$1"
-  set -m
-  KC_COMMAND_SECONDS=40 "${@:2}" > "$out/interrupt.log" 2>&1 &
-  local job=$!
-  set +m
-  for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
-  [[ -s /var/lib/kcalpha/hanging ]] || { cat "$out/interrupt.log" >&2; fail "$1 was not reached"; }
-  env_drop kcalpha Test__Hang
-  kill -INT -- "-$job"
-  wait "$job" || true
-  ! systemctl is-active --quiet "$(cat /var/lib/kcalpha/hanging)" \
-    && [[ "$(systemctl show -p ActiveState --value "$(cat /var/lib/kcalpha/hanging)")" != activating ]] \
-    || gap "the command $1 goes on after its script was interrupted"
-  systemctl stop "$(cat /var/lib/kcalpha/hanging)" 2>/dev/null || true
-}
-
 step "an interrupted install and an interrupted way back leave no command running"
 installed="$(readlink -f /opt/kcalpha/current)"
 release kcalpha interrupted "$v2"
@@ -1050,6 +1054,24 @@ grep -q 'with the database as before the install' "$out/lost.log" || gap "a brok
 systemctl start kcalpha
 healthy_alpha || fail "the app after a broken release with a lost answer"
 rm -rf /var/backups/kc/kcalpha/.rollback-*
+
+step "a unit file changed without a reload is read again before a restore relies on it"
+unit=/etc/systemd/system/kcalpha.service
+cp -p "$unit" "$out/unit.aside"
+sed -i '/^ConditionPathExists=/d' "$unit"
+systemctl daemon-reload
+cp -p "$out/unit.aside" "$unit"
+touch "$unit"
+expect "$(systemctl show -p NeedDaemonReload --value kcalpha.service)" yes "systemd sees the changed file"
+# As loaded, the unit starts beside the mark.
+echo " issued" > /etc/kcalpha/restore-unfinished
+systemctl restart kcalpha
+systemctl is-active --quiet kcalpha.service || fail "the loaded unit already knew the mark: the case proves nothing"
+rm -f /etc/kcalpha/restore-unfinished
+sleep 1
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with a unit that was not reloaded"; }
+expect "$(systemctl show -p NeedDaemonReload --value kcalpha.service)" no "the unit after the restore"
+healthy_alpha || fail "the app after that restore"
 
 step "no backup counts while a restore is unfinished"
 echo " issued" > /etc/kcalpha/restore-unfinished

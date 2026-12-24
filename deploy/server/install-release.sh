@@ -229,6 +229,7 @@ if [[ -n "$previous" ]]; then
 fi
 
 stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was switched."
+current_unit || die "systemd could not reload $UNIT; nothing was switched."
 switched=1
 switch_release "$target"
 settle_restore || die "$name could not end the access to and from other apps that a restore brought back."
