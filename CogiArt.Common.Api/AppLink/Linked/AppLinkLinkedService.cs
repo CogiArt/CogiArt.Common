@@ -102,7 +102,8 @@ public sealed class AppLinkLinkedService(
     public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {
         var code = AppLinkCode.Parse(codeText);
-        if (code is null)
+        if (code is null || (options.Value.Hosting.IsServer
+            && !code.Address.StartsWith(Uri.UriSchemeHttps + Uri.SchemeDelimiter, StringComparison.Ordinal)))
         {
             return AppLinkOutcome.CodeNotValid;
         }

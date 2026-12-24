@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CogiArt.Common.Api.AppLink.Linked;
@@ -19,6 +21,7 @@ internal static class AppLinkHttpClientSetup
                 client.MaxResponseContentBufferSize = AppLinkLimits.MaxLinkResponseBytes;
             })
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, UseCookies = false })
+            .AddHttpMessageHandler(provider => new AppLinkServerHttpsHandler(provider.GetRequiredService<IOptions<CogiArtCommonOptions>>()))
             .RemoveAllLoggers();
         return services;
     }

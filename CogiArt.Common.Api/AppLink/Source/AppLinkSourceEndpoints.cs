@@ -188,7 +188,7 @@ public static class AppLinkSourceEndpoints
             return refusal!;
         }
 
-        var outcome = await service.ExchangeAsync(input, cancellationToken);
+        var outcome = await service.ExchangeAsync(input, KcThisServerRequest.Is(request.HttpContext), cancellationToken);
         if (outcome is null)
         {
             brake.RegisterFailure(clientKey, wellFormed: true);

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink.Protocol;
 
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
@@ -63,6 +64,21 @@ public sealed class KcAppLinkOptions
         "The linked side of AppLink is off: set options.AppLink.LinkedEnabled = true in the AddCogiArtCommon callback.";
 
     /// <summary>This app is a source: it hands its AI providers to linked apps.</summary>
+    public const string InvalidReturnOriginMessage =
+        "CogiArtCommonOptions.AppLink.ReturnOrigin must be the origin a browser reaches this app at: https, or http to this computer, without a path.";
+
+    /// <summary>
+    /// Where the browser comes back to after the house: the origin of this app, from the installation settings. In the server mode
+    /// the public origin stands in; without a value the app cannot be paired.
+    /// </summary>
+    public string? ReturnOrigin { get; set; }
+
+    internal string? ReturnOriginFor(KcHostingOptions hosting) =>
+        AppLinkReturnOrigin.Normalize(
+            string.IsNullOrWhiteSpace(ReturnOrigin) && hosting.IsServer ? hosting.NormalizedPublicOrigin : ReturnOrigin);
+
+    internal bool IsReturnOriginValid() => string.IsNullOrWhiteSpace(ReturnOrigin) || AppLinkReturnOrigin.Normalize(ReturnOrigin) is not null;
+
     public bool SourceEnabled { get; set; }
 
     /// <summary>This app can be linked to a source and pull its AI providers.</summary>

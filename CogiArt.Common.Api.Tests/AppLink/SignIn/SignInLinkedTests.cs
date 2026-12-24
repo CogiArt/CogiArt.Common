@@ -140,7 +140,9 @@ public sealed class SignInLinkedTests
             await context.Set<OwnerAccount>().ExecuteDeleteAsync();
             await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(_time.GetUtcNow().UtcDateTime);
             await context.Set<AppLinkSource>()
-                .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, row => row.LinkId));
+                .ExecuteUpdateAsync(set => set.SetProperty(row => row.SameServerLinkId, row => row.LinkId)
+                    // In the server mode the source is reached by https only.
+                    .SetProperty(row => row.SourceAddress, row => row.SourceAddress.Replace("http://", "https://")));
         });
 
         var cookie = await SignInAsync();

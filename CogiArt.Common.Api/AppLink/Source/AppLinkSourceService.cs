@@ -77,16 +77,7 @@ public sealed class AppLinkSourceService(
         var now = Now();
         await PurgeAsync(now, cancellationToken);
         var code = AppLinkCode.Create(options.Value.AppLink.SourceAddress);
-        var client = new AppLinkClient
-        {
-            Id = Guid.NewGuid(),
-            State = AppLinkClientState.Waiting,
-            CodeHash = AppLinkCrypto.CodeHash(code.Secret),
-            ProtectedCodeSecret = protector.Protect(code.Secret),
-            CodeExpiresUtc = now + AppLinkLimits.CodeLifetime,
-            AllowedSections = granted,
-            CreatedUtc = now,
-        };
+        var client = WaitingClient(code, now, granted);
         using (await gate.EnterAsync(cancellationToken))
         {
             await repository.ReplaceWaitingAsync(client, cancellationToken);
@@ -101,7 +92,76 @@ public sealed class AppLinkSourceService(
     }
 
     /// <returns>Null for every refusal (unknown, used or expired code, wrong proof, bad key), so a caller learns nothing</returns>
-    public async Task<AppLinkExchangeOutcome?> ExchangeAsync(AppLinkExchangeRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// The code of a pairing root does on this machine: bound to one app name and to the origin the browser comes back to, with every
+    /// section and the sign-in. No route calls it.
+    /// </summary>
+    /// <returns>The outcome and, when created, the code</returns>
+    public async Task<(AppLinkPairingOfferOutcome Outcome, AppLinkCodeCreated? Created)> OfferPairingAsync(
+        string appName, string returnOrigin, CancellationToken cancellationToken)
+    {
+        var name = TextSanitizer.CleanName(appName, AppLinkLimits.NameLength);
+        if (name.Length == 0)
+        {
+            return (AppLinkPairingOfferOutcome.InvalidName, null);
+        }
+
+        var origin = AppLinkReturnOrigin.Normalize(returnOrigin);
+        if (origin is null || origin == AppLinkReturnOrigin.Normalize(OriginOf(options.Value.AppLink.SourceAddress))
+            || origin == AppLinkReturnOrigin.Normalize(options.Value.Hosting.NormalizedPublicOrigin))
+        {
+            return (AppLinkPairingOfferOutcome.InvalidReturnOrigin, null);
+        }
+
+        if (await reader.IsLockedAsync(cancellationToken) || await upstream.IsLinkedAsync(cancellationToken))
+        {
+            return (AppLinkPairingOfferOutcome.Unavailable, null);
+        }
+
+        var now = Now();
+        await PurgeAsync(now, cancellationToken);
+        var code = AppLinkCode.Create(options.Value.AppLink.SourceAddress);
+        var offered = sections.Select(source => source.Section).ToList();
+        var client = WaitingClient(
+            code, now, AppLinkSections.WithSignIn(AppLinkSections.Grant([AppLinkProtocol.AiProvidersSection, .. offered], offered)!));
+        client.PairingAppName = name;
+        client.ReturnOrigin = origin;
+        client.PairedByRoot = true;
+        using (await gate.EnterAsync(cancellationToken))
+        {
+            var others = await repository.ListAsync(cancellationToken);
+            if (others.Any(other => other.State == AppLinkClientState.Active && other.ReturnOrigin == origin
+                    && !string.Equals(other.PairingAppName, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                return (AppLinkPairingOfferOutcome.ReturnOriginTaken, null);
+            }
+
+            await repository.ReplaceWaitingAsync(client, cancellationToken);
+        }
+
+        logger.LogInformation("A pairing was offered for link {LinkId}", client.Id);
+        return (AppLinkPairingOfferOutcome.Created, new AppLinkCodeCreated
+        {
+            Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc!.Value,
+        });
+    }
+
+    private static string? OriginOf(string address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri.GetLeftPart(UriPartial.Authority) : null;
+
+    private AppLinkClient WaitingClient(AppLinkCode code, DateTime now, string granted) => new()
+    {
+        Id = Guid.NewGuid(),
+        State = AppLinkClientState.Waiting,
+        CodeHash = AppLinkCrypto.CodeHash(code.Secret),
+        ProtectedCodeSecret = protector.Protect(code.Secret),
+        CodeExpiresUtc = now + AppLinkLimits.CodeLifetime,
+        AllowedSections = granted,
+        CreatedUtc = now,
+    };
+
+    public async Task<AppLinkExchangeOutcome?> ExchangeAsync(
+        AppLinkExchangeRequest request, bool fromThisServer, CancellationToken cancellationToken)
     {
         var appName = TextSanitizer.CleanName(request.AppName, AppLinkLimits.NameLength);
         if (appName.Length == 0 || !Base64Url.IsValid(request.PublicKey) || !Base64Url.IsValid(request.Proof))
@@ -112,7 +172,8 @@ public sealed class AppLinkSourceService(
         var now = Now();
         var client = await repository.FindWaitingAsync(request.CodeHash, now, cancellationToken);
         var secret = protector.Unprotect(client?.ProtectedCodeSecret);
-        if (client is null || secret is null)
+        if (client is null || secret is null || (client.PairedByRoot && (!fromThisServer
+                || !string.Equals(client.PairingAppName, appName, StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }
@@ -138,6 +199,11 @@ public sealed class AppLinkSourceService(
             return null;
         }
 
+        if (client.PairedByRoot)
+        {
+            await RevokeEarlierPairingsAsync(client, now, cancellationToken);
+        }
+
         var answer = new AppLinkExchangeAnswer { LinkId = client.Id, Token = token.PlainKey, SourceName = options.Value.AppLink.SourceName };
         var sealedAnswer = AppLinkCrypto.Seal(
             AppLinkCrypto.ExchangeAnswerKey(linkKey), JsonSerializer.SerializeToUtf8Bytes(answer, AppLinkJson.Options),
@@ -159,6 +225,19 @@ public sealed class AppLinkSourceService(
     /// <param name="requestNumber">The fresh number of this request</param>
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
+    // Pair again: the app holds one link, so no second token of an earlier one stays alive.
+    private async Task RevokeEarlierPairingsAsync(AppLinkClient paired, DateTime now, CancellationToken cancellationToken)
+    {
+        foreach (var earlier in await repository.ListAsync(cancellationToken))
+        {
+            if (earlier.Id != paired.Id && earlier.State == AppLinkClientState.Active
+                && string.Equals(earlier.PairingAppName, paired.PairingAppName, StringComparison.OrdinalIgnoreCase))
+            {
+                await repository.RevokeAsync(earlier.Id, now, cancellationToken);
+            }
+        }
+    }
+
     public Task<AppLinkSealedResponse?> FetchAiProvidersAsync(
         Guid linkId, byte[] requestNumber, string? contentTag, string? sameMachineId, CancellationToken cancellationToken) =>
         AnswerAsync(
