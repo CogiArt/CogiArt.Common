@@ -37,11 +37,12 @@ public static class KcKeyRingCheck
 
     public const string RoundTripPurpose = "CogiArt.Common.Hosting.KeyRingCheck";
     public const string RoundTripProblem =
-        "The Data Protection key ring failed the start check (every unexpired key in the repository must be decrypted, at least one when all have expired, then a protect/unprotect round trip; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
+        "The Data Protection key ring failed the start check (every unexpired key in the repository must be decrypted, the most recently created one when all have expired, then a protect/unprotect round trip; for example a key ring certificate without its private key, or a key the app cannot decrypt); nothing the app protects could be read back.";
 
     private const int RoundTripProbeBytes = 32;
     private const string KeyElement = "key";
     private const string ExpirationDateElement = "expirationDate";
+    private const string CreationDateElement = "creationDate";
     private const string EncryptedSecretName = "encryptedSecret";
     private const string DecryptorTypeAttribute = "decryptorType";
     private const string EncryptorProbeElement = "probe";
@@ -105,7 +106,8 @@ public static class KcKeyRingCheck
 
     /// <summary>
     /// Reads the repository without writing to it. Every key that has not expired must be decryptable by the decryptor it names
-    /// (a key without a readable expiration date counts as unexpired); when all keys have expired, at least one of them must be.
+    /// (a key without a readable expiration date counts as unexpired); when all keys have expired, the most recently created one
+    /// must be.
     /// The app's encryptor and its decryptor must also round-trip a value in memory, which covers an empty ring: a certificate
     /// without its private key is found before the first key is written.
     /// </summary>
@@ -124,11 +126,11 @@ public static class KcKeyRingCheck
                 Decrypt(secret, services);
             }
 
-            var unreadable = expired.Count(key => !IsReadable(key, services));
+            var unreadable = expired.Where(key => !IsReadable(key, services)).ToList();
             var onlyExpired = keys.Count > 0 && expired.Count == keys.Count;
-            return keys.Count > 0 && unreadable == keys.Count
-                ? new KcStoredKeyRead([RoundTripProblem], unreadable, onlyExpired)
-                : new KcStoredKeyRead([], unreadable, onlyExpired);
+            return onlyExpired && unreadable.Contains(keys.MaxBy(Created)!)
+                ? new KcStoredKeyRead([RoundTripProblem], unreadable.Count, onlyExpired)
+                : new KcStoredKeyRead([], unreadable.Count, onlyExpired);
         }
         catch (Exception exception) when (IsKeyRingFailure(exception))
         {
@@ -246,6 +248,15 @@ public static class KcKeyRingCheck
             DateTimeStyles.None,
             out var expires)
         && expires <= now;
+
+    private static DateTimeOffset Created(XElement key) =>
+        DateTimeOffset.TryParse(
+            key.Elements().FirstOrDefault(child => child.Name.LocalName == CreationDateElement)?.Value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out var created)
+            ? created
+            : DateTimeOffset.MinValue;
 
     private static bool IsReadable(XElement key, IServiceProvider services)
     {

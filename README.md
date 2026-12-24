@@ -1669,14 +1669,14 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
   first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every unexpired key of the folder
-  must be decryptable, and when all keys have expired at least one of them must be (expired keys that cannot be read beside enough
-  readable ones only log a warning with their number). Only when this and every other start check before the port is bound pass, the
+  must be decryptable, and when all keys have expired the most recently created one must be (other expired keys that cannot be read
+  only log a warning with their number). Only when this and every other start check before the port is bound pass, the
   start protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`; it creates a key when the ring has no usable
   one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
   cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
   `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
   The commands of the app's command line run on a host that is never started: in the server mode each of them applies the same
-  read-only checks first and does not run when they find a problem;
+  read-only checks first and does not run when they find a problem.
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
