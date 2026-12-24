@@ -110,6 +110,7 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcMcpOptions.SingleOwnerNotConfirmedMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreOriginsValid(), KcMcpOptions.InvalidOriginMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.AreScopesValid(), KcMcpOptions.InvalidScopeMessage)
+            .Validate(value => !value.Mcp.Enabled || value.Mcp.AreAppPartnersValid(), KcMcpOptions.InvalidAppPartnerMessage)
             .Validate(value => !value.Mcp.Enabled || value.Mcp.IsUntrustedContentNoticeValid(), KcMcpOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.Hosting.Mode == hostingMode, KcHostingOptions.ModeOutsideCallbackMessage)
             .Validate(value => value.Auth.Enabled == authEnabled, KcAuthOptions.EnabledOutsideCallbackMessage)

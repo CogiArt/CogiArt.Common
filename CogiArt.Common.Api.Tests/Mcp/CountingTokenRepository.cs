@@ -22,6 +22,15 @@ internal sealed class CountingTokenRepository(IMcpTokenRepository inner, Countin
         return inner.FindActiveByHashAsync(tokenHash, nowUtc, cancellationToken);
     }
 
+    public Task<McpAccessToken?> FindIssuedForAsync(string issuedFor, CancellationToken cancellationToken) =>
+        inner.FindIssuedForAsync(issuedFor, cancellationToken);
+
+    public Task<McpAppTokenIssue> IssueForAppAsync(
+        McpAccessToken token, bool again, int maxActive, DateTime nowUtc, CancellationToken cancellationToken) =>
+        inner.IssueForAppAsync(token, again, maxActive, nowUtc, cancellationToken);
+
+    public Task DenyAppAsync(McpAccessToken revoked, CancellationToken cancellationToken) => inner.DenyAppAsync(revoked, cancellationToken);
+
     public Task<bool> OfferRenewalAsync(
         Guid id, string issuedFor, string? scope, string renewalHash, string renewalSuffix, DateTime renewalExpiresUtc, DateTime nowUtc,
         CancellationToken cancellationToken) =>

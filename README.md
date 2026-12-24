@@ -1231,6 +1231,15 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
   It answers null, and changes nothing, unless the row is active, issued for exactly this app and has exactly this scope; a token the
   owner created is never renewed. A revocation ends both secrets. The 365 days of `TokenLifetimeDays` are a limit per secret, not per
   row. The list carries `IssuedFor` and `RenewedUtc`. There is no route for it.
+  **Command for a setup:** the app names its partners in `o.Mcp.AppPartners = [new KcMcpAppPartner("partner", "Partner app", "masked")]`
+  (key, label, the one scope; a scope of `ConfirmScopes` stops the start) and calls, after `builder.Build()`,
+  `if (KcAppTokenCommandLine.IsRequested(args)) return await KcAppTokenCommandLine.RunAsync(app.Services, args, Console.Out, Console.Error);`.
+  `--app-token issue <app>` issues (90 days), `renew <app>` makes a new secret, `deny <app>` writes the owner's lasting no (or revokes),
+  `status <app>` prints state, id, last four characters and end. A secret is written **only into a pipe** (Windows and Linux; a
+  terminal, a file and a service journal are refused) as one line `cogiart-app-token:{…}`; messages for people go to the error stream.
+  After a no or a revocation only `issue <app> --again` issues, with a new id; set it only after a new yes of the user. An expired token
+  with the same scope is filled anew in its row and keeps its id. The owner reset keeps these rows, revoked. Exit codes: 0 done, 1 failed,
+  2 wrong use or unknown app, 3 a new yes is needed, 4 already active (use `renew`), 5 nothing to renew.
 - **Disabled or deleted owners (`IMcpOwnerGate`):** a token keeps working until it expires (up to `TokenLifetimeDays`) unless the
   app says otherwise. An app that can disable or delete a user **must** do at least one of: register its own
   `IMcpOwnerGate.IsOwnerActiveAsync(ownerId, ct)` before `AddCogiArtCommon` (scoped; asked at every sign-in and by
