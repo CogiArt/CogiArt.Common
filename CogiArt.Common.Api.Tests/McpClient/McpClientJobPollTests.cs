@@ -155,7 +155,9 @@ public class McpClientJobPollTests
             (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
         }
 
-        (await run.PollJobAsync(ReadKey, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.CallBudgetExceeded);
+        var refused = await run.PollJobAsync(ReadKey, CancellationToken.None);
+        refused.Outcome.ShouldBe(McpClientCallOutcome.CallBudgetExceeded);
+        refused.Text.ShouldBe(McpClientCallTexts.JobPollBudgetExceeded);
         run.CallsLeft.ShouldBe(callsLeft);
     }
 

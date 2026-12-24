@@ -2,6 +2,7 @@
 
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.McpClient.Remote;
 using CogiArt.Common.Api.McpClient.Service;
@@ -282,7 +283,8 @@ public sealed class McpClientRun
 
         if (job is null)
         {
-            return await RefuseAsync(refusal!.Value, McpClientAuditKind.JobPolled, connection, tool.Name);
+            var refused = await RefuseAsync(refusal!.Value, McpClientAuditKind.JobPolled, connection, tool.Name);
+            return refusal == McpClientCallOutcome.CallBudgetExceeded ? refused with { Text = McpClientCallTexts.JobPollBudgetExceeded } : refused;
         }
 
         var values = new JsonObject { [McpClientJobProtocol.JobIdKey] = job.JobId.ToString("D") };
@@ -510,10 +512,26 @@ public sealed class McpClientRun
         int requestBytes,
         int durationMs, IReadOnlyList<string> tokens)
     {
-        var frame = McpClientSecretScan.Redact(
-            McpClientResultFrame.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
-        var text = frame.ToJsonString();
+        JsonObject frame;
+        string text;
+        Guid? job;
         var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
+        // The call has been sent: whatever the other app's answer does here, it must not get past the log.
+        try
+        {
+            frame = McpClientSecretScan.Redact(
+                _services.Framer.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
+            text = frame.ToJsonString();
+            job = outcome == McpClientCallOutcome.Ok ? McpClientJobReader.Working(frame) : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _services.Logger.LogWarning(
+                "The answer of a tool call in run {RunId} could not be processed ({Failure})", _state.Id, exception.GetType().Name);
+            var failed = tool.AcceptedReadOnlyHint != true ? McpClientCallOutcome.OutcomeUnknown : McpClientCallOutcome.ProtocolError;
+            return await FailedAsync(kind, connection, tool, failed, durationMs, argumentsHmac, requestBytes);
+        }
+
         await AuditAsync(
             kind, connection, tool.Name, outcome, tool.Policy, durationMs, requestBytes, Encoding.UTF8.GetByteCount(text), argumentsHmac,
             await _services.Hmac.OfAsync(text));
@@ -523,7 +541,7 @@ public sealed class McpClientRun
                 && Guid.TryParse(values[McpClientJobProtocol.JobIdKey]?.GetValue<string>(), out var jobId)
                     ? jobId
                     : (Guid?)null;
-            KeepJob(connection, McpClientJobReader.Working(frame), asked);
+            KeepJob(connection, job, asked);
         }
 
         return new McpClientCallResult(outcome, frame, null, McpClientCallTexts.Of(outcome));

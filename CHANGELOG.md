@@ -17,6 +17,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   minutes per job. Questions have their own budget, `McpClient.MaxJobPollsPerRun` (default and most 120, an app can only lower it),
   one count per run for all jobs; they take no tool call. An answer to a question can end its job, never start or renew one.
   Apps give the model only the last answer of a job, not the ones in between. New outcomes `PollNotAllowed`, `NoRunningJob`, audit kind `JobPolled`.
+- **McpClient: `NoRunningJob` does not mean finished.** It only says that there is nothing to ask about. Report success only when
+  the last answer says so in so many words.
+- **McpClient: nothing in an answer gets past the log.** A result without content or with empty entries is taken as cut off. Any
+  other failure while an answer is processed is logged as a call that failed: `OutcomeUnknown` for a writing tool, `ProtocolError`
+  for a reading one.
 - **McpClient: results that cannot be read.** Structured content with a double key or half a surrogate pair is left out instead of
   failing the call, and such a text names no job.
 - **McpClient: tools that reach outside (behaviour change, on for every connection).** Once a run carries foreign content, a call to a

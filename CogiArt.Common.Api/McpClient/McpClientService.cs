@@ -6,6 +6,7 @@ using CogiArt.Common.Api.McpClient.Run;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.McpClient.Tools;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.McpClient;
@@ -24,10 +25,12 @@ namespace CogiArt.Common.Api.McpClient;
 /// <param name="hmac">The audit HMAC</param>
 /// <param name="options">The library options</param>
 /// <param name="time">The clock</param>
+/// <param name="framer">Frames a result</param>
+/// <param name="logger">Receives the type of an unforeseen failure, never content</param>
 internal sealed class McpClientService(
     IMcpClientRepository repository, ICurrentOwnerId owner, McpClientToolService tools, McpClientRunRegistry registry,
     McpClientTokenProtector protector, RemoteMcpServerClient remote, McpClientAuditHmac hmac, IOptions<CogiArtCommonOptions> options,
-    TimeProvider time) : IKcMcpClientService
+    TimeProvider time, IMcpClientResultFramer framer, ILogger<McpClientService> logger) : IKcMcpClientService
 {
     public async Task<McpClientCatalog> GetCatalogAsync(McpClientCatalogMode mode, CancellationToken cancellationToken)
     {
@@ -79,7 +82,7 @@ internal sealed class McpClientService(
     public override string ToString() => nameof(McpClientService);
 
     private McpClientRun Handle(McpClientRunState state) =>
-        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time, tools));
+        new(state, new McpClientRunContext(repository, protector, remote, hmac, options, time, tools, framer, logger));
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;
 }

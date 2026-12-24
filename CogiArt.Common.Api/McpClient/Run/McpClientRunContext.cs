@@ -5,6 +5,7 @@ using CogiArt.Common.Api.McpClient.Remote;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.McpClient.Tools;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.McpClient.Run;
@@ -14,4 +15,4 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// </summary>
 internal sealed record McpClientRunContext(
     IMcpClientRepository Repository, McpClientTokenProtector Protector, RemoteMcpServerClient Remote, McpClientAuditHmac Hmac,
-    IOptions<CogiArtCommonOptions> Options, TimeProvider Time, McpClientToolService Tools);
+    IOptions<CogiArtCommonOptions> Options, TimeProvider Time, McpClientToolService Tools, IMcpClientResultFramer Framer, ILogger Logger);

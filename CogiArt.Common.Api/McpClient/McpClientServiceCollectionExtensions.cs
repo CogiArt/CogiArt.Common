@@ -41,6 +41,7 @@ internal static class McpClientServiceCollectionExtensions
             new McpClientAuditKeyStore<TContext>(provider.GetRequiredService<TContext>()), provider.GetRequiredService<IDataProtectionProvider>(),
             provider.GetRequiredService<McpClientAuditKeyCache>(), provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<McpClientRunRegistry>();
+        services.TryAddSingleton<IMcpClientResultFramer, McpClientResultFramer>();
         services.TryAddScoped<IKcMcpClientService, McpClientService>();
         services.AddHostedService<McpClientAuditSweepService>();
         services.AddLogging(logging => logging.AddFilter(ModelContextProtocolCategory, LogLevel.None));

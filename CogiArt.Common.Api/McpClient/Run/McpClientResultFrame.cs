@@ -34,9 +34,16 @@ public static class McpClientResultFrame
     {
         var data = new JsonArray();
         var left = maxChars;
-        var truncated = false;
-        foreach (var block in result.Content)
+        // Another server can answer with no content at all, or with empty entries in it.
+        var truncated = result.Content is null;
+        foreach (var block in result.Content ?? [])
         {
+            if (block is null)
+            {
+                truncated = true;
+                continue;
+            }
+
             if (block is TextContentBlock text)
             {
                 var full = Clean(text.Text);

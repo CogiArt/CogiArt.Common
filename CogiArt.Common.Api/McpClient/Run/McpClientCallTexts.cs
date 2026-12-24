@@ -17,6 +17,7 @@ public static class McpClientCallTexts
     public const string ToolChanged = "The tool or its app changed since the owner accepted it; the owner must review it first.";
     public const string ConnectionDisabled = "The owner has switched this connection off.";
     public const string CallBudgetExceeded = "This request has used all of its tool calls.";
+    public const string JobPollBudgetExceeded = "This request has asked about running jobs as often as it may.";
     public const string Busy = "Too many tool calls are running; try again later.";
     public const string RepeatedWriteRefused = "The same call was just made; it is not repeated.";
     public const string ArgumentsTooLarge = "The arguments are too large.";
