@@ -4,9 +4,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
-- **Readable main button and Cancel (colours change).** The filled blue button is darker in the themes that used the lighter blue, and the
-  red of a dialog's Cancel is darker on light and lighter on dark backgrounds, so both reach 4.5:1. New theme tokens
-  `--primaryActionFillColor` and `--dangerTextColor`; an app with themes of its own keeps its colours unless it defines them.
+- **Readable buttons (colours change).** The filled blue, green (add) and red (delete) buttons, the text of the blue and red
+  outline buttons and the red of a dialog's Cancel reach 4.5:1 in all themes, each with the same hue, darker or lighter. New theme
+  tokens `--primaryActionFillColor`, `--primaryActionMarkColor`, `--accentFillColor`, `--dangerFillColor`, `--dangerTextColor` and
+  the hover pairs; an app with themes of its own keeps its colours unless it defines them. Switches, checkboxes and the green
+  outline button are unchanged.
 - **McpClient: a partner's reading tools can run without asking.** `KcMcpClientAppPartner.AllowedTools` (optional, a part of `Tools`) is set to
   "allowed" at the first pairing, and only for tools that say they only read. An app that uses it has to say so in its question
   (`CONNECT_QUESTION_<app>`), with what still asks and where the read text goes. Connections that exist stay as they are. No migration.

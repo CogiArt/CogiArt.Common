@@ -82,10 +82,10 @@
 }
 
 .delete-btn {
-  background-color: var(--standartRedColor);
+  background-color: var(--dangerFillColor, var(--standartRedColor));
 
   &:hover:not(:disabled) {
-    background-color: var(--dangerActionColor);
+    background-color: var(--dangerFillHoverColor, var(--dangerActionColor));
   }
 }
 
@@ -107,7 +107,7 @@
   padding: 0;
 
   &.red-font {
-    color: var(--standartRedColor);
+    color: var(--dangerTextColor, var(--standartRedColor));
   }
 
   &.blue-font {

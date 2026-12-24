@@ -106,14 +106,14 @@
 .btn-danger,
 .btn.btn-danger {
   @extend %btn-klacks-base;
-  background-color: var(--standartRedColor);
+  background-color: var(--dangerFillColor, var(--standartRedColor));
   color: var(--onAccent);
-  border-color: var(--standartRedColor);
+  border-color: var(--dangerFillColor, var(--standartRedColor));
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--dangerActionColor);
-    border-color: var(--dangerActionColor);
+    background-color: var(--dangerFillHoverColor, var(--dangerActionColor));
+    border-color: var(--dangerFillHoverColor, var(--dangerActionColor));
     color: var(--onAccent);
   }
 }
@@ -169,12 +169,12 @@
 .btn.btn-outline-danger {
   @extend %btn-klacks-base;
   background-color: transparent;
-  color: var(--standartRedColor);
-  border-color: var(--standartRedColor);
+  color: var(--dangerTextColor, var(--standartRedColor));
+  border-color: var(--dangerTextColor, var(--standartRedColor));
 
   &:hover:not(:disabled):not(.disabled),
   &:focus:not(:disabled):not(.disabled) {
-    background-color: var(--standartRedColor);
+    background-color: var(--dangerFillColor, var(--standartRedColor));
     color: var(--onAccent);
   }
 }

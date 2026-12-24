@@ -8,10 +8,10 @@
   --kcActionText: var(--onAccent);
   --kcActionEdge: var(--primaryActionColor);
   --kcActionHover: var(--primaryActionHoverColor);
-  --kcActionMark: var(--primaryActionColor);
-  --kcAddFill: var(--accentColor);
+  --kcActionMark: var(--primaryActionMarkColor, var(--primaryActionColor));
+  --kcAddFill: var(--accentFillColor, var(--accentColor));
   --kcAddText: var(--onAccent);
-  --kcAddHover: var(--accentHoverColor);
+  --kcAddHover: var(--accentFillHoverColor, var(--accentHoverColor));
   --kcAddMark: var(--accentColor);
   --kcCheckFill: var(--bootstrapPrimaryColor);
   --kcCheckEdge: var(--bootstrapPrimaryColor);

@@ -10,8 +10,15 @@ const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'core', 's
 const THEMES_FILE = join(STYLES, 'color-themes.scss');
 const COLORS_FILE = join(STYLES, 'colors.scss');
 const FOREGROUND = '--onAccent';
-const BACKGROUNDS: readonly string[] = ['--primaryActionFillColor', '--primaryActionHoverColor'];
-const DANGER_TEXT = '--dangerTextColor';
+const BACKGROUNDS: readonly string[] = [
+  '--primaryActionFillColor',
+  '--primaryActionHoverColor',
+  '--accentFillColor',
+  '--accentFillHoverColor',
+  '--dangerFillColor',
+  '--dangerFillHoverColor',
+];
+const TEXT_MARKS: readonly string[] = ['--primaryActionMarkColor', '--dangerTextColor'];
 const NON_TEXT_MINIMUM_RATIO = 3;
 const CONTROLS_FILE = join(STYLES, 'standard-controls.scss');
 const TOKENS_FILE = join(STYLES, 'standard-tokens.scss');
@@ -67,15 +74,19 @@ describe('contrast of the primary action colours in every theme', () => {
     expect(missing).toEqual([]);
   });
 
-  it('keeps the text of the Cancel button readable on the dialog in every theme (4.5:1)', () => {
-    const failures = [...blocks].flatMap(([theme, declarations]) => {
-      const ratio = contrast(resolveColour(DANGER_TEXT, declarations, root, variables), resolveColour(CARD_BACKGROUND, declarations, root, variables));
-      return ratio < TEXT_MINIMUM_RATIO ? [`${theme}: ${DANGER_TEXT} is ${ratio.toFixed(2)}:1`] : [];
-    });
+  it('keeps the text of outline buttons and of Cancel readable on the card in every theme (4.5:1)', () => {
+    const failures = [...blocks].flatMap(([theme, declarations]) =>
+      TEXT_MARKS.map((name) => ({
+        name,
+        ratio: contrast(resolveColour(name, declarations, root, variables), resolveColour(CARD_BACKGROUND, declarations, root, variables)),
+      }))
+        .filter(({ ratio }) => ratio < TEXT_MINIMUM_RATIO)
+        .map(({ name, ratio }) => `${theme}: ${name} is ${ratio.toFixed(2)}:1`),
+    );
     expect(failures).toEqual([]);
   });
 
-  it('keeps the accent foreground readable on the primary action colours (4.5:1)', () => {
+  it('keeps the accent foreground readable on the filled buttons (4.5:1)', () => {
     const failures = [...blocks].flatMap(([theme, declarations]) => {
       const foreground = resolveColour(FOREGROUND, declarations, root, variables);
       return BACKGROUNDS.map((name) => ({ name, ratio: contrast(foreground, resolveColour(name, declarations, root, variables)) }))
