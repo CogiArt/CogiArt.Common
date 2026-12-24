@@ -354,7 +354,8 @@ public class ModelEndpointLlmProviderClientTests
         var options = Microsoft.Extensions.Options.Options.Create(LlmFactoryBuilder.Options());
         var providers = new LlmProviderFactory(
             _services, Substitute.For<IHttpClientFactory>(), Substitute.For<ILlmSettingsRepository>(), Substitute.For<ILlmTaskModelRepository>(),
-            new LlmTaskRegistry(options), LlmFactoryBuilder.Usability(_protector), NullLogger<LlmProviderFactory>.Instance);
+            new LlmTaskRegistry(options), LlmFactoryBuilder.Usability(_protector), NullLogger<LlmProviderFactory>.Instance,
+            new NoLlmProviderRest());
         return new ModelEndpointLlmProviderClient(factory, providers, customizer, NullLogger<ModelEndpointLlmProviderClient>.Instance);
     }
 

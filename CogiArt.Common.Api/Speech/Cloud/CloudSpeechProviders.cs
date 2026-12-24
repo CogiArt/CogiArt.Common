@@ -16,6 +16,9 @@ public sealed class CloudSpeechProviders(ICloudSpeechProviderSource source)
         return [.. CloudSpeechModels.All.Where(model => usable.Contains(model.ProviderId)).Select(model => model.Id)];
     }
 
+    public Task<bool> IsRestingAsync(CloudSpeechModel model, CancellationToken cancellationToken) =>
+        source.IsRestingAsync(model.ProviderId, cancellationToken);
+
     /// <summary>True when the provider of a choice can be used.</summary>
     /// <param name="model">The chosen model</param>
     public async Task<bool> FindUsableAsync(CloudSpeechModel model, CancellationToken cancellationToken) =>

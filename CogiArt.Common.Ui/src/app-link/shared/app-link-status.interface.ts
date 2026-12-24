@@ -2,6 +2,7 @@
 
 import { AppLinkLinkState } from './app-link-link-state.type';
 import { AppLinkNotes } from './app-link-notes.interface';
+import { AppLinkRestingProvider } from './app-link-resting-provider.interface';
 import { AppLinkProblem } from './app-link-problem.type';
 
 export interface AppLinkStatus {
@@ -15,4 +16,6 @@ export interface AppLinkStatus {
   readonly missingSections: readonly string[];
   readonly profileName: string | null;
   readonly pictureVersion: string | null;
+  /** Providers held back until the owner confirms where they point now. */
+  readonly resting?: readonly AppLinkRestingProvider[];
 }

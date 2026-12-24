@@ -13,4 +13,5 @@ public sealed record AppLinkStatus(
     AppLinkNotes? Notes,
     IReadOnlyList<string>? MissingSections = null,
     string? ProfileName = null,
-    string? PictureVersion = null);
+    string? PictureVersion = null,
+    IReadOnlyList<AppLinkRestingProvider>? Resting = null);

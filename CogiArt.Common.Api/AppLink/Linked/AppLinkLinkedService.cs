@@ -52,7 +52,8 @@ public sealed class AppLinkLinkedService(
     IAppLinkSharedContent sharedContent,
     AppLinkProfileCache profiles,
     AppLinkSharedAdopter adopter,
-    LlmEndpointPolicy endpointPolicy)
+    LlmEndpointPolicy endpointPolicy,
+    LlmProviderRest rest)
 {
     private const int DisconnectAttempts = 3;
 
@@ -61,7 +62,8 @@ public sealed class AppLinkLinkedService(
         var source = await store.ReadAsync(cancellationToken);
         if (source is null)
         {
-            return new AppLinkStatus(AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null);
+            return new AppLinkStatus(
+                AppLinkLinkState.None, null, null, null, null, AppLinkProblem.None, null, Resting: await RestingAsync(cancellationToken));
         }
 
         var sections = source.State == AppLinkLinkState.Active ? await shared.ListAsync(cancellationToken) : [];
@@ -71,7 +73,22 @@ public sealed class AppLinkLinkedService(
             ReadNotes(source.Notes),
             sections.Where(row => row.State == AppLinkSharedSectionState.NotGranted).Select(row => row.Section).Order().ToList(),
             profile?.Name,
-            profile is { HasPicture: true } ? profile.Tag : null);
+            profile is { HasPicture: true } ? profile.Tag : null,
+            await RestingAsync(cancellationToken));
+    }
+
+    /// <summary>The owner saw where a provider points now and lets it be used.</summary>
+    /// <returns>False when it does not rest at that address</returns>
+    public async Task<bool> ConfirmHostAsync(string providerId, string host, CancellationToken cancellationToken)
+    {
+        using var lease = await gate.EnterAsync(cancellationToken);
+        return await rest.ConfirmAsync(providerId, host, (await store.LoadAsync(tracked: false, cancellationToken)).Providers, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<AppLinkRestingProvider>?> RestingAsync(CancellationToken cancellationToken)
+    {
+        var resting = await rest.ListAsync((await store.LoadAsync(tracked: false, cancellationToken)).Providers, cancellationToken);
+        return resting.Count > 0 ? resting : null;
     }
 
     /// <summary>The copy of the source's profile picture, or null.</summary>
@@ -533,6 +550,10 @@ public sealed class AppLinkLinkedService(
             }
 
             var noted = ReadNotes(source.Notes);
+            // A preset nobody has used yet counts as new: its address was never seen by the owner.
+            var before = local.Providers
+                .Where(provider => provider.IsShared || !string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })
+                .ToDictionary(provider => provider.ProviderId, provider => provider.BaseUrl, StringComparer.OrdinalIgnoreCase);
             var plan = planner.Plan(local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault);
             store.Add(plan.NewProviders, plan.NewModels);
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
@@ -540,9 +561,16 @@ public sealed class AppLinkLinkedService(
             source.LastSuccessUtc = source.LastCheckUtc;
             source.ContentTag = answer.ContentTag;
             source.Notes = JsonSerializer.Serialize(plan.Notes, AppLinkJson.Options);
+            // One transaction: a moved address is never stored without the note that the provider rests.
+            await using var transaction = await store.BeginTransactionAsync(cancellationToken);
             await (plan.NewDefault is { } newDefault
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
+            var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
+            await (confirmedByOwner
+                ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
+                : rest.RecordAsync(before, shared, cancellationToken));
+            await transaction.CommitAsync(cancellationToken);
             logger.LogInformation("The source's providers were taken over");
             return AppLinkOutcome.Done;
         }

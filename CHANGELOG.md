@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a provider rests after its address moved)
+
+- A check of the source that runs by itself (also "check now") and moves a provider's scheme, host or port outside this machine and
+  network, or adds such a provider, makes it rest: no client is built for it (chat, correction, post-processing, cloud speech, model
+  list) and no other model stands in for a task's. Connecting and "use these" rest nothing; providers stored before this version count
+  as confirmed.
+- New route `POST api/app-link/source/confirm-host` `{providerId, host}` (owner, not for a recovery session, one sign-in log row); apps add it to their route tables. `GET api/app-link/source` carries `resting`. Speech status reason `ProviderResting`.
+- `LlmProviderFactory.CreateProvider` is now `CreateProviderAsync`; `ILlmProviderRest` says what rests.
+
 ## Unreleased (sign-in attempts per caller)
 
 - A caller address has at most three open sign-in attempts (its oldest gives way); nobody else's is dropped for it. When all ten places

@@ -35,6 +35,7 @@ export const SpeechReason = {
   REFUSED: 'Refused',
   CLOUD_KEY_MISSING: 'CloudKeyMissing',
   NO_LOCAL_SERVICE: 'NoLocalService',
+  PROVIDER_RESTING: 'ProviderResting',
 } as const;
 
 export const SpeechFailureKind = {

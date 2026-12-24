@@ -26,6 +26,25 @@
       }
     }
 
+    @if (status()?.resting; as resting) {
+      <div class="alert alert-warning" id="kc-app-link-resting" role="status">
+        <p>{{ 'app-link.source.resting' | translate }}</p>
+        @for (provider of resting; track provider.providerId) {
+          <p>{{ provider.name }}</p>
+          <p class="cloud-host">{{ provider.host }}</p>
+          <button
+            type="button"
+            class="btn btn-outline-primary"
+            [id]="'kc-app-link-confirm-' + provider.providerId"
+            [disabled]="busy() || locked()"
+            (click)="confirmHost(provider)"
+          >
+            {{ 'app-link.source.confirm-host' | translate: { name: provider.name } }}
+          </button>
+        }
+      </div>
+    }
+
     @if (stillListedIn(); as name) {
       <p class="alert alert-warning" id="kc-app-link-remove-at-source" role="status">
         {{ 'app-link.source.remove-at-source' | translate: { name: name } }}

@@ -142,7 +142,8 @@ public class StoredKeyCloudSpeechProviderClientTests
             new LlmEndpointPolicy(Options.Create(LlmFactoryBuilder.Options())),
             _services.GetRequiredService<IHttpClientFactory>(),
             factory,
-            LlmFactoryBuilder.Usability(_protector));
+            LlmFactoryBuilder.Usability(_protector),
+            new NoLlmProviderRest());
     }
 
     private async Task AddAsync(LlmProviderSetting provider)

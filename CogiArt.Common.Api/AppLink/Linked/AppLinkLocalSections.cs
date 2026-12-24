@@ -6,4 +6,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 public static class AppLinkLocalSections
 {
     public const string SpeechCloudConsent = "speech-cloud-consent";
+    public const string LlmHostRest = "llm-host-rest";
+
+    internal static readonly string[] All = [SpeechCloudConsent, LlmHostRest];
 }

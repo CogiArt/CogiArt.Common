@@ -46,6 +46,7 @@ import {
 import { AppLinkPreview } from '../shared/app-link-preview.interface';
 import { AppLinkProblem } from '../shared/app-link-problem.type';
 import { AppLinkStatus } from '../shared/app-link-status.interface';
+import { AppLinkRestingProvider } from '../shared/app-link-resting-provider.interface';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
@@ -260,6 +261,19 @@ export class KcAppLinkSourceCardComponent implements OnInit {
       (key) => {
         if (key === APP_LINK_PREVIEW_OUTDATED_KEY || key === APP_LINK_NOT_CONNECTED_KEY) this.reread();
       },
+    );
+  }
+
+  protected confirmHost(provider: AppLinkRestingProvider): void {
+    if (this.busy()) return;
+    this.errorKey.set(null);
+    this.run(
+      this.api.confirmHost(provider.providerId, provider.host),
+      (status) => {
+        this.accept(status);
+        this.page?.load();
+      },
+      () => this.reread(),
     );
   }
 

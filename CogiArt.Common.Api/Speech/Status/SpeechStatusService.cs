@@ -57,16 +57,18 @@ public sealed class SpeechStatusService(
         if (CloudSpeechModels.Find(recognitionModel) is { } cloudModel)
         {
             var usable = await cloudProviders.FindUsableAsync(cloudModel, cancellationToken);
-            return new SpeechStatus(
-                settings.Engine, usable, usable ? null : SpeechFailureKind.CloudKeyMissing, SpeechModelInstallState.NotNeeded);
+            var reason = usable ? (SpeechFailureKind?)null
+                : await cloudProviders.IsRestingAsync(cloudModel, cancellationToken) ? SpeechFailureKind.ProviderResting
+                : SpeechFailureKind.CloudKeyMissing;
+            return new SpeechStatus(settings.Engine, usable, reason, SpeechModelInstallState.NotNeeded);
         }
 
-        var reason = await client.CheckHealthAsync(target.Address, cancellationToken);
-        if (reason is null)
+        var health = await client.CheckHealthAsync(target.Address, cancellationToken);
+        if (health is null)
         {
             await inventory.RefreshAsync(cancellationToken);
         }
 
-        return new SpeechStatus(settings.Engine, reason is null, reason, models.StateOf(settings.RecognitionModel));
+        return new SpeechStatus(settings.Engine, health is null, health, models.StateOf(settings.RecognitionModel));
     }
 }

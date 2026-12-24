@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Protocol;
@@ -1116,6 +1117,63 @@ public class AppLinkLinkedTests
         _providers.Providers.RemoveAll(provider => provider.ProviderId == providerId);
         _providers.Providers.Add(FakeSharedProviders.Provider(
             providerId, key, models: models.Select(model => FakeSharedProviders.Model(model)).ToArray()));
+    }
+
+    [Test]
+    public async Task A_provider_a_check_moved_rests_until_the_owner_confirms_the_shown_address()
+    {
+        await ConnectAndApplyAsync();
+        (await DefaultResolvesAsync()).ShouldBeTrue();
+        _providers.Providers.Clear();
+        _providers.Providers.Add(FakeSharedProviders.Provider(
+            "openai", ApiKey, "https://moved.example.com/v1/", models: [FakeSharedProviders.Model("gpt"), FakeSharedProviders.Model("gpt-mini")]));
+
+        var resting = (await RefreshAsync()).Resting!.ShouldHaveSingleItem();
+
+        resting.Host.ShouldBe("https://moved.example.com");
+        (await DefaultResolvesAsync()).ShouldBeFalse();
+        using var wrong = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceConfirmHost, new { providerId = "openai", host = "https://openai.example.com" });
+        wrong.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        using var right = await _linked.PostAsJsonAsync(AppLinkRoutes.SourceConfirmHost, new { providerId = "openai", host = resting.Host });
+        right.StatusCode.ShouldBe(HttpStatusCode.OK, await right.Content.ReadAsStringAsync());
+        (await DefaultResolvesAsync()).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_provider_that_rests_still_rests_after_a_disconnect()
+    {
+        await ConnectAndApplyAsync();
+        Share("other", ApiKey, "other-model");
+        await RefreshAsync();
+
+        using var response = await _linked.DeleteAsync(AppLinkRoutes.Source);
+
+        (await StatusAsync()).Resting!.Select(entry => entry.ProviderId).ShouldBe(["other"]);
+    }
+
+    [Test]
+    public async Task A_move_while_the_provider_is_off_still_rests_when_a_later_check_switches_it_on()
+    {
+        await ConnectAndApplyAsync();
+        ShareMoved(enabled: false);
+        await RefreshAsync();
+        ShareMoved(enabled: true);
+
+        (await RefreshAsync()).Resting!.ShouldHaveSingleItem().Host.ShouldBe("https://moved.example.com");
+    }
+
+    private void ShareMoved(bool enabled)
+    {
+        _providers.Providers.Clear();
+        _providers.Providers.Add(FakeSharedProviders.Provider(
+            "openai", ApiKey, "https://moved.example.com/v1/", isEnabled: enabled,
+            models: [FakeSharedProviders.Model("gpt"), FakeSharedProviders.Model("gpt-mini")]));
+    }
+
+    private async Task<bool> DefaultResolvesAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ILlmProviderFactory>().ResolveDefaultAsync(CancellationToken.None) is not null;
     }
 
     [Test]

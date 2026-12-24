@@ -68,7 +68,7 @@ public sealed class ModelEndpointLlmProviderClient(
     public async Task<ModelList> ListModelsAsync(LlmProviderSetting provider, CancellationToken cancellationToken)
     {
         using var client = httpClientFactory.CreateClient(LlmHttpClientNames.Sync);
-        if (providers.CreateProvider(provider, client) is null || client.BaseAddress is null)
+        if (await providers.CreateProviderAsync(provider, client, cancellationToken) is null || client.BaseAddress is null)
         {
             return new ModelList(ModelListOutcome.NoKey, []);
         }
@@ -100,7 +100,7 @@ public sealed class ModelEndpointLlmProviderClient(
     public async Task<ModelTestOutcome> TestModelAsync(LlmProviderSetting provider, string apiModelId, CancellationToken cancellationToken)
     {
         using var client = httpClientFactory.CreateClient(LlmHttpClientNames.Sync);
-        var llm = providers.CreateProvider(provider, client);
+        var llm = await providers.CreateProviderAsync(provider, client, cancellationToken);
         if (llm is null)
         {
             return new ModelTestOutcome(false, ModelTestErrorKind.Unauthorized, 0, 0, 0);

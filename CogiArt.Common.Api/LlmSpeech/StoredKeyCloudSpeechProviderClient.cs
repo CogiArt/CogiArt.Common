@@ -27,14 +27,29 @@ public sealed class StoredKeyCloudSpeechProviderClient(
     LlmEndpointPolicy endpointPolicy,
     IHttpClientFactory httpClientFactory,
     LlmProviderFactory providers,
-    LlmModelUsability usability)
+    LlmModelUsability usability,
+    ILlmProviderRest rest)
     : ICloudSpeechProviderSource
 {
     public async Task<IReadOnlySet<string>> ListUsableProviderIdsAsync(CancellationToken cancellationToken)
     {
         var stored = await settings.ListProvidersAsync(cancellationToken);
-        return stored.Where(Serves).Select(provider => provider.ProviderId).ToHashSet(StringComparer.Ordinal);
+        var usable = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var provider in stored.Where(Serves))
+        {
+            if (!await rest.IsRestingAsync(provider, cancellationToken))
+            {
+                usable.Add(provider.ProviderId);
+            }
+        }
+
+        return usable;
     }
+
+    public async Task<bool> IsRestingAsync(string providerId, CancellationToken cancellationToken) =>
+        await settings.FindProviderAsync(providerId, cancellationToken) is { } provider
+        && await rest.IsRestingAsync(provider, cancellationToken);
+    
 
     public async Task<HttpClient?> CreateClientAsync(string providerId, CancellationToken cancellationToken)
     {
@@ -45,7 +60,7 @@ public sealed class StoredKeyCloudSpeechProviderClient(
         }
 
         var client = httpClientFactory.CreateClient(LlmHttpClientNames.CloudStt);
-        if (providers.CreateProvider(provider, client) is null || client.BaseAddress is null)
+        if (await providers.CreateProviderAsync(provider, client, cancellationToken) is null || client.BaseAddress is null)
         {
             client.Dispose();
             return null;

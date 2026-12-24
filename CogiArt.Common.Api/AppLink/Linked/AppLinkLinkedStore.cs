@@ -60,7 +60,7 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
             ? await context.Database.BeginTransactionAsync(cancellationToken)
             : null;
         await context.SaveChangesAsync(cancellationToken);
-        await context.Set<AppLinkSharedSection>().Where(row => row.Section != AppLinkLocalSections.SpeechCloudConsent)
+        await context.Set<AppLinkSharedSection>().Where(row => !AppLinkLocalSections.All.Contains(row.Section))
             .ExecuteDeleteAsync(cancellationToken);
         if (transaction is not null)
         {
@@ -70,7 +70,9 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
 
     public async Task SaveWithDefaultAsync(LlmModelSetting newDefault, CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         foreach (var old in context.ChangeTracker.Entries<LlmModelSetting>().Select(entry => entry.Entity).Where(model => model.IsDefault))
         {
             old.IsDefault = false;
@@ -79,6 +81,9 @@ public sealed class AppLinkLinkedStore<TContext>(TContext context) : IAppLinkLin
         await context.SaveChangesAsync(cancellationToken);
         newDefault.IsDefault = true;
         await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 }

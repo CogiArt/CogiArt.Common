@@ -161,7 +161,8 @@ public class LlmSpeechPostProcessTaskTests
             new LlmTaskModelRepository<TestDbContext>(context),
             DeclaredRegistry(),
             LlmFactoryBuilder.Usability(_protector),
-            NullLogger<LlmProviderFactory>.Instance);
+            NullLogger<LlmProviderFactory>.Instance,
+            new NoLlmProviderRest());
     }
 
     private LlmTaskSpeechPostProcessModelResolver Resolver() => new(Factory(), DeclaredRegistry());

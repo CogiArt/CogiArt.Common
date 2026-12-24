@@ -30,4 +30,6 @@ public enum SpeechFailureKind
     NoLocalService = 10,
     ModelsInstallNeedsAdminKey = 11,
     ModelsInstallRefused = 12,
+    /// <summary>The provider of the chosen cloud model rests until its address is confirmed.</summary>
+    ProviderResting = 13,
 }

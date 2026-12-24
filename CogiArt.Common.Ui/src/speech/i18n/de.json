@@ -183,6 +183,7 @@
   "speech.status.cloud-ready": "Das Cloud-Modell ist eingerichtet.",
   "speech.status.no-local-service": "Auf diesem Gerät gibt es keinen lokalen Sprachdienst.",
   "speech.status.not-configured": "Die Spracherkennung ist ausgeschaltet.",
+  "speech.status.provider-resting": "Der Anbieter des Cloud-Modells ruht, bis du seine neue Adresse in den Einstellungen, Bereich «KI», bestätigst.",
   "speech.status.ready": "Klacks.Stt antwortet.",
   "speech.status.refused": "Klacks.Stt hat abgelehnt.",
   "speech.voice-error.bad-answer": "Klacks.Stt hat keine lesbare Sprachausgabe geliefert.",

@@ -69,6 +69,9 @@ export function normalizeAppLinkStatus(wire: unknown): AppLinkStatus {
     missingSections: textsOf(status['missingSections']),
     profileName: textOrNull(status['profileName']),
     pictureVersion: textOrNull(status['pictureVersion']),
+    ...(listOf(status['resting']).length === 0
+      ? {}
+      : { resting: listOf(status['resting']).map((entry) => ({ providerId: textOf(entry['providerId']), name: textOf(entry['name']), host: textOf(entry['host']) })) }),
   };
 }
 

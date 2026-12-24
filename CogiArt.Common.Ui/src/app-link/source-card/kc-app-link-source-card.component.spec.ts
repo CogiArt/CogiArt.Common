@@ -88,6 +88,23 @@ describe('KcAppLinkSourceCardComponent', () => {
     request.flush(body as never);
     await settle(fixture);
   };
+  describe('a provider that rests', () => {
+    const resting = [{ providerId: 'openai', name: 'OpenAI', host: 'https://moved.example.com' }];
+
+    it('is named with its address, also without a link, and confirming sends exactly that address', async () => {
+      await create({ ...NONE, resting });
+      expect(byId('kc-app-link-resting').textContent).toContain('https://moved.example.com');
+
+      await click(byId<HTMLButtonElement>('kc-app-link-confirm-openai'));
+
+      const sent = http.expectOne(SOURCE_URL + '/confirm-host');
+      expect(sent.request.body).toEqual({ providerId: 'openai', host: 'https://moved.example.com' });
+      await answer(sent, NONE);
+      expect(byId('kc-app-link-resting')).toBeNull();
+      expect(load).toHaveBeenCalled();
+    });
+  });
+
   const createPreview = async (): Promise<void> => {
     await create(PREVIEWING);
     await answer(http.expectOne(REFRESH_URL), PREVIEWING);

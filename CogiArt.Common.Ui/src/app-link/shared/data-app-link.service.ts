@@ -92,6 +92,10 @@ export class DataAppLinkService {
     return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.DEFAULT), { modelId, provider, host, adopt }));
   }
 
+  confirmHost(providerId: string, host: string): Observable<AppLinkStatus> {
+    return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.CONFIRM_HOST), { providerId, host }));
+  }
+
   refresh(background = false): Observable<AppLinkStatus> {
     return this.readStatus(this.http.post<unknown>(this.url(AppLinkRoutes.REFRESH), null, { context: kcBackgroundContext(background) }));
   }

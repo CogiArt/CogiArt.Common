@@ -42,6 +42,7 @@ internal static class LlmServiceCollectionExtensions
         services.AddScoped<ILlmTaskModelRepository, LlmTaskModelRepository<TContext>>();
         services.AddScoped<ILlmModelSyncLogRepository, LlmModelSyncLogRepository<TContext>>();
         services.AddSingleton<UnreadableKeyLog>();
+        services.TryAddScoped<ILlmProviderRest, NoLlmProviderRest>();
         services.AddScoped<LlmModelUsability>();
         services.AddScoped<LlmProviderFactory>();
         services.AddScoped<ILlmProviderFactory>(provider => provider.GetRequiredService<LlmProviderFactory>());

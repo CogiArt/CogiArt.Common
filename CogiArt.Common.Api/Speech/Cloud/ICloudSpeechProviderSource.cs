@@ -19,4 +19,7 @@ public interface ICloudSpeechProviderSource
     /// <param name="providerId">The provider of the chosen model</param>
     /// <param name="cancellationToken">Cancels the read</param>
     Task<HttpClient?> CreateClientAsync(string providerId, CancellationToken cancellationToken);
+
+    /// <summary>True while the provider is held back until the owner confirms its address.</summary>
+    Task<bool> IsRestingAsync(string providerId, CancellationToken cancellationToken) => Task.FromResult(false);
 }

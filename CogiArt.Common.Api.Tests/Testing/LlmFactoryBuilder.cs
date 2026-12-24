@@ -54,6 +54,7 @@ internal static class LlmFactoryBuilder
             new LlmTaskModelRepository<TestDbContext>(context),
             new LlmTaskRegistry(options),
             Usability(protector, new ForwardingLogger<LlmModelUsability>(logger)),
-            logger);
+            logger,
+            new NoLlmProviderRest());
     }
 }

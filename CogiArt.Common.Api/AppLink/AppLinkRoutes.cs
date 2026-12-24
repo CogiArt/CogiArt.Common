@@ -29,6 +29,7 @@ public static class AppLinkRoutes
     public const string SourceAdopt = "api/app-link/source/adopt";
     public const string SourceRefresh = "api/app-link/source/refresh";
     public const string SourceDefault = "api/app-link/source/default";
+    public const string SourceConfirmHost = "api/app-link/source/confirm-host";
     public const string SourcePicture = "api/app-link/source/picture";
 
     public const string RequestNumberHeader = "X-Kc-Link-Request";

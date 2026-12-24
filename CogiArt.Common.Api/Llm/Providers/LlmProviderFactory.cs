@@ -22,6 +22,7 @@ namespace CogiArt.Common.Api.Llm.Providers;
 /// <param name="registry">The tasks the app declared</param>
 /// <param name="usability">Decides whether a stored model can answer and decrypts its provider's key</param>
 /// <param name="logger">Receives the note when a task's model is passed over</param>
+/// <param name="rest">Says which providers are held back; no client is built for one, and no other model stands in for a task's</param>
 public sealed class LlmProviderFactory(
     IServiceProvider serviceProvider,
     IHttpClientFactory httpClientFactory,
@@ -29,7 +30,8 @@ public sealed class LlmProviderFactory(
     ILlmTaskModelRepository taskModels,
     LlmTaskRegistry registry,
     LlmModelUsability usability,
-    ILogger<LlmProviderFactory> logger) : ILlmProviderFactory
+    ILogger<LlmProviderFactory> logger,
+    ILlmProviderRest rest) : ILlmProviderFactory
 {
     public const string UndeclaredTaskMessage = "The task is not declared by the app.";
 
@@ -64,6 +66,13 @@ public sealed class LlmProviderFactory(
                 return configured;
             }
 
+            // A provider that rests is not replaced: the task's texts would go to another service than the owner chose.
+            if (await settings.FindProviderAsync(model.ProviderId, cancellationToken) is { } chosen
+                && await rest.IsRestingAsync(chosen, cancellationToken))
+            {
+                return null;
+            }
+
             logger.LogInformation("The model chosen for task {TaskKey} is not usable", taskKey);
         }
 
@@ -72,17 +81,22 @@ public sealed class LlmProviderFactory(
 
     /// <summary>
     /// Builds the client of a stored provider on the given HTTP client and configures it with its decrypted key and endpoint; the HTTP
-    /// client then carries the provider's base address and key headers. Returns null when the stored key cannot be decrypted.
+    /// client then carries the provider's base address and key headers. Returns null when the stored key cannot be decrypted or the
+    /// provider rests.
     /// </summary>
     /// <param name="stored">The stored provider</param>
     /// <param name="httpClient">The HTTP client the provider talks through</param>
-    public ILLMProvider? CreateProvider(LlmProviderSetting stored, HttpClient httpClient) =>
-        usability.TryOpenKey(stored, out var apiKey) ? Build(stored, apiKey, httpClient) : null;
+    /// <param name="cancellationToken">Cancels the reads</param>
+    public async Task<ILLMProvider?> CreateProviderAsync(
+        LlmProviderSetting stored, HttpClient httpClient, CancellationToken cancellationToken) =>
+        !await rest.IsRestingAsync(stored, cancellationToken) && usability.TryOpenKey(stored, out var apiKey)
+            ? Build(stored, apiKey, httpClient)
+            : null;
 
     private async Task<ConfiguredLlm?> ConfigureAsync(LlmModelSetting model, CancellationToken cancellationToken)
     {
         var stored = await settings.FindProviderAsync(model.ProviderId, cancellationToken);
-        if (!usability.TryOpen(model, stored, out var apiKey))
+        if (!usability.TryOpen(model, stored, out var apiKey) || await rest.IsRestingAsync(stored!, cancellationToken))
         {
             return null;
         }

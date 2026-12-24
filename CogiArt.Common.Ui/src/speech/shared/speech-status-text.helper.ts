@@ -15,6 +15,7 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   [SpeechReason.REFUSED]: SpeechStatusKeys.REFUSED,
   [SpeechReason.CLOUD_KEY_MISSING]: SpeechStatusKeys.CLOUD_KEY_MISSING,
   [SpeechReason.NO_LOCAL_SERVICE]: SpeechStatusKeys.NO_LOCAL_SERVICE,
+  [SpeechReason.PROVIDER_RESTING]: SpeechStatusKeys.PROVIDER_RESTING,
 };
 
 export function speechStatusTextKey(status: SpeechStatus | null): string | null {

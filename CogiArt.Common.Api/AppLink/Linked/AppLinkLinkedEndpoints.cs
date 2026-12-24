@@ -75,6 +75,10 @@ public static class AppLinkLinkedEndpoints
         adopt.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(adopt, freshSignIn);
 
+        var confirmHost = routes.MapPost(AppLinkRoutes.SourceConfirmHost, ConfirmHostAsync);
+        configure(confirmHost, KcEndpointKind.Write);
+        confirmHost.AddEndpointFilter<ProviderSettingsLockFilter>();
+
         var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync);
         configure(answerDefault, KcEndpointKind.Write);
         answerDefault.AddEndpointFilter<ProviderSettingsLockFilter>();
@@ -166,6 +170,24 @@ public static class AppLinkLinkedEndpoints
             { StillListedAtSource: true } => Results.Ok(new AppLinkDisconnected(true)),
             _ => Results.NoContent(),
         };
+    }
+
+    private static async Task<IResult> ConfirmHostAsync(
+        HttpRequest request, AppLinkLinkedService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadAsync<AppLinkConfirmHostInput>(request, json, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        if (!await service.ConfirmHostAsync(input.ProviderId, input.Host, cancellationToken))
+        {
+            return Refused(AppLinkOutcome.PreviewOutdated);
+        }
+
+        await CloudConsentLog.RecordAsync(request.HttpContext);
+        return Results.Ok(await service.StatusAsync(cancellationToken));
     }
 
     private static async Task<IResult> AnswerDefaultAsync(
