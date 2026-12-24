@@ -15,6 +15,7 @@ const NO_ANSWER: ReadonlySet<number | null | undefined> = new Set([0, 502, 503, 
 
 const BY_REASON: ReadonlyMap<unknown, string> = new Map([
   ['not-linked', 'auth.house.not-linked'],
+  ['no-proof', 'auth.house.no-proof'],
   ['no-right', 'auth.house.no-right'],
   ['sign-out-pending', 'auth.house.sign-out-pending'],
   ['unreachable', KC_HOUSE_UNREACHABLE_KEY],

@@ -5,10 +5,11 @@
  * return page in a tab of its own with a value of 128 bits; the component says yes to that tab once per click and repeats the
  * app's call when the tab reports the very attempt it started. Inside the client shell it asks through the shell instead. It has no
  * password field and keeps nothing in a storage. The app keeps its dialog open while the call is still refused.
+ * @param cancellable - False where the surrounding form has its own way out
  * @param confirmed - Repeat the call: the proof was given, or the owner chose to try again
  * @param cancelled - The owner gives up
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcShellBridgeService, KcShellHostService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus } from '../core';
@@ -45,9 +46,11 @@ const VALUE_BYTES = 16;
       <button type="button" class="btn btn-secondary" id="kc-house-proof-continue" (click)="confirmed.emit()">
         {{ 'auth.house.proof.continue' | translate }}
       </button>
-      <button type="button" class="btn btn-link" id="kc-house-proof-cancel" (click)="cancelled.emit()">
-        {{ 'auth.house.proof.cancel' | translate }}
-      </button>
+      @if (cancellable()) {
+        <button type="button" class="btn btn-link" id="kc-house-proof-cancel" (click)="cancelled.emit()">
+          {{ 'auth.house.proof.cancel' | translate }}
+        </button>
+      }
     </div>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -70,6 +73,7 @@ export class KcHouseProofComponent implements OnInit {
   protected readonly problem = signal<string | null>(null);
   protected readonly busy = signal(false);
 
+  readonly cancellable = input(true);
   readonly confirmed = output<void>();
   readonly cancelled = output<void>();
 
