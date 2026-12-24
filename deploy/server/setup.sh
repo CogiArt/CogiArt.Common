@@ -251,7 +251,13 @@ if ((!CHECK)) && command -v caddy >/dev/null; then
       printf '%s\n' "$site_sum" > "$loaded"
     fi
   elif [[ "$(cat "$loaded" 2>/dev/null || true)" != "$site_sum" ]] && change "reload caddy (configuration validated)"; then
-    systemctl reload caddy
+    # Caddy that was started a moment ago may not take a reload yet.
+    reloaded=0
+    for _ in 1 2 3 4 5; do
+      if systemctl reload caddy; then reloaded=1; break; fi
+      sleep 2
+    done
+    ((reloaded)) || die "Caddy did not reload; see journalctl -u caddy, then run setup again."
     printf '%s\n' "$site_sum" > "$loaded"
   fi
   gid="$(getent group "$PROXY_GROUP" | cut -d: -f3)"
