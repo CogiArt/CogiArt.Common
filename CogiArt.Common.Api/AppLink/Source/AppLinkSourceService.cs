@@ -368,6 +368,22 @@ public sealed class AppLinkSourceService(
         return revoked;
     }
 
+    /// <summary>Disconnects every app, by a command of root: for example after the house was restored from a backup.</summary>
+    /// <returns>How many links were ended</returns>
+    public async Task<int> RevokeAllAsync(CancellationToken cancellationToken)
+    {
+        var ended = 0;
+        foreach (var client in await repository.ListAsync(cancellationToken))
+        {
+            if (client.State != AppLinkClientState.Revoked && await RevokeAsync(client.Id, cancellationToken))
+            {
+                ended++;
+            }
+        }
+
+        return ended;
+    }
+
     private bool IsDeliverable(AppLinkClient client) =>
         client.State == AppLinkClientState.Waiting || protector.Unprotect(client.ProtectedLinkKey) is not null;
 
@@ -382,8 +398,11 @@ public sealed class AppLinkSourceService(
         var proof = sameMachineId is not null && sameMachine.Read(sameMachineId, linkId) is { } secret
             ? AppLinkSameMachineProof.Of(secret, linkId, sameMachineId)
             : null;
+        // A link root paired answers only programs of this server, so services of this machine are reachable for it.
+        var paired = (await repository.FindAsync(linkId, cancellationToken))?.PairedByRoot == true;
         var content = AppLinkTravelRule.Select(
-            await reader.ReadAsync(cancellationToken), options.Value.Llm.AllowKeyOverPlainHttp, includeThisMachine: proof is not null);
+            await reader.ReadAsync(cancellationToken), options.Value.Llm.AllowKeyOverPlainHttp,
+            includeThisMachine: paired || proof is not null);
         var tag = Base64Url.EncodeToString(
             AppLinkCrypto.ContentTag(linkKey, JsonSerializer.SerializeToUtf8Bytes(content, AppLinkJson.Options)));
         return string.Equals(tag, heldTag, StringComparison.Ordinal)

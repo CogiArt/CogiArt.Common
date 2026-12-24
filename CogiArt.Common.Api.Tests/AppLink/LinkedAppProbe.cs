@@ -38,7 +38,8 @@ internal sealed class LinkedAppProbe
 
     internal string ExchangeBody { get; }
 
-    internal static (AppLinkExchangeRequest Request, ECDiffieHellman KeyPair) Request(AppLinkCode code, byte[]? proofSecret = null)
+    internal static (AppLinkExchangeRequest Request, ECDiffieHellman KeyPair) Request(
+        AppLinkCode code, byte[]? proofSecret = null, string appName = AppName)
     {
         var keyPair = AppLinkCrypto.CreateKeyPair();
         var publicKey = AppLinkCrypto.ExportPublicKey(keyPair);
@@ -46,9 +47,9 @@ internal sealed class LinkedAppProbe
         var request = new AppLinkExchangeRequest
         {
             CodeHash = hash,
-            AppName = AppName,
+            AppName = appName,
             PublicKey = Base64Url.EncodeToString(publicKey),
-            Proof = Base64Url.EncodeToString(AppLinkCrypto.ExchangeProof(proofSecret ?? code.Secret, hash, AppName, publicKey)),
+            Proof = Base64Url.EncodeToString(AppLinkCrypto.ExchangeProof(proofSecret ?? code.Secret, hash, appName, publicKey)),
         };
         return (request, keyPair);
     }
@@ -61,17 +62,22 @@ internal sealed class LinkedAppProbe
         {
             using var response = await http.PostAsJsonAsync(AppLinkRoutes.Exchange, request);
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
-            var body = await response.Content.ReadAsStringAsync();
-            var answer = JsonSerializer.Deserialize<AppLinkExchangeResponse>(body, AppLinkJson.Options)!;
-            var clientKey = AppLinkCrypto.ExportPublicKey(keyPair);
-            var sourceKey = Base64Url.DecodeFromChars(answer.PublicKey);
-            var linkKey = AppLinkCrypto.DeriveLinkKey(keyPair, sourceKey, code.Secret, clientKey, sourceKey)!;
-            var plain = AppLinkCrypto.Open(
-                AppLinkCrypto.ExchangeAnswerKey(linkKey), Sealed(answer.Nonce, answer.Cipher, answer.Tag),
-                AppLinkCrypto.ExchangeAnswerData(request.CodeHash, clientKey, sourceKey))!;
-            var opened = JsonSerializer.Deserialize<AppLinkExchangeAnswer>(plain, AppLinkJson.Options)!;
-            return new LinkedAppProbe(opened.LinkId, opened.Token, linkKey, body);
+            return Open(code, keyPair, request, await response.Content.ReadAsStringAsync());
         }
+    }
+
+    /// <summary>The app's side of an accepted exchange.</summary>
+    internal static LinkedAppProbe Open(AppLinkCode code, ECDiffieHellman keyPair, AppLinkExchangeRequest request, string body)
+    {
+        var answer = JsonSerializer.Deserialize<AppLinkExchangeResponse>(body, AppLinkJson.Options)!;
+        var clientKey = AppLinkCrypto.ExportPublicKey(keyPair);
+        var sourceKey = Base64Url.DecodeFromChars(answer.PublicKey);
+        var linkKey = AppLinkCrypto.DeriveLinkKey(keyPair, sourceKey, code.Secret, clientKey, sourceKey)!;
+        var plain = AppLinkCrypto.Open(
+            AppLinkCrypto.ExchangeAnswerKey(linkKey), Sealed(answer.Nonce, answer.Cipher, answer.Tag),
+            AppLinkCrypto.ExchangeAnswerData(request.CodeHash, clientKey, sourceKey))!;
+        var opened = JsonSerializer.Deserialize<AppLinkExchangeAnswer>(plain, AppLinkJson.Options)!;
+        return new LinkedAppProbe(opened.LinkId, opened.Token, linkKey, body);
     }
 
     internal static HttpRequestMessage FetchRequest(string? token, byte[] requestNumber, string? contentTag = null)
