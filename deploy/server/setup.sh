@@ -227,6 +227,22 @@ if [[ "$PRIVATE_HOSTS" == yes ]]; then
   if [[ ! -f "$names" ]] && change "write the empty list $names"; then
     printf '# Public names of apps on this server that %s calls, one per line. Run setup again after a change.\n' "$APP" > "$names"
   fi
+  if [[ -n "$HOUSE_APP" ]]; then
+    house_host="$(cat "/etc/$HOUSE_APP/host" 2>/dev/null || true)"
+    if [[ -z "$house_host" ]]; then
+      note "$HOUSE_APP, the house of $APP, is not set up yet: set it up, then run setup again, or the pairing is refused"
+    else
+      if ! grep -qxF "$house_host" "$names" 2>/dev/null && change "add the house $house_host to $names"; then
+        [[ -z "$(tail -c1 "$names")" ]] || echo >> "$names"
+        printf '%s\n' "$house_host" >> "$names"
+      fi
+      covered=0
+      for path in $(conf_value "/etc/$HOUSE_APP/server.conf" SAME_SERVER_PATHS); do
+        [[ "/api/app-link/exchange" != "$path" && "/api/app-link/exchange" != "$path"/* ]] || covered=1
+      done
+      ((covered)) || note "SAME_SERVER_PATHS of $HOUSE_APP does not let this server reach its link routes (README.md, Pairing)"
+    fi
+  fi
   hosts_before="$(cat "$CONF_DIR/hosts" 2>/dev/null || true)"
   write_private_hosts
   if [[ -n "$hosts_before" && "$hosts_before" != "$(cat "$CONF_DIR/hosts")" ]] && systemctl is-active --quiet "$UNIT"; then

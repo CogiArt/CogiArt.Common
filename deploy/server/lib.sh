@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE=""
 CLOSED_MARK="" REPEAT_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
@@ -82,7 +82,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -109,6 +109,11 @@ load_config() {
   done
   [[ -z "$DB_CONNECTION_LIMIT" || "$DB_CONNECTION_LIMIT" =~ ^[1-9][0-9]{0,3}$ ]] || die "DB_CONNECTION_LIMIT must be a whole number >= 1."
   [[ -z "$PRIVATE_HOSTS" || "$PRIVATE_HOSTS" == yes ]] || die "PRIVATE_HOSTS must be yes or left out."
+  [[ -z "$IS_HOUSE" || "$IS_HOUSE" == yes ]] || die "IS_HOUSE must be yes or left out."
+  if [[ -n "$HOUSE_APP" ]]; then
+    [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
+    [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
+  fi
   for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
@@ -185,7 +190,8 @@ wait_free() { # <seconds to wait> <app>
 
 # After a restore. Two marks in /etc/<app>, written by root as a whole:
 #   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
-#                         apps), stored (what it holds from them), mixed (database and files may not belong together).
+#                         apps), stored (what it holds from them), disconnect (every app paired with it, a house), forget (that root
+#                         attested its own link to the house), mixed (database and files may not belong together).
 #   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
 #                         after the first start, and nothing is connected or renewed before.
 mark() { # <file> <what is to do>
@@ -193,7 +199,7 @@ mark() { # <file> <what is to do>
 }
 
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
-end_connections() { # <issued, stored>
+end_connections() { # <issued, stored, disconnect, forget>
   local part status
   OPEN_PARTS="" LATER_PARTS=""
   for part in $1; do
@@ -201,6 +207,8 @@ end_connections() { # <issued, stored>
     case "$part" in
       issued) owner_of "$APP" --app-token revoke-all || status=$? ;;
       stored) owner_of "$APP" --app-connection separate-all || status=$? ;;
+      disconnect) owner_of "$APP" --disconnect-all-apps || status=$? ;;
+      forget) owner_of "$APP" --forget-same-server || status=$? ;;
       *) status=1 ;;
     esac
     case "$status" in

@@ -148,9 +148,25 @@ never connects. Asking waits until no other job of `notes` runs; renewing takes 
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
 
+**Pairing with the house.** One app of a server is the house: it says who may sign in and hands the others their settings. The house
+has `IS_HOUSE=yes`, an app that pairs with it `HOUSE_APP=<APP of the house>` and `PRIVATE_HOSTS=yes`. Set these keys only with a release
+that has the pairing commands (`KcPairingCommandLine`): a restore calls them. Setup of the app adds the house's host to
+`/etc/<app>/same-server-names`, so the service and `<app>-owner` reach the house on this server; set up the house first. The house lets
+this server reach its link routes, for example `SAME_SERVER_PATHS=/api/app-link/exchange /api/app-link/link /api/app-link/sections
+/api/app-link/sign-in/collect /api/app-link/sign-in/status /api/app-link/sign-in/sign-off` (other computers are then refused on them).
+Both apps need a release that has started once. Then, as root, in one line:
+
+```
+home-owner --pair-offer <name of the app> --return-origin https://<host of the app> | notes-owner --link-to-house
+```
+
+The name is the app's own (`AppLink.AppName`), and the app needs `AppLink.ReturnOrigin` (in the server mode the public origin stands
+in). Look at the exit code of both sides (`set -o pipefail`).
+
 **After a restore** the database may hold an access that was ended since. `<app>-restore` therefore ends, before the app starts, every
 access the app issued to others and every secret it holds from others, and prints how to connect anew: `notes-connect calendar --again`,
-which asks again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+which asks again. It also ends the pairings: a house disconnects every app (`--disconnect-all-apps`), an app no longer counts its link
+as one of this server (`--forget-same-server`); both are then paired again. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.

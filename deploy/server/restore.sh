@@ -82,11 +82,14 @@ require_space "$dump" "${files[@]}"
 work="$(mktemp -d "$BACKUPS/.restore-XXXXXX")"
 stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 
-# Every secret this app issued to another app and every one it holds from another app ends, and the owner decides anew.
+# Every secret this app issued to another app and every one it holds from another app ends, and the owner decides anew. So do the
+# pairings: a house disconnects every app, and a paired app no longer counts its link as one of this server.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
 to_end="${closed_before//mixed/}"
 [[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
 [[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
+[[ "$IS_HOUSE" != yes ]] || to_end+=" disconnect"
+[[ -z "$HOUSE_APP" ]] || to_end+=" forget"
 
 # The database in use is the one as before: the mark is as before too.
 mark_as_before() {
@@ -104,6 +107,8 @@ report_connections() {
   for entry in $CONNECTS_TO; do
     note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
   done
+  [[ "$IS_HOUSE" != yes ]] || note "no app is paired with $APP any more; pair each one anew: $APP-owner --pair-offer <name of the app> --return-origin https://<its host> | <app>-owner --link-to-house"
+  [[ -z "$HOUSE_APP" ]] || note "pair $APP with $HOUSE_APP anew: $HOUSE_APP-owner --pair-offer <name of $APP> --return-origin https://$(public_host) | $APP-owner --link-to-house"
 }
 
 finish() {
