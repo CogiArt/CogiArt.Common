@@ -1,0 +1,159 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Mcp.Tokens;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CogiArt.Common.Api.AppLink;
+
+/// <summary>
+/// Root's commands of the pairing: at the house <c>--pair-offer &lt;app&gt; --return-origin &lt;origin&gt;</c> and
+/// <c>--disconnect-all-apps</c>; in an app <c>--link-to-house</c> and, after a restore, <c>--forget-same-server</c>. The code goes
+/// from the house into the app through a pipe only, never as an argument.
+/// </summary>
+public static class KcPairingCommandLine
+{
+    public const string OfferSwitch = "--pair-offer";
+    public const string ReturnOriginSwitch = "--return-origin";
+    public const string LinkSwitch = "--link-to-house";
+    public const string DisconnectAllSwitch = "--disconnect-all-apps";
+    public const string ForgetSameServerSwitch = "--forget-same-server";
+    public const int SucceededExitCode = 0;
+    public const int FailedExitCode = 1;
+    public const int UsageExitCode = 2;
+    public const int NotReadyExitCode = 4;
+    public const int NoSecretExitCode = 5;
+    private const int OfferArgumentCount = 4;
+    private const int AppIndex = 1;
+    private const int SwitchIndex = 2;
+    private const int OriginIndex = 3;
+    private const string Usage = "Usage: --pair-offer <app> --return-origin <origin> | --link-to-house (the code on standard input) | " +
+        "--disconnect-all-apps | --forget-same-server";
+
+    public static bool IsRequested(string[] args) =>
+        args.Length > 0 && args[0] is OfferSwitch or LinkSwitch or DisconnectAllSwitch or ForgetSameServerSwitch;
+
+    public static Task<int> RunAsync(IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error) =>
+        RunAsync(services, args, input, output, error, Console.IsInputRedirected, StandardOutputPipe.IsConnected());
+
+    internal static async Task<int> RunAsync(
+        IServiceProvider services, string[] args, TextReader input, TextWriter output, TextWriter error,
+        bool inputIsRedirected, bool outputIsPipe)
+    {
+        var known = args[0] == OfferSwitch
+            ? args.Length == OfferArgumentCount && args[SwitchIndex] == ReturnOriginSwitch
+            : args.Length == 1;
+        if (!known)
+        {
+            await error.WriteLineAsync(Usage);
+            return UsageExitCode;
+        }
+
+        try
+        {
+            await using var scope = services.CreateAsyncScope();
+            return args[0] switch
+            {
+                OfferSwitch => await OfferAsync(scope.ServiceProvider, args[AppIndex], args[OriginIndex], output, error, outputIsPipe),
+                DisconnectAllSwitch => await DisconnectAllAsync(scope.ServiceProvider, error),
+                LinkSwitch => await LinkAsync(scope.ServiceProvider, input, error, inputIsRedirected),
+                _ => await ForgetAsync(scope.ServiceProvider, error),
+            };
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await error.WriteLineAsync($"The command failed ({exception.GetType().Name}).");
+            return FailedExitCode;
+        }
+    }
+
+    private static async Task<int> OfferAsync(
+        IServiceProvider services, string app, string origin, TextWriter output, TextWriter error, bool outputIsPipe)
+    {
+        if (services.GetService<AppLinkSourceService>() is not { } source)
+        {
+            return await OffAsync(error);
+        }
+
+        if (!outputIsPipe)
+        {
+            await error.WriteLineAsync($"The code is written into a pipe only: join this command with the app's {LinkSwitch}. Nothing was offered.");
+            return UsageExitCode;
+        }
+
+        var (outcome, created) = await source.OfferPairingAsync(app, origin, CancellationToken.None);
+        if (created is not null)
+        {
+            await output.WriteLineAsync(AppLinkPairingCodeLine.Write(created.Code));
+        }
+
+        var (exitCode, message) = outcome switch
+        {
+            AppLinkPairingOfferOutcome.Created => (SucceededExitCode, "A pairing code for this app went into the pipe; it works once and lapses soon."),
+            AppLinkPairingOfferOutcome.InvalidName => (UsageExitCode, "That is no app name."),
+            AppLinkPairingOfferOutcome.InvalidReturnOrigin => (UsageExitCode, "That is no return origin: https, or http to this computer, without a path, and not the address of this app."),
+            AppLinkPairingOfferOutcome.ReturnOriginTaken => (FailedExitCode, "Another connected app uses that return origin; disconnect it first."),
+            _ => (NotReadyExitCode, "This app offers no connection now: it is locked or connected to another app itself."),
+        };
+        await error.WriteLineAsync(message);
+        return exitCode;
+    }
+
+    private static async Task<int> DisconnectAllAsync(IServiceProvider services, TextWriter error)
+    {
+        if (services.GetService<AppLinkSourceService>() is not { } source)
+        {
+            return await OffAsync(error);
+        }
+
+        await error.WriteLineAsync($"{await source.RevokeAllAsync(CancellationToken.None)} app(s) disconnected; each has to be paired again.");
+        return SucceededExitCode;
+    }
+
+    private static async Task<int> LinkAsync(IServiceProvider services, TextReader input, TextWriter error, bool inputIsRedirected)
+    {
+        if (services.GetService<AppLinkPairingService>() is not { } pairing)
+        {
+            return await OffAsync(error);
+        }
+
+        var code = inputIsRedirected ? await AppLinkPairingCodeLine.ReadAsync(input, CancellationToken.None) : null;
+        if (string.IsNullOrEmpty(code))
+        {
+            await error.WriteLineAsync($"No code came in: pipe the house's {OfferSwitch} command into this one. Nothing was changed.");
+            return NoSecretExitCode;
+        }
+
+        var (exitCode, message) = await pairing.PairAsync(code, CancellationToken.None) switch
+        {
+            AppLinkPairingOutcome.Paired => (SucceededExitCode, "Paired with the house."),
+            AppLinkPairingOutcome.NoReturnOrigin => (NotReadyExitCode, "This app has no return origin in its settings (AppLink:ReturnOrigin); nothing was changed."),
+            AppLinkPairingOutcome.CodeNotValid => (FailedExitCode, "That is no usable pairing code; nothing was changed."),
+            AppLinkPairingOutcome.CodeRefused => (FailedExitCode, "The house refused the code: used, lapsed, offered for another app name, or this is not the house's server."),
+            AppLinkPairingOutcome.SourceUnreachable => (NotReadyExitCode, "The house was not reached; get a new code when it runs."),
+            AppLinkPairingOutcome.NotApplied => (FailedExitCode, "The house's settings could not be taken over; the link was removed again."),
+            _ => (FailedExitCode, "The house's answer was not usable; nothing was changed."),
+        };
+        await error.WriteLineAsync(message);
+        return exitCode;
+    }
+
+    private static async Task<int> ForgetAsync(IServiceProvider services, TextWriter error)
+    {
+        if (services.GetService<AppLinkPairingService>() is not { } pairing)
+        {
+            return await OffAsync(error);
+        }
+
+        await pairing.ForgetSameServerAsync(CancellationToken.None);
+        await error.WriteLineAsync("The link no longer counts as one of this server; pair again.");
+        return SucceededExitCode;
+    }
+
+    private static async Task<int> OffAsync(TextWriter error)
+    {
+        await error.WriteLineAsync("This app has no such side of the pairing; nothing was changed.");
+        return FailedExitCode;
+    }
+}

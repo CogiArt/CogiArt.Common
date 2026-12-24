@@ -74,6 +74,20 @@ public sealed class AppLinkPairingService(
         return AppLinkPairingOutcome.Paired;
     }
 
+    /// <summary>
+    /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
+    /// paired again.
+    /// </summary>
+    public async Task ForgetSameServerAsync(CancellationToken cancellationToken)
+    {
+        using var lease = await gate.EnterAsync(cancellationToken);
+        if (await store.OpenAsync(cancellationToken) is { } source)
+        {
+            source.SameServerLinkId = null;
+            await store.SaveAsync(cancellationToken);
+        }
+    }
+
     // An app without copied settings: the link is all there is.
     private async Task<AppLinkPairingOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken)
     {

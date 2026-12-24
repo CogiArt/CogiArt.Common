@@ -52,6 +52,7 @@ public sealed class SignInLinkedTests
     private SwitchableSourceHandler _wire = null!;
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
+    private readonly FixedNameResolver _names = new();
 
     [SetUp]
     public async Task SetUp()
@@ -82,6 +83,7 @@ public sealed class SignInLinkedTests
             });
         _link = await SignInTestLink.CreateAsync(_source);
         _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler());
+        _names.Address = IPAddress.Loopback;
         _linked = await StartLinkedAsync(atHouseOnServer: false);
         _ownCookie = await _linked.SetUpOwnerAsync();
         await ConnectAsync();
@@ -120,6 +122,7 @@ public sealed class SignInLinkedTests
                     options.HttpMessageHandlerBuilderActions.Add(builder => builder.PrimaryHandler = _wire);
                 });
                 services.AddCogiArtCommonSignInLinked<SignInLinkedTestDbContext>();
+                services.AddSingleton<AppLinkNameResolver>(_names);
             },
             map: app =>
             {
@@ -171,19 +174,21 @@ public sealed class SignInLinkedTests
     {
         await _linked.DisposeAsync();
         _linked = await StartLinkedAsync(atHouseOnServer: true);
-        string code;
-        await using (var scope = _source.Services.CreateAsyncScope())
-        {
-            var (outcome, created) = await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
-                .OfferPairingAsync(AppLinkLinkedHost.AppName, "https://app.example.test", CancellationToken.None);
-            outcome.ShouldBe(AppLinkPairingOfferOutcome.Created);
-            code = created!.Code;
-        }
+        var offered = new StringWriter();
+        var messages = new StringWriter();
+        (await KcPairingCommandLine.RunAsync(
+            _source.Services, [KcPairingCommandLine.OfferSwitch, AppLinkLinkedHost.AppName, KcPairingCommandLine.ReturnOriginSwitch, "https://app.example.test"],
+            TextReader.Null, offered, messages, inputIsRedirected: false, outputIsPipe: true))
+            .ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+        messages.ToString().ShouldNotContain(offered.ToString().Trim()[AppLinkPairingCodeLine.Mark.Length..]);
 
-        await WithLinkedAsync(async (context, services) =>
+        (await KcPairingCommandLine.RunAsync(
+            _linked.App.Services, [KcPairingCommandLine.LinkSwitch], new StringReader("a log line\n" + offered),
+            TextWriter.Null, messages, inputIsRedirected: true, outputIsPipe: false))
+            .ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+
+        await WithLinkedAsync(async context =>
         {
-            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
-                .ShouldBe(AppLinkPairingOutcome.Paired);
             var source = await context.Set<AppLinkSource>().AsNoTracking().SingleAsync();
             source.State.ShouldBe(AppLinkLinkState.Active);
             source.SameServerLinkId.ShouldBe(source.LinkId);
@@ -196,11 +201,26 @@ public sealed class SignInLinkedTests
         var cookie = await SignInAsync();
 
         (await SignedInViaAsync(cookie)).ShouldBe("Source");
-        await WithLinkedAsync(async context =>
+        using var connect = await _linked.PostAsync("/" + AppLinkRoutes.Source, new { code = "x" }, cookie);
+        connect.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.NotFromHereValue]);
+
+        // A name that leads elsewhere: the attested link is not called at all.
+        _names.Address = IPAddress.Parse("192.0.2.7");
+        var calls = 0;
+        _wire.Before = _ =>
         {
-            await AppLinkLifecycle.ForgetSameServerAsync(context);
-            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull();
-        });
+            calls++;
+            return Task.CompletedTask;
+        };
+        _time.Advance(SignInLimits.StatusInterval);
+        await IsSignedInAsync(cookie);
+        calls.ShouldBe(0);
+
+        (await KcPairingCommandLine.RunAsync(
+            _linked.App.Services, [KcPairingCommandLine.ForgetSameServerSwitch], TextReader.Null, TextWriter.Null, messages,
+            inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode);
+        await WithLinkedAsync(async context =>
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
     }
 
     [Test]

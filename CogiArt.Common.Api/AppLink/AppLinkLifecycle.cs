@@ -17,19 +17,6 @@ public static class AppLinkLifecycle
 {
     /// <param name="context">The app's database context, inside the reset's transaction</param>
     /// <param name="occurredUtc">The time of the reset</param>
-    /// <summary>
-    /// After data was restored from a backup, before the app starts: what root attested about the link no longer holds, the app is
-    /// paired again.
-    /// </summary>
-    public static async Task ForgetSameServerAsync(DbContext context)
-    {
-        if (context.Model.FindEntityType(typeof(AppLinkSource)) is not null)
-        {
-            await context.Set<AppLinkSource>()
-                .ExecuteUpdateAsync(set => set.SetProperty(source => source.SameServerLinkId, (Guid?)null), CancellationToken.None);
-        }
-    }
-
     public static async Task ResetAsync(DbContext context, DateTime occurredUtc)
     {
         var none = CancellationToken.None;
