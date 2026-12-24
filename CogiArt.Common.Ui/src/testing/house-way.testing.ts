@@ -9,6 +9,7 @@
  * @param kind - The kind of the first request
  * @param from - browser: the address holds a request for takeFromAddress; nothing: the address holds none; or the origin the client
  * shell reports, so the request is shown at once
+ * @param restricted - The house session is from a recovery or emergency code
  * @param calls - What was asked of the house
  * @param left - What leave acted on
  * @param arrive - A further request; false when the service does not take it
@@ -19,6 +20,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { defer, Observable } from 'rxjs';
+import { SessionStateService } from '../auth/shared/session-state.service';
 import { KC_API_BASE } from '../core';
 import { KcHouseAnswer } from '../house-way/kc-house-answer.type';
 import { KC_HOUSE_CLOCK } from '../house-way/kc-house-clock.token';
@@ -31,7 +33,12 @@ export type KcFakeHouseAnswer = KcHouseAnswer | Promise<KcHouseAnswer> | Error |
 
 const RETURN_ADDRESS = 'https://app.example/from-house';
 
-export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: { answers?: readonly KcFakeHouseAnswer[]; kind?: KcHouseKind; from?: string } = {}) {
+export function fakeHouseWay({
+  answers = [],
+  kind = 'open',
+  from = 'browser',
+  restricted = false,
+}: { answers?: readonly KcFakeHouseAnswer[]; kind?: KcHouseKind; from?: string; restricted?: boolean } = {}) {
   let number = 0;
   let replaced = 0;
   let due: (() => void) | null = null;
@@ -66,6 +73,7 @@ export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: 
       { provide: DOCUMENT, useValue: { defaultView: { location, history } } },
       { provide: Router, useValue: router },
       { provide: KC_HOUSE_CLOCK, useValue: clock },
+      { provide: SessionStateService, useValue: { state: () => ({ recoveryRestricted: restricted }) } },
     ],
   });
   const way = runInInjectionContext(injector, () => new KcHouseWayService());
@@ -75,9 +83,7 @@ export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: 
     leave(answer);
     if (replaced > before) left.push(answer);
   };
-  // The hand-over of the client shell is not public yet; the stand-in plays it on the service.
-  const shell = way as unknown as { arrive(request: string, askingOrigin: string): boolean };
-  const handOver = (of: KcHouseKind, origin: string): boolean => shell.arrive(request(of), origin);
+  const handOver = (of: KcHouseKind, origin: string): boolean => way.handOver(request(of), origin, () => undefined);
   if (from !== 'browser' && from !== 'nothing') handOver(kind, from);
 
   const arrive = (of: KcHouseKind, origin = from): boolean => {
