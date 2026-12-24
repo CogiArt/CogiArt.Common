@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Llm.Settings;
@@ -364,6 +365,51 @@ public sealed class SignInLinkedTests
             await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
                 "ALTER TABLE app_link_source RENAME COLUMN same_server_link_id_aside TO same_server_link_id"));
         }
+    }
+
+    [Test]
+    public async Task The_way_back_needs_no_house_changes_nothing_unconfirmed_and_leaves_no_owner_and_no_link()
+    {
+        var calls = 0;
+        _wire.Before = _ =>
+        {
+            calls++;
+            return Task.CompletedTask;
+        };
+        async Task<int> WayBackAsync(params string[] args)
+        {
+            using var output = new StringWriter();
+            using var error = new StringWriter();
+            return await KcOwnerCommandLine.RunAsync(_linked.App.Services, args, output, error);
+        }
+
+        (await WayBackAsync(KcOwnerCommandLine.WayBackSwitch)).ShouldBe(KcOwnerCommandLine.SucceededExitCode);
+        (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+        calls = 0;
+        (await WayBackAsync(KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.ConfirmSwitch))
+            .ShouldBe(KcOwnerCommandLine.SucceededExitCode);
+        calls.ShouldBe(0);
+
+        (await IsSignedInAsync(_ownCookie)).ShouldBeFalse();
+        await WithLinkedAsync(async context =>
+        {
+            (await context.Set<OwnerAccount>().AnyAsync()).ShouldBeFalse();
+            (await context.Set<AppLinkSource>().AnyAsync()).ShouldBeFalse();
+        });
+    }
+
+    [Test]
+    public async Task The_way_back_leads_out_of_a_new_installation_that_was_never_paired()
+    {
+        await using var fresh = await StartLinkedAsync(atHouseOnServer: true);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        (await KcOwnerCommandLine.RunAsync(
+            fresh.App.Services, [KcOwnerCommandLine.WayBackSwitch, KcOwnerCommandLine.ConfirmSwitch], output, error))
+            .ShouldBe(KcOwnerCommandLine.SucceededExitCode);
+
+        output.ToString().ShouldContain(KcOwnerCommandLine.HouseSettingOn);
     }
 
     [Test]

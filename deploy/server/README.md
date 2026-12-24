@@ -181,6 +181,13 @@ separate-all`.
 
 From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
+**The way back from the house.** `<app>-way-back` takes an app's sign-in back, also when the house is gone: it needs `way-back` in the
+release's `RELEASE_COMMANDS` and `HOUSE_SIGN_IN_SETTING=<name of the Auth:SignInAtHouse setting in the env file>` in `app.conf`. It
+stops the service, runs `--way-back --confirm` (link, owner row with its mark, sessions, MCP tokens and paired devices go; content, AI
+providers and history stay), sets the setting to `false`, starts the service and shows the setup link. Each step closes rather than
+opens, and running it again finishes it. Afterwards disconnect the app at the house and run `<app>-connect <other app> --again` where
+needed.
+
 **One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
 `deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
 `--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the

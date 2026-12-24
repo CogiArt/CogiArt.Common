@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -261,7 +261,7 @@ fi
 
 echo "== Scripts and units"
 install_scripts
-for command in install-release backup restore; do
+for command in install-release backup restore way-back; do
   install_text "/usr/local/sbin/$APP-$command" 0755 "#!/bin/sh
 exec bash $LIB_DIR/$command.sh $CONF_DIR/server.conf \"\$@\""
 done

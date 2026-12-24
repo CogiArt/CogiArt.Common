@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -46,14 +47,23 @@ public sealed class OwnerReset<TContext>(
 
     public Task<bool> OwnerExistsAsync(CancellationToken cancellationToken) => context.Set<OwnerAccount>().AnyAsync(cancellationToken);
 
-    public async Task<bool> ResetAsync(DateTime occurredUtc)
+    public bool CanSignInAtHouse => context.Model.FindEntityType(typeof(AppLinkSource)) is not null;
+
+    public async Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken) =>
+        (await context.Database.GetPendingMigrationsAsync(cancellationToken)).Any();
+
+    public Task<bool> ResetAsync(DateTime occurredUtc) => RemoveAsync(occurredUtc, fromHouse: false);
+
+    public Task ReturnFromHouseAsync(DateTime occurredUtc) => RemoveAsync(occurredUtc, fromHouse: true);
+
+    private async Task<bool> RemoveAsync(DateTime occurredUtc, bool fromHouse)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
         await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, SingleOwnerId.OwnerId).ToListAsync(none);
         var existed = await OwnerExistsAsync(none);
-        var atHouse = options?.Value.Auth.SignInAtHouse == true
-            || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none);
+        var atHouse = !fromHouse && (options?.Value.Auth.SignInAtHouse == true
+            || await context.Set<OwnerAccount>().AnyAsync(owner => owner.SignInAtHouse, none));
         if (context.Model.FindEntityType(typeof(McpAccessToken)) is not null)
         {
             await context.Set<McpAccessToken>().Where(token => token.IssuedFor == null).ExecuteDeleteAsync(none);
@@ -61,8 +71,16 @@ public sealed class OwnerReset<TContext>(
         }
 
         await PairedDeviceLifecycle.DeleteAllAsync(context, pairingCodes);
-        await McpClientLifecycle.DeleteAllAsync(context, occurredUtc);
-        await AppLinkLifecycle.ResetAsync(context, occurredUtc);
+        if (fromHouse)
+        {
+            await AppLinkLifecycle.LeaveHouseAsync(context, occurredUtc);
+        }
+        else
+        {
+            await McpClientLifecycle.DeleteAllAsync(context, occurredUtc);
+            await AppLinkLifecycle.ResetAsync(context, occurredUtc);
+        }
+
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);

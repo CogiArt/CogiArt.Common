@@ -31,7 +31,7 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
   # The release itself says which of root's commands it has.
   mkdir -p "$folder/deploy"
-  printf 'RELEASE_COMMANDS=pairing connections key-ring-check\n' > "$folder/deploy/app.conf"
+  printf 'RELEASE_COMMANDS=pairing connections key-ring-check way-back\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -510,6 +510,25 @@ finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished 
 step "a restore of an app with a key ring needs the files or the word that the database alone is meant"
 ! kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt > "$out/no-files.log" 2>&1 || fail "the database alone was restored unasked"
 grep -q -- '--database-only' "$out/no-files.log" || fail "the refusal does not name the way"
+
+step "the way back takes the sign-in from the house, and only a release that lists it is asked"
+env_line kcalpha House__SignIn=true
+env_line kcalpha Test__Fail=way-back
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a failed way back was reported as done"
+grep -q 'the setting was not touched' "$out/way-back.log" || fail "the way back failed for another reason"
+env_drop kcalpha Test__Fail
+kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back"; }
+[[ -e /var/lib/kcalpha/way-back-ran ]] || fail "the command did not run"
+grep -q 'setup.invalid' "$out/way-back.log" || fail "no setup link"
+grep -qi '^House__SignIn=false' /etc/kcalpha/kcalpha.env || fail "the setting stayed on"
+env_drop kcalpha House__SignIn
+rm -f /var/lib/kcalpha/way-back-ran
+conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$conf" "$conf.aside"
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a release without the command was asked"
+grep -q 'does not list way-back' "$out/way-back.log" || fail "root is not told why"
+[[ ! -e /var/lib/kcalpha/way-back-ran ]] || fail "the command ran all the same"
+mv "$conf.aside" "$conf"
 
 step "a release that cannot open the key ring is not switched to"
 running="$(readlink -f /opt/kcalpha/current)"

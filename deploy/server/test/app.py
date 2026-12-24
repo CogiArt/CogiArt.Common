@@ -39,6 +39,18 @@ if sys.argv[1:] == ["--check-key-ring"]:
     print(answer)
     sys.exit({"yes": 0, "no": 1, "empty": 2, "lost": 3}.get(answer, 4))
 
+# The way back from the house: what it says about the setting, and a mark that it ran.
+if sys.argv[1:2] == ["--way-back"]:
+    print("house-setting=" + ("on" if os.environ.get("House__SignIn", "").lower() == "true" else "off"))
+    if sys.argv[2:] == ["--confirm"]:
+        if os.environ.get("Test__Fail") == "way-back":
+            sys.exit(1)
+        open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
+    sys.exit(0)
+if sys.argv[1:] == ["--setup-link"]:
+    print("https://setup.invalid/#code=test")
+    sys.exit(0)
+
 TABLES = (
     "SET client_min_messages = warning;"
     "CREATE TABLE IF NOT EXISTS app_token(app text PRIMARY KEY, id text, hash text, waiting text, used boolean, revoked boolean, expires timestamptz);"
