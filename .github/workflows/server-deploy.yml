@@ -7,22 +7,30 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: First setup, and who holds the ports
+      - name: Red probe of the findings (path guard, second app without a restart, *.localhost)
         run: |
-          sudo systemctl start postgresql
-          sudo ss -tanpe | grep -E ':(80|443)\b' || echo "nothing on 80/443 before"
-          sudo CI=true bash deploy/server/setup.sh deploy/server/test/kcalpha.conf kcalpha.local && { echo "RESULT ok"; exit 0; }
-          echo "RESULT reload failed"
-          echo "--- sockets"; sudo ss -tanpe | grep -E ':(80|443)\b' || echo none
-          echo "--- listening"; sudo ss -ltnup
-          echo "--- caddy"; sudo journalctl -u caddy --no-pager -o short-precise | head -80
-          echo "--- processes"; ps -eo pid,user,lstart,cmd | grep -i '[c]addy'
-          exit 1
+          sudo tee /root/probe.sh >/dev/null <<'PROBE'
+          set -uo pipefail
+          cd deploy/server
+          # The runner's own egress proxy holds 127.0.0.2:443 on some runners.
+          mkdir -p /etc/caddy/sites
+          sed 's|^{$|{\n\tdefault_bind 127.0.0.1 [::1]|' templates/Caddyfile.base > /etc/caddy/Caddyfile
+          systemctl start postgresql
+          release() { d=$(mktemp -d); mkdir -p "$d/$1-v1/api"; cp test/app.py "$d/$1-v1/api/"; echo "SELECT 1;" > "$d/$1-v1/api/migrate.sql"
+            tar -C "$d" -czf "/root/$1-v1.tar.gz" "$1-v1"; "$1-install-release" "/root/$1-v1.tar.gz" "$(sha256sum "/root/$1-v1.tar.gz" | cut -d' ' -f1)"; }
+          open() { printf '@%s_owner remote_ip 127.0.0.1/32\nhandle @%s_owner {\n\timport %s_upstream\n}\n' "$1" "$1" "$1" > "/etc/caddy/$1-allowlist.caddy"; systemctl reload caddy; }
+          ask() { echo "$1$2 -> $(curl -sk --path-as-is --max-time 10 --resolve "$1.local:443:127.0.0.1" -w ' [%{http_code}]' "https://$1.local$2")"; }
+          bash setup.sh test/kcalpha.conf kcalpha.local --restart-caddy >/dev/null; release kcalpha; open kcalpha; sleep 3
+          for p in /health /mcp /a/../mcp '/a%2Fb/../mcp' '/x/%2e%2e/mcp' //mcp '/a%2F..%2Fmcp'; do ask kcalpha "$p"; done
+          echo "=== second app, reload only"
+          bash setup.sh test/kcbeta.conf kcbeta.local | grep -i "note\|restart"; release kcbeta; open kcbeta; sleep 3
+          ask kcbeta /health; ask kcalpha /health
+          echo "caddy groups: $(grep ^Groups "/proc/$(systemctl show -p MainPID --value caddy)/status")  kcbeta-proxy=$(getent group kcbeta-proxy | cut -d: -f3)"
+          echo "=== a name the apps refuse"
+          bash setup.sh test/kcalpha.conf kcalpha.localhost --check >/dev/null && echo "setup accepts kcalpha.localhost"
+          PROBE
+          sudo bash /root/probe.sh
