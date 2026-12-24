@@ -51,6 +51,8 @@ import { KcMcpClientCredentialsFormComponent } from '../credentials/kc-mcp-clien
 import { KcMcpClientActionsMenuComponent } from '../menu/kc-mcp-client-actions-menu.component';
 import { McpClientMenuItem } from '../menu/mcp-client-menu-item.interface';
 import { McpClientCheckResult } from '../shared/mcp-client-check-result.interface';
+import { KcAfterProof } from '../../auth/step-up/kc-after-proof.interface';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
 import { McpClientConnectionStatus } from '../shared/mcp-client-connection-status.type';
@@ -126,7 +128,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly lastCheck = signal<{ readonly connectionId: string; readonly check: McpClientCheckResult } | null>(null);
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.renameChanged() });
@@ -260,6 +262,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.switchConnection(
       () => this.toggleEnabled(connection),
       () => this.page.update(connection, connection.name, !connection.enabled),
+      { key: connection.enabled ? 'auth.step-up.after.connection-off' : 'auth.step-up.after.connection-on', params: { name: connection.name } },
     );
   }
 
@@ -274,6 +277,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.switchConnection(
       () => this.switchOutside(connection, wanted),
       () => this.page.update(connection, connection.name, connection.enabled, wanted),
+      { key: wanted ? 'auth.step-up.after.connection-outside-on' : 'auth.step-up.after.connection-outside-off', params: { name: connection.name } },
     );
   }
 
@@ -348,21 +352,13 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
       });
   }
 
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.errorKey.set(null);
-  }
-
   // Switching may need a fresh proof: the step is shown and the same switch sent again once it is given.
-  private switchConnection(switching: () => void, write: () => Observable<McpClientWriteResult>): void {
-    this.repeat.set(null);
-    this.send(write(), () => undefined, () => this.repeat.set(switching));
+  private switchConnection(switching: () => void, write: () => Observable<McpClientWriteResult>, after: KcAfterProof): void {
+    this.kept.drop();
+    this.send(write(), () => undefined, () => {
+      this.errorKey.set(null);
+      this.kept.keep(switching, after);
+    });
   }
 
   private send(write: Observable<McpClientWriteResult>, onSuccess: () => void, unproven?: () => void): void {

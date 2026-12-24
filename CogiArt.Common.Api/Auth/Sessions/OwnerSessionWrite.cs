@@ -6,8 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace CogiArt.Common.Api.Auth.Sessions;
 
 /// <summary>
-/// The check of <see cref="OwnerCredentials"/> around a write: a sign-out or a change of the sign-in either commits first, and nothing is
-/// stored, or waits for the write and finds it.
+/// The check of <see cref="OwnerCredentials"/> around a write: a change of the sign-in or a sign-out, of this session or everywhere,
+/// either commits first, and nothing is stored, or its cleaning up waits for the write and finds it. A sign-in that replaces or pushes
+/// out the session that asks also stops a later write, but leaves what is already stored.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="time">The clock</param>

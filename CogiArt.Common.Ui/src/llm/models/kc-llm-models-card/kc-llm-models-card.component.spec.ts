@@ -124,6 +124,104 @@ describe('KcLlmModelsCardComponent', () => {
     expect(alertText()).toBe('');
   });
 
+  describe('a kept call', () => {
+    const DELETE_URL = '/api/llm/models/' + MODELS[1].modelId;
+    const refusedDelete = async (): Promise<void> => {
+      await open();
+      mockModal(Promise.resolve(true));
+      buttonOf(rows()[1], 'Delete')?.click();
+      await afterClick();
+      http.expectOne({ method: 'DELETE', url: DELETE_URL }).flush(null, UNPROVEN);
+      await settle(fixture);
+    };
+    const stepText = (): string => textOf(host.querySelector('#kc-step-up-after'));
+
+    it('says what happens after the proof, and Cancel on a deletion sends nothing', async () => {
+      await refusedDelete();
+      expect(stepText()).toContain(MODELS[1].modelName);
+      expect(stepText()).toContain('is deleted');
+      expect(alertText()).toBe('');
+
+      await giveUp();
+
+      http.expectNone(DELETE_URL);
+      expect(host.querySelector('#kc-step-up-after')).toBeNull();
+    });
+
+    it('makes the model the default by itself after the proof', async () => {
+      await open();
+      buttonOf(rows()[1], 'Use as default')?.click();
+      await settle(fixture);
+      const url = DELETE_URL + '/default';
+      http.expectOne({ method: 'PUT', url }).flush(null, UNPROVEN);
+      await settle(fixture);
+      expect(stepText()).toContain('becomes your default model');
+      await prove();
+
+      http.expectOne({ method: 'PUT', url }).flush(null, { status: 204, statusText: 'No Content' });
+      flushModels();
+      await settle(fixture);
+      expect(offerAfterAiStep).toHaveBeenCalledTimes(1);
+      expect(host.querySelector('#kc-step-up-after')).toBeNull();
+    });
+
+    it('drops the waiting deletion when another action starts', async () => {
+      await refusedDelete();
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      (rows()[1].querySelector('button.switch-button') as HTMLButtonElement).click();
+      await settle(fixture);
+      http.expectOne((request) => request.url.endsWith('/enabled')).flush(null, { status: 204, statusText: 'No Content' });
+      flushModels();
+      await settle(fixture);
+
+      expect(host.querySelector('#kc-step-up-after')).toBeNull();
+      http.expectNone(DELETE_URL);
+    });
+
+    it('is dropped after five minutes and says that nothing happened', async () => {
+      await open();
+      mockModal(Promise.resolve(true));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        buttonOf(rows()[1], 'Delete')?.click();
+        await vi.advanceTimersByTimeAsync(0);
+        http.expectOne({ method: 'DELETE', url: DELETE_URL }).flush(null, UNPROVEN);
+        fixture.detectChanges();
+        http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
+        fixture.detectChanges();
+      } finally {
+        vi.useRealTimers();
+      }
+
+      expect(textOf(host.querySelector('#kc-step-up-lapsed'))).toContain('Nothing was changed');
+      expect(host.querySelector('#kc-step-up-after')).toBeNull();
+      expect(host.querySelector('#kc-step-up-password')).toBeNull();
+    });
+
+    it('does not let the model update and a change run at the same time', async () => {
+      await open();
+      const sync = (): HTMLButtonElement => host.querySelector('button.sync-models') as HTMLButtonElement;
+      const switchButton = (): HTMLButtonElement => rows()[1].querySelector('button.switch-button') as HTMLButtonElement;
+      switchButton().click();
+      await settle(fixture);
+      expect(sync().disabled).toBe(true);
+      sync().click();
+      http.expectNone((request) => request.url.includes('sync'));
+      http.expectOne((request) => request.url.endsWith('/enabled')).flush(null, { status: 204, statusText: 'No Content' });
+      flushModels();
+      await settle(fixture);
+
+      sync().click();
+      await settle(fixture);
+      expect(switchButton().disabled).toBe(true);
+      switchButton().click();
+      http.expectNone((request) => request.url.endsWith('/enabled'));
+      http.expectOne((request) => request.method === 'POST' && request.url.includes('sync')).flush(null, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+    });
+  });
+
   it('leaves the switch as it was when the owner gives up, and shows the step for the model update too', async () => {
     await open();
     const stateOf = (): string => textOf(rows()[1].querySelector('.enabled-state'));

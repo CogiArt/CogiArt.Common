@@ -24,7 +24,7 @@ namespace CogiArt.Common.Api.Tests.AppLink;
 
 /// <summary>
 /// The waiting link code of a source with the library's sessions: it is stored only while the session that asks for it holds, and it
-/// goes with every change that raises the owner's credential version.
+/// goes with every change that raises the owner's credential version and when a single session is ended on purpose.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -33,10 +33,12 @@ public sealed class AppLinkWaitingCodeTests
 {
     private const string NewPassword = "another horse battery";
     private const string PairedOrigin = "http://127.0.0.1:5100";
+    private const string CodesLeft = "the waiting link codes could not be deleted";
     private const string CodesPath = "/" + AppLinkRoutes.Codes;
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
 
     private readonly FakeSharedProviders _providers = new();
+    private LogCapture _logs = null!;
     private ManualTimeProvider _time = null!;
     private AuthTestHost _host = null!;
     private string _cookie = null!;
@@ -47,8 +49,10 @@ public sealed class AppLinkWaitingCodeTests
         await TestDatabase.ResetAsync();
         _providers.WhileCreating = null;
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
+        _logs = new LogCapture();
         _host = await AuthTestHost.StartAsync<SignInAuthSourceTestDbContext>(
             time: _time,
+            logs: _logs,
             common: options =>
             {
                 options.AppLink.SourceEnabled = true;
@@ -152,9 +156,13 @@ public sealed class AppLinkWaitingCodeTests
     [Test]
     public async Task A_refused_code_leaves_the_one_that_waits()
     {
-        var session = await SessionIdAsync();
         await OfferByRootAsync();
-        _providers.WhileCreating = () => WithAsync<IOwnerSessionRepository>(sessions => sessions.RevokeAsync(session, Now()));
+        // Straight in the table: ending the session the usual way would delete the code itself.
+        _providers.WhileCreating = async () =>
+        {
+            await using var context = TestDatabase.CreateAuthContext();
+            await context.Set<OwnerSession>().ExecuteUpdateAsync(set => set.SetProperty(session => session.RevokedUtc, Now()));
+        };
 
         using var created = await CreateCodeAsync();
 
@@ -200,6 +208,160 @@ public sealed class AppLinkWaitingCodeTests
     }
 
     [Test]
+    public async Task The_end_of_one_session_ends_the_waiting_code_and_keeps_the_connected_app_and_the_number(
+        [Values] SingleSessionEnd end, [Values] bool byRoot)
+    {
+        var session = await SessionIdAsync();
+        var connected = await AddConnectedAppAsync();
+        await PutCodeAsync(byRoot);
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting, AppLinkClientState.Active], ignoreOrder: true);
+        var before = await NumberAsync();
+
+        await EndOneAsync(end, session);
+
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        (await NumberAsync()).ShouldBe(before);
+        await using var context = TestDatabase.CreateAppLinkSourceContext();
+        var left = await context.Set<AppLinkClient>().AsNoTracking().SingleAsync();
+        left.Id.ShouldBe(connected.Id);
+        left.State.ShouldBe(AppLinkClientState.Active);
+        left.TokenHash.ShouldBe(connected.TokenHash);
+        left.RevokedUtc.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_sign_in_on_a_second_device_keeps_the_waiting_code()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+
+        await _host.SignInAsync();
+
+        (await IsRevokedAsync(session)).ShouldBeFalse();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+    }
+
+    [Test]
+    public async Task A_sign_in_that_replaces_the_session_keeps_the_waiting_code()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+
+        using var replaced = await _host.PostAsync("/" + AuthRoutes.Login, new { password = AuthTestHost.Password }, _cookie);
+
+        replaced.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+    }
+
+    [Test]
+    public async Task A_sign_in_that_pushes_out_the_session_keeps_the_waiting_code()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+
+        await WithAsync<IOwnerSessionRepository>(async sessions =>
+            (await sessions.AddAsync(NewSession(), await NumberAsync(), maxActive: 1, replacedSessionId: null)).ShouldBeTrue());
+
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+    }
+
+    [Test]
+    public async Task Signing_out_before_the_code_is_stored_leaves_no_code()
+    {
+        _providers.WhileCreating = SignOutAsync;
+
+        using var created = await CreateCodeAsync();
+
+        created.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await StatesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task Signing_out_while_the_code_is_being_stored_waits_for_it_and_deletes_it()
+    {
+        var session = await SessionIdAsync();
+        var number = await NumberAsync();
+        var signingOut = Task.CompletedTask;
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            var clients = scope.ServiceProvider.GetRequiredService<IAppLinkClientRepository>();
+            var stored = await scope.ServiceProvider.GetRequiredService<IOwnerSessionWrite>().StoreAsync(session, number, async () =>
+            {
+                await clients.ReplaceWaitingAsync(WaitingCode(), CancellationToken.None);
+                signingOut = SignOutAsync();
+                await WaitForWaiterAsync();
+            });
+            stored.ShouldBeTrue();
+        }
+
+        await signingOut;
+
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        (await StatesAsync()).ShouldBeEmpty();
+        _logs.Messages.ShouldNotContain(message => message.Contains(CodesLeft));
+    }
+
+    [Test]
+    public async Task Signing_out_works_while_the_owner_row_stays_locked()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+        await using var context = TestDatabase.CreateAuthContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await context.Database.SqlQueryRaw<string>(AuthTables.OwnerRowLockSql, 1).ToListAsync();
+
+        await SignOutAsync().WaitAsync(WaitLimit);
+
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+        _logs.Messages.ShouldContain(message => message.Contains(CodesLeft));
+    }
+
+    [Test]
+    public async Task A_session_revoked_in_a_transaction_of_the_caller_comes_back_with_its_code_when_that_is_rolled_back()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>();
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            (await scope.ServiceProvider.GetRequiredService<IOwnerSessionRepository>().RevokeAsync(session, Now())).ShouldBeTrue();
+            (await context.Set<AppLinkClient>().CountAsync()).ShouldBe(0);
+            await transaction.RollbackAsync();
+        }
+
+        (await IsRevokedAsync(session)).ShouldBeFalse();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+    }
+
+    [Test]
+    public async Task An_app_that_is_no_source_signs_out_without_the_table()
+    {
+        await _host.DisposeAsync();
+        await TestDatabase.ResetAsync();
+        _logs = new LogCapture();
+        _host = await AuthTestHost.StartAsync(time: _time, logs: _logs);
+        _cookie = await _host.SetUpOwnerAsync();
+        var session = await SessionIdAsync();
+        await using var context = TestDatabase.CreateAppLinkSourceContext();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client RENAME TO app_link_client_aside");
+        try
+        {
+            await SignOutAsync();
+        }
+        finally
+        {
+            await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client_aside RENAME TO app_link_client");
+        }
+
+        (await IsRevokedAsync(session)).ShouldBeTrue();
+        _logs.Messages.ShouldNotContain(message => message.Contains(CodesLeft));
+    }
+
+    [Test]
     public async Task An_app_that_is_no_source_changes_its_password_without_the_table()
     {
         await _host.DisposeAsync();
@@ -220,6 +382,39 @@ public sealed class AppLinkWaitingCodeTests
             await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client_aside RENAME TO app_link_client");
         }
     }
+
+    private async Task EndOneAsync(SingleSessionEnd end, Guid session)
+    {
+        switch (end)
+        {
+            case SingleSessionEnd.SignedOut:
+                await SignOutAsync();
+                break;
+            case SingleSessionEnd.EndedFromLinkedApp:
+                await WithAsync<ISignInSourceSessions>(sessions => sessions.EndAsync(session.ToString("N"), CancellationToken.None));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(end));
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        using var signedOut = await _host.PostAsync("/" + AuthRoutes.Logout, cookie: _cookie);
+        signedOut.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private OwnerSession NewSession() => new()
+    {
+        Id = Guid.NewGuid(), OwnerId = 1, TokenHash = new string('b', 64), AuthMethod = OwnerAuthMethod.Password, CreatedUtc = Now(),
+        LastSeenUtc = Now(), AuthenticatedUtc = Now(), IdleExpiresUtc = Now().AddHours(1), AbsoluteExpiresUtc = Now().AddDays(1),
+    };
+
+    private AppLinkClient WaitingCode() => new()
+    {
+        Id = Guid.NewGuid(), State = AppLinkClientState.Waiting, CreatedUtc = Now(), AllowedSections = "ai-providers",
+        CodeHash = new string('c', 64), ProtectedCodeSecret = "secret", CodeExpiresUtc = Now().AddMinutes(10),
+    };
 
     private async Task ApplyAsync(CredentialChange change, Guid session)
     {
@@ -333,6 +528,12 @@ public sealed class AppLinkWaitingCodeTests
     {
         await using var context = TestDatabase.CreateAuthContext();
         return await context.Set<OwnerSession>().Where(session => session.Id != except).Select(session => session.Id).SingleAsync();
+    }
+
+    private static async Task<bool> IsRevokedAsync(Guid id)
+    {
+        await using var context = TestDatabase.CreateAuthContext();
+        return await context.Set<OwnerSession>().Where(session => session.Id == id).Select(session => session.RevokedUtc != null).SingleAsync();
     }
 
     private static async Task<long> NumberAsync()

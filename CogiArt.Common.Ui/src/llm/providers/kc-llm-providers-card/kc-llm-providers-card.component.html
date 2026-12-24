@@ -22,8 +22,8 @@
       }
     </div>
 
-    @if (repeat()) {
-      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    @if (kept.shown()) {
+      <kc-step-up-again [kept]="kept" />
     }
 
     <kc-explanation

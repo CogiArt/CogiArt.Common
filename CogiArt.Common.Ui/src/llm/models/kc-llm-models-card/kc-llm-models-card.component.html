@@ -10,7 +10,7 @@
         #syncButton
         [label]="'ai-settings.model.sync' | translate"
         [tone]="syncing() ? 'active' : 'default'"
-        [disabled]="syncing() || page.providers().length === 0"
+        [disabled]="syncing() || busyModelId() !== null || page.providers().length === 0"
         [attr.aria-busy]="syncing()"
         aria-describedby="kc-models-sync-hint"
         (click)="sync()"
@@ -39,8 +39,8 @@
       }
     </div>
 
-    @if (repeat()) {
-      <kc-step-up-again (confirmed)="proven()" (cancelled)="cancelProof()" />
+    @if (kept.shown()) {
+      <kc-step-up-again [kept]="kept" />
     }
 
     <div class="sync-status" role="status">
@@ -97,7 +97,7 @@
                 type="button"
                 class="make-default-button"
                 [label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
-                [disabled]="busyModelId() !== null"
+                [disabled]="busyModelId() !== null || syncing()"
                 (click)="makeDefault(model)"
               >
                 <kc-icon-star />
@@ -122,7 +122,7 @@
                 class="switch-button"
                 [tone]="model.isEnabled ? 'active' : 'default'"
                 [label]="switchLabelKey(model) | translate: { name: model.modelName }"
-                [disabled]="busyModelId() !== null"
+                [disabled]="busyModelId() !== null || syncing()"
                 [attr.aria-disabled]="switchBlocked(model) ? 'true' : null"
                 (click)="switchModel(model)"
               >
@@ -135,7 +135,7 @@
                   class="delete-button"
                   tone="danger"
                   [label]="'ai-settings.model.delete-label' | translate: { name: model.modelName }"
-                  [disabled]="busyModelId() !== null"
+                  [disabled]="busyModelId() !== null || syncing()"
                   (click)="remove(model)"
                 >
                   <fa-icon [icon]="icons.remove" aria-hidden="true" />
