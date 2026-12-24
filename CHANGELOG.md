@@ -5,7 +5,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (a locked input hears no interruption)
 
 - While `microphoneLocked` of the bar is true, speech interruption does not listen; a running listening ends at once
-  (`SpeechInputController.lockMicrophone`).
+  (`SpeechInputController.lockMicrophone`). A test fake of the speech controller needs this method.
 
 ## Unreleased (instance proof for the desktop shell)
 

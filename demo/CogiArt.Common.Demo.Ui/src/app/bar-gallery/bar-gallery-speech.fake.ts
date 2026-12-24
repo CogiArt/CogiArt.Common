@@ -27,6 +27,7 @@ export function createBarGallerySpeech(unreachable: boolean): SpeechInputControl
     press: () => undefined,
     talk: () => undefined,
     endTalk: () => undefined,
+    lockMicrophone: () => undefined,
     cancel: () => undefined,
   };
   return fake as unknown as SpeechInputController;
