@@ -62,7 +62,7 @@ grep -q '^would: ' "$out/check.log" || fail "check mode announced nothing"
 [[ ! -e /etc/kcalpha && ! -e /opt/kcalpha && ! -e /etc/caddy/sites/kcalpha.caddy ]] || fail "check mode created files"
 
 step "setup, and again"
-bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --restart-caddy 2>&1 | tee "$out/setup.log"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost --restart-caddy 2>&1 | tee "$out/setup.log" || fail "setup"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.localhost 2>&1 | tee "$out/again.log"
 ! grep -q '^change: ' "$out/again.log" || fail "the second setup changed something"
 caddyfile_before="$(sha256sum /etc/caddy/Caddyfile)"
