@@ -169,7 +169,14 @@ which asks again. It also ends the pairings: a house disconnects every app (`--d
 as one of this server (`--forget-same-server`); both are then paired again. A restore and a rollback
 run these two only when the installed release says it has them: `PAIRING_COMMANDS=yes` in the `deploy/app.conf` **of the release**
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
-pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start. From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
+pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
+
+The commands of the access between apps follow the same rule with `CONNECTION_COMMANDS=yes` in the release's `deploy/app.conf`: without
+the line a restore or rollback does not end the access, says so, and names what root runs. A release that has the commands but not the
+line yet (one installed before this change) is ended by hand: `<app>-owner --app-token revoke-all` and `<app>-owner --app-connection
+separate-all`.
+
+From before the databases change places until that is done, `/etc/<app>/restore-unfinished` lies there and the service does
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
 A run with `--files` that was cut off between the databases and the folders (power loss) also stays closed: `--finish` then names the
 databases and folders that are there and goes on only with `--files-checked`, after you made sure that both in use are of one moment.

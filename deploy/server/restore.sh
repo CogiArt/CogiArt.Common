@@ -103,11 +103,13 @@ report_connections() {
     return 0
   fi
   if [[ -e "$REPEAT_MARK" ]]; then say "$STILL_TO_REPEAT"; return 0; fi
-  [[ -z "$SAME_MACHINE_SWITCH" ]] || note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
-  for entry in $CONNECTS_TO; do
-    note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
-  done
-  release_pairs || return 0
+  if release_has CONNECTION_COMMANDS; then
+    [[ -z "$SAME_MACHINE_SWITCH" ]] || note "no other app has access to $APP any more; connect each one anew: <other app>-connect $APP --again"
+    for entry in $CONNECTS_TO; do
+      note "$APP is no longer connected to ${entry%%=*}; connect it anew: $APP-connect ${entry%%=*} --again"
+    done
+  fi
+  release_has PAIRING_COMMANDS || return 0
   [[ "$IS_HOUSE" != yes ]] || note "no app is paired with $APP any more; pair each one anew: $APP-owner --pair-offer <name of the app> --return-origin https://<its host> | <app>-owner --link-to-house"
   [[ -z "$HOUSE_APP" ]] || note "pair $APP with $HOUSE_APP anew: $HOUSE_APP-owner --pair-offer <name of $APP> --return-origin https://$(public_host) | $APP-owner --link-to-house"
 }

@@ -29,9 +29,9 @@ release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time 
   mkdir -p "$folder/api"
   cp "$here/app.py" "$folder/api/"
   printf '%s\n' "$3" > "$folder/api/migrate.sql"
-  # The release itself says that it has root's pairing commands.
+  # The release itself says which of root's commands it has.
   mkdir -p "$folder/deploy"
-  printf 'PAIRING_COMMANDS=yes\n' > "$folder/deploy/app.conf"
+  printf 'PAIRING_COMMANDS=yes\nCONNECTION_COMMANDS=yes\n' > "$folder/deploy/app.conf"
   [[ -z "${4:-}" ]] || touch "$folder/api/BROKEN"
   [[ -z "${RELEASE_TIME:-}" ]] || touch -d "$RELEASE_TIME" "$folder"
   tar -C "$out/releases" -czf "$out/$1-$2.tar.gz" "$1-$2"
@@ -494,6 +494,21 @@ env_line kcalpha Test__Hang=disconnect-all-apps
 stays_closed "after a hanging disconnect"
 env_drop kcalpha Test__Hang
 finish_alpha || { cat "$out/finish.log" >&2; fail "the restore was not finished after the hanging disconnect"; }
+
+step "a release that does not say it has the commands of the access between apps is not asked: it starts, and root is told how"
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+mv "$release_conf" "$release_conf.aside"
+printf 'PAIRING_COMMANDS=yes\n' > "$release_conf"
+# Would hang if it were called.
+env_line kcalpha Test__Hang=revoke-all
+restore_alpha || { cat "$out/closed.log" >&2; fail "the restore with a release without the line failed"; }
+grep -q 'NOT ENDED.*--app-token revoke-all' "$out/closed.log" || fail "root is not told about the access"
+grep -q 'kcalpha-owner --app-token revoke-all' "$out/closed.log" || fail "root gets no way"
+! grep -q 'no other app has access to kcalpha any more' "$out/closed.log" || fail "the restore claims the access ended"
+expect "$(web kcalpha /health)" 200 "the release without the line runs"
+no_marks "with a release without the line"
+env_drop kcalpha Test__Hang
+mv -f "$release_conf.aside" "$release_conf"
 
 step "a release without the pairing commands is not asked: it starts, and root is told"
 release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"

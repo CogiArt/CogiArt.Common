@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" PAIRING_COMMANDS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" PAIRING_COMMANDS="" CONNECTION_COMMANDS=""
 CLOSED_MARK="" REPEAT_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The question of <app>-connect for each app of CONNECTS_TO, from the lines CONNECT_QUESTION_<app>=...
 declare -gA CONNECT_QUESTIONS=()
@@ -82,7 +82,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|PAIRING_COMMANDS)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|PAIRING_COMMANDS|CONNECTION_COMMANDS)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -198,20 +198,29 @@ mark() { # <file> <what is to do>
   printf '%s\n' "$2" > "$1.next" && chmod 0600 "$1.next" && mv -f -- "$1.next" "$1" && sync -- "$1" "$CONF_DIR"
 }
 
-# Whether the installed release has root's pairing commands: PAIRING_COMMANDS=yes in ITS deploy/app.conf, not in the server's copy,
-# which a rollback leaves as it is. A release without them does not refuse the switch: it migrates the database and starts as a server.
-release_pairs() {
-  [[ -f "$CURRENT/deploy/app.conf" ]] && [[ "$(conf_value "$CURRENT/deploy/app.conf" PAIRING_COMMANDS)" == yes ]]
+# Whether the installed release has a set of commands: <KEY>=yes in ITS deploy/app.conf, not in the server's copy, which a rollback
+# leaves as it is. A release without a command does not refuse the switch: it migrates the database and starts as a server.
+release_has() { # <PAIRING_COMMANDS, CONNECTION_COMMANDS>
+  [[ -f "$CURRENT/deploy/app.conf" ]] && [[ "$(conf_value "$CURRENT/deploy/app.conf" "$1")" == yes ]]
 }
 
 # A pairing command of the installed release; a release without it has nothing that could end the pairing, so root is told and the app
 # goes on. KC_COMMAND_SECONDS bounds the command as every other one, and a command that does not end keeps the service stopped.
 pairing_of_release() { # <switch>
-  if release_pairs; then
+  if release_has PAIRING_COMMANDS; then
     owner_of "$APP" "$1"
     return
   fi
   note "NOT ENDED: the installed release of $APP has no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. Disconnect the apps on the house's web page; after installing a release that has the commands, run $APP-owner $1 and pair anew."
+}
+
+# The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
+connection_of_release() { # <switch> <verb>
+  if release_has CONNECTION_COMMANDS; then
+    owner_of "$APP" "$@"
+    return
+  fi
+  note "NOT ENDED: the installed release of $APP does not say that it has the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2 and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf has CONNECTION_COMMANDS=yes, then run it."
 }
 
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).
@@ -221,8 +230,8 @@ end_connections() { # <issued, stored, disconnect, forget>
   for part in $1; do
     status=0
     case "$part" in
-      issued) owner_of "$APP" --app-token revoke-all || status=$? ;;
-      stored) owner_of "$APP" --app-connection separate-all || status=$? ;;
+      issued) connection_of_release --app-token revoke-all || status=$? ;;
+      stored) connection_of_release --app-connection separate-all || status=$? ;;
       disconnect) pairing_of_release --disconnect-all-apps || status=$? ;;
       forget) pairing_of_release --forget-same-server || status=$? ;;
       *) status=1 ;;
