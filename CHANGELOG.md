@@ -15,6 +15,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `POST api/mcp/tokens`, `POST api/mcp-client/connections`, `PUT` of a connection's address or token and `POST api/app-link/source` now
   check the session and the credential number again in the transaction that stores: 401 when the session ended meanwhile, 409 with
   `code: "access-data-moved"` when only the number moved. A source whose code was used up by a refused link is told, as well as it can be.
+  If the source does not confirm that, a warning with the id of the link is logged. Giving a connected app the sign-in right
+  (`PUT api/app-link/clients/{id}/sign-in`) follows the same check and answers. The card of the tool connections has its own text for that
+  code. With the Auth area on, `MapCogiArtCommonMcp` and `MapCogiArtCommonAppLinkLinked` with another scheme than `Auth.SchemeName` now
+  log a warning at start, as the source already does.
   Signing out keeps what is already stored, as before. **An app with sessions of its own has to close this window itself**, and an app
   that implements `IMcpTokenRepository` or `IMcpClientRepository` itself has to join the open transaction of its database context when it
   adds a row. No migration.

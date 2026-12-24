@@ -9,14 +9,18 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,11 +36,13 @@ public sealed class SignInSourceAuthTests
     private AuthTestHost _host = null!;
     private SignInTestLink _link = null!;
     private string _cookie = string.Empty;
+    private Func<Task>? _beforeGiving;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        _beforeGiving = null;
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _host = await AuthTestHost.StartAsync<SignInAuthSourceTestDbContext>(
             time: _time,
@@ -56,7 +62,7 @@ public sealed class SignInSourceAuthTests
             {
                 app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
                 app.MapCogiArtCommonSignInSource((_, _) => { });
-                app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
+                app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, RunsStepBeforeGiving);
             });
         _cookie = await _host.SetUpOwnerAsync();
         _link = await SignInTestLink.CreateAsync(_host.App);
@@ -190,11 +196,7 @@ public sealed class SignInSourceAuthTests
     public async Task Sign_out_everywhere_ends_all_sessions_and_is_reported_to_the_linked_app()
     {
         var (attempt, reference) = await CollectedAsync();
-        await using (var scope = _host.App.Services.CreateAsyncScope())
-        {
-            var sessions = (KcOwnerSignInSessions<SignInAuthSourceTestDbContext>)scope.ServiceProvider.GetRequiredService<ISignInSourceSessions>();
-            await sessions.SignOutEverywhereAsync(CancellationToken.None);
-        }
+        await SignOutEverywhereAsync();
 
         _time.Advance(TimeSpan.FromMinutes(1));
         var status = await _link.StatusAsync(attempt, reference);
@@ -233,6 +235,33 @@ public sealed class SignInSourceAuthTests
         await SetSectionsAsync("ai-providers,sign-in");
         (await RightAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
         (await SectionsAsync()).ShouldBe("ai-providers");
+    }
+
+    [Test]
+    public async Task The_right_is_not_given_when_the_session_ends_after_the_request_was_let_in()
+    {
+        await SetSectionsAsync("ai-providers");
+        _beforeGiving = SignOutEverywhereAsync;
+
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.Unauthorized);
+
+        (await SectionsAsync()).ShouldBe("ai-providers");
+    }
+
+    [Test]
+    public async Task The_right_is_not_given_when_only_the_number_moves_and_the_next_try_works()
+    {
+        await SetSectionsAsync("ai-providers");
+
+        using var refused = await OwnerRowLock.SendWhileHeldAsync(
+            () => _host.SendAsync(HttpMethod.Put, RightRoute(_link.Id), cookie: _cookie), OwnerCredentials.RaiseAsync);
+
+        (await SectionsAsync()).ShouldBe("ai-providers");
+        refused.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().ShouldBe("access-data-moved");
+
+        (await RightAsync(HttpMethod.Put)).ShouldBe(HttpStatusCode.NoContent);
+        (await SectionsAsync()).ShouldBe("ai-providers,sign-in");
     }
 
     [Test]
@@ -354,6 +383,32 @@ public sealed class SignInSourceAuthTests
     }
 
     private static string RightRoute(Guid linkId) => $"/api/app-link/clients/{linkId}/sign-in";
+
+    private void RunsStepBeforeGiving(RouteHandlerBuilder endpoint, KcEndpointKind kind)
+    {
+        if (kind != KcEndpointKind.SecretWrite)
+        {
+            return;
+        }
+
+        endpoint.AddEndpointFilter(async (context, next) =>
+        {
+            if (_beforeGiving is { } step)
+            {
+                _beforeGiving = null;
+                await step();
+            }
+
+            return await next(context);
+        });
+    }
+
+    private async Task SignOutEverywhereAsync()
+    {
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        var sessions = (KcOwnerSignInSessions<SignInAuthSourceTestDbContext>)scope.ServiceProvider.GetRequiredService<ISignInSourceSessions>();
+        await sessions.SignOutEverywhereAsync(CancellationToken.None);
+    }
 
     private async Task<HttpStatusCode> RightAsync(HttpMethod method)
     {

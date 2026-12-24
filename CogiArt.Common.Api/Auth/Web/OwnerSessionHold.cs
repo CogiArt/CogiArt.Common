@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Sessions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace CogiArt.Common.Api.Auth.Web;
 
@@ -17,6 +18,11 @@ internal sealed class OwnerSessionHold
     /// <summary>The problem field and its value of the 409 when only the owner's sign-in changed meanwhile; the cards read it.</summary>
     internal const string CodeField = "code";
     internal const string AccessDataMovedCode = "access-data-moved";
+
+    private const string OtherOwnerSchemeMessage =
+        "The Auth area is on, but {Routes} are pinned to another sign-in scheme than Auth.SchemeName: what they store is then not bound "
+        + "to the library's session, and a sign-out while it is being stored does not stop it. Map the routes with Auth.SchemeName; an "
+        + "app with sessions of its own has to close that window itself.";
 
     private readonly HttpContext _http;
     private readonly Guid _sessionId;
@@ -32,6 +38,23 @@ internal sealed class OwnerSessionHold
     /// <returns>True when routes pinned to this scheme run in the library's sessions</returns>
     internal static bool AppliesTo(KcAuthOptions auth, string ownerScheme) =>
         auth.Enabled && string.Equals(ownerScheme, auth.SchemeName, StringComparison.Ordinal);
+
+    /// <summary>As <see cref="AppliesTo"/>, for mapping: with the Auth area on, routes pinned to another scheme log a warning.</summary>
+    /// <param name="services">The app's services</param>
+    /// <param name="auth">The options of the Auth area</param>
+    /// <param name="ownerScheme">The scheme the routes are pinned to</param>
+    /// <param name="area">The class that maps the routes, the log category</param>
+    /// <param name="routes">Names the routes in the warning</param>
+    internal static bool AppliesToOrWarn(IServiceProvider services, KcAuthOptions auth, string ownerScheme, Type area, string routes)
+    {
+        var applies = AppliesTo(auth, ownerScheme);
+        if (auth.Enabled && !applies)
+        {
+            services.GetRequiredService<ILoggerFactory>().CreateLogger(area).LogWarning(OtherOwnerSchemeMessage, routes);
+        }
+
+        return applies;
+    }
 
     /// <returns>Null without a session or an owner: the answer is 401</returns>
     internal static async Task<OwnerSessionHold?> ReadAsync(HttpContext http, CancellationToken cancellationToken)

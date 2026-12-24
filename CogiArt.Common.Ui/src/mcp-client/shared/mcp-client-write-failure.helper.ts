@@ -4,7 +4,7 @@
  * Reads a refused write of the McpClient cards into the texts they show. A 400 is told apart by the fields the API names in the
  * "errors" of its problem details (Key, Name, BaseUrl, Token, Policy; only the field name is read, never a text); a 400 that names none
  * gets the generic text. A 409 is told apart by its problem title: TooManyConnections, or ToolChangedMeanwhile (the tool list must be
- * read again); another 409 gets the generic text. 404 means the connection or tool no longer exists, the recovery restriction its own
+ * read again), or by the code "access-data-moved" (the sign-in changed meanwhile, trying again works); another 409 gets the generic text. 404 means the connection or tool no longer exists, the recovery restriction its own
  * text (and marks the result restricted), status 0 that the app does not answer, any other status the generic text. A 401 gives no
  * text and marks the session as ended. A 403 asking for a fresh sign-in (the caller reads the header) gets its own text.
  * @param status - HTTP status as statusOf gives it
@@ -12,6 +12,7 @@
  * @param freshSignInRequired - True when the refusal carried the fresh-sign-in header
  */
 import { errorKeyFor, hasProblemDetailsKey, HttpStatus } from '../../core';
+import { accessDataMoved } from '../../core/access-data-moved.helper';
 import { McpClientErrorKeys } from './mcp-client-error-keys.constants';
 import { McpClientField } from './mcp-client-field.type';
 import { McpClientWriteResult } from './mcp-client-write-result.interface';
@@ -52,6 +53,7 @@ export function mcpClientWriteFailure(status: number, body: unknown, freshSignIn
       return { ...MCP_CLIENT_WRITE_OK, fieldErrorKeys: Object.fromEntries(fields.map((field) => [field, FIELD_KEYS[field]])) };
     }
   }
+  if (accessDataMoved(status, body)) return { ...MCP_CLIENT_WRITE_OK, errorKey: McpClientErrorKeys.ACCESS_DATA_MOVED };
   if (status === HttpStatus.CONFLICT) {
     const title = problemTitle(body);
     const key = title === null ? undefined : CONFLICT_KEYS[title];
