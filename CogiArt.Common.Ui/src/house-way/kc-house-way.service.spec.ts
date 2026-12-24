@@ -94,12 +94,8 @@ describe('KcHouseWayService', () => {
     await expect(answer).resolves.toEqual(DONE);
   });
 
-  it('answers signed-out for a 401 and rejects other failures without the request in them', async () => {
+  it('rejects failures without the request in them', async () => {
     const way = taken('fresh');
-
-    const signedOut = way.approveFresh();
-    http.expectOne(`${APPROVE}-fresh`).flush(null, { status: 401, statusText: 'x' });
-    await expect(signedOut).resolves.toEqual({ status: 'signed-out' });
 
     const cancelled = way.approveFresh();
     http.expectOne(`${APPROVE}-fresh`).flush(null, { status: 403, statusText: 'x' });

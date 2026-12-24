@@ -2,7 +2,7 @@
 
 /** The cases the house page relies on, run against the service and against its stand-in. */
 import { DOCUMENT } from '@angular/common';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -16,6 +16,7 @@ const DONE: KcHouseAnswer = { status: 'done', release: 'r'.repeat(43), returnAdd
 interface Driver {
   readonly way: KcHouseWayService;
   ask(method: 'approve' | 'approveFresh', said: KcHouseAnswer): Promise<KcHouseAnswer>;
+  fail(method: 'approve' | 'approveFresh', status: number, headers: Record<string, string>): Promise<KcHouseAnswer>;
   refuse(): Promise<unknown>;
   left(): number;
   arrive(): boolean;
@@ -64,6 +65,11 @@ function service(start: 'request' | 'nothing'): Driver {
   return {
     way,
     ask: (method, said) => answered(way[method](), said),
+    fail: (method, status, headers) => {
+      const promise = way[method]();
+      http.match(() => true).forEach((sent) => sent.flush(null, { status, statusText: 'x', headers }));
+      return promise;
+    },
     refuse: () => answered(way.refuse(), { returnAddress: BACK }),
     left: () => left,
     arrive,
@@ -72,13 +78,17 @@ function service(start: 'request' | 'nothing'): Driver {
 }
 
 function standIn(start: 'request' | 'nothing'): Driver {
-  const answers: KcHouseAnswer[] = [];
+  const answers: (KcHouseAnswer | HttpErrorResponse)[] = [];
   const fake = fakeHouseWay({ answers, from: start === 'request' ? 'browser' : 'nothing' });
   if (start === 'request') fake.way.takeFromAddress();
   return {
     way: fake.way,
     ask: (method, said) => {
       answers.push(said);
+      return fake.way[method]();
+    },
+    fail: (method, status, headers) => {
+      answers.push(new HttpErrorResponse({ status, headers: new HttpHeaders(headers) }));
       return fake.way[method]();
     },
     refuse: () => fake.way.refuse(),
@@ -162,6 +172,25 @@ describe.each([
     await driver.ask('approveFresh', said);
 
     expect(driver.way.held()).toBe(true);
+  });
+
+  it.each([
+    ['approve', 401],
+    ['approve', 0],
+    ['approveFresh', 401],
+    ['approveFresh', 403],
+    ['approveFresh', 0],
+  ] as const)('rejects %s with the HTTP error %i as it came, headers included, and stays with the request', async (method, status) => {
+    const driver = create('request');
+    const first = driver.way.shown();
+
+    const failure: unknown = await driver.fail(method, status, { 'X-Proof': 'needed' }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(HttpErrorResponse);
+    expect((failure as HttpErrorResponse).status).toBe(status);
+    expect((failure as HttpErrorResponse).headers.get('X-Proof')).toBe('needed');
+    expect(driver.way.shown()).toBe(first);
+    expect(driver.way.held()).toBe(method === 'approveFresh');
   });
 
   it('takes the request away when it expires, after which nothing answers or leaves', async () => {

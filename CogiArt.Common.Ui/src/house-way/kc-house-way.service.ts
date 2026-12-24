@@ -7,7 +7,8 @@
  * only by a newer one of the same asking origin, and only while it is not held (the hand-over itself is not built yet, nor is the
  * answer to the shell). A request expires 5 minutes after it was taken; the server's own times decide in any case. An answer belongs
  * to its request: the promise of a replaced or expired one rejects, and leave takes the very object that approve or approveFresh
- * gave. Request and release are never stored or logged and are part of no error text.
+ * gave. A failed call rejects with the HttpErrorResponse as it came, status and headers included, so the page tells a cancelled
+ * proof, a 401 and a network failure apart. Request and release are never stored or logged and are part of no error text.
  * @param shown - The one request, or null; a new object for every new request
  * @param held - The shown request is in use; ends with the answer (done, refused, paused, or that of refuse) or with expiry
  * @param expired - The last request ran out; false again with a new one
@@ -21,7 +22,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { HttpStatus, KC_API_BASE, statusOf } from '../core';
+import { KC_API_BASE } from '../core';
 import { kcShellContract } from '../core/shell/kc-shell-host.helper';
 import { KcHouseAnswer } from './kc-house-answer.type';
 import { KC_HOUSE_CLOCK } from './kc-house-clock.token';
@@ -133,13 +134,7 @@ export class KcHouseWayService {
 
   private async ask(route: string): Promise<KcHouseAnswer> {
     const shown = this.current();
-    let answer: KcHouseAnswer;
-    try {
-      answer = await this.send<KcHouseAnswer>(route, shown);
-    } catch (error) {
-      if (statusOf(error) !== HttpStatus.UNAUTHORIZED) throw error;
-      answer = { status: 'signed-out' };
-    }
+    const answer = await this.send<KcHouseAnswer>(route, shown);
     if (shown !== null) {
       this.answered.set(answer, shown);
       if (FINAL.has(answer.status)) this.settle(shown);

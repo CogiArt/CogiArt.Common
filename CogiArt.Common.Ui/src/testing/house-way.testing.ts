@@ -3,7 +3,8 @@
 /**
  * A stand-in for KcHouseWayService for the specs of the house page, provided as { provide: KcHouseWayService, useValue: fake.way }.
  * It is the service itself with a house, an address, a router and a clock of its own, so it behaves as the service does. approve and
- * approveFresh play the given answers in order: a promise delays one, an Error rejects (the owner cancelled the proof).
+ * approveFresh play the given answers in order: a promise delays one, an Error or an HttpErrorResponse rejects with that very
+ * object (a cancelled proof is the house's 403 with its proof header, signed out a 401, no network status 0).
  * @param answers - What the house says, one for every approve or approveFresh
  * @param kind - The kind of the first request
  * @param from - browser: the address holds a request for takeFromAddress; nothing: the address holds none; or the origin the client
@@ -14,7 +15,7 @@
  * @param expire - The five minutes pass
  */
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { defer, Observable } from 'rxjs';
@@ -26,7 +27,7 @@ import { KcHouseKind } from '../house-way/kc-house-kind.type';
 import { KcHouseWayService } from '../house-way/kc-house-way.service';
 import { KcHouseRoutes } from '../house-way/kc-house.constants';
 
-export type KcFakeHouseAnswer = KcHouseAnswer | Promise<KcHouseAnswer> | Error;
+export type KcFakeHouseAnswer = KcHouseAnswer | Promise<KcHouseAnswer> | Error | HttpErrorResponse;
 
 const RETURN_ADDRESS = 'https://app.example/from-house';
 
@@ -49,7 +50,7 @@ export function fakeHouseWay({ answers = [], kind = 'open', from = 'browser' }: 
       calls.push(url === KcHouseRoutes.APPROVE ? 'approve' : 'approveFresh');
       // The answers are read at the call, so a spec may add to them later.
       const answer = await ((answers[calls.filter((call) => call !== 'refuse').length - 1]) ?? new Error('No answer left'));
-      if (answer instanceof Error) throw answer;
+      if (answer instanceof Error || answer instanceof HttpErrorResponse) throw answer;
       return answer;
     });
 
