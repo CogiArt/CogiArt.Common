@@ -26,7 +26,8 @@ namespace CogiArt.Common.Api.Tests.Auth;
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
 /// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown). Requests go
 /// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
-/// rules of the server mode run on the test server, and the key ring is one the server mode accepts, for the commands;
+/// rules of the server mode run on the test server, and unless
+/// <c>serverKeyRing</c> is off the key ring is a fresh one the server mode accepts, for the commands;
 /// <c>serverOriginRule</c> puts the pipeline's Origin rule back in front), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
 /// </summary>
 internal sealed class AuthTestHost : IAsyncDisposable
@@ -58,7 +59,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
 
     internal static async Task<AuthTestHost> StartAsync<TContext>(
         Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null, Action<CogiArtCommonOptions>? common = null,
-        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false,
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false, bool serverKeyRing = true,
         bool serverOriginRule = false)
         where TContext : DbContext
     {
@@ -90,13 +91,17 @@ internal sealed class AuthTestHost : IAsyncDisposable
             common?.Invoke(options);
         });
         string? keyRingFolder = null;
-        if (serverMode)
+        if (serverMode && serverKeyRing)
         {
             keyRingFolder = Path.Combine(Path.GetTempPath(), "kc-auth-host-" + Guid.NewGuid().ToString("N"));
             var ring = Path.Combine(keyRingFolder, "ring");
             var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(keyRingFolder, "certificate")));
             dataProtection.PersistKeysToFileSystem(new DirectoryInfo(ring)).ProtectKeysWithCertificate(certificate);
             builder.Services.PostConfigure<CogiArtCommonOptions>(options => options.Hosting.KeyRingPath = ring);
+        }
+
+        if (serverMode)
+        {
             builder.Services.RemoveAll<Microsoft.AspNetCore.Hosting.IStartupFilter>();
             var check = builder.Services.Single(descriptor => descriptor.ImplementationType == typeof(KcHostingStartCheckService));
             builder.Services.Remove(check);
