@@ -183,7 +183,8 @@ From before the databases change places until that is done, `/etc/<app>/restore-
 not start, also not after a reboot. When it fails, the app stays stopped: solve what the message names, then run `<app>-restore --finish`.
 **One entry per release** says which commands it has, for example `RELEASE_COMMANDS=pairing connections key-ring-check` in its
 `deploy/app.conf`. With `KEYRING_CERTIFICATE=yes` and `key-ring-check` listed, `<app>-install-release` asks the new release
-`--check-key-ring` before it switches: only `yes` and `empty` go on. `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
+`--check-key-ring` before it switches: only `yes` goes on, and `empty` for a first installation (the printed word counts, not the
+exit code). `<app>-connect` and the daily renewal run a command of an app only when its installed release lists `connections`; otherwise nothing
 is run and they say which app needs a newer release. A connection of such a release is not renewed until then and ends with its secret.
 An app guards the entry with a test: `KcReleaseCommandList.Problems(<app.conf text>, <source texts>)` is empty.
 An app with a key ring is restored with `--files`; `--database-only`

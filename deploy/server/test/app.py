@@ -35,8 +35,9 @@ APPS = ("kcalpha", "kcbeta")
 NAME = pwd.getpwuid(os.geteuid()).pw_name
 # install-release asks the new release before it switches to it.
 if sys.argv[1:] == ["--check-key-ring"]:
-    print(os.environ.get("Test__Ring", "yes"))
-    sys.exit(0)
+    answer = os.environ.get("Test__Ring", "yes")
+    print(answer)
+    sys.exit({"yes": 0, "no": 1, "empty": 2, "lost": 3}.get(answer, 4))
 
 TABLES = (
     "SET client_min_messages = warning;"

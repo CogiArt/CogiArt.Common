@@ -151,12 +151,13 @@ chmod -R ug-s "$target"
 touch "$target"
 [[ -f "$target/$ENTRY" ]] || die "The release has no $ENTRY."
 
-# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked, and only
-# "yes" and "empty" go on; the release says "no" also for an empty ring beside a database that already holds protected values.
+# Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked. The word it
+# prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). "empty" is an app without a key yet: that goes on for a
+# first installation only, since the check does not ask the database, and an installed app with an empty ring may have lost its keys.
 if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; then
-  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH")" || answer=""
-  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no' | tail -1 || true)"
-  [[ "$answer" == yes || "$answer" == empty ]] \
+  answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH" || true)"
+  answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no|lost|unknown' | tail -1 || true)"
+  [[ "$answer" == yes || ( "$answer" == empty && -z "$previous" ) ]] \
     || die "$name cannot open the key ring of $APP (its check answered: ${answer:-nothing usable}); nothing was switched."
 fi
 

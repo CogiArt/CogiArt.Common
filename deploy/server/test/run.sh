@@ -82,7 +82,10 @@ password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalpha/kc
 ! grep -q 'AGE-SECRET-KEY' "$out"/*.log || fail "a private key was printed"
 
 step "first release"
+# A first installation has no key yet.
+printf 'Test__Ring=empty\n' >> /etc/kcalpha/kcalpha.env
 ship kcalpha v1
+sed -i '/^Test__Ring=/d' /etc/kcalpha/kcalpha.env
 expect "$(stat -c '%U %a' /opt/kcalpha/current/api/app.py | cut -d' ' -f1)" root "owner of the release"
 expect "$(stat -c '%a %G' /run/kcalpha/api.sock)" "660 kcalpha-proxy" "socket"
 sql kcalpha "INSERT INTO note VALUES ('alpha data')"
@@ -507,6 +510,12 @@ env_line kcalpha Test__Ring=no
 grep -q 'cannot open the key ring' "$out/ring.log" || fail "root is not told why"
 expect "$(readlink -f /opt/kcalpha/current)" "$running" "nothing was switched"
 env_drop kcalpha Test__Ring
+for ring in empty lost; do
+  env_line kcalpha "Test__Ring=$ring"
+  ! kcalpha-install-release "$out/kcalpha-ring.tar.gz" "$(cat "$out/kcalpha-ring.sum")" > "$out/ring.log" 2>&1 || fail "installed over a ring that answers $ring"
+  grep -q "its check answered: $ring" "$out/ring.log" || fail "root does not read why ($ring)"
+  env_drop kcalpha Test__Ring
+done
 
 step "what is on record as not ended is still on record after going back"
 release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
