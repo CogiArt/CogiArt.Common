@@ -87,7 +87,10 @@ public sealed class SignInLinkedService(
 
         if (call.Result.Kind != SignInResultKind.Alive)
         {
-            return Refused(call.Result.Kind == SignInResultKind.Ended ? SignInStartReasons.NoRight : SignInStartReasons.Unreachable);
+            return Refused(
+                call.Result.Kind != SignInResultKind.Ended ? SignInStartReasons.Unreachable
+                : kind == SignInKind.Fresh && await SignsInAsync(link) ? SignInStartReasons.NoProof
+                : SignInStartReasons.NoRight);
         }
 
         var attempt = new SignInAttempt(attemptId, link.LinkId, verifier.Hash(), Now(), callerAddress, kind, provingSession);
@@ -231,6 +234,14 @@ public sealed class SignInLinkedService(
 
         await sessions.SignInAsync(http, sessionId, secret);
         return true;
+    }
+
+    // The source answers a missing right and a proof it does not give alike; the question of a sign-in tells them apart.
+    private async Task<bool> SignsInAsync(SignInActiveLink link)
+    {
+        var call = await source.StatusAsync(
+            link, new SignInStatusRequest { AttemptId = Guid.NewGuid(), Kind = SignInKinds.Text(SignInKind.Open) }, SignInKind.Open);
+        return call is { TokenRefused: false, Result.Kind: SignInResultKind.Alive };
     }
 
     // On a server the sign-in runs only over a link to a source on that very server.

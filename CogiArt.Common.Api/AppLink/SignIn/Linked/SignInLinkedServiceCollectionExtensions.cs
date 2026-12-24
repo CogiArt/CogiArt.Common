@@ -27,6 +27,7 @@ public static class SignInLinkedServiceCollectionExtensions
         services.AddScoped<ISignInLinkedSessions, LibrarySignInSessions>();
         services.AddScoped<SignInSessionKeeper>();
         services.AddScoped<IOwnerSessionGate>(provider => provider.GetRequiredService<SignInSessionKeeper>());
+        services.AddScoped<IHouseSessionCheck>(provider => provider.GetRequiredService<SignInSessionKeeper>());
         services.AddSingleton<EmergencyLinkFile>();
         services.AddScoped<IEmergencyLinkAccountRepository, EmergencyLinkRepository<TContext>>();
         services.AddScoped<IEmergencyLinkRepository>(provider => provider.GetRequiredService<IEmergencyLinkAccountRepository>());

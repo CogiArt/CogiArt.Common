@@ -9,13 +9,13 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 public interface IOwnerSessionRepository
 {
     /// <summary>
-    /// Adds the session in one transaction that locks the owner row: only while the stored password hash is still
-    /// <paramref name="verifiedPasswordHash"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
+    /// Adds the session in one transaction that locks the owner row: only while the stored credential version is still
+    /// <paramref name="verifiedCredentialVersion"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
     /// sessions are revoked (for a restricted session only restricted ones).
     /// </summary>
-    /// <returns>False when no owner exists, the password hash changed meanwhile, a password-only session is asked for an owner with an
+    /// <returns>False when no owner exists, the credential version changed meanwhile, a password-only session is asked for an owner with an
     /// authenticator, or a restricted session finds too few restricted sessions to push out</returns>
-    Task<bool> AddAsync(OwnerSession session, string verifiedPasswordHash, int maxActive, Guid? replacedSessionId);
+    Task<bool> AddAsync(OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId);
 
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>
     Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);
@@ -35,7 +35,10 @@ public interface IOwnerSessionRepository
     /// <summary>Revokes one active session.</summary>
     Task<bool> RevokeAsync(Guid id, DateTime revokedUtc);
 
-    /// <summary>Revokes every active session except <paramref name="keptSessionId"/>.</summary>
+    /// <summary>
+    /// Revokes every active session except <paramref name="keptSessionId"/> and raises the credential version, in one transaction or in the
+    /// one of the caller.
+    /// </summary>
     Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc);
 
     /// <summary>Deletes every session that ended before <paramref name="cutoffUtc"/>.</summary>

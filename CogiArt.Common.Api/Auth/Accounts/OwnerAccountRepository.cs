@@ -10,7 +10,8 @@ namespace CogiArt.Common.Api.Auth.Accounts;
 
 /// <summary>
 /// Stores the single owner row. The fixed primary key turns a second insert into a unique violation, which is reported as false. A
-/// password change updates the row (holding its row lock until the commit) and revokes every other session in one transaction.
+/// password change locks the row (<see cref="OwnerCredentials"/>), raises its credential version and revokes every other session in one
+/// transaction. A rehash of the same password leaves the number as it is.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerAccountRepository
@@ -60,18 +61,18 @@ public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingC
         }
     }
 
-    public async Task<bool> SavePasswordAsync(string verifiedPasswordHash, string passwordHash, DateTime changedUtc, Guid keptSessionId)
+    public async Task<bool> SavePasswordAsync(long verifiedCredentialVersion, string passwordHash, DateTime changedUtc, Guid keptSessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
-        var changed = await context.Set<OwnerAccount>()
-            .Where(owner => owner.Id == SingleOwnerId.OwnerId && owner.PasswordHash == verifiedPasswordHash)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash).SetProperty(owner => owner.PasswordChangedUtc, changedUtc), none);
-        if (changed != 1)
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion, keptSessionId, changedUtc))
         {
             return false;
         }
 
+        await context.Set<OwnerAccount>().Where(owner => owner.Id == SingleOwnerId.OwnerId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(owner => owner.PasswordHash, passwordHash).SetProperty(owner => owner.PasswordChangedUtc, changedUtc), none);
+        await OwnerCredentials.RaiseAsync(context);
         await context.Set<OwnerSession>()
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), none);

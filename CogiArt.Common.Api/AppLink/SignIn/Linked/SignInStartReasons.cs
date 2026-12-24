@@ -11,6 +11,10 @@ public static class SignInStartReasons
     public const string LinkEnded = "link-ended";
 
     public const string NoRight = "no-right";
+
+    /// <summary>The source lets this app sign in, but gives no proof for one of its sessions.</summary>
+    public const string NoProof = "no-proof";
+
     public const string SignOutPending = "sign-out-pending";
     public const string Unreachable = "unreachable";
     public const string TooMany = "too-many";

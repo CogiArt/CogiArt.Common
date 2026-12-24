@@ -149,7 +149,7 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
         var now = time.GetUtcNow().UtcDateTime;
         var id = Guid.NewGuid();
         var ends = now.AddDays(6);
-        if (await sessions.AddAsync(http, id, ends, string.Empty, restricted) is not { } secret)
+        if (await sessions.AddAsync(http, id, ends, (await sessions.OwnerStampAsync(CancellationToken.None))!, restricted) is not { } secret)
         {
             return Results.Conflict();
         }
