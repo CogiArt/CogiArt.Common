@@ -33,7 +33,7 @@ public class OwnerWayBackTests
     private static readonly string[] MayLoseRows =
     [
         "owner_account", "owner_recovery_code", "owner_session", "auth_throttle", "mcp_access_token", "paired_device",
-        "app_sign_in_session", "app_link_source", "app_link_shared_section",
+        "app_sign_in_session", "app_link_source", "app_link_shared_section", "app_link_client",
     ];
 
     [SetUp]
@@ -124,6 +124,11 @@ public class OwnerWayBackTests
             new McpClientCall
             {
                 OwnerId = SingleOwnerId.OwnerId, OccurredUtc = Now, ConnectionId = connection.Id, ConnectionName = "Other",
+            },
+            new AppLinkClient
+            {
+                Id = Guid.NewGuid(), State = AppLinkClientState.Waiting, CreatedUtc = Now, AllowedSections = "ai-providers",
+                CodeHash = "hash", CodeExpiresUtc = Now.AddMinutes(5),
             },
             new OwnerProfile { Id = SingleOwnerId.OwnerId, Name = "Owner", UpdatedUtc = Now });
     }

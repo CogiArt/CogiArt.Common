@@ -20,7 +20,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <summary>
 /// The linked side: connect with a code, preview, apply ("use these"), check, adopt (keep chosen copies as own entries and remove
 /// the link), disconnect. A copy is stored in one transaction and never
-/// while a model update runs. Only a sealed <c>revoked</c> of the source deletes keys; every other failure keeps the copy and shows the
+/// while a model update runs. Only a sealed <c>revoked</c> of a source something was taken over from deletes keys; every other failure keeps the copy and shows the
 /// problem.
 /// </summary>
 /// <param name="store">The link row and the provider rows</param>
@@ -176,7 +176,8 @@ public sealed class AppLinkLinkedService(
         var tag = AppLinkPreviewTag.Of(answer.ContentTag!, local, answer.Content);
         var noted = ReadNotes(source.Notes);
         var plan = planner.Plan(
-            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+            local, answer.Content, confirmedByOwner: true, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+            noted?.SourceHasShared() ?? false);
         return new AppLinkPreviewResult(
             AppLinkOutcome.Done, new AppLinkPreview(tag, source.SourceName, source.SourceAddress, plan.Notes));
     }
@@ -563,18 +564,28 @@ public sealed class AppLinkLinkedService(
         }
 
         var local = await store.LoadAsync(tracked: true, cancellationToken);
+        // Read anew after the rows: another process may have taken a provider over since this check began.
+        var tookOver = ReadNotes((await store.ReadAsync(cancellationToken))?.Notes)?.SourceHasShared() ?? false;
+        var kept = new AppLinkNotes();
         foreach (var provider in local.Providers.Where(provider => provider.IsShared))
         {
-            provider.ProtectedApiKey = null;
-            provider.IsEnabled = false;
             provider.IsShared = false;
+            if (tookOver)
+            {
+                provider.ProtectedApiKey = null;
+                provider.IsEnabled = false;
+            }
+            else if (provider.IsEnabled)
+            {
+                kept.KeptUntilShared.Add(provider.ProviderName);
+            }
         }
 
         source.State = AppLinkLinkState.Revoked;
         source.ProtectedToken = null;
         source.ProtectedLinkKey = null;
         source.ContentTag = null;
-        source.Notes = null;
+        source.Notes = kept.KeptUntilShared.Count > 0 ? JsonSerializer.Serialize(kept, AppLinkJson.Options) : null;
         source.Problem = AppLinkProblem.None;
         try
         {
@@ -585,7 +596,9 @@ public sealed class AppLinkLinkedService(
             return AppLinkOutcome.Busy;
         }
 
-        logger.LogWarning("The source revoked the link; the shared keys were deleted");
+        logger.LogWarning(
+            "The source revoked the link; {Outcome}",
+            tookOver ? "the shared keys were deleted" : "nothing was taken over from it, the earlier copies stay as own providers");
         return AppLinkOutcome.NotConnected;
     }
 
@@ -616,7 +629,8 @@ public sealed class AppLinkLinkedService(
                 .Where(provider => provider.IsShared || !string.IsNullOrEmpty(provider.ProtectedApiKey) || provider is { IsEnabled: true, RequiresApiKey: false })
                 .ToDictionary(provider => provider.ProviderId, provider => provider.BaseUrl, StringComparer.OrdinalIgnoreCase);
             var plan = planner.Plan(
-                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine);
+                local, answer.Content!, confirmedByOwner, noted?.DefaultDeclined, noted?.OwnDefault, onSameMachine,
+                noted?.SourceHasShared() ?? false);
             store.Add(plan.NewProviders, plan.NewModels);
             var movedAddresses = plan.Notes.AddressChanges.Count;
             KeepAddressChanges(plan.Notes, ReadNotes(source.Notes));
@@ -632,7 +646,10 @@ public sealed class AppLinkLinkedService(
             await (plan.NewDefault is { } newDefault
                 ? store.SaveWithDefaultAsync(newDefault, cancellationToken)
                 : store.SaveAsync(cancellationToken));
-            var shared = local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
+            // Earlier copies that merely stay are not taken over: one that rests goes on resting.
+            var shared = plan.Notes.KeptUntilShared.Count > 0
+                ? []
+                : local.Providers.Concat(plan.NewProviders).Where(provider => provider.IsShared);
             await (confirmedByOwner || attested
                 ? rest.ForgetAsync(shared.Select(provider => provider.ProviderId), cancellationToken)
                 : rest.RecordAsync(before, shared, cancellationToken));

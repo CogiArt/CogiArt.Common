@@ -53,7 +53,9 @@
 
     @if (view() === 'connect') {
       @if (status()?.state === 'Revoked') {
-        <div class="alert alert-warning" role="status">{{ 'app-link.source.revoked' | translate: { name: sourceName() } }}</div>
+        <div class="alert alert-warning" role="status">
+          {{ (keptAfterEnd() ? 'app-link.source.revoked-kept' : 'app-link.source.revoked') | translate: { name: sourceName(), names: keptAfterEnd() } }}
+        </div>
       }
       <p class="note">{{ 'app-link.source.intro' | translate }}</p>
       <ng-container *ngTemplateOutlet="connectForm" />
@@ -173,6 +175,11 @@
 </section>
 
 <ng-template #notes let-entries="entries" let-data="data" let-source="source">
+  @if (data.keptUntilShared.length > 0) {
+    <p class="alert alert-info kept-until-shared" role="status">
+      {{ 'app-link.source.kept-until-shared' | translate: { source: source, names: joined(data.keptUntilShared) } }}
+    </p>
+  }
   <ul class="rows">
     @for (entry of entries; track entry.providerId) {
       <li class="line entry-row">{{ entryKey(entry) | translate: { name: entry.providerName, source: source } }}</li>

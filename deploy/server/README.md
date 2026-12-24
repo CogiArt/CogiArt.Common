@@ -89,6 +89,8 @@ When the scripts come out of the release archive, check it **before** unpacking 
 Before the first run: take a snapshot of the server, run with `--check`, and work inside `tmux` so that a lost connection does not
 matter. A reload of Caddy by setup also takes over changes to the Caddyfile that were made by hand and not loaded yet.
 
+Updating two apps from an older version and connecting them, step by step: `docs/deploy/update-and-connect.md`.
+
 Setup never restarts Caddy, so sites that are served already stay up. When Caddy does not take the new configuration (for example
 because another program holds port 443), it runs as before, the app's site file is put back and setup names who listens.
 `<public-host>` is a name with at least two labels and not below `.localhost`, the apps' own rule.
@@ -184,9 +186,13 @@ not start, also not after a reboot. When it fails, the app stays stopped: solve 
 **The way back from the house.** `<app>-way-back` takes an app's sign-in back, also when the house is gone: it needs `way-back` in the
 release's `RELEASE_COMMANDS` and `HOUSE_SIGN_IN_SETTING=<name of the Auth:SignInAtHouse setting in the env file>` in `app.conf`. It
 stops the service, runs `--way-back --confirm` (link, owner row with its mark, sessions, MCP tokens and paired devices go; content, AI
-providers and history stay), sets the setting to `false`, starts the service and shows the setup link. Each step closes rather than
+providers and history stay), sets the setting to `false`, starts the service and shows the setup link (on a terminal only; otherwise it names
+`<app>-owner --setup-link`). Each step closes rather than
 opens, and running it again finishes it. Afterwards disconnect the app at the house and run `<app>-connect <other app> --again` where
 needed.
+
+Waiting connection codes go; the app's connections to other apps and the apps taking their AI keys from it stay. An app in the local
+mode without `Auth:RequireSetupCode` has its setup open to anyone who reaches the local address until the new password is chosen.
 
 **Emergency links before an older release.** An older release would take the session of an emergency link for a normal one. `--rollback`
 therefore stops the service and runs `--emergency-link revoke-all` with the release that runs now, when it lists `emergency-link` in its

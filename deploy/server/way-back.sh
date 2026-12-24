@@ -3,7 +3,7 @@
 #
 # Takes an app's sign-in back from the house, also when the house is gone. The service stops, the app's --way-back removes the link,
 # the owner row with its mark, every session, MCP token and paired device, then the setting that keeps the sign-in at the house is
-# turned off and the setup link for a new password and authenticator is shown. The row goes before the setting: either one alone
+# turned off and, on a terminal, the setup link for a new password and authenticator is shown. The row goes before the setting: either one alone
 # keeps the door closed, so an end at any point opens nothing, and running the command again finishes it.
 #
 # Usage (as root): way-back.sh <app.conf> [--confirm]
@@ -42,7 +42,7 @@ fi
 systemctl stop "$UNIT"
 if ! owner_of "$APP" --way-back --confirm; then
   systemctl start "$UNIT" || true
-  die "The command of $APP failed; the setting was not touched and the app stays as it was. Run this again."
+  die "The command of $APP did not succeed and the setting was not touched: $APP stays closed to a new password. Run this again."
 fi
 env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" false || die "$ENV_FILE could not be written; $UNIT stays stopped. Run this again."
 state="$(owner_of "$APP" --way-back)" || die "$APP cannot be asked whether its sign-in is still at the house; $UNIT stays stopped."
@@ -50,4 +50,9 @@ grep -qx 'house-setting=off' <<< "$(tr -d '\r' <<< "$state")" \
   || die "$HOUSE_SIGN_IN_SETTING is still on, set somewhere else than $ENV_FILE (unit, installation settings of $APP): turn it off there and run this again. $UNIT stays stopped."
 systemctl start "$UNIT"
 healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT. Then: $APP-owner --setup-link"
-owner_of "$APP" --setup-link || die "The setup link could not be shown; run $APP-owner --setup-link."
+# The link is a key to the app: it goes to a terminal only, never into a log or a file.
+if [[ -t 1 ]]; then
+  owner_of "$APP" --setup-link || die "The setup link could not be shown; run $APP-owner --setup-link."
+else
+  say "Choose the new password through the setup link; to see it, run in a terminal: $APP-owner --setup-link"
+fi

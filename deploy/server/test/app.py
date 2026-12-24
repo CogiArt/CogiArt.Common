@@ -46,6 +46,9 @@ if sys.argv[1:2] == ["--way-back"]:
         if os.environ.get("Test__Fail") == "way-back":
             sys.exit(1)
         open(f"/var/lib/{pwd.getpwuid(os.geteuid()).pw_name}/way-back-ran", "w").close()
+        # Ends after the row is gone and before the script turns the setting off.
+        if os.environ.get("Test__Fail") == "way-back-late":
+            sys.exit(1)
     sys.exit(0)
 # Before an older release: which release was asked to end the emergency links.
 if sys.argv[1:] == ["--emergency-link", "revoke-all"]:

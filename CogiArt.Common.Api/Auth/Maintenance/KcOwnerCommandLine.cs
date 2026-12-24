@@ -41,9 +41,13 @@ public static class KcOwnerCommandLine
 
     private const string WayBackLoses = "Run again with " + WayBackSwitch + " " + ConfirmSwitch + " to take the sign-in back from the house. "
         + "Lost: the link to the house, every password, authenticator and recovery code this app had (also one a restored backup brought "
-        + "back), every session, MCP token and paired device; connections of other apps to this one have to be set up anew (<app>-connect).";
+        + "back), every session, MCP token, paired device and waiting connection code; MCP access of other apps to this one has to be set up "
+        + "anew (<app>-connect).";
     private const string WayBackKeeps = "Kept: everything you made here, the settings, the AI providers with their keys and the history. "
+        + "Kept too: this app's connections to other apps, and the apps that take their AI keys from this one. "
         + "Then you choose a new password and authenticator through the setup link.";
+    internal const string WayBackNoHouse = "WARNING: nothing here says that this app signs in at a house (no setting, no mark, no link). "
+        + "The owner with their password would be DELETED.";
     private const string KeptNotice =
         "A reset keeps every other setting and the sign-in log. After the new setup check what a stranger who was signed in may have changed.";
 
@@ -150,6 +154,12 @@ public static class KcOwnerCommandLine
             {
                 await error.WriteLineAsync("The key ring cannot be read, so a new authenticator could not be set up. Nothing was changed.");
                 return NotReadyExitCode;
+            }
+
+            if (!common.Auth.SignInAtHouse && !await reset.HasHouseTraceAsync(CancellationToken.None)
+                && await reset.OwnerExistsAsync(CancellationToken.None))
+            {
+                await output.WriteLineAsync(WayBackNoHouse);
             }
 
             if (args.Length <= ConfirmIndex || !string.Equals(args[ConfirmIndex], ConfirmSwitch, StringComparison.Ordinal))

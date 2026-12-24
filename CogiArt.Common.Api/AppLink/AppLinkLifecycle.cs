@@ -24,8 +24,8 @@ public static class AppLinkLifecycle
 
     /// <summary>
     /// The way back from the house: the link and the shared sections go, the inherited providers stay with their keys and are this
-    /// app's own from now on, as after a disconnect. Open emergency links and their session end. Apps connected to this one are not
-    /// touched.
+    /// app's own from now on, as after a disconnect. Open emergency links and their session end, and the waiting connection codes go.
+    /// Apps already connected to this one stay.
     /// </summary>
     /// <param name="context">The app's database context, inside the step's transaction, which holds the lock of the owner row</param>
     /// <param name="occurredUtc">The time of the step</param>
@@ -47,6 +47,11 @@ public static class AppLinkLifecycle
         {
             await context.Set<LlmProviderSetting>().Where(provider => provider.IsShared)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(provider => provider.IsShared, false), none);
+        }
+
+        if (context.Model.FindEntityType(typeof(AppLinkClient)) is not null)
+        {
+            await context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Waiting).ExecuteDeleteAsync(none);
         }
     }
 

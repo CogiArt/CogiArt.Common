@@ -849,6 +849,43 @@ describe('KcAppLinkSourceCardComponent', () => {
     });
   });
 
+  describe('a source no provider was taken over from yet', () => {
+    const KEPT = { ...NOTES, providers: [], keptUntilShared: ['OpenAI', 'Groq'] };
+    const SENTENCE =
+      'This app has not taken over an AI provider from Hub over this connection yet. The following stay in use here, with their keys: OpenAI, Groq. As soon as it takes one over, the providers of Hub replace them.';
+
+    it('is said while the link is active', async () => {
+      await create({ ...ACTIVE, notes: KEPT });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is said in the preview', async () => {
+      await create(PREVIEWING);
+      await answer(http.expectOne(REFRESH_URL), PREVIEWING);
+      await answer(http.expectOne(PREVIEW_URL), { ...PREVIEW, notes: KEPT });
+
+      expect(textOf(host.querySelector('.kept-until-shared') as HTMLElement)).toBe(SENTENCE);
+    });
+
+    it('is said instead of deleted keys when that source ends the connection', async () => {
+      await create({ ...PREVIEWING, state: 'Revoked', notes: { keptUntilShared: ['OpenAI', 'Groq'] } });
+
+      expect(textOf(host)).toContain(
+        'Hub ended the connection. This app had not taken over an AI provider over it. The following stay in use here, with their keys: OpenAI, Groq.',
+      );
+      expect(textOf(host)).not.toContain('were deleted');
+    });
+
+    it('is not said once a provider was taken over', async () => {
+      await create({ ...ACTIVE, notes: NOTES });
+      await answer(http.expectOne(REFRESH_URL), { ...ACTIVE, notes: NOTES });
+
+      expect(host.querySelector('.kept-until-shared')).toBeNull();
+    });
+  });
+
   it.each([
     ['de', 'samt Schlüssel'],
     ['en', 'with their keys'],

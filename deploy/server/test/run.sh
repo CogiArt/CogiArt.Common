@@ -517,9 +517,16 @@ env_line kcalpha Test__Fail=way-back
 ! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a failed way back was reported as done"
 grep -q 'the setting was not touched' "$out/way-back.log" || fail "the way back failed for another reason"
 env_drop kcalpha Test__Fail
+env_line kcalpha Test__Fail=way-back-late
+! kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || fail "a way back that ended early was reported as done"
+[[ -e /var/lib/kcalpha/way-back-ran ]] || fail "the command did not get to the row"
+grep -qi '^House__SignIn=true' /etc/kcalpha/kcalpha.env || fail "the setting was turned off although the command did not succeed"
+env_drop kcalpha Test__Fail
+rm -f /var/lib/kcalpha/way-back-ran
 kcalpha-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back"; }
 [[ -e /var/lib/kcalpha/way-back-ran ]] || fail "the command did not run"
-grep -q 'setup.invalid' "$out/way-back.log" || fail "no setup link"
+! grep -q 'setup.invalid' "$out/way-back.log" || fail "the setup link went into a file"
+grep -q 'kcalpha-owner --setup-link' "$out/way-back.log" || fail "root is not told how to see the setup link"
 grep -qi '^House__SignIn=false' /etc/kcalpha/kcalpha.env || fail "the setting stayed on"
 env_drop kcalpha House__SignIn
 rm -f /var/lib/kcalpha/way-back-ran

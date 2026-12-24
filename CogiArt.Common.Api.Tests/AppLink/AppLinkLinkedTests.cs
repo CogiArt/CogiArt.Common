@@ -237,6 +237,238 @@ public class AppLinkLinkedTests
         (await ModelsAsync()).Where(model => model.ProviderId == "openai").ShouldAllBe(model => !model.IsEnabled);
     }
 
+    [Test]
+    public async Task An_empty_new_source_leaves_the_earlier_copies_working()
+    {
+        var before = await RelinkToEmptySourceAsync();
+        var preview = await PreviewAsync();
+        preview.Notes.Providers.ShouldBeEmpty();
+        preview.Notes.SwitchedOffModels.ShouldBeEmpty();
+
+        await ApplyAsync(preview.ContentTag);
+        await ShouldStillWorkAsync(before);
+        _answers[^1].ShouldContain("\"keptUntilShared\":[\"openai name\"]");
+
+        await RefreshAsync();
+        await ShouldStillWorkAsync(before);
+        _answers[^1].ShouldContain("\"keptUntilShared\":[\"openai name\"]");
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_source_that_only_has_providers_it_cannot_share_counts_as_empty(bool local)
+    {
+        var before = await RelinkToEmptySourceAsync();
+        _providers.Providers.Add(local
+            ? FakeSharedProviders.Provider("home", null, "http://localhost:11434/v1/", requiresApiKey: false)
+            : FakeSharedProviders.Provider("openai", ApiKey, isEnabled: false, models: FakeSharedProviders.Model("gpt-mini")));
+        _providers.DefaultModelId = "gpt-mini";
+
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        await ShouldStillWorkAsync(before);
+        (await StatusAsync()).Notes!.DefaultNotUsable.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_first_provider_of_the_new_source_ends_the_earlier_copies_and_from_then_on_it_is_followed_to_the_last()
+    {
+        await RelinkToEmptySourceAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        Share("mistral", "sk-test-mistral", "mistral-model");
+
+        await RefreshAsync();
+
+        var providers = await ProvidersAsync();
+        ShouldBeOff(providers.Single(provider => provider.ProviderId == "openai"));
+        Unprotect(providers.Single(provider => provider.ProviderId == "mistral")).ShouldBe("sk-test-mistral");
+        _answers[^1].ShouldContain("\"keptUntilShared\":[]");
+
+        _providers.Providers.Clear();
+        for (var check = 0; check < 2; check++)
+        {
+            await RefreshAsync();
+            (await ProvidersAsync()).ForEach(ShouldBeOff);
+            (await ModelsAsync()).ShouldAllBe(model => !model.IsEnabled);
+            _answers[^1].ShouldContain("\"keptUntilShared\":[]");
+            // Makes the next check a change of content once more.
+            _providers.DefaultModelId = "gone";
+        }
+    }
+
+    [Test]
+    public async Task A_link_from_before_this_rule_is_followed_when_its_source_deletes_everything()
+    {
+        await ConnectAndApplyAsync();
+        await SqlAsync("UPDATE app_link_source SET notes = (notes::jsonb - 'keptUntilShared')::text");
+        _providers.Providers.Clear();
+
+        await RefreshAsync();
+
+        ShouldBeOff((await ProvidersAsync()).ShouldHaveSingleItem());
+    }
+
+    [Test]
+    public async Task Disconnecting_from_an_empty_source_and_connecting_again_deletes_nothing()
+    {
+        await RelinkToEmptySourceAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        using (var response = await _linked.DeleteAsync(AppLinkRoutes.Source))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        await ConnectAndApplyAsync();
+        var own = (await ProvidersAsync()).ShouldHaveSingleItem();
+        own.IsShared.ShouldBeFalse();
+        own.IsEnabled.ShouldBeTrue();
+        Unprotect(own).ShouldBe(ApiKey);
+
+        Share("mistral", "sk-test-mistral", "mistral-model");
+        await RefreshAsync();
+        _providers.Providers.Clear();
+        await RefreshAsync();
+
+        var providers = await ProvidersAsync();
+        ShouldBeOff(providers.Single(provider => provider.ProviderId == "mistral"));
+        Unprotect(providers.Single(provider => provider.ProviderId == "openai")).ShouldBe(ApiKey);
+    }
+
+    [Test]
+    public async Task Another_connection_starts_anew_and_keeps_what_the_last_one_shared()
+    {
+        await RelinkToEmptySourceAsync();
+        Share("mistral", "sk-test-mistral", "mistral-model");
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        _providers.Providers.Clear();
+
+        await RelinkAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        var providers = await ProvidersAsync();
+        Unprotect(providers.Single(provider => provider.ProviderId == "mistral")).ShouldBe("sk-test-mistral");
+        providers.Single(provider => provider.ProviderId == "mistral").IsEnabled.ShouldBeTrue();
+        ShouldBeOff(providers.Single(provider => provider.ProviderId == "openai"));
+        _answers[^1].ShouldContain("\"keptUntilShared\":[\"mistral name\"]");
+    }
+
+    [Test]
+    public async Task A_kept_provider_that_rests_still_rests_after_an_empty_source_was_applied()
+    {
+        await ConnectAndApplyAsync();
+        _providers.Providers[0] = FakeSharedProviders.Provider(
+            "openai", ApiKey, "https://moved.example.com/v1/", models: FakeSharedProviders.Model("gpt"));
+        (await RefreshAsync()).Resting.ShouldNotBeNull();
+        _providers.Providers.Clear();
+        await RelinkAsync();
+
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        (await StatusAsync()).Resting.ShouldNotBeNull().ShouldHaveSingleItem().ProviderId.ShouldBe("openai");
+    }
+
+    [Test]
+    public async Task The_earlier_copies_stay_until_the_owner_lets_the_source_replace_an_own_provider()
+    {
+        await RelinkToEmptySourceAsync();
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        await AddOwnAsync("mistral", "own-model");
+        Share("mistral", "sk-test-mistral", "mistral-model");
+
+        var status = await RefreshAsync();
+
+        status.Notes!.Providers.ShouldContain(entry =>
+            entry.ProviderId == "mistral" && entry.Kind == AppLinkEntryKind.AwaitsConfirmation);
+        var waiting = await ProvidersAsync();
+        Unprotect(waiting.Single(provider => provider.ProviderId == "mistral")).ShouldBe(LocalKey);
+        var earlier = waiting.Single(provider => provider.ProviderId == "openai");
+        earlier.IsEnabled.ShouldBeTrue("the earlier copy was switched off before the owner agreed");
+        Unprotect(earlier).ShouldBe(ApiKey);
+
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+
+        var agreed = await ProvidersAsync();
+        Unprotect(agreed.Single(provider => provider.ProviderId == "mistral")).ShouldBe("sk-test-mistral");
+        ShouldBeOff(agreed.Single(provider => provider.ProviderId == "openai"));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_disconnection_at_a_source_that_never_shared_a_provider_leaves_the_earlier_copies(bool applied)
+    {
+        var before = await RelinkToEmptySourceAsync();
+        if (applied)
+        {
+            await ApplyAsync((await PreviewAsync()).ContentTag);
+        }
+
+        await RevokeEveryLinkAtSourceAsync();
+
+        (await RefreshAsync()).State.ShouldBe(AppLinkLinkState.Revoked);
+        await ShouldStillWorkAsync(before);
+        (await StatusAsync()).Notes.ShouldNotBeNull().KeptUntilShared.ShouldBe(["openai name"]);
+    }
+
+    [Test]
+    public async Task A_disconnection_at_a_source_that_shared_once_and_was_emptied_deletes_as_before()
+    {
+        await RelinkToEmptySourceAsync();
+        Share("mistral", "sk-test-mistral", "mistral-model");
+        await ApplyAsync((await PreviewAsync()).ContentTag);
+        await RevokeEveryLinkAtSourceAsync();
+
+        var status = await RefreshAsync();
+
+        status.State.ShouldBe(AppLinkLinkState.Revoked);
+        status.Notes.ShouldBeNull();
+        (await ProvidersAsync()).ForEach(ShouldBeOff);
+    }
+
+    private async Task RevokeEveryLinkAtSourceAsync()
+    {
+        var list = await _sourceOwner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        foreach (var client in list.GetProperty("clients").EnumerateArray())
+        {
+            using var revoked = await _sourceOwner.DeleteAsync($"api/app-link/clients/{client.GetProperty("id").GetGuid()}");
+            revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+    }
+
+    private async Task<LlmProviderSetting> RelinkToEmptySourceAsync()
+    {
+        await ConnectAndApplyAsync();
+        var before = (await ProvidersAsync()).ShouldHaveSingleItem();
+        _providers.Providers.Clear();
+        await RelinkAsync();
+        return before;
+    }
+
+    private async Task RelinkAsync()
+    {
+        await SqlAsync("UPDATE app_link_source SET protected_token = 'broken', protected_link_key = 'broken'");
+        await ConnectAsync();
+    }
+
+    private async Task ShouldStillWorkAsync(LlmProviderSetting before)
+    {
+        var kept = (await ProvidersAsync()).ShouldHaveSingleItem();
+        kept.Id.ShouldBe(before.Id);
+        kept.IsEnabled.ShouldBeTrue();
+        kept.BaseUrl.ShouldBe(before.BaseUrl);
+        kept.ProtectedApiKey.ShouldBe(before.ProtectedApiKey);
+        Unprotect(kept).ShouldBe(ApiKey);
+        (await ModelsAsync()).ShouldAllBe(model => model.IsEnabled);
+        (await DefaultModelIdAsync()).ShouldBe("gpt");
+        (await StatusAsync()).Resting.ShouldBeNull();
+    }
+
+    private static void ShouldBeOff(LlmProviderSetting provider)
+    {
+        provider.IsEnabled.ShouldBeFalse();
+        provider.ProtectedApiKey.ShouldBeNull();
+    }
+
     [TestCase(HttpStatusCode.Unauthorized, AppLinkProblem.Refused)]
     [TestCase(HttpStatusCode.NotFound, AppLinkProblem.Refused)]
     [TestCase(HttpStatusCode.OK, AppLinkProblem.Unreadable)]

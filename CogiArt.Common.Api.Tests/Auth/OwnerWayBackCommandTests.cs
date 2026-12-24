@@ -40,7 +40,23 @@ public class OwnerWayBackCommandTests
         reset.Returned.ShouldBe(exitCode == KcOwnerCommandLine.SucceededExitCode);
     }
 
-    private sealed class Reset(bool canSignInAtHouse, bool olderDatabase) : IOwnerReset
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public async Task An_owner_of_an_app_without_any_trace_of_a_house_is_warned_first(bool houseTrace, bool warned)
+    {
+        await using var provider = new ServiceCollection()
+            .AddSingleton<IOwnerReset>(new Reset(true, false, houseTrace))
+            .AddSingleton(Options.Create(new CogiArtCommonOptions()))
+            .BuildServiceProvider();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        await KcOwnerCommandLine.RunAsync(provider, [KcOwnerCommandLine.WayBackSwitch], output, error);
+
+        output.ToString().Contains(KcOwnerCommandLine.WayBackNoHouse).ShouldBe(warned);
+    }
+
+    private sealed class Reset(bool canSignInAtHouse, bool olderDatabase, bool houseTrace = true) : IOwnerReset
     {
         public bool Returned { get; private set; }
 
@@ -51,6 +67,8 @@ public class OwnerWayBackCommandTests
         public Task<bool> OwnerExistsAsync(CancellationToken cancellationToken) => Task.FromResult(true);
 
         public Task<bool> ResetAsync(DateTime occurredUtc) => throw new InvalidOperationException("The way back must not reset.");
+
+        public Task<bool> HasHouseTraceAsync(CancellationToken cancellationToken) => Task.FromResult(houseTrace);
 
         public Task<bool> HasPendingMigrationsAsync(CancellationToken cancellationToken) => Task.FromResult(olderDatabase);
 
