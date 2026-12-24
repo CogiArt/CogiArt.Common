@@ -21,7 +21,7 @@ export type KcShellMessage =
   | { readonly type: 'handover-commit'; readonly id: string }
   | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
   | { readonly type: 'folded' }
-  | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName | null; readonly mode: KcShellSignInModeName; readonly request: string }
+  | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName | null; readonly mode: KcShellSignInModeName; readonly request: string; readonly origin?: string }
   | { readonly type: 'sign-in-result'; readonly status: 'done'; readonly release: string }
   | { readonly type: 'sign-in-result'; readonly status: 'signed-out' | 'refused' }
   | { readonly type: 'sign-in-result'; readonly status: 'failed'; readonly reason: string | null }

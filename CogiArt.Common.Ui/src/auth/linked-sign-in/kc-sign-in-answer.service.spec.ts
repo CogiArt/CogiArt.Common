@@ -53,6 +53,21 @@ describe('KcSignInAnswerService', () => {
     expect(signInAddresses(context.shell)).toEqual([`${result('done')}#${RELEASE}`]);
   });
 
+  it.each([
+    ['https://app.example', { request: REQUEST, askingOrigin: 'https://app.example' }],
+    ['https://app.example/path', { request: REQUEST }],
+    [undefined, { request: REQUEST }],
+  ])('passes on the asking origin the shell reports: %s', async (origin, body) => {
+    await create();
+
+    await post(context.shell, { ...request('silent'), origin });
+    const call = context.http.expectOne(APPROVE_URL);
+
+    expect(call.request.body).toEqual(body);
+    call.flush({ status: 'refused' });
+    await tickShell();
+  });
+
   it.each<[Record<string, unknown> | string, number, string]>([
     [{ status: 'signed-out' }, 200, 'signed-out'],
     ['', 401, 'signed-out'],
