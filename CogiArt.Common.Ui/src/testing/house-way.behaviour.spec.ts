@@ -195,7 +195,7 @@ describe.each([
 
   it('takes the request away when it expires, after which nothing answers or leaves', async () => {
     const driver = create('request');
-    const answer = await driver.ask('approve', DONE);
+    const answer = await driver.ask('approve', { status: 'paused' });
     driver.way.hold();
     expect(driver.way.expired()).toBe(false);
 
@@ -209,6 +209,39 @@ describe.each([
     await expect(driver.way.refuse()).rejects.toThrow();
     expect(driver.arrive()).toBe(true);
     expect(driver.way.expired()).toBe(false);
+  });
+
+  it.each(['done', 'refused'] as const)('never covers the final answer %s with expired', async (status) => {
+    const driver = create('request');
+    const first = driver.way.shown();
+    const answer = await driver.ask('approve', status === 'done' ? DONE : { status, reason: 'restricted' as never });
+
+    driver.expire();
+
+    expect([driver.way.expired(), driver.way.shown()]).toEqual([false, first]);
+    driver.way.leave(answer);
+    expect(driver.left()).toBe(status === 'done' ? 1 : 0);
+  });
+
+  it('never covers the refusal of the owner with expired', async () => {
+    const driver = create('request');
+    await driver.refuse();
+
+    driver.expire();
+
+    expect(driver.way.expired()).toBe(false);
+    driver.way.leave('refused');
+    expect(driver.left()).toBe(1);
+  });
+
+  it('is unanswered again while a paused request is tried once more', async () => {
+    const driver = create('request');
+    await driver.ask('approve', { status: 'paused' });
+
+    const again = driver.ask('approveFresh', { status: 'paused' });
+
+    expect(driver.arrive()).toBe(false);
+    await again;
   });
 
   it('rejects the answer that comes after the request expired', async () => {

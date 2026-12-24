@@ -5,7 +5,7 @@
  * and takes the answer back the way the question came: a request from the address goes back into an address, never to the shell, and
  * the other way round. In the browser nothing replaces an unanswered request. A request handed over by the client shell is replaced
  * only by a newer one of the same asking origin, and only while it is not held (the hand-over itself is not built yet, nor is the
- * answer to the shell). A request expires 5 minutes after it was taken; the server's own times decide in any case. An answer belongs
+ * answer to the shell). A request expires 5 minutes after it was taken, unless done or refused answered it before; the server's own times decide in any case. An answer belongs
  * to its request: the promise of a replaced or expired one rejects, and leave takes the very object that approve or approveFresh
  * gave. A failed call rejects with the HttpErrorResponse as it came, status and headers included, so the page tells a cancelled
  * proof, a 401 and a network failure apart. Request and release are never stored or logged and are part of no error text.
@@ -65,7 +65,9 @@ export class KcHouseWayService {
   }
 
   hold(): void {
-    if (this.current() !== null) this.inUse.set(true);
+    if (this.current() === null) return;
+    this.done = null;
+    this.inUse.set(true);
   }
 
   approve(): Promise<KcHouseAnswer> {
@@ -83,7 +85,7 @@ export class KcHouseWayService {
     const said = await this.send<{ returnAddress: string | null }>(KcHouseRoutes.REFUSE, shown);
     if (shown !== null) {
       this.refusal = { shown, returnAddress: said.returnAddress };
-      this.settle(shown);
+      this.settle(shown, 'refused');
     }
     return said;
   }
@@ -127,17 +129,20 @@ export class KcHouseWayService {
     }, KC_HOUSE_REQUEST_MS);
   }
 
-  private settle(shown: KcHouseShown): void {
+  /** After done or refused the clock stops, so that expired never covers a final answer; after paused it runs on. */
+  private settle(shown: KcHouseShown, status: KcHouseAnswer['status'] | 'refused'): void {
+    if (status !== 'paused') this.stopClock();
     this.done = shown;
     this.inUse.set(false);
   }
 
   private async ask(route: string): Promise<KcHouseAnswer> {
     const shown = this.current();
+    this.done = null;
     const answer = await this.send<KcHouseAnswer>(route, shown);
     if (shown !== null) {
       this.answered.set(answer, shown);
-      if (FINAL.has(answer.status)) this.settle(shown);
+      if (FINAL.has(answer.status)) this.settle(shown, answer.status);
     }
     return answer;
   }
