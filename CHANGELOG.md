@@ -11,7 +11,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **The proof at the house, pages.** `kc-step-up-form` shows `kc-house-proof` where the owner signs in at the house; an app with a
   dialog of its own uses that component. A house page shows no button to allow while `KcHouseWayService.mayAllow()` is false. The
   client shell's requests for a proof are no longer approved by `KcSignInAnswerService` but handed to the page at `/allow`, which
-  the house therefore needs. New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
+  the house therefore needs. The speech card, the default question of the shared settings card and the switches of a tool connection
+  show the step when the answer asks for it and then send the same change again. New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at
