@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# One backup of an app: the database and the data folder (with the key ring). Before it counts, the dump is restored into a
+# throwaway database and the files archive is read through. Both are encrypted with age to the app's public key, so the server
+# holds nothing that opens them later, and a checksum file names both. Backups of this app older than the retention are deleted,
+# nothing else. --keep-plain <folder> (used by the release switch) also leaves the checked plain dump in a root-only folder.
+#
+# Usage (as root): backup.sh <app.conf> [nightly|pre-deploy] [--keep-plain <folder>] [--check]
+
+set -euo pipefail
+umask 077
+
+# shellcheck source=lib.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+
+config="${1:?app.conf}"; shift
+kind=nightly keep_plain=""
+while (($#)); do
+  case "$1" in
+    nightly|pre-deploy) kind="$1" ;;
+    --keep-plain) keep_plain="${2:?folder}"; shift ;;
+    --check) CHECK=1 ;;
+    *) die "Unknown argument $1." ;;
+  esac
+  shift
+done
+require_root
+load_config "$config"
+recipient="$CONF_DIR/backup-recipient.txt"
+[[ -s "$recipient" ]] || die "The recipient file $recipient is missing or empty."
+change "back up the database $APP and $DATA into $BACKUPS, delete this app's backups older than $RETENTION_DAYS days" || exit 0
+
+exec 8>"/run/kc-$APP-backup.lock"
+flock 8
+install -d -m 0700 "$BACKUPS"
+now="$(stamp)"
+work="$(mktemp -d "$BACKUPS/.work-XXXXXX")"
+trial="${APP}_verify_$(date -u +%Y%m%d%H%M%S)"
+trial_created=0
+cleanup() {
+  rm -rf -- "$work"
+  if ((trial_created)); then pg -c "DROP DATABASE IF EXISTS \"$trial\"" >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
+
+(cd / && runuser -u postgres -- pg_dump --format=custom --no-owner --no-privileges --dbname="$APP") > "$work/dump"
+[[ -s "$work/dump" ]] || die "The dump is empty."
+
+exclude=()
+for name in $BACKUP_EXCLUDE; do exclude+=("--exclude=./$name"); done
+status=0
+tar -C "$DATA" "${exclude[@]}" -czf "$work/files.tar.gz" . || status=$?
+((status <= 1)) || die "The data folder could not be archived."
+
+count="SELECT count(*) FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')"
+create_database "$trial"
+trial_created=1
+restore_dump "$trial" "$work/dump"
+[[ "$(pg -d "$trial" -c "$count")" == "$(pg -d "$APP" -c "$count")" ]] || die "The trial restore has another number of tables."
+tar -tzf "$work/files.tar.gz" >/dev/null || die "The files archive cannot be read."
+echo "Trial restore passed."
+
+base="$BACKUPS/$APP-$kind-$now"
+age --encrypt --recipients-file "$recipient" --output "$base.dump.age" "$work/dump"
+age --encrypt --recipients-file "$recipient" --output "$base.files.tar.gz.age" "$work/files.tar.gz"
+(cd "$BACKUPS" && sha256sum "${base##*/}.dump.age" "${base##*/}.files.tar.gz.age" > "${base##*/}.sha256")
+[[ -z "$keep_plain" ]] || install -m 0600 "$work/dump" "$keep_plain/dump"
+
+find "$BACKUPS" -maxdepth 1 -type f -mtime "+$((RETENTION_DAYS - 1))" -regextype posix-extended \
+  -regex ".*/$APP-(nightly|pre-deploy)-[0-9]{8}T[0-9]{6}Z\.(dump\.age|files\.tar\.gz\.age|sha256)" -delete
+
+echo "Backup written: $base.dump.age and $base.files.tar.gz.age"

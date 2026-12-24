@@ -1,0 +1,42 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# The site of @APP@, written by setup.sh (changes here are replaced by the next setup). Nothing reaches the app unless the address of
+# the connection is in /etc/caddy/@APP@-allowlist.caddy; the proxy sets the only forwarded address the app sees. Sign-in headers and
+# cookies never reach the log.
+
+(@APP@_upstream) {
+@BLOCKED@
+	handle {
+		reverse_proxy unix//run/@APP@/api.sock {
+			header_up X-Forwarded-For {remote_host}
+			header_up -Forwarded
+		}
+	}
+}
+
+@HOST@ {
+	request_body {
+		max_size @BODY_LIMIT@
+	}
+
+	header -Server
+
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+			}
+		}
+	}
+
+	import /etc/caddy/@APP@-allowlist.caddy
+
+	handle {
+		respond 403 {
+			close
+		}
+	}
+}

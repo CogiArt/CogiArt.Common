@@ -1,0 +1,14 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Written by setup.sh: nightly backup of @APP@; a missed run is made up after boot.
+
+[Unit]
+Description=Nightly backup of @APP@
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

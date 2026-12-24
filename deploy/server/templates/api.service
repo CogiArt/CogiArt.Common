@@ -1,0 +1,59 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Written by setup.sh. The app listens on the unix socket /run/@APP@/api.sock only; its primary group is @APP@-proxy, whose only
+# other member is the proxy's user, so no other process of the server can open the socket.
+
+[Unit]
+Description=@APP@
+Wants=network-online.target postgresql.service
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=@APP@
+Group=@APP@-proxy
+SupplementaryGroups=@APP@
+WorkingDirectory=/opt/@APP@/current/api
+EnvironmentFile=/etc/@APP@/@APP@.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+Environment=DOTNET_NOLOGO=1
+Environment=HOME=/var/lib/@APP@
+Environment=Urls=http://unix:/run/@APP@/api.sock
+RuntimeDirectory=@APP@
+RuntimeDirectoryMode=0750
+ExecStart=@EXEC@
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ProtectProc=invisible
+ReadWritePaths=/var/lib/@APP@
+MemoryMax=@MEMORY_MAX@
+OOMPolicy=continue
+IPAddressDeny=link-local
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+# The client addresses that reach @APP@. Only comments here: every client gets 403. To let yourself through, remove the "#" and put
+# your IPv4 address (/32) and your provider's IPv6 prefix (/64 or /56) into the one remote_ip line, then:
+#   caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy
+# Always remote_ip (the address of the connection), never client_ip (it believes forwarded headers).
+#
+# @@APP@_owner remote_ip 203.0.113.9/32 2001:db8:1234:5600::/56
+# handle @@APP@_owner {
+# 	import @APP@_upstream
+# }
