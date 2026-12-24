@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.McpClient;
+
+/// <summary>
+/// Another app the setup may connect this app to (<see cref="KcMcpClientOptions.AppPartners"/>). Which of its tools the setup switches on
+/// is fixed here in the program; whatever else the other app offers stays off until the owner accepts it.
+/// </summary>
+/// <param name="App">The key of the connection: a lower-case letter, then up to 11 letters or digits</param>
+/// <param name="Name">The connection's name in the owner's list</param>
+/// <param name="Tools">The tools the setup sets to "ask", by their exact names; at least one</param>
+public sealed record KcMcpClientAppPartner(string App, string Name, IReadOnlyList<string> Tools);

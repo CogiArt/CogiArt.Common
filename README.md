@@ -2361,7 +2361,20 @@ end. **Renewal of a connection a setup made:** the column `remote_token_id` hold
 matches and the connection is on. `TokenSetUtc` stays, so waiting calls and running jobs go on. The old secret is kept beside the renewed
 one until the other app was asked: it took the renewed one, or refused it and still takes the old one, which is then used again; when it
 cannot be asked both stay, a call whose sign-in got a 401 before the call itself went out is tried once with the old one (never after a timeout, a cancellation, a 403 or any answer to the call), and `SettleAsync` decides later. A token or
-address the owner enters clears the id, and the connection is then never renewed. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
+address the owner enters clears the id, and the connection is then never renewed.
+
+**Connecting to another app at setup:** declare it in `options.McpClient.AppPartners` (`new KcMcpClientAppPartner("partner", "Partner app",
+["partner_list"])`) and check `KcAppConnectionCommandLine.IsRequested(args)` right after `builder.Build()`. The app's `ICurrentOwnerId` has
+to answer without a request.
+
+- `<other app> --app-token issue <me> | <app> --app-connection pair <app> <address>` reads the secret from the pipe, never from an
+  argument, stores the connection and sets the listed tools to "ask". Every other tool stays off.
+- `--app-connection tools <app>` does the tools alone, when the other app did not run yet. It also asks for a tool an update added to the
+  list. A tool whose description changed stays off and is named.
+- Pairing again changes the secret and keeps name, switches and tool decisions; a new address starts over like one the owner enters.
+- A connection the owner made, or whose token or address the owner changed, is left alone.
+- Exit codes: 0 ready, 1 failed or refused, 2 usage or unknown app, 3 the owner's own connection, 4 not ready (the message says why),
+  5 no secret came in. A token the key ring can no longer open is the status `TokenUnreadable` (nothing is
 sent; enter the token again). The owner reset deletes every connection; the audit stays.
 
 **Tools.** A refresh stores what the server lists: a new name is `New` and `Off`; a known tool keeps its acceptance only while its

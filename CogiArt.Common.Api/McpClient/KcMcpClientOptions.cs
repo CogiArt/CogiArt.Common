@@ -78,7 +78,14 @@ public sealed class KcMcpClientOptions
     public const string InvalidUntrustedContentNoticeMessage =
         "McpClient UntrustedContentNotice must not be blank and at most 500 characters (it stands before the data of every tool result).";
 
+    public const string InvalidAppPartnerMessage =
+        "McpClient AppPartners must have distinct keys (a lower-case letter, then up to 11 letters or digits), a name as the owner could " +
+        "enter it, and at least one tool name, each once and at most as long as a stored one.";
+
     public bool Enabled { get; set; }
+
+    /// <summary>The apps a setup may connect this app to (<see cref="KcAppConnectionCommandLine"/>); none by default.</summary>
+    public IReadOnlyList<KcMcpClientAppPartner> AppPartners { get; set; } = [];
 
     public string SecretPurpose { get; set; } = string.Empty;
 
@@ -125,6 +132,15 @@ public sealed class KcMcpClientOptions
 
     internal bool IsPurposeDistinct(string llmPurpose, string authPurpose) =>
         !string.Equals(SecretPurpose, llmPurpose, StringComparison.Ordinal) && !string.Equals(SecretPurpose, authPurpose, StringComparison.Ordinal);
+
+    internal bool AreAppPartnersValid() =>
+        AppPartners is not null
+        && AppPartners.All(partner => partner is { Tools.Count: > 0 }
+            && Service.McpClientInputRules.IsKeyValid(partner.App)
+            && Service.McpClientInputRules.Name(partner.Name) is not null
+            && partner.Tools.All(tool => tool is { Length: > 0 and <= McpClientFieldLimits.ToolNameLength })
+            && partner.Tools.Distinct(StringComparer.Ordinal).Count() == partner.Tools.Count)
+        && AppPartners.Select(partner => partner.App).Distinct(StringComparer.Ordinal).Count() == AppPartners.Count;
 
     internal bool AreHostsValid() =>
         AllowedHttpsHosts is not null

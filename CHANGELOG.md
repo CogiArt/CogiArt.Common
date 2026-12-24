@@ -21,6 +21,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Mcp: commands that issue, renew and deny a token for another app.** `KcAppTokenCommandLine` (`--app-token …`) for the apps of the new
   option `Mcp.AppPartners`; without partners nothing changes. The owner reset now keeps a row issued for another app and revokes it.
   Breaking for an app that implements `IMcpTokenRepository` itself: `FindIssuedForAsync`, `IssueForAppAsync` and `DenyAppAsync` are new.
+- **McpClient: a setup can connect the app to another app.** `KcMcpClientOptions.AppPartners` with the fixed tool list and
+  `KcAppConnectionCommandLine` (`--app-connection pair|tools`), the receiving end of `--app-token issue`.
 - **McpClient: the secret of a connection a setup made can be renewed.** `McpClientTokenRenewalService`; apps add a migration (nullable
   columns `remote_token_id`, `token_renewed_utc`, `previous_token_protected`, `previous_display_suffix`, `previous_token_expires_utc` in
   `mcp_client_connection`). New audit kind `TokenRenewed`. An app that implements `IMcpClientRepository` itself: `ProtectedTokensAsync`

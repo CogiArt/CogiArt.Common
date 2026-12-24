@@ -139,6 +139,7 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcMcpClientOptions.SamePurposeMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.AreHostsValid(), KcMcpClientOptions.InvalidHostMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.AreNumbersValid(), KcMcpClientOptions.InvalidNumberMessage)
+            .Validate(value => !value.McpClient.Enabled || value.McpClient.AreAppPartnersValid(), KcMcpClientOptions.InvalidAppPartnerMessage)
             .Validate(value => !value.McpClient.Enabled || value.McpClient.IsUntrustedContentNoticeValid(), KcMcpClientOptions.InvalidUntrustedContentNoticeMessage)
             .Validate(value => value.AppLink.SourceEnabled == appLinkSourceEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AppLink.LinkedEnabled == appLinkLinkedEnabled, KcAppLinkOptions.EnabledOutsideCallbackMessage)
