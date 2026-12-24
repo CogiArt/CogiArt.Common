@@ -318,6 +318,20 @@ public sealed class SignInAtHouseTests
         Should.Throw<Exception>(() => AuthTestHost.StartAsync(auth => auth.SignInAtHouse = true))
             .ToString().ShouldContain(KcAuthOptions.HouseWithoutLinkedMessage);
 
+    [Test]
+    public void The_setting_excludes_a_proof_per_action() =>
+        Should.Throw<Exception>(() => AuthTestHost.StartAsync<OwnProofLinkedTestDbContext>(
+                auth => (auth.SignInAtHouse, auth.OwnProofPerAction) = (true, true),
+                common: options =>
+                {
+                    options.Llm.Enabled = true;
+                    options.Llm.SecretPurpose = "tests.llm.v1";
+                    options.AppLink.LinkedEnabled = true;
+                    options.AppLink.SecretPurpose = "tests.app-link.v1";
+                    options.AppLink.AppName = AppLinkLinkedHost.AppName;
+                }))
+            .ToString().ShouldContain(KcAuthOptions.HouseWithOwnProofMessage);
+
     private static async Task ShouldRefuseEverySensitiveRouteAsync(AuthTestHost app, string cookie, string expected)
     {
         var sensitive = Routes(app, endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null

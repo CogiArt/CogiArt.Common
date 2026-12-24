@@ -19,7 +19,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   internet model answer `X-Kc-Fresh-Sign-In: required` without it. Declining, withdrawing, switching
   off, a provider on this machine or network and another model of a provider that is on stay free. The UI starts the proof as for the
   other steps. The house is asked only after a JSON body has arrived completely; one over 1 MB is refused with 413 on such a route. A
-  sign-in more than 60 seconds ahead of the clock is not fresh.
+  sign-in more than 60 seconds ahead of the clock is not fresh. `Auth.SignInAtHouse` together with `Auth.OwnProofPerAction` stops the
+  start.
 - **Auth: a credential version of the owner row.** `OwnerAccount.CredentialVersion` starts at a random number per row and is raised by a new
   password, setting up or removing the authenticator, new recovery codes and signing out everywhere. A sign-in opens a session
   only while the number it was checked against is stored, and a change of the password, the authenticator or the recovery codes also needs the session that makes
