@@ -181,6 +181,7 @@ public static class KcOwnerCommandLine
                 return NotReadyExitCode;
             }
 
+            // Outside the server mode only: there the shared check has refused such a ring before, with exit code 1.
             if (KcKeyRingCheck.ReadProblems(services, TimeProvider.System.GetUtcNow()).Count > 0)
             {
                 await error.WriteLineAsync("The key ring cannot be read, so a new authenticator could not be set up. Nothing was changed.");
