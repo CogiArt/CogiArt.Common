@@ -104,9 +104,10 @@ refused() { # <what> <path> [curl arguments]
   [[ "$code" == 403 || "$code" == 404 ]] || fail "$1: status $code, body $(head -c 200 "$out/body")"
 }
 for path in /a/../mcp '/a%2Fb/../mcp' '/x/%2e%2e/mcp' '/a%2F..%2Fmcp' //mcp /./health; do refused "$path" "$path"; done
-# Encoded twice, the dots stay a name for proxy and app alike; a backslash is no separator on Linux; ";x" is part of the name.
+# The guard reads the path decoded once, so dots encoded twice are refused as well; a backslash is no separator on Linux; ";x" is part of the name.
 refused "dot segments behind an encoded slash, encoded twice" '/a%252Fb/../mcp'
-for path in '/%252e%252e/mcp' '/a%5C..%5Cmcp' '/a\..\mcp' '/mcp;x'; do
+refused "dot segments encoded twice" '/%252e%252e/mcp'
+for path in '/a%5C..%5Cmcp' '/a\..\mcp' '/mcp;x'; do
   expect "$(web kcalpha "$path" --path-as-is)" 200 "$path"
   expect "$(cat "$out/body")" "reached $path" "$path reaches the app as sent"
 done
