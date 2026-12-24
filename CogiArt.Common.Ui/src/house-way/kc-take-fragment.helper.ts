@@ -2,8 +2,8 @@
 
 /**
  * Reads the fragment of the address once and removes it, from the address at once and from the router's state as soon as no
- * navigation is running (else the router writes it back with its next one). Call it when the page's component is created or later,
- * never before the router has begun the navigation to the page (no app initializer), and before any wait.
+ * navigation is running (else the router writes it back with its next one), also not the first one it has yet to begin. Call it when
+ * the page's component is created or later, and before any wait.
  * @param view - The window
  * @param router - The app's router
  * @returns The fragment without the #, empty when there is none
@@ -20,7 +20,7 @@ export function kcTakeFragment(view: Window, router: Router): string {
     target.fragment = null;
     void router.navigateByUrl(target, { replaceUrl: true });
   };
-  if (router.currentNavigation() === null) {
+  if (router.currentNavigation() === null && router.navigated !== false) {
     forget();
     return fragment;
   }

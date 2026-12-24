@@ -18,16 +18,16 @@ import { KcShellHostService } from '../core';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
 import { DataHouseReturnService } from './data-house-return.service';
+import { kcHouseAttemptId } from './kc-house-attempt-id.helper';
 import { KcHouseChannel } from './kc-house-channel.interface';
 import { KC_HOUSE_CHANNEL } from './kc-house-channel.token';
-import { KC_HOUSE_UNREACHABLE_KEY, kcHouseFailureKey } from './kc-house-failure.helper';
+import { KC_HOUSE_START_AGAIN_KEY, KC_HOUSE_UNREACHABLE_KEY, kcHouseFailureKey } from './kc-house-failure.helper';
 import { kcHouseReturnOf } from './kc-house-return.helper';
 import { KcHouseReturn } from './kc-house-return.type';
 import { kcHouseStartAddress } from './kc-house-start-address.helper';
 import { forgetKcHouseWanted, takeKcHouseWanted } from './kc-house-wanted-page.helper';
 
 const YES_WAIT_MS = 1000;
-const START_AGAIN_KEY = 'auth.house.start-again';
 
 @Component({
   selector: 'kc-house-return',
@@ -91,7 +91,7 @@ export class KcHouseReturnComponent implements OnInit {
       .source()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (source) => this.name.set(source.name), error: () => this.name.set(null) });
-    if (this.arrived === null) this.giveUp(START_AGAIN_KEY);
+    if (this.arrived === null) this.giveUp(KC_HOUSE_START_AGAIN_KEY);
     else if (this.arrived.way === 'refused') this.giveUp('auth.house.refused');
     else if (this.arrived.way === 'proof') this.beginProof(this.arrived.value);
     else this.retry();
@@ -107,9 +107,9 @@ export class KcHouseReturnComponent implements OnInit {
       .subscribe({
         next: (answer) => (answer?.kind === 'fresh' ? this.proofDone(back.attemptId) : this.goOn()),
         error: (error: unknown) => {
-          const key = kcHouseFailureKey(error, START_AGAIN_KEY);
+          const key = kcHouseFailureKey(error);
           if (key === KC_HOUSE_UNREACHABLE_KEY) this.show(key, 'retry');
-          else this.giveUp(back.restricted ? 'auth.house.restricted' : key);
+          else this.giveUp(back.restricted && key === KC_HOUSE_START_AGAIN_KEY ? 'auth.house.restricted' : key);
         },
       });
   }
@@ -130,7 +130,7 @@ export class KcHouseReturnComponent implements OnInit {
             this.show(KC_HOUSE_UNREACHABLE_KEY, 'continue');
             return;
           }
-          if (proof.value !== null) this.channel?.postMessage({ type: 'started', value: proof.value, attemptId: start.attemptId });
+          if (proof.value !== null) this.channel?.postMessage({ type: 'started', value: proof.value, attemptId: kcHouseAttemptId(start.attemptId) });
           this.view?.location.replace(address);
         },
         error: (error: unknown) => {
@@ -141,7 +141,7 @@ export class KcHouseReturnComponent implements OnInit {
   }
 
   private beginProof(value: string | null): void {
-    if (this.hosted) this.show(START_AGAIN_KEY, 'back');
+    if (this.hosted) this.show(KC_HOUSE_START_AGAIN_KEY, 'back');
     else if (value === null) this.show('auth.house.going', 'continue');
     else this.askWhoWaits(value);
   }

@@ -127,7 +127,8 @@ describe('KcHouseSignInComponent', () => {
     [409, { reason: 'link-ended' }, 'was ended'],
     [409, { reason: 'too-many' }, 'Too many'],
     [429, null, 'Too many'],
-    [500, null, 'cannot be reached'],
+    [502, null, 'cannot be reached'],
+    [500, null, 'no longer valid'],
   ])('stays and says why a start failed: %i %o', async (status, body, expected) => {
     await create();
 

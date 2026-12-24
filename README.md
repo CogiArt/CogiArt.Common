@@ -2179,6 +2179,15 @@ marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the o
 `signInAtHouse`. In such a session every route with `RequireFreshOwnerSignIn` or `RefusedAtHouse` answers 403 with
 `X-Kc-Fresh-Sign-In: not-from-here`; mark the app's own sensitive routes that ask for no fresh sign-in with `.RefusedAtHouse()`.
 
+**In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
+has to be updated. An app that signs in at the house adds in its UI:
+
+- the route `from-house` with `KcHouseReturnComponent` (`src/house-return`), without a guard or resolver and exempt from any move
+  of signed-out pages to the sign-in (the fragment is the answer of the house and has to reach the page);
+- nothing for the button, it comes with `kc-sign-in-card`;
+- `returnUrl` as the name of the query parameter that names the page wanted before the sign-in. The name is fixed. Only a path of
+  the app is taken from it, and without it the owner lands on the start page.
+
 
 ### 12. Devices (device pairing, opt-in)
 

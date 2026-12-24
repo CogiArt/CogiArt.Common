@@ -51,6 +51,26 @@ describe('KcHouseWayService and the router', () => {
     expect(address()).toBe('/allow');
   });
 
+  it('stays on the page when it is taken before the router has begun its first navigation', async () => {
+    window.history.replaceState(null, '', `/allow#${REQUEST}`);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'allow', component: HousePageComponent }]),
+        { provide: PlatformLocation, useClass: BrowserPlatformLocation },
+        kcTestConfig({}),
+      ],
+    });
+    TestBed.createComponent(HousePageComponent);
+    const router = TestBed.inject(Router);
+
+    router.initialNavigation();
+    await settle();
+
+    expect([router.url, address()]).toEqual(['/allow', '/allow']);
+  });
+
   it('brings nothing back after a cancelled navigation', async () => {
     const router = await open();
 
