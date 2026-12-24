@@ -73,11 +73,13 @@ public sealed class SignInSourceTests
     }
 
     [Test]
-    public async Task A_restricted_session_gives_no_yes()
+    public async Task A_restricted_session_gives_an_app_that_cannot_hold_it_no_yes()
     {
         _sessions.Living[Session] = _sessions.Living[Session] with { Restricted = true };
+        var request = Request(out var attempt, out var verifier);
+        var approved = await ApproveAsync(request);
 
-        (await ApproveAsync(Request(out _, out _))).Status.ShouldBe(SignInApproveStatuses.Refused);
+        (await _link.CollectAsync(attempt, verifier, approved.Release!)).Kind.ShouldBe(SignInResultKind.Ended);
     }
 
     [TestCase("ai-providers", AppLinkClientState.Active)]

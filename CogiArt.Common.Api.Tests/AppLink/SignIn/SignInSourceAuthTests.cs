@@ -9,6 +9,7 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Tests.Auth;
@@ -84,8 +85,9 @@ public sealed class SignInSourceAuthTests
         (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Ended);
     }
 
-    [Test]
-    public async Task An_emergency_session_gives_no_yes()
+    [TestCase(false, SignInResultKind.Ended)]
+    [TestCase(true, SignInResultKind.Alive)]
+    public async Task An_emergency_session_gives_a_restricted_yes_only_to_an_app_that_can_hold_it(bool accepts, SignInResultKind expected)
     {
         await using (var scope = _host.App.Services.CreateAsyncScope())
         {
@@ -93,10 +95,40 @@ public sealed class SignInSourceAuthTests
                 .ExecuteUpdateAsync(set => set.SetProperty(session => session.RecoveryRestricted, true));
         }
 
-        var request = SignInRequest.Create(_link.Id, Guid.NewGuid(), SignInVerifier.Create(), SignInKind.Open).Format();
+        var verifier = SignInVerifier.Create();
+        var attempt = Guid.NewGuid();
+        var request = SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
         using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
 
-        (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!.Status.ShouldBe(SignInApproveStatuses.Refused);
+        var result = await _link.CollectAsync(attempt, verifier, approved.Release!, acceptsRestricted: accepts);
+
+        result.Kind.ShouldBe(expected);
+        result.Restricted.ShouldBe(accepts);
+    }
+
+    [Test]
+    public async Task A_restricted_yes_ends_with_the_next_normal_sign_in_at_the_source()
+    {
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInAuthSourceTestDbContext>().Set<OwnerSession>()
+                .ExecuteUpdateAsync(set => set.SetProperty(session => session.RecoveryRestricted, true));
+        }
+
+        var verifier = SignInVerifier.Create();
+        var attempt = Guid.NewGuid();
+        var request = SignInRequest.Create(_link.Id, attempt, verifier, SignInKind.Open).Format();
+        using var response = await _host.PostAsync(SignInRoutes.Approve, new { request }, _cookie);
+        var approved = (await response.Content.ReadFromJsonAsync<SignInApproveAnswer>())!;
+        var reference = (await _link.CollectAsync(attempt, verifier, approved.Release!, acceptsRestricted: true)).SessionReference!;
+        (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Alive);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        using var login = await _host.PostAsync("/" + AuthRoutes.Login, new { password = AuthTestHost.Password });
+        login.IsSuccessStatusCode.ShouldBeTrue();
+
+        (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Ended);
     }
 
     [Test]

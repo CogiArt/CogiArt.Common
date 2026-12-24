@@ -23,6 +23,9 @@ public interface ISignInSourceSessions
     Task EndAsync(string sessionId, CancellationToken cancellationToken);
 
     /// <summary>When the owner last signed out everywhere; null when that never happened.</summary>
+    /// <returns>True when the owner has signed in without an emergency way since that moment; a restricted yes ends then</returns>
+    Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken);
+
     Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken);
 
     /// <summary>

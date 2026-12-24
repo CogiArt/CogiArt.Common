@@ -113,6 +113,7 @@ public sealed class SignInLinkedService(
             new SignInCollectRequest
             {
                 AttemptId = attemptId, Kind = SignInKinds.Text(SignInKind.Open), Verifier = verifier.Format(), ReleaseValue = release,
+                AcceptsRestricted = sessions.AcceptsRestricted,
             },
             SignInKind.Open);
         if (call.TokenRefused || call.Result.Kind == SignInResultKind.Revoked)
@@ -122,11 +123,13 @@ public sealed class SignInLinkedService(
         }
 
         return call.Result is { Kind: SignInResultKind.Alive, SessionReference: { } reference, Remaining: { } remaining }
-            && await OpenAsync(http, link, attempt, ownerStamp, reference, remaining);
+            && (!call.Result.Restricted || sessions.AcceptsRestricted)
+            && await OpenAsync(http, link, attempt, ownerStamp, reference, remaining, call.Result.Restricted);
     }
 
     private async Task<bool> OpenAsync(
-        HttpContext http, SignInActiveLink link, SignInAttempt attempt, string ownerStamp, string reference, TimeSpan remaining)
+        HttpContext http, SignInActiveLink link, SignInAttempt attempt, string ownerStamp, string reference, TimeSpan remaining,
+        bool restricted)
     {
         var now = Now();
         var sourceEnds = now + remaining;
@@ -141,7 +144,7 @@ public sealed class SignInLinkedService(
         using (await attempts.EnterAsync(CancellationToken.None))
         {
             if ((await rows.ListSignOffsAsync(CancellationToken.None)).Count > 0 || !attempts.Remove(attempt.Id)
-                || (secret = await sessions.AddAsync(http, sessionId, sourceEnds, ownerStamp)) is null)
+                || (secret = await sessions.AddAsync(http, sessionId, sourceEnds, ownerStamp, restricted)) is null)
             {
                 return false;
             }

@@ -22,6 +22,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   With `kc-panel-frame` there is nothing else to wire: the frame shows a failed jump. A panel without that frame shows
   `KcShellNoticeService.text` itself (an i18n key, `role="alert"`) and sets it to null when the person dismisses it; the library
   empties it at the next jump and when the page is hidden.
+- **A restricted sign-in reaches apps that can hold it (a migration for every sign-in source).** `app_sign_in_approval` has the new
+  column `restricted`, and `ISignInSourceSessions` needs `SignedInNormallySinceAsync`. An app of its own sessions opts in with
+  `ISignInAppSessions.AcceptsRestricted` and `AddRestrictedDerivedAsync`; the library's accounts accept it. Such a session is never
+  fresh, ends with the source's session and at the next normal sign-in there. Older sides keep refusing.
 - **Shared sign-in on a server (a migration for every linked app).** `app_link_source` has the new column `same_server_link_id`. In
   the server mode the sign-in runs only over a link marked there for that very link; a connect through the web clears the mark.
   Nothing sets it yet.

@@ -36,6 +36,16 @@ public interface ISignInAppSessions
     /// <returns>The session's secret; null when it was not stored</returns>
     Task<string?> AddDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp);
 
+    /// <summary>
+    /// True when the app can hold restricted sessions: opened after an emergency way at the source, they reach only what an emergency
+    /// sign-in of the app reaches and never become fresh. An app that leaves this false gets no restricted sign-in.
+    /// </summary>
+    bool AcceptsRestricted => false;
+
+    /// <summary>Like <see cref="AddDerivedAsync"/>, for a restricted session. Called only when <see cref="AcceptsRestricted"/>.</summary>
+    Task<string?> AddRestrictedDerivedAsync(HttpContext http, Guid sessionId, DateTime endsAtLatestUtc, string ownerStamp) =>
+        Task.FromResult<string?>(null);
+
     /// <summary>Hands the stored session's secret to the browser and logs the sign-in.</summary>
     Task SignInDerivedAsync(HttpContext http, Guid sessionId, string secret);
 

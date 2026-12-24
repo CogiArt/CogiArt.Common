@@ -30,6 +30,9 @@ public class SignInApproval
     [MaxLength(AppLinkLimits.HashLength)]
     public string? ReferenceHash { get; set; }
 
+    /// <summary>The session that approved was a restricted one.</summary>
+    public bool Restricted { get; set; }
+
     public DateTime ApprovedUtc { get; set; }
 
     public DateTime? CollectedUtc { get; set; }

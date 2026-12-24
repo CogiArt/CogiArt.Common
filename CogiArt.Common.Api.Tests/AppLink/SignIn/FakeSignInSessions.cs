@@ -37,6 +37,11 @@ internal sealed class FakeSignInSessions : ISignInSourceSessions
         return Task.CompletedTask;
     }
 
+    internal bool SignedInNormally { get; set; }
+
+    public Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) =>
+        Task.FromResult(SignedInNormally);
+
     public Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken) =>
         Task.FromResult(SignedOutEverywhereUtc);
 

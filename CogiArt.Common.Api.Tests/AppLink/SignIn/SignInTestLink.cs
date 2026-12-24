@@ -70,12 +70,12 @@ internal sealed class SignInTestLink
         return await Client.SendAsync(request);
     }
 
-    internal async Task<SignInResult> CollectAsync(Guid attempt, SignInVerifier verifier, string release)
+    internal async Task<SignInResult> CollectAsync(Guid attempt, SignInVerifier verifier, string release, bool acceptsRestricted = false)
     {
         var number = Number();
         var body = new SignInCollectRequest
         {
-            AttemptId = attempt, Kind = SignInKinds.Text(SignInKind.Open), Verifier = verifier.Format(), ReleaseValue = release,
+            AttemptId = attempt, Kind = SignInKinds.Text(SignInKind.Open), Verifier = verifier.Format(), ReleaseValue = release, AcceptsRestricted = acceptsRestricted,
         };
         var response = await PostAsync(SignInRoutes.Collect, body, number);
         return await ReadAsync(response, SignInAnswerPurpose.Approval, attempt, null, number);

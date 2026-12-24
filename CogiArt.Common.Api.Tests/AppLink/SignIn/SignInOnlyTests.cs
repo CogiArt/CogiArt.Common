@@ -95,6 +95,23 @@ public sealed class SignInOnlyTests
         derived.EndsUtc.ShouldBeLessThanOrEqualTo(Now() + TimeSpan.FromDays(6));
     }
 
+    [Test]
+    public async Task After_an_emergency_way_at_the_source_an_app_that_can_opens_a_restricted_session_until_a_normal_sign_in()
+    {
+        _app.AcceptsRestricted = true;
+        _source.Living[SourceSession] = _source.Living[SourceSession] with { Restricted = true };
+
+        var derived = await SignInAsync();
+
+        _app.Restricted.ShouldContain(derived.Id);
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeTrue();
+
+        _source.SignedInNormally = true;
+        _time.Advance(TimeSpan.FromMinutes(5));
+
+        (await HoldsAsync(derived.Id, isDerived: true)).ShouldBeFalse();
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task On_a_server_the_sign_in_runs_only_over_a_link_attested_as_same_server(bool attestedForAnotherLink)

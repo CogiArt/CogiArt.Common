@@ -42,9 +42,11 @@ public sealed class LibrarySignInSessions(
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
         (await owners.FindAsync(cancellationToken))?.PasswordHash;
 
+    public bool AcceptsRestricted => true;
+
     public async Task<bool> HasSessionAsync(HttpContext http) => await OwnerCookieSession.ReadAsync(http) is not null;
 
-    public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp)
+    public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
         var now = Now();
         var absolute = now.AddDays(OwnerSessionDefaults.AbsoluteDays);
@@ -58,6 +60,7 @@ public sealed class LibrarySignInSessions(
             OwnerId = SingleOwnerId.OwnerId,
             TokenHash = token.Hash,
             AuthMethod = OwnerAuthMethod.Linked,
+            RecoveryRestricted = restricted,
             CreatedUtc = now,
             LastSeenUtc = now,
             AuthenticatedUtc = DateTime.UnixEpoch,

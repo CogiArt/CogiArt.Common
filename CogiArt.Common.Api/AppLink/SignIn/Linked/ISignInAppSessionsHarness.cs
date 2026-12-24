@@ -27,6 +27,9 @@ public interface ISignInAppSessionsHarness
     /// <returns>True when a sign-in with the app's own credential is still checked; false when a brake refuses it unchecked</returns>
     Task<bool> OwnSignInIsCheckedAsync();
 
+    /// <returns>True when the app treats that session as a restricted one</returns>
+    Task<bool> IsRestrictedAsync(Guid sessionId);
+
     /// <summary>Offers a wrong proof of the owner from that session.</summary>
     /// <returns>True when it was still checked; false when a brake refused it unchecked</returns>
     Task<bool> WrongProofIsCheckedAsync(Guid sessionId);

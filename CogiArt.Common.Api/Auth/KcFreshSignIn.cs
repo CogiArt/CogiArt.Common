@@ -81,7 +81,9 @@ public static class KcFreshSignIn
     /// <returns>Null when the owner's session is fresh, otherwise the 401 or 403 answer (with the header set)</returns>
     private static IResult? NotFromHere(HttpContext http)
     {
-        if (http.Features.Get<OwnerSessionFeature>() is not { AtHouse: true })
+        // A restricted session from the source never becomes fresh, at the house or not.
+        if (http.Features.Get<OwnerSessionFeature>() is not { } feature
+            || (!feature.AtHouse && feature.Session is not { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked }))
         {
             return null;
         }
