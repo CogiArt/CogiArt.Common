@@ -58,6 +58,20 @@ public sealed class AppLinkClientRepository<TContext>(TContext context) : IAppLi
             .Where(client => client.Id == id && client.State != AppLinkClientState.Revoked && client.AllowedSections == expected)
             .ExecuteUpdateAsync(setters => setters.SetProperty(client => client.AllowedSections, next), cancellationToken) == 1;
 
+    public async Task<int> RevokeAllAsync(DateTime revokedUtc, CancellationToken cancellationToken)
+    {
+        var deleted = await context.Set<AppLinkClient>()
+            .Where(client => client.State == AppLinkClientState.Waiting)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted + await context.Set<AppLinkClient>()
+            .Where(client => client.State == AppLinkClientState.Active)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(client => client.State, AppLinkClientState.Revoked)
+                    .SetProperty(client => client.RevokedUtc, revokedUtc),
+                cancellationToken);
+    }
+
     public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc, CancellationToken cancellationToken)
     {
         if (await context.Set<AppLinkClient>()

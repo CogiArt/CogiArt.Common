@@ -107,8 +107,9 @@ public sealed class AppLinkSourceService(
         }
 
         var origin = AppLinkReturnOrigin.Normalize(returnOrigin);
-        if (origin is null || origin == AppLinkReturnOrigin.Normalize(OriginOf(options.Value.AppLink.SourceAddress))
-            || origin == AppLinkReturnOrigin.Normalize(options.Value.Hosting.NormalizedPublicOrigin))
+        var listener = AppLinkReturnOrigin.Listener(origin);
+        if (origin is null || listener == AppLinkReturnOrigin.Listener(OriginOf(options.Value.AppLink.SourceAddress))
+            || listener == AppLinkReturnOrigin.Listener(options.Value.Hosting.NormalizedPublicOrigin))
         {
             return (AppLinkPairingOfferOutcome.InvalidReturnOrigin, null);
         }
@@ -130,7 +131,7 @@ public sealed class AppLinkSourceService(
         using (await gate.EnterAsync(cancellationToken))
         {
             var others = await repository.ListAsync(cancellationToken);
-            if (others.Any(other => other.State == AppLinkClientState.Active && other.ReturnOrigin == origin
+            if (others.Any(other => other.State == AppLinkClientState.Active && AppLinkReturnOrigin.Listener(other.ReturnOrigin) == listener
                     && !string.Equals(other.PairingAppName, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return (AppLinkPairingOfferOutcome.ReturnOriginTaken, null);
@@ -230,8 +231,9 @@ public sealed class AppLinkSourceService(
     {
         foreach (var earlier in await repository.ListAsync(cancellationToken))
         {
+            // A link the web page made knows the app by its label only.
             if (earlier.Id != paired.Id && earlier.State == AppLinkClientState.Active
-                && string.Equals(earlier.PairingAppName, paired.PairingAppName, StringComparison.OrdinalIgnoreCase))
+                && string.Equals(earlier.PairingAppName ?? earlier.Label, paired.PairingAppName, StringComparison.OrdinalIgnoreCase))
             {
                 await repository.RevokeAsync(earlier.Id, now, cancellationToken);
             }
@@ -372,15 +374,9 @@ public sealed class AppLinkSourceService(
     /// <returns>How many links were ended</returns>
     public async Task<int> RevokeAllAsync(CancellationToken cancellationToken)
     {
-        var ended = 0;
-        foreach (var client in await repository.ListAsync(cancellationToken))
-        {
-            if (client.State != AppLinkClientState.Revoked && await RevokeAsync(client.Id, cancellationToken))
-            {
-                ended++;
-            }
-        }
-
+        // Without reading the rows: the command also runs on restored data of a version from before the pairing.
+        var ended = await repository.RevokeAllAsync(Now(), cancellationToken);
+        logger.LogInformation("{Count} links were disconnected", ended);
         return ended;
     }
 

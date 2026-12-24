@@ -12,6 +12,24 @@ public static class AppLinkReturnOrigin
     private const string RootPath = "/";
     private static readonly string[] ThisComputer = ["127.0.0.1", "[::1]", "localhost"];
 
+    /// <returns>
+    /// What answers behind an origin: the three names of this computer lead to one program on a port, though a browser keeps them
+    /// apart.
+    /// </returns>
+    public static string? Listener(string? origin)
+    {
+        var normalized = Normalize(origin);
+        if (normalized is null)
+        {
+            return null;
+        }
+
+        var uri = new Uri(normalized);
+        return ThisComputer.Contains(uri.Host, StringComparer.Ordinal)
+            ? uri.Scheme + Uri.SchemeDelimiter + ThisComputer[^1] + ":" + uri.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : normalized;
+    }
+
     /// <returns>The stored spelling; null when the value is not such an origin</returns>
     public static string? Normalize(string? origin)
     {

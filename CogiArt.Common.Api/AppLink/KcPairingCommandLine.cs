@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Data.Common;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Mcp.Tokens;
@@ -60,6 +61,11 @@ public static class KcPairingCommandLine
                 LinkSwitch => await LinkAsync(scope.ServiceProvider, input, error, inputIsRedirected),
                 _ => await ForgetAsync(scope.ServiceProvider, error),
             };
+        }
+        catch (DbException exception) when (args[0] == ForgetSameServerSwitch && AppConnectionSchema.IsMissing(exception))
+        {
+            await error.WriteLineAsync("The database is of a version that knew no attested link; nothing to do.");
+            return SucceededExitCode;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

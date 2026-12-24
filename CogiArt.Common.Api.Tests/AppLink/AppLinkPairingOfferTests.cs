@@ -2,10 +2,12 @@
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -23,7 +25,7 @@ namespace CogiArt.Common.Api.Tests.AppLink;
 [NonParallelizable]
 public class AppLinkPairingOfferTests
 {
-    private const string App = "Linked App";
+    private const string App = LinkedAppProbe.AppName;
     private const string Origin = "https://linked.example.test";
     private const string Elsewhere = "X-Test-Elsewhere";
 
@@ -34,8 +36,11 @@ public class AppLinkPairingOfferTests
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        var providers = new FakeSharedProviders();
+        providers.Providers.Add(FakeSharedProviders.Provider("ollama", null, "http://127.0.0.1:11434/v1/", requiresApiKey: false,
+            models: FakeSharedProviders.Model("llama")));
         _source = await AppLinkSourceHost.StartAsync(
-            new FakeSharedProviders(), services: services => services.AddSingleton<IStartupFilter, ElsewhereFilter>());
+            providers, services: services => services.AddSingleton<IStartupFilter, ElsewhereFilter>());
         _client = _source.GetTestClient();
     }
 
@@ -90,6 +95,50 @@ public class AppLinkPairingOfferTests
     }
 
     [Test]
+    public async Task A_service_of_this_machine_travels_to_a_paired_link_only()
+    {
+        using var owner = _source.GetTestClient();
+        owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        using var created = await owner.PostAsync(AppLinkRoutes.Codes, null);
+        var web = await LinkedAppProbe.ConnectAsync(
+            _client, (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!);
+        (await web.FetchAsync(_client)).Answer.Content!.Providers.ShouldBeEmpty();
+
+        var paired = await PairAsync(await CodeAsync());
+
+        (await paired.FetchAsync(_client)).Answer.Content!.Providers.ShouldHaveSingleItem();
+        // The link the web page made for the same app ended with the pairing.
+        (await LinksAsync()).Single(link => link.Id == web.LinkId).State.ShouldBe(AppLinkClientState.Revoked);
+    }
+
+    [Test]
+    public async Task Another_name_of_this_computer_is_no_other_origin()
+    {
+        await ExchangeAsync((AppLinkCode.Parse((await OfferAsync(App, "http://localhost:5090")).Created!.Code))!);
+
+        (await OfferAsync("Another App", "http://127.0.0.1:5090")).Outcome.ShouldBe(AppLinkPairingOfferOutcome.ReturnOriginTaken);
+    }
+
+    [Test]
+    public async Task Disconnecting_all_apps_also_works_on_rows_from_before_the_pairing()
+    {
+        await ExchangeAsync(await CodeAsync());
+        await RenameColumnAsync("paired_by_root", "set_aside");
+        try
+        {
+            var messages = new StringWriter();
+            (await KcPairingCommandLine.RunAsync(
+                _source.Services, [KcPairingCommandLine.DisconnectAllSwitch], TextReader.Null, TextWriter.Null, messages,
+                inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode, messages.ToString());
+            messages.ToString().ShouldStartWith("1 ");
+        }
+        finally
+        {
+            await RenameColumnAsync("set_aside", "paired_by_root");
+        }
+    }
+
+    [Test]
     public async Task Disconnecting_all_apps_ends_every_link()
     {
         await ExchangeAsync(await CodeAsync());
@@ -98,6 +147,24 @@ public class AppLinkPairingOfferTests
         await using var scope = _source.Services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>().RevokeAllAsync(CancellationToken.None)).ShouldBe(2);
         (await LinksAsync()).ShouldAllBe(link => link.State == AppLinkClientState.Revoked);
+    }
+
+    private async Task<LinkedAppProbe> PairAsync(AppLinkCode code)
+    {
+        var (input, keyPair) = LinkedAppProbe.Request(code);
+        using (keyPair)
+        {
+            using var response = await _client.PostAsJsonAsync(AppLinkRoutes.Exchange, input);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            return LinkedAppProbe.Open(code, keyPair, input, await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    private async Task RenameColumnAsync(string from, string to)
+    {
+        await using var scope = _source.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppLinkSourceTestDbContext>();
+        await context.Database.ExecuteSqlRawAsync("ALTER TABLE app_link_client RENAME COLUMN " + from + " TO " + to);
     }
 
     private async Task<(AppLinkPairingOfferOutcome Outcome, AppLinkCodeCreated? Created)> OfferAsync(string name, string origin)

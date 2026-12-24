@@ -7,7 +7,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`
-  (in the server mode the public origin stands in); a pairing needs it.
+  (in the server mode the public origin stands in); a pairing needs it. Breaking for an app that implements
+  `IAppLinkClientRepository` itself: `RevokeAllAsync` is new. A pairing ends the earlier links of the same app name.
 - **AppLink: the server mode calls its source by https only (breaking).** Also a source on the same machine; a stored http address
   does not connect. A link root attested is called only while the source's host name leads to this machine.
 - **Mcp: a token lives at most 365 days (breaking).** `Mcp.TokenLifetimeDays` takes 1 to 365, anything else stops the start; the

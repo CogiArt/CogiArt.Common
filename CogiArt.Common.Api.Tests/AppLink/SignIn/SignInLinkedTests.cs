@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Llm.Settings;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -53,17 +54,19 @@ public sealed class SignInLinkedTests
     private AuthTestHost _linked = null!;
     private string _ownCookie = string.Empty;
     private readonly FixedNameResolver _names = new();
+    private FakeSharedProviders _providers = null!;
 
     [SetUp]
     public async Task SetUp()
     {
         await TestDatabase.ResetAsync();
+        _providers = new FakeSharedProviders();
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _sessions = new FakeSignInSessions();
         SourceLives(TimeSpan.FromDays(6));
         _logs = new LogCapture();
         _source = await AppLinkSourceHost.StartAsync(
-            new FakeSharedProviders(), _logs, _time,
+            _providers, _logs, _time,
             services: services =>
             {
                 services.AddDbContext<SignInSourceTestDbContext>(options =>
@@ -95,6 +98,7 @@ public sealed class SignInLinkedTests
             time: _time, logs: _logs, serverMode: atHouseOnServer,
             common: options =>
             {
+                options.AppLink.ReturnOrigin = atHouseOnServer ? null : "http://127.0.0.1:5100";
                 if (atHouseOnServer)
                 {
                     options.Hosting.Mode = KcHostingMode.Server;
@@ -221,6 +225,43 @@ public sealed class SignInLinkedTests
             inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode);
         await WithLinkedAsync(async context =>
             (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).SameServerLinkId.ShouldBeNull());
+    }
+
+    [Test]
+    public async Task Pairing_without_the_house_setting_marks_nobody_and_takes_a_new_address_of_the_house()
+    {
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://one.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt")));
+        string code;
+        await using (var scope = _source.Services.CreateAsyncScope())
+        {
+            code = (await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(AppLinkLinkedHost.AppName, "http://127.0.0.1:5100", CancellationToken.None)).Created!.Code;
+        }
+
+        await WithLinkedAsync(async (context, services) =>
+            (await services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None))
+                .ShouldBe(AppLinkPairingOutcome.Paired));
+
+        await WithLinkedAsync(async context =>
+            (await context.Set<OwnerAccount>().AsNoTracking().SingleAsync()).SignInAtHouse.ShouldNotBe(true));
+        (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+
+        _providers.Providers[0] = FakeSharedProviders.Provider("openai", "sk-test-shared-0123456789", "https://two.example.com/v1/",
+            models: FakeSharedProviders.Model("gpt"));
+        _time.Advance(TimeSpan.FromDays(1));
+        await WithLinkedAsync(async (context, services) =>
+        {
+            await services.GetRequiredService<AppLinkLinkedService>().RefreshAsync(CancellationToken.None);
+        });
+
+        await WithLinkedAsync(async context =>
+        {
+            var provider = await context.Set<LlmProviderSetting>().AsNoTracking().SingleAsync(row => row.ProviderId == "openai");
+            provider.BaseUrl.ShouldBe("https://two.example.com/v1/");
+            provider.IsEnabled.ShouldBeTrue();
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).Notes!.ShouldContain("https://one.example.com/v1/");
+        });
     }
 
     [Test]
