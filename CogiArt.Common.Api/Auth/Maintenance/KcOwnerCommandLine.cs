@@ -68,17 +68,17 @@ public static class KcOwnerCommandLine
     internal static async Task<int> RunAsync(
         IServiceProvider services, string[] args, TextWriter output, TextWriter error, bool outputIsTerminal)
     {
+        if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+        {
+            return FailedExitCode;
+        }
+
         if (string.Equals(args[0], EmergencyLinkSwitch, StringComparison.Ordinal))
         {
             return await EmergencyLinkCommand.RunAsync(services, args, output, error, outputIsTerminal);
         }
 
         var common = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
-        if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
-        {
-            return FailedExitCode;
-        }
-
         if (string.Equals(args[0], SetupLinkSwitch, StringComparison.Ordinal))
         {
             return await SetupLinkCommand.RunAsync(
