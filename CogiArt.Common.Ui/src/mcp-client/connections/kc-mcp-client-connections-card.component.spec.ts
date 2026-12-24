@@ -441,6 +441,31 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(inRow<HTMLInputElement>('.connection-outside input').checked).toBe(true);
   });
 
+  it('keeps a connection that reaches outside off until the proof is given, then switches it on', async () => {
+    await create([{ ...CONNECTION, enabled: false }]);
+    await choose('.connection-toggle');
+    http
+      .expectOne((request) => request.method === 'PUT')
+      .flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    http.match(CONNECTIONS_URL).forEach((call) => call.flush([{ ...CONNECTION, enabled: false }]));
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    expect(inRow('.connection-off')).not.toBeNull();
+
+    typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+    await click(field('kc-step-up-submit'));
+    http.expectOne('/api/session/step-up').flush(null);
+    await settle(fixture);
+
+    const repeated = http.expectOne((request) => request.method === 'PUT' && request.url === CONNECTION_URL);
+    expect(repeated.request.body).toEqual({ name: 'Mail reader', enabled: true });
+    repeated.flush(null);
+    http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+    await settle(fixture);
+    expect(field('kc-step-up')).toBeNull();
+  });
+
   it('renames inline with Enter and keeps the switch', async () => {
     await create();
 

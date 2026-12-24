@@ -67,6 +67,11 @@
       }
     </div>
 
+    @if (stepUp.form(); as form) {
+      <kc-step-up-form [needsCode]="form.needsCode" (confirmed)="proven()" />
+      <button type="button" class="btn btn-secondary" id="kc-mcp-client-proof-cancel" (click)="cancelProof()">{{ 'common.cancel' | translate }}</button>
+    }
+
     @if (page.connectionsAnswered()) {
       <h4 class="list-title" id="kc-mcp-client-list-title">{{ 'mcp-client.list-title' | translate }}</h4>
       @if (page.connections().length === 0) {
