@@ -71,6 +71,19 @@ public class LlmProviderServiceUpdateTests
     }
 
     [Test]
+    public async Task Deleting_a_provider_ends_its_rest_and_a_refused_delete_does_not()
+    {
+        _repository.RemoveProviderAsync("gone", Arg.Any<CancellationToken>()).Returns(DeleteLlmProviderResult.Deleted);
+        _repository.RemoveProviderAsync("kept", Arg.Any<CancellationToken>()).Returns(DeleteLlmProviderResult.HoldsDefaultModel);
+
+        await _service.DeleteAsync("gone", CancellationToken.None);
+        await _service.DeleteAsync("kept", CancellationToken.None);
+
+        await _rest.Received(1).ForgetAsync(Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>());
+        await _rest.Received(1).ForgetAsync(Arg.Is<IEnumerable<string>>(ids => ids.Single() == "gone"), Arg.Any<CancellationToken>());
+    }
+
+    [Test]
     public async Task A_refused_change_reports_no_endpoint_change()
     {
         var refused = await _service.UpdateAsync(

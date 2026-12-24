@@ -256,7 +256,9 @@ export class SpeechInputController {
   /** The page wants no recording: nothing listens for a speech interruption until it unlocks again. */
   lockMicrophone(locked: boolean): void {
     this.locked.set(locked);
-    if (locked) this.stopListening();
+    if (!locked) return;
+    this.stopListening();
+    if (this.phaseValue() === 'starting') this.cancel();
   }
 
   clearMessage(): void {
@@ -308,6 +310,10 @@ export class SpeechInputController {
   }
 
   private async begin(): Promise<void> {
+    if (this.locked()) {
+      this.held = false;
+      return;
+    }
     this.stopListening();
     this.output.stop();
     this.hooks?.beforeRecording();

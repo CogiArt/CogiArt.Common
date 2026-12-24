@@ -866,6 +866,20 @@ describe('KcBarComponent microphone', () => {
 
       expect(fake.cancel).toHaveBeenCalled();
     });
+
+    it('lets a click on the microphone end a recording that was running when it was locked', () => {
+      const { part, host, fake, settle } = setup();
+      fake.phase.set('recording');
+      host.locked.set(true);
+      settle();
+      const mic = part<HTMLButtonElement>(MIC)!;
+
+      expect(mic.getAttribute('aria-disabled')).not.toBe('true');
+      mic.click();
+
+      expect(fake.press).toHaveBeenCalledTimes(1);
+      expect(host.micPressed).not.toHaveBeenCalled();
+    });
   });
 
   it('shows the pressed state and the stop label while recording and while the talk mode is on', () => {

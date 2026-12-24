@@ -94,7 +94,7 @@
         [label]="microphoneLabel() | translate"
         [attr.aria-pressed]="microphoneOn()"
         [attr.aria-busy]="microphoneWorking()"
-        [attr.aria-disabled]="microphoneLocked() || !microphoneAvailable() ? 'true' : null"
+        [attr.aria-disabled]="(microphoneLocked() && !recording()) || !microphoneAvailable() ? 'true' : null"
         [attr.aria-describedby]="hintShown() ? hintId : null"
         (click)="onMicrophoneClick()"
       >

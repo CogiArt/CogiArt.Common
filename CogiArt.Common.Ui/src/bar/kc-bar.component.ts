@@ -31,7 +31,7 @@
  * @param dictated - A recognised text, announced with its origin (Dictated, whatever the correction outcome) and the text before the model step; the frame never writes
  *   it anywhere: the app puts it into its own field through its kcBarField binding and announces it there with adopt
  * @param microphone - While the speech controller starts (the permission is asked) or sends (the recording is recognised), the microphone symbol is a spinning spinner with aria-busy and its own label; while it listens for an interruption (speech interruption, listening()) it has its own label and the active tone; a recording wins over both
- * @param microphoneLocked - True while an answer runs and the app wants no recording: the microphone icon is aria-disabled, a click, Enter or Space presses nothing the space bar talks nothing and no speech interruption listens; busy keeps its own meaning (default false)
+ * @param microphoneLocked - True while an answer runs and the app wants no recording: no new recording begins (a permission still being asked is given up), the microphone icon is aria-disabled, a click, Enter or Space presses nothing, the space bar talks nothing and no speech interruption listens; a recording that already runs may go on, and the click ends it (the icon is not marked disabled then); busy keeps its own meaning (default false)
  * @param multiline - True when the app projects a textarea (Shift+Enter inserts a line break, Enter sends): the row then aligns the icons and buttons to the bottom edge of the field instead of centring them (default false). The field grows with its text when the app puts kcBarGrow on it (see KcBarFieldDirective)
  * @param holdToTalk - True only while the recognition is available, the talk mode is on and nothing is recording; the app binds it to the field
  *   (`[kcBarTalk]="bar.holdToTalk()"` on a template reference of the bar). The frame itself finds the kcBarField in its content and turns the field's
@@ -293,6 +293,10 @@ export class KcBarComponent {
   }
 
   protected onMicrophoneClick(): void {
+    if (this.microphoneLocked() && this.recording()) {
+      this.speech()?.press();
+      return;
+    }
     if (this.microphoneLocked()) {
       return;
     }

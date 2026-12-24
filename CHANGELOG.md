@@ -5,7 +5,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (a locked input hears no interruption)
 
 - While `microphoneLocked` of the bar is true, speech interruption does not listen; a running listening ends at once
-  (`SpeechInputController.lockMicrophone`). A test fake of the speech controller needs this method.
+  (`SpeechInputController.lockMicrophone`), and no recording begins: a permission still being asked is given up. A recording that
+  already runs goes on; a click on the microphone ends it. A test fake of the speech controller needs this method.
 
 ## Unreleased (instance proof for the desktop shell)
 
@@ -13,18 +14,20 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `<dataFolder>/instance-secret` (hex, new at every start, current user only), written by the call, before the app listens (call it after any command line that ends the process); 404 from elsewhere,
   through a proxy and in the server mode. Same contract as Dictor's.
 - Dictor: replace `InstanceSecret` and the ping action by this call; `busy` stays in Dictor. `Security:InstanceSecretPath` has no
-  counterpart: the file is always below the data folder.
+  counterpart: the file is always below the data folder. Remove it from `WindowsServiceStartCheck.PathKeys` and the test factory too.
 - Ratio and Home: add the call, and add `GET api/instance/ping` to the test of anonymous endpoints.
+- Test factories must set the data folder to a temporary folder, otherwise every test run overwrites the instance secret of the
+  running app (Dictor and Ratio do not set `DataRoot` today).
 
 ## Unreleased (a provider rests after its address moved)
 
-- A check of the source that runs by itself (also "check now") and moves a provider's scheme, host or port outside this machine and
-  network, or adds such a provider, makes it rest: no client is built for it (chat, correction, post-processing, cloud speech, model
+- A check of the source that runs by itself (also "check now") and moves a provider's scheme, host or port outside this machine,
+  or adds such a provider, makes it rest: no client is built for it (chat, correction, post-processing, cloud speech, model
   list) and no other model stands in for a task's. Connecting and "use these" rest nothing; providers stored before this version count
   as confirmed.
 - New route `POST api/app-link/source/confirm-host` `{providerId, host}` (owner, own proof like "apply", not for a recovery session, one sign-in log row); apps add it to their route tables. `GET api/app-link/source` carries `resting`. Speech status reason `ProviderResting`.
 - Addresses of the home network rest too; only addresses of this machine never do. A provider the owner changes, deletes or takes
-  over no longer rests; a switched-off one is not named. Model list, test call and task list name "rests" as their own reason.
+  over no longer rests; a switched-off one is not named. Model list and test call name "rests" as their own reason.
 - `LlmProviderFactory.CreateProvider` is now `CreateProviderAsync`; `ILlmProviderRest` says what rests. Apps do not call it
   themselves.
 - `KcItemJumpService.receive` needs `signedIn` where the app has a sign-in. A failed jump to an entry is said as a toast.

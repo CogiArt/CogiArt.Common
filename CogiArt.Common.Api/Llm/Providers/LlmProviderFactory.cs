@@ -79,6 +79,10 @@ public sealed class LlmProviderFactory(
         return registry.FallsBackToDefault(taskKey) ? await ResolveDefaultAsync(cancellationToken) : null;
     }
 
+    /// <summary>True while the provider is held back until the owner confirms its address.</summary>
+    public Task<bool> IsRestingAsync(LlmProviderSetting stored, CancellationToken cancellationToken) =>
+        rest.IsRestingAsync(stored, cancellationToken);
+
     /// <summary>
     /// Builds the client of a stored provider on the given HTTP client and configures it with its decrypted key and endpoint; the HTTP
     /// client then carries the provider's base address and key headers. Returns null when the stored key cannot be decrypted or the
@@ -86,10 +90,6 @@ public sealed class LlmProviderFactory(
     /// </summary>
     /// <param name="stored">The stored provider</param>
     /// <param name="httpClient">The HTTP client the provider talks through</param>
-    /// <summary>True while the provider is held back until the owner confirms its address.</summary>
-    public Task<bool> IsRestingAsync(LlmProviderSetting stored, CancellationToken cancellationToken) =>
-        rest.IsRestingAsync(stored, cancellationToken);
-
     /// <param name="cancellationToken">Cancels the reads</param>
     public async Task<ILLMProvider?> CreateProviderAsync(
         LlmProviderSetting stored, HttpClient httpClient, CancellationToken cancellationToken) =>

@@ -6,6 +6,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Speech.Shared.Consent;
+using CogiArt.Common.Api.AppLink.Sections;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
@@ -40,6 +45,7 @@ public class AppLinkLinkedTests
     private const string LocalAddress = "https://own.example.com/v1/";
 
     private readonly FakeSharedProviders _providers = new();
+    private ISignInEventRepository _signInLog = null!;
     private const string OwnModel = "home-model";
     private const string OfferedProvider = "openai name";
     private const string OfferedHost = "openai.example.com";
@@ -66,9 +72,14 @@ public class AppLinkLinkedTests
         _providers.DefaultModelId = "gpt";
         _source = await AppLinkSourceHost.StartAsync(_providers, _logs, _time);
         _ownerInput.Sql = null;
+        _signInLog = Substitute.For<ISignInEventRepository>();
         _app = await AppLinkLinkedHost.StartAsync(
             () => _wire = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler()), _logs, _time,
-            services: services => services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_ownerInput)));
+            services: services =>
+            {
+                services.ConfigureDbContext<AppLinkLinkedTestDbContext>(options => options.AddInterceptors(_ownerInput));
+                services.AddSingleton(new SignInEventRecorder(_signInLog, _time, NullLogger<SignInEventRecorder>.Instance));
+            });
         _linked = _app.GetTestClient();
         _linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         _sourceOwner = _source.GetTestClient();
@@ -1216,6 +1227,49 @@ public class AppLinkLinkedTests
         _providers.Providers.RemoveAll(provider => provider.ProviderId == "other");
 
         (await RefreshAsync()).Resting.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Confirming_a_moved_address_is_one_row_of_the_sign_in_log()
+    {
+        _app.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.Enabled = true;
+        await ConnectAndApplyAsync();
+        ShareMoved(enabled: true);
+        var resting = (await RefreshAsync()).Resting!.ShouldHaveSingleItem();
+
+        using var response = await ConfirmAsync(resting);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        await _signInLog.Received(1).AddAsync(Arg.Is<SignInEvent>(entry => entry.Kind == SignInEventKind.CloudConsentGiven));
+    }
+
+    [Test]
+    public async Task A_speech_consent_that_cannot_be_stored_keeps_the_earlier_ones()
+    {
+        await ConnectAndApplyAsync();
+        await OnConsentsAsync(consents => consents.AddAsync("first", CancellationToken.None));
+        await SqlAsync(
+            "CREATE OR REPLACE FUNCTION app_link_test_refuse() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$ LANGUAGE plpgsql");
+        await SqlAsync("CREATE TRIGGER app_link_test_refuse BEFORE INSERT ON app_link_shared_section FOR EACH ROW EXECUTE FUNCTION app_link_test_refuse()");
+        try
+        {
+            await Should.ThrowAsync<Exception>(() => OnConsentsAsync(consents => consents.AddAsync("second", CancellationToken.None)));
+            await Should.ThrowAsync<Exception>(() => OnConsentsAsync(consents => consents.RemoveAsync("first", CancellationToken.None)));
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER app_link_test_refuse ON app_link_shared_section; DROP FUNCTION app_link_test_refuse();");
+        }
+
+        await OnConsentsAsync(async consents => (await consents.ReadAsync(CancellationToken.None)).ShouldBe(["first"]));
+    }
+
+    private async Task OnConsentsAsync(Func<SpeechCloudConsents, Task> use)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        await use(new SpeechCloudConsents(
+            scope.ServiceProvider.GetRequiredService<IAppLinkSharedContent>(),
+            scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>()));
     }
 
     private Task<HttpResponseMessage> ConfirmAsync(AppLinkRestingProvider resting) =>

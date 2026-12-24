@@ -1290,6 +1290,46 @@ describe('SpeechInputController', () => {
       expect(microphone.phase()).toBe('idle');
     });
 
+    it('gives up a recording whose permission is still being asked when the page locks the input', async () => {
+      let answer: (result: CaptureStart) => void = () => undefined;
+      capture.start.mockImplementationOnce(() => new Promise<CaptureStart>((resolve) => (answer = resolve)));
+      ready();
+      await record();
+
+      microphone.lockMicrophone(true);
+      answer('started');
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.phase()).toBe('idle');
+    });
+
+    it('begins no recording while the page locks the input: not by toggle, press or the talk key, and runs no hook', async () => {
+      preferences.talkMode.set(true);
+      ready();
+      microphone.lockMicrophone(true);
+
+      microphone.toggle();
+      microphone.press();
+      microphone.talk();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(capture.start).not.toHaveBeenCalled();
+      expect(hooks.beforeRecording).not.toHaveBeenCalled();
+      expect(output.stop).not.toHaveBeenCalled();
+      expect(microphone.phase()).toBe('idle');
+    });
+
+    it('lets a running recording go to its end while locked, and toggle ends it', async () => {
+      ready();
+      await record();
+      microphone.lockMicrophone(true);
+      expect(microphone.phase()).toBe('recording');
+
+      microphone.toggle();
+
+      expect(microphone.phase()).toBe('sending');
+    });
+
     describe('in a hidden window', () => {
       let visibility: DocumentVisibilityState;
       const changeVisibility = (state: DocumentVisibilityState): void => {

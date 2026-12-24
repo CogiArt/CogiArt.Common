@@ -120,6 +120,14 @@ describe('KcAppLinkSourceCardComponent', () => {
 
     expect(host.querySelector('kc-step-up-form')).not.toBeNull();
     http.expectNone(SOURCE_URL);
+
+    await click(byId('kc-app-link-confirm-openai'));
+    const second = http.expectOne(SOURCE_URL + '/confirm-host');
+    expect(second.request.body).toEqual({ providerId: 'openai', host: 'https://moved.example.com' });
+    await answer(second, NONE);
+
+    expect(host.querySelector('kc-step-up-form')).toBeNull();
+    expect(host.querySelector('#kc-app-link-confirm-openai')).toBeNull();
   });
 
   const createPreview = async (): Promise<void> => {
