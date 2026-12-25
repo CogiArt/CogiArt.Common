@@ -90,7 +90,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh owner-command.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -302,7 +302,8 @@ owner_hosts=""
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
 # The app's own command line with the settings and the user of its service.
 # Only warnings of the app's log beside the answer of the command. A command that does not end is stopped after KC_COMMAND_SECONDS: an
-# app version that does not know the command may start as a service instead.
+# app version that does not know the command may start as a service instead. So only commands its release has are handed on.
+bash $LIB_DIR/owner-command.sh $APP \"\$@\" < /dev/null || exit
 exec systemd-run --wait --pipe --collect -q --unit=\"kc-command-$APP-\$\$\" -p User=$APP -p Group=$PROXY_GROUP -p SupplementaryGroups=$APP \\
   -p Type=oneshot -p TimeoutStartSec=\"\${KC_COMMAND_SECONDS:-900}\" -p TimeoutStopSec=10 \\
   -p Environment=Logging__LogLevel__Default=Warning $owner_hosts \\

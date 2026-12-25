@@ -291,7 +291,11 @@ app starts, the no is written right after, and until that worked (`/etc/<app>/co
 
 An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup names the two commands that end it at once.
 
-`<app>-owner` stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
+`<app>-owner` hands on only the commands of CogiArt.Common and of the move of a sign-in, and only those the installed release lists in
+`RELEASE_COMMANDS` (`--reset-owner` and `--setup-link` need no word). Anything else ends with exit code 2 and the list of what it takes,
+and nothing starts. Of `connections` and `owner-handover` it takes the side the app has by its `app.conf` (`SAME_MACHINE_SWITCH` or
+`SAME_SERVER_PATHS`: `--app-token`; `CONNECTS_TO`: `--app-connection`; `IS_HOUSE`: `--owner-*`; `HOUSE_APP`: `--move-*`), because a program that is asked a switch it does not handle starts as a second server. The list is in `owner-command.sh`.
+It stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
 
 ## Extensions
 

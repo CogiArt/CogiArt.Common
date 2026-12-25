@@ -413,10 +413,11 @@ def house_command(verb, argument):
 
 
 # The owner command: run with the settings file only, so before anything that needs the environment of the unit.
-if sys.argv[1:2] == ["--resolve"]:
-    print(socket.gethostbyname(sys.argv[2]))
+# Beside --reset-owner, a command every release has: how it runs, for the dry run alone.
+if sys.argv[1:3] == ["--reset-owner", "--resolve"]:
+    print(socket.gethostbyname(sys.argv[3]))
     sys.exit(0)
-if sys.argv[1:2] == ["--whoami"]:
+if sys.argv[1:] == ["--reset-owner", "--whoami"]:
     print(NAME)
     sys.exit(0)
 if sys.argv[1:] and sys.argv[1].startswith("--move-"):

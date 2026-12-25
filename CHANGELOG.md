@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **`<app>-owner` refuses what it does not know.** The command on the server hands on only the commands of the library and of the move of
+  a sign-in, and only those the installed release lists in `RELEASE_COMMANDS`; `--reset-owner` and `--setup-link` need no word. Anything
+  else, also no command at all, ends with exit code 2 and starts nothing; before, the app started as a second server. Apps: run setup
+  again; an app with a command of its own adds it to the table in `deploy/server/owner-command.sh`. No migration.
 - **Security notices are one short paragraph each** and name the time ("today, 02:55"). An app that provides `KC_OWNER_NOTICE_PLACES`
   (`linkSource`, `linkClients`: path, query parameters, fragment) gets a way button beside the notice, straight to the card that
   disconnects. A spec that reads the old heading or texts has to follow; the heading is now for screen readers only.
