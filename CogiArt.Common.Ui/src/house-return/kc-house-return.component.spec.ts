@@ -12,6 +12,7 @@ const VALUE = 'd'.repeat(32);
 const REQUEST = 'cogiart-signin1.request~1';
 const FINISH = '/api/app-link/sign-in/finish';
 const FRESH_START = '/api/app-link/sign-in/fresh/start';
+const START = '/api/app-link/sign-in/start';
 const SOURCE = '/api/app-link/sign-in/source';
 const SESSION = '/api/session';
 
@@ -58,7 +59,7 @@ describe('KcHouseReturnComponent', () => {
     expect(globalThis.sessionStorage.length).toBe(0);
   });
 
-  it.each(['//other.example', '/\\other', 'https://other.example', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
+  it.each(['//other.example', '/\\other', '\\\\other.example', 'https://other.example', 'javascript:alert(1)', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
     globalThis.sessionStorage.setItem('kc-house-wanted', path);
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
     const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -107,14 +108,14 @@ describe('KcHouseReturnComponent', () => {
     [0, null, 'cannot be reached'],
     [409, { reason: 'link-ended' }, 'was ended'],
     [429, null, 'Too many'],
-  ])('says why finishing failed and keeps the page only for another try: %i %o', async (status, body, expected) => {
+  ])('says why finishing failed and keeps the page only where the owner can go on: %i %o', async (status, body, expected) => {
     globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
 
     await finish(body, status);
 
     expect(text()).toContain(expected);
-    expect(globalThis.sessionStorage.length).toBe(expected === 'cannot be reached' ? 1 : 0);
+    expect(globalThis.sessionStorage.length).toBe(expected === 'cannot be reached' || expected === 'no longer valid' ? 1 : 0);
   });
 
   it('repeats the same finish after the house could not be reached', async () => {
@@ -259,6 +260,168 @@ describe('KcHouseReturnComponent', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(context.went).toEqual([]);
+    });
+  });
+
+  describe('after a sign-in that is no longer valid', () => {
+    const button = (): HTMLButtonElement | null => (fixture.nativeElement as Element).querySelector('#kc-house-again');
+    const answerSession = async (state: string): Promise<void> => {
+      context.http.expectOne(SESSION).flush({ state });
+      await settle(fixture);
+    };
+    const answer = async (url: string): Promise<void> => {
+      context.http.expectOne(url).flush({ attemptId: ATTEMPT, request: REQUEST, housePage: HOUSE_PAGE });
+      await settle(fixture);
+    };
+
+    it.each(['', `#kc1=${ATTEMPT}.${RELEASE}`])('offers to sign in again and starts nothing by itself: %s', async (hash) => {
+      await create(hash);
+      if (hash !== '') await finish({ reason: 'start-again' }, 409);
+
+      expect(button()?.textContent?.trim()).toBe('Sign in again');
+      expect(text()).toContain('Back to the app');
+      context.http.expectNone(SESSION);
+      context.http.expectNone(START);
+      context.http.expectNone(FRESH_START);
+      expect(context.went).toEqual([]);
+    });
+
+    it('signs in at the house when the session is gone and keeps the wanted page', async () => {
+      globalThis.sessionStorage.setItem('kc-house-wanted', '/notes?open=1');
+      await create(`#kc1=${ATTEMPT}.${RELEASE}`);
+      await finish({ reason: 'start-again' }, 409);
+
+      await click('kc-house-again');
+      await answerSession('SignedOut');
+      await answer(START);
+
+      expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
+      expect(globalThis.sessionStorage.getItem('kc-house-wanted')).toBe('/notes?open=1');
+      expect(context.posted).toEqual([]);
+    });
+
+    it('starts the proof anew while the session lives, and names no waiting dialog it does not know', async () => {
+      await create(`#kc1=${ATTEMPT}.${RELEASE}`);
+      await finish({ reason: 'start-again' }, 409);
+
+      await click('kc-house-again');
+      await answerSession('SignedIn');
+      await answer(FRESH_START);
+
+      context.http.expectNone(START);
+      expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
+      expect(context.posted).toEqual([]);
+    });
+
+    it('never names the waiting dialog a proof begun here, so no change is repeated by itself', async () => {
+      context = configureHouseReturn({ hash: `#start.${VALUE}` });
+      fixture = TestBed.createComponent(KcHouseReturnComponent);
+      fixture.detectChanges();
+      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
+      context.hear({ type: 'yes', value: VALUE });
+      context.http.expectOne(FRESH_START).flush({ reason: 'start-again' }, { status: 409, statusText: 'x' });
+      await settle(fixture);
+
+      await click('kc-house-again');
+      await answerSession('SignedIn');
+      await answer(FRESH_START);
+
+      expect(context.went).toEqual([`replace ${HOUSE_PAGE}#${REQUEST}`]);
+      expect(context.posted).toEqual([{ type: 'who', value: VALUE }]);
+    });
+
+    it.each(['https://other.example/x', '//other.example', '\\\\other.example', '/\\other.example', 'javascript:alert(1)', 'data:text/html,x', ' /notes', '/from-house'])(
+      'takes only a path of the app along to the host name the house knows, not %j',
+      async (path) => {
+        globalThis.sessionStorage.setItem('kc-house-wanted', path);
+        context = configureHouseReturn({ search: `?returnUrl=${encodeURIComponent(path)}` });
+        fixture = TestBed.createComponent(KcHouseReturnComponent);
+        fixture.detectChanges();
+        context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin: 'http://localhost:5100' });
+        await settle(fixture);
+
+        await click('kc-house-again');
+        await answerSession('SignedOut');
+
+        expect(context.went).toEqual(['replace http://localhost:5100/']);
+      },
+    );
+
+    it('starts only once for two clicks', async () => {
+      await create('');
+
+      button()!.click();
+      button()?.click();
+      await settle(fixture);
+      await answerSession('SignedOut');
+      await answer(START);
+
+      expect(context.went.length).toBe(1);
+    });
+
+    it('keeps the button and the wanted page when the app does not answer', async () => {
+      globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
+      await create('');
+
+      await click('kc-house-again');
+      context.http.expectOne(SESSION).flush(null, { status: 0, statusText: 'x' });
+      await settle(fixture);
+
+      expect(text()).toContain('cannot be reached');
+      expect(button()).not.toBeNull();
+      context.http.expectNone(START);
+      expect(globalThis.sessionStorage.getItem('kc-house-wanted')).toBe('/notes');
+    });
+
+    it.each<[number, object | null, string, boolean]>([
+      [503, null, 'cannot be reached', true],
+      [409, { reason: 'start-again' }, 'no longer valid', true],
+      [429, null, 'Too many', false],
+    ])('says why the sign-in cannot start: %i', async (status, body, expected, again) => {
+      await create('');
+
+      await click('kc-house-again');
+      await answerSession('SignedOut');
+      context.http.expectOne(START).flush(body, { status, statusText: 'x' });
+      await settle(fixture);
+
+      expect(text()).toContain(expected);
+      expect(button() !== null).toBe(again);
+      expect(context.went).toEqual([]);
+    });
+
+    it('moves to the host name the house knows before it starts there', async () => {
+      globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
+      context = configureHouseReturn({});
+      fixture = TestBed.createComponent(KcHouseReturnComponent);
+      fixture.detectChanges();
+      context.http.expectOne(SOURCE).flush({ name: 'Our house', returnOrigin: 'http://localhost:5100' });
+      await settle(fixture);
+
+      await click('kc-house-again');
+      await answerSession('SignedOut');
+
+      context.http.expectNone(START);
+      expect(context.went).toEqual(['replace http://localhost:5100/?returnUrl=%2Fnotes']);
+    });
+
+    it('offers no button inside the client shell', async () => {
+      context = configureHouseReturn({ shell: true });
+      fixture = TestBed.createComponent(KcHouseReturnComponent);
+      fixture.detectChanges();
+      context.http.match(SOURCE).forEach((call) => call.flush({ name: 'Our house', returnOrigin: null }));
+      await settle(fixture);
+
+      expect(text()).toContain('no longer valid');
+      expect(button()).toBeNull();
+    });
+
+    it('offers no button after an emergency sign-in that failed', async () => {
+      await create(`#kc1=${ATTEMPT}.${RELEASE}.restricted`);
+
+      await finish({ reason: 'start-again' }, 409);
+
+      expect(button()).toBeNull();
     });
   });
 

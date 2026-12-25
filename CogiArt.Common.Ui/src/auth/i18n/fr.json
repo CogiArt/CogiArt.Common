@@ -14,6 +14,7 @@
   "auth.error.setup-code": "Le code de configuration n'est pas correct ou a expiré.",
   "auth.error.too-many": "Trop de tentatives. Attendez {{seconds}} secondes, puis réessayez.",
   "auth.error.wrong": "La connexion n'a pas abouti. Vérifiez le mot de passe et le code.",
+  "auth.house.again": "Se reconnecter",
   "auth.house.back": "Retour à l’application",
   "auth.house.continue": "Continuer vers « {{name}} »",
   "auth.house.done": "Terminé. Vous pouvez fermer cette fenêtre.",

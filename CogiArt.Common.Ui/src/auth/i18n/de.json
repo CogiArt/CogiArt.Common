@@ -14,6 +14,7 @@
   "auth.error.setup-code": "Der Einrichtungscode stimmt nicht oder ist abgelaufen.",
   "auth.error.too-many": "Zu viele Versuche. Warte {{seconds}} Sekunden und versuche es dann erneut.",
   "auth.error.wrong": "Die Anmeldung hat nicht geklappt. Prüfe Passwort und Code.",
+  "auth.house.again": "Neu anmelden",
   "auth.house.back": "Zurück zur App",
   "auth.house.continue": "Weiter zu «{{name}}»",
   "auth.house.done": "Fertig. Du kannst dieses Fenster schliessen.",

@@ -14,6 +14,7 @@
   "auth.error.setup-code": "The setup code is not right or has expired.",
   "auth.error.too-many": "Too many attempts. Wait {{seconds}} seconds, then try again.",
   "auth.error.wrong": "The sign-in did not work. Check the password and the code.",
+  "auth.house.again": "Sign in again",
   "auth.house.back": "Back to the app",
   "auth.house.continue": "Continue to “{{name}}”",
   "auth.house.done": "Done. You can close this window.",
