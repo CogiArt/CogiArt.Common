@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.Hosting;
 /// <summary>
 /// The kinds of the writing routes. Every route that takes more than GET, HEAD, OPTIONS and TRACE states one (<see cref="WithWriteKind"/> or
 /// <see cref="KcWriteAttribute"/>); one with a fresh sign-in, a proof at the house or closed to its sessions is
-/// <see cref="KcWriteKind.OwnPage"/> without a mark. A route without a kind takes no write from
+/// <see cref="KcWriteKind.OwnPage"/> whatever it states. Of several marks, for example of a group and its route, the strictest counts. A route without a kind takes no write from
 /// <see cref="KcHostingOptions.FrameOrigins"/>. <see cref="Unclassified"/> lists those for an app's guard test. A WebSocket on a GET route
 /// needs a kind as well; the list cannot know it.
 /// </summary>
@@ -32,20 +32,20 @@ public static class KcWriteKinds
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    /// <returns>The stated kind, else the one the route's proof implies, else null</returns>
+    /// <returns>The strictest of the stated kinds and the one the route's proof implies; null without any</returns>
     internal static KcWriteKind? Of(Endpoint endpoint)
     {
         var metadata = endpoint.Metadata;
-        if (metadata.GetMetadata<KcWriteAttribute>() is { } stated)
+        var stated = metadata.GetOrderedMetadata<KcWriteAttribute>().Select(mark => mark.Kind).ToList();
+        if (stated.Contains(KcWriteKind.OwnPage)
+            || metadata.GetMetadata<KcFreshSignInMetadata>() is not null
+            || metadata.GetMetadata<KcProvenAtHouseMetadata>() is not null
+            || metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null)
         {
-            return stated.Kind;
+            return KcWriteKind.OwnPage;
         }
 
-        return metadata.GetMetadata<KcFreshSignInMetadata>() is not null
-            || metadata.GetMetadata<KcProvenAtHouseMetadata>() is not null
-            || metadata.GetMetadata<KcRefusedAtHouseMetadata>() is not null
-                ? KcWriteKind.OwnPage
-                : null;
+        return stated.Contains(KcWriteKind.Program) ? KcWriteKind.Program : stated.Count > 0 ? KcWriteKind.Ordinary : null;
     }
 
     private static bool TakesWrites(Endpoint endpoint) =>

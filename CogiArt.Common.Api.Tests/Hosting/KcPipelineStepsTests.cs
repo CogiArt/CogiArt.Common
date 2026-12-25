@@ -16,13 +16,13 @@ public class KcPipelineStepsTests
         Directory.CreateDirectory(Path.Combine(folder, "Web"));
         Directory.CreateDirectory(Path.Combine(folder, "obj"));
         File.WriteAllText(Path.Combine(folder, "obj", "Built.cs"), "app.Use(x);");
-        File.WriteAllText(Path.Combine(folder, "Program.cs"), "app.UseMiddleware<Guard>();\napp.UseMiddleware<Other>(1);\nawait Task.Run(() => 1);\napp.Run();");
+        File.WriteAllText(Path.Combine(folder, "Program.cs"), "app.UseMiddleware<Guard>();\napp.UseMiddleware<Other<Inner>> (1);\nawait Task.Run(() => 1);\napp.Run();");
         File.WriteAllText(
             Path.Combine(folder, "Web", "Ui.cs"), "app\n    .UseWhen(x, branch => branch.Run(y));\napp.Use(z);\napp.Use(z);\napp.Map(\"/a\", b);\nvar r = new A.Run(p);");
 
         KcPipelineSteps.In(folder).ShouldBe(
         [
-            "Program.cs: UseMiddleware<Guard>", "Program.cs: UseMiddleware<Other>",
+            "Program.cs: UseMiddleware<Guard>", "Program.cs: UseMiddleware<Other<Inner>>",
             "Web/Ui.cs: Map", "Web/Ui.cs: Run", "Web/Ui.cs: Use", "Web/Ui.cs: Use", "Web/Ui.cs: UseWhen",
         ]);
     }

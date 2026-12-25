@@ -81,7 +81,7 @@ public sealed class KcHostingOptions
 
     /// <summary>
     /// Origins of a page that shows this app together with others (exact, case ignored; no wildcard). They write with the app's cookies as an
-    /// entry of <see cref="AllowedCookieOrigins"/> does, except for the steps of <see cref="KcOwnPage"/>: with an entry here those need an
+    /// entry of <see cref="AllowedCookieOrigins"/> does, on the routes marked <see cref="KcWriteKind.Ordinary"/>, except for the steps of <see cref="KcOwnPage"/>: with an entry here those need an
     /// <c>Origin</c> that is the app's own (<see cref="PublicOrigin"/> in the server mode; in the local mode the API's own origin or an entry
     /// of <see cref="AllowedCookieOrigins"/>). An origin stands in one of the lists only. A proxy in between passes <c>Origin</c> on as it
     /// came and names the app in <c>Host</c>. Empty by default: nothing changes.

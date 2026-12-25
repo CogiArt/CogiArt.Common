@@ -126,8 +126,11 @@ public sealed class SignInFreshLibraryTests
     }
 
     [Test]
-    public void Every_writing_route_states_its_kind() =>
+    public void Every_writing_route_states_its_kind()
+    {
         KcWriteKinds.Unclassified(_app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
+        KcWriteKinds.Unclassified(_house.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
+    }
 
     [Test]
     public async Task A_proof_at_the_house_opens_the_sensitive_steps_for_a_quarter_of_an_hour()

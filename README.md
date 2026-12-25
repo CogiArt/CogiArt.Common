@@ -1652,13 +1652,13 @@ Every writing route (anything but GET, HEAD, OPTIONS and TRACE, and a WebSocket)
 | `Program` (tools, devices, servers) | no | as before |
 | none | no | as before |
 
-A route that is such a step only for some of its requests is `Ordinary` and asks `KcOwnPage.IsElsewhere(http)` itself. `OwnPage` holds for
+Of several marks (a group and its route, a controller and its action) the strictest counts. A route that is such a step only for some of its requests is `Ordinary` and asks `KcOwnPage.IsElsewhere(http)` itself. `OwnPage` holds for
 reading too, and a browser sends no `Origin` when it reads: a route that shows a token or a code is a `POST`. The kinds apply when the
 route is chosen; the app changes nothing in its pipeline. Two guard tests of the app:
 
 ```csharp
 KcWriteKinds.Unclassified(app.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
-// What answers outside the routes, each looked at once; a new place turns the test red.
+// What answers outside the routes, each looked at once; a new place turns the test red. Ready-made steps (static files) are not listed.
 KcPipelineSteps.In(apiProjectFolder).ShouldBe(["Presentation/Hosting/UiSetup.cs: UseWhen", "Program.cs: UseMiddleware<RequestGuard>"]);
 ```
 

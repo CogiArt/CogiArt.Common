@@ -55,6 +55,8 @@ public class KcWriteKindsTests
     [TestCase("none", null, true)]
     [TestCase("group/inner", Frame, true)]
     [TestCase("group/closed", Frame, false)]
+    [TestCase("group/house", Frame, false)]
+    [TestCase("group/house", Own, true)]
     public async Task A_write_passes_as_the_kind_of_its_route_says(string route, string? origin, bool passes)
     {
         await StartAsync([Frame]);
@@ -149,7 +151,8 @@ public class KcWriteKindsTests
         builder.Logging.ClearProviders();
         builder.Services.AddControllers().AddApplicationPart(typeof(KcWriteTestController).Assembly);
         builder.Services.AddAuthentication();
-        builder.Services.AddAuthorization(options => options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => true).Build());
+        builder.Services.AddAuthorization(options => options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(
+            context => context.Resource is HttpContext http && http.GetEndpoint() is null).Build());
         builder.Services.AddDbContext<ProfileTestDbContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         builder.Services.AddCogiArtCommon<ProfileTestDbContext>(
             options =>
@@ -159,8 +162,8 @@ public class KcWriteKindsTests
                 options.Hosting.FrameOrigins = frames;
             });
         _app = builder.Build();
-        _app.MapControllers();
-        var routes = _app.MapGroup("api/test");
+        _app.MapControllers().AllowAnonymous().WithWriteKind(KcWriteKind.Ordinary);
+        var routes = _app.MapGroup("api/test").AllowAnonymous();
         routes.MapPost("ordinary", () => Results.NoContent()).WithWriteKind(KcWriteKind.Ordinary);
         routes.MapPost("own-page", () => Results.NoContent()).RequireOwnPage();
         routes.MapPost("program", () => Results.NoContent()).WithWriteKind(KcWriteKind.Program);
@@ -171,6 +174,7 @@ public class KcWriteKindsTests
         var group = routes.MapGroup("group").WithWriteKind(KcWriteKind.Ordinary);
         group.MapPost("inner", () => Results.NoContent());
         group.MapPost("closed", () => Results.NoContent()).RequireOwnPage();
+        group.MapPost("house", () => Results.NoContent()).RefusedAtHouse();
         await _app.StartAsync();
     }
 }
