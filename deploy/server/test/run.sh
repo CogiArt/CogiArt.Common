@@ -24,6 +24,21 @@ fail() { echo "FAILED: $*" >&2; journalctl -u kcalpha -u caddy --no-pager | tail
 sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -tAq -d "$1" -c "$2"); }
 web() { curl -sk --max-time 10 --resolve "$1.local:443:127.0.0.1" -o "$out/body" -w '%{http_code}' "${@:3}" "https://$1.local$2"; }
 expect() { [[ "$1" == "$2" ]] || fail "$3: expected '$2', got '$1'"; }
+# The dump a backup names in its output. Never "the newest one there": another backup may lie beside it.
+written() { sed -n 's/^Backup written: \(.*\.dump\.age\) and .*/\1/p' "$1"; }
+# The timers of an app stay on, as setup looks for that, but do not come due during this run, whatever the time of day. Every run of
+# setup would start a stopped timer again.
+timers_rest() { # <app>
+  local timer
+  for timer in "$1-backup.timer" "$1-connections.timer"; do
+    [[ -e "/etc/systemd/system/$timer" ]] || continue
+    mkdir -p "/etc/systemd/system/$timer.d"
+    printf '[Timer]\nOnCalendar=\nOnCalendar=2099-01-01\n' > "/etc/systemd/system/$timer.d/rest.conf"
+    systemctl daemon-reload
+    systemctl restart "$timer"
+    [[ "$(systemctl show -p NextElapseUSecRealtime --value "$timer")" == *2099-01-01* ]] || fail "$timer comes due during this run"
+  done
+}
 
 release() { # <app> <version> <migration> [BROKEN] ; RELEASE_TIME sets the time the archive carries
   local folder="$out/releases/$1-$2"
@@ -75,6 +90,7 @@ grep -q '^would: ' "$out/check.log" || fail "check mode announced nothing"
 
 step "setup, and again"
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local 2>&1 | tee "$out/setup.log" || fail "setup"
+timers_rest kcalpha
 bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local 2>&1 | tee "$out/again.log"
 ! grep -q '^change: ' "$out/again.log" || fail "the second setup changed something"
 password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalpha/kcalpha.env)"
@@ -142,6 +158,7 @@ watcher=$!
 caddyfile_before="$(sha256sum /etc/caddy/Caddyfile)"
 alpha_site="$(sha256sum /etc/caddy/sites/kcalpha.caddy)"
 bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local 2>&1 | tee "$out/setup-beta.log"
+timers_rest kcbeta
 expect "$(sha256sum /etc/caddy/Caddyfile)" "$caddyfile_before" "the second app changed the Caddyfile"
 expect "$(sha256sum /etc/caddy/sites/kcalpha.caddy)" "$alpha_site" "the second app changed the first one's site"
 ! ship kcbeta v0 || fail "a broken first release was accepted"
@@ -269,10 +286,10 @@ chown kcalpha:kcalpha /var/lib/kcalpha/document.txt
 old=/var/backups/kc/kcalpha/kcalpha-nightly-20000101T000000Z.dump.age
 touch -d '30 days ago' "$old" /var/backups/kc/kcalpha/not-ours.txt
 sleep 1
-kcalpha-backup nightly
+kcalpha-backup nightly 2>&1 | tee "$out/backup.log"
 [[ ! -e "$old" ]] || fail "an old backup stayed"
 [[ -e /var/backups/kc/kcalpha/not-ours.txt ]] || fail "a foreign file was deleted"
-dump="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+dump="$(written "$out/backup.log")"
 sql kcalpha "DELETE FROM note"
 rm /var/lib/kcalpha/document.txt
 kcalpha-restore "$dump" --identity /root/kcalpha-backup-identity.txt --files
@@ -427,8 +444,8 @@ wait "$other" || fail "the backup beside the timer"
 step "a restore of the connected app ends its connection, and connecting anew needs a new yes"
 sleep 1
 kcbeta-backup nightly > "$out/before-restore-beta.log" 2>&1 || fail "the backup of the connected app"
-latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
-kcbeta-restore "$latest" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
+beta_dump="$(written "$out/before-restore-beta.log")"
+kcbeta-restore "$beta_dump" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
 expect "$(stored)" none "no secret after the restore"
 expect "$(attested)" f "the restored link counts no more as one of this server"
 grep -q 'kcbeta-join-house' "$out/restore-beta.log" || fail "the restore does not name the command that pairs anew"
@@ -442,7 +459,7 @@ connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connecte
 step "a restore revokes what this app issued, and connecting anew needs a new yes"
 sleep 1
 kcalpha-backup nightly > "$out/before-restore.log" 2>&1 || fail "the backup before the restore"
-latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+latest="$(written "$out/before-restore.log")"
 kcalpha-restore "$latest" --identity /root/kcalpha-backup-identity.txt --database-only > "$out/restore-connected.log" 2>&1 || fail "the restore"
 grep -q 'connect kcalpha --again' "$out/restore-connected.log" || fail "the restore does not name the connect command"
 expect "$(issued)" revoked "after the restore"
@@ -1049,7 +1066,7 @@ lose_answer() { # [also every later question about the databases]
 }
 answers_again() { mv -f "$out/psql.link" "$psql_tool"; rm -f /tmp/kc-lost; }
 kcalpha-backup nightly > "$out/lost-backup.log" 2>&1 || fail "the backup before the lost answers"
-latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+latest="$(written "$out/lost-backup.log")"
 lose_answer
 restore_alpha || gap "a restore with a committed rename and a lost answer fails"
 answers_again
@@ -1252,8 +1269,7 @@ env_drop kcalpha Test__Fail
 kcalpha-install-release --rollback || fail "the rollback forward"
 pair > "$out/pair-third.log" 2>&1 || fail "not paired after the restore of the house"
 env_line kcbeta Test__Fail=forget-same-server
-beta_latest="$(ls -1 /var/backups/kc/kcbeta/kcbeta-nightly-*.dump.age | tail -1)"
-! kcbeta-restore "$beta_latest" --identity /root/kcbeta-backup-identity.txt > "$out/closed-beta.log" 2>&1 || fail "the restore of the app was reported as done"
+! kcbeta-restore "$beta_dump" --identity /root/kcbeta-backup-identity.txt > "$out/closed-beta.log" 2>&1 || fail "the restore of the app was reported as done"
 grep -q 'Failed for kcbeta: forget' "$out/closed-beta.log" || fail "the restore failed for another reason than forget"
 [[ -e /etc/kcbeta/restore-unfinished ]] || fail "no mark at the app"
 ! systemctl is-active --quiet kcbeta || fail "the app runs with its link still attested"
@@ -1314,7 +1330,7 @@ step "a backup from before the connections: the app starts, then the no is writt
 sql kcalpha "DROP TABLE app_token, app_refusal, app_connection, app_link"
 sleep 1
 kcalpha-backup nightly > "$out/old-backup.log" 2>&1 || fail "the backup of an older database"
-latest="$(ls -1 /var/backups/kc/kcalpha/kcalpha-nightly-*.dump.age | tail -1)"
+latest="$(written "$out/old-backup.log")"
 restore_alpha || { cat "$out/closed.log" >&2; fail "the restore of an older database"; }
 no_marks "after the restore of an older database"
 expect "$(issued)" revoked "the no after the restore of an older database"
@@ -1566,6 +1582,7 @@ release kcvector v4 "$v1 $thing CREATE TABLE IF NOT EXISTS more(place vector(3))
 
 step "an installed app gets the extension by another run of setup"
 vector_setup without > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "setup without the extension"; }
+timers_rest kcvector
 ship kcvector v1
 expect "$(vector_version)" none "the extension before it is asked for"
 vector_setup app --check > "$out/vector.log" 2>&1 || fail "check mode for an installed app"
@@ -1587,7 +1604,7 @@ sql_app kcvector "INSERT INTO thing VALUES ('near', '[1,0,0]'), ('far', '[0,1,0]
 expect "$(nearest)" near,middle,far "the search"
 kcvector-backup nightly > "$out/vector.log" 2>&1 || { cat "$out/vector.log" >&2; fail "the backup with an extension"; }
 grep -q 'Trial restore passed' "$out/vector.log" || fail "no trial restore"
-vector_dump="$(ls -1 /var/backups/kc/kcvector/kcvector-nightly-*.dump.age | tail -1)"
+vector_dump="$(written "$out/vector.log")"
 ship kcvector v4
 ! ship kcvector v3 > "$out/vector.log" 2>&1 || fail "the broken release was accepted"
 grep -q 'with the database as before the install' "$out/vector.log" || { cat "$out/vector.log" >&2; fail "the way back"; }
