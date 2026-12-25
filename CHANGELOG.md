@@ -29,6 +29,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   Apps: nothing to do.
 - **The speech texts name no product.** The language files of the speech area say "speech service" and, when it is down, that speech
   recognition or speech output is not running. Apps: check their own required speech texts for the same. No migration.
+- **The return page of a house sign-in that is no longer valid offers to sign in again.** In a plain browser `from-house` has a
+  button "Sign in again" beside the way back. While the app's session lives, the click starts a new proof at the house, and the
+  waiting dialog is left with its button "Already confirmed"; without a session it starts the sign-in at the house and the owner
+  lands on the page wanted before. Nothing starts without the click. Specs of an app that expect only the way back there need the
+  button too. Nothing else to do for apps.
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
   `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
   latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.

@@ -7,16 +7,19 @@
  * yes within three seconds, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
  * release is held only here and never stored or logged. An emergency link is only used after a click, because programs that show
  * previews open links by themselves; until then the page says what the link gives. A fragment that arrives later on the open page is removed unread.
+ * Where a sign-in or a proof is no longer valid, a plain browser gets a button, and nothing starts without its click: it starts the
+ * proof anew while the app's session lives, else the sign-in at the house, and the kept page stays.
  */
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { filter, switchMap } from 'rxjs';
+import { filter, Observable, switchMap } from 'rxjs';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { HttpStatus, KcShellHostService, statusOf } from '../core';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
+import { parseKcHouseOrigin } from '../house-way/kc-house-origin.helper';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
 import { DataHouseReturnService } from './data-house-return.service';
 import { kcHouseAttemptId } from './kc-house-attempt-id.helper';
@@ -25,10 +28,13 @@ import { KC_HOUSE_CHANNEL } from './kc-house-channel.token';
 import { KC_HOUSE_START_AGAIN_KEY, KC_HOUSE_UNREACHABLE_KEY, kcHouseFailureKey } from './kc-house-failure.helper';
 import { kcHouseReturnOf } from './kc-house-return.helper';
 import { KcHouseReturn } from './kc-house-return.type';
+import { KcHouseStart } from './kc-house-start.interface';
 import { kcHouseStartAddress } from './kc-house-start-address.helper';
-import { forgetKcHouseWanted, takeKcHouseWanted } from './kc-house-wanted-page.helper';
+import { forgetKcHouseWanted, kcHouseReturnQuery, takeKcHouseWanted } from './kc-house-wanted-page.helper';
 
 const YES_WAIT_MS = 3000;
+
+type Action = 'back' | 'retry' | 'open' | 'continue' | 'again' | null;
 
 @Component({
   selector: 'kc-house-return',
@@ -50,6 +56,9 @@ const YES_WAIT_MS = 3000;
               <button type="button" class="btn btn-primary" id="kc-house-continue" (click)="proceed()">
                 {{ 'auth.house.continue' | translate: { name: house } }}
               </button>
+            }
+            @if (action() === 'again') {
+              <button type="button" class="btn btn-primary" id="kc-house-again" (click)="again()">{{ 'auth.house.again' | translate }}</button>
             }
             <a href="/" id="kc-house-back">{{ 'auth.house.back' | translate }}</a>
           </div>
@@ -73,11 +82,12 @@ export class KcHouseReturnComponent implements OnInit {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private awaitingYes = false;
   private opening = false;
+  private returnOrigin: string | null = null;
 
   protected readonly name = signal<string | null>(null);
   protected readonly text = signal('auth.house.working');
   /** Null while working or done; otherwise the way on beside the link back. */
-  protected readonly action = signal<'back' | 'retry' | 'open' | 'continue' | null>(null);
+  protected readonly action = signal<Action>(null);
 
   constructor() {
     this.arrived = kcHouseReturnOf(this.view === null ? '' : kcTakeFragment(this.view, this.router));
@@ -106,7 +116,13 @@ export class KcHouseReturnComponent implements OnInit {
     this.data
       .source()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (source) => this.name.set(source.name), error: () => this.name.set(null) });
+      .subscribe({
+        next: (source) => {
+          this.name.set(source.name);
+          this.returnOrigin = source.returnOrigin ?? null;
+        },
+        error: () => this.name.set(null),
+      });
     if (this.arrived === null) this.giveUp(KC_HOUSE_START_AGAIN_KEY);
     else if (this.arrived.way === 'refused') this.giveUp('auth.house.refused');
     else if (this.arrived.way === 'proof') this.beginProof(this.arrived.value);
@@ -156,28 +172,56 @@ export class KcHouseReturnComponent implements OnInit {
     this.awaitingYes = false;
     clearTimeout(this.timer);
     this.show('auth.house.working', null);
-    this.data
-      .freshStart()
+    this.leave(this.data.freshStart(), 'continue', proof.value);
+  }
+
+  /** A living session needs a new proof, without one the owner signs in; the session state says which. No waiting dialog is told: it repeats only by click. */
+  protected again(): void {
+    if (this.action() !== 'again') return;
+    this.show('auth.house.working', null);
+    this.session
+      .load()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (start) => {
-          const address = kcHouseStartAddress(start);
-          if (address === null) {
-            this.show(KC_HOUSE_UNREACHABLE_KEY, 'continue');
-            return;
-          }
-          if (proof.value !== null) this.channel?.postMessage({ type: 'started', value: proof.value, attemptId: kcHouseAttemptId(start.attemptId) });
-          this.view?.location.replace(address);
-        },
-        error: (error: unknown) => {
-          const key = kcHouseFailureKey(error);
-          this.show(key, key === KC_HOUSE_UNREACHABLE_KEY ? 'continue' : 'back');
-        },
+      .subscribe((state) => {
+        if (state === null) this.show(KC_HOUSE_UNREACHABLE_KEY, 'again');
+        else if (state.state === 'SignedIn') this.leave(this.data.freshStart(), 'again', null);
+        else this.signInAtHouse();
       });
   }
 
+  /** The sign-in belongs to the host name the house knows, and the kept page to this one: it moves along in the address. */
+  private signInAtHouse(): void {
+    const location = this.view?.location;
+    const known = parseKcHouseOrigin(this.returnOrigin);
+    if (location !== undefined && known !== null && location.origin !== known) {
+      location.replace(`${known}/${kcHouseReturnQuery(takeKcHouseWanted())}`);
+      return;
+    }
+    this.leave(this.data.start(), 'again', null);
+  }
+
+  /** Goes to the house; a tab that waits for this value learns the new attempt first. */
+  private leave(start$: Observable<KcHouseStart>, onUnreachable: 'continue' | 'again', value: string | null): void {
+    start$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (start) => {
+        const address = kcHouseStartAddress(start);
+        if (address === null) {
+          this.show(KC_HOUSE_UNREACHABLE_KEY, onUnreachable);
+          return;
+        }
+        if (value !== null) this.channel?.postMessage({ type: 'started', value, attemptId: kcHouseAttemptId(start.attemptId) });
+        this.view?.location.replace(address);
+      },
+      error: (error: unknown) => {
+        const key = kcHouseFailureKey(error);
+        if (key === KC_HOUSE_UNREACHABLE_KEY) this.show(key, onUnreachable);
+        else this.show(key, this.wayOn(key));
+      },
+    });
+  }
+
   private beginProof(value: string | null): void {
-    if (this.hosted) this.show(KC_HOUSE_START_AGAIN_KEY, 'back');
+    if (this.hosted) this.giveUp(KC_HOUSE_START_AGAIN_KEY);
     else if (value === null) this.show('auth.house.going', 'continue');
     else this.askWhoWaits(value);
   }
@@ -214,11 +258,16 @@ export class KcHouseReturnComponent implements OnInit {
   }
 
   private giveUp(key: string): void {
-    forgetKcHouseWanted();
-    this.show(key, 'back');
+    if (key !== KC_HOUSE_START_AGAIN_KEY) forgetKcHouseWanted();
+    this.show(key, this.wayOn(key));
   }
 
-  private show(key: string, action: 'back' | 'retry' | 'open' | 'continue' | null): void {
+  /** Inside the client shell a click could start nothing. */
+  private wayOn(key: string): Action {
+    return key === KC_HOUSE_START_AGAIN_KEY && !this.hosted ? 'again' : 'back';
+  }
+
+  private show(key: string, action: Action): void {
     this.text.set(key);
     this.action.set(action);
   }
