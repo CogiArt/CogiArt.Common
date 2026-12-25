@@ -11,6 +11,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KC_MCP_TOOL_NAME_KEYS } from '../shared/kc-mcp-tool-name-keys.token';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientSettings } from '../shared/mcp-client-settings.interface';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
@@ -108,9 +109,11 @@ describe('KcMcpClientConnectionsCardComponent', () => {
         provideHttpClientTesting(),
         kcTestConfig(errorHandledByApp ? { notifier, errorHandledByApp } : { notifier }),
         kcTestTranslation(),
+        { provide: KC_MCP_TOOL_NAME_KEYS, useValue: { search_mail: 'test.tool.search-mail', list_drafts: 'test.tool.list-drafts' } },
       ],
     });
     useEnglish();
+    TestBed.inject(TranslateService).setTranslation('en', { 'test.tool.search-mail': 'Search the mail', 'test.tool.list-drafts': 'List drafts' }, true);
     http = TestBed.inject(HttpTestingController);
   };
 
@@ -788,16 +791,41 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     const radio = (toolId: string, policy: string): HTMLInputElement =>
       toolRow(toolId).querySelector(`input[type="radio"][value="${policy}"]`) as HTMLInputElement;
 
-    it('shows name, title, hints, state and the collapsed description and schema', async () => {
+    it('shows what the owner decides on and folds the title, the further hints and the schema under Details', async () => {
       await openTools();
 
       const tool = toolRow('t-new');
-      expect(textOf(tool.querySelector('.tool-name'))).toBe('search_mail');
-      expect(textOf(tool.querySelector('.tool-title'))).toBe('Search mail');
-      expect(Array.from(tool.querySelectorAll('.tool-hint')).map((hint) => textOf(hint))).toEqual(['Only reads', 'Repeatable']);
+      expect(Array.from(tool.querySelectorAll('.tool-head .tool-hint')).map((hint) => textOf(hint))).toEqual(['Only reads']);
+      expect(textOf(tool.querySelector('.tool-head'))).not.toContain('Search mail');
       expect(textOf(tool.querySelector('.tool-state'))).toBe('New');
       expect((tool.querySelector('details.tool-description') as HTMLDetailsElement).open).toBe(false);
-      expect(textOf(tool.querySelector('details.tool-schema'))).toContain('"query"');
+      const details = tool.querySelector('details.tool-details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(textOf(details.querySelector('summary'))).toBe('Details');
+      expect(textOf(details)).toContain('Search mail');
+      expect(textOf(details)).toContain('Running it again changes nothing more');
+      expect(textOf(details)).toContain('"query"');
+    });
+
+    it('names a tool of a known app in the words of this app, the technical name small beside it', async () => {
+      await openTools([{ ...TOOL, knownApp: true }]);
+
+      const tool = toolRow('t-new');
+      expect(textOf(tool.querySelector('.tool-label'))).toBe('Search the mail');
+      expect(textOf(tool.querySelector('.tool-name'))).toBe('search_mail');
+    });
+
+    it.each([
+      ['another app that offers a tool of the same name', { ...TOOL, knownApp: false }],
+      ['an app that does not say whether it is known', TOOL],
+      ['a known app whose tool has no name here', { ...TOOL, name: 'other_tool', knownApp: true }],
+      ['a tool named like a property of every object', { ...TOOL, name: 'constructor', knownApp: true }],
+    ])('keeps the own name in quotation marks for %s', async (_case, offered) => {
+      await openTools([offered]);
+
+      const tool = toolRow('t-new');
+      expect(tool.querySelector('.tool-label')).toBeNull();
+      expect(textOf(tool.querySelector('.tool-name'))).toBe(`“${offered.name}”`);
     });
 
     it('shows the effective Off of a new tool with the suggestion beside it and sends the owner\'s pick with the fingerprint', async () => {
@@ -1088,7 +1116,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await settle(fixture);
     };
 
-    const namedTools = (): string[] => Array.from(host.querySelectorAll('.tool-allow-list code'), (name) => name.textContent!.trim());
+    const namedTools = (): string[] => Array.from(host.querySelectorAll('.tool-allow-list code'), (name) => name.textContent!.trim().replace(/^\u201c|\u201d$/g, ''));
 
     const button = (): HTMLButtonElement | null => host.querySelector('.tool-allow-reading');
 
@@ -1157,6 +1185,13 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       http.expectOne(TOOLS_URL).flush([]);
       await settle(fixture);
       http.expectNone((other) => other.url.endsWith('/policy'));
+    });
+
+    it('names a known tool in words before the click that allows it', async () => {
+      await connect([{ ...listed, knownApp: true }]);
+
+      expect(textOf(host.querySelector('.tool-allow-list .tool-label'))).toBe('List drafts');
+      expect(namedTools()).toEqual(['list_drafts']);
     });
 
     it('folds a long list of names', async () => {

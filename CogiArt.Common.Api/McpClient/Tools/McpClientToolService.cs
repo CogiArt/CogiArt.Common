@@ -169,6 +169,7 @@ public sealed partial class McpClientToolService(
     private McpClientToolSummary Listed(McpClientTool tool, McpClientConnection connection) =>
         Summary(tool, connection) with
         {
+            KnownApp = Settings.AppPartners.Any(partner => IsPartnersApp(connection, partner)),
             OnReadingList = Settings.AppPartners.Any(partner =>
                 IsPartnersApp(connection, partner) && partner.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true),
         };

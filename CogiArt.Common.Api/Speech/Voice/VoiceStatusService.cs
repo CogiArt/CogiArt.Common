@@ -36,12 +36,14 @@ public sealed class VoiceStatusService(
         if (!target.LocalAvailable)
         {
             return new VoiceStatus(
-                false, SpeechFailureKind.NoLocalService, settings.SpokenReplies, settings.ReplyVoice, SpeechModelInstallState.NotNeeded);
+                false, SpeechFailureKind.NoLocalService, settings.SpokenReplies, settings.ReplyVoice, SpeechModelInstallState.NotNeeded,
+                settings.SpokenRepliesChosen);
         }
 
         if (settings.Engine != SpeechEngine.LocalStt)
         {
-            return new VoiceStatus(false, SpeechFailureKind.NotConfigured, settings.SpokenReplies, settings.ReplyVoice, models.Current);
+            return new VoiceStatus(
+                false, SpeechFailureKind.NotConfigured, settings.SpokenReplies, settings.ReplyVoice, models.Current, settings.SpokenRepliesChosen);
         }
 
         var refresh = inventory.RefreshAsync(cancellationToken);
@@ -53,6 +55,7 @@ public sealed class VoiceStatusService(
             reason is { } kind ? models.Explain(kind, SpeechModelIds.Voice) : null,
             settings.SpokenReplies,
             settings.ReplyVoice,
-            models.Current);
+            models.Current,
+            settings.SpokenRepliesChosen);
     }
 }

@@ -15,6 +15,7 @@ export * from './menu/mcp-client-menu-item.interface';
 export * from './required-app-keys.constants';
 export * from './shared/add-mcp-client-connection-request.interface';
 export * from './shared/data-mcp-client.service';
+export * from './shared/kc-mcp-tool-name-keys.token';
 export * from './shared/mcp-client-accepted-tool.interface';
 export * from './shared/mcp-client-audit-entry.interface';
 export * from './shared/mcp-client-audit-kind.type';

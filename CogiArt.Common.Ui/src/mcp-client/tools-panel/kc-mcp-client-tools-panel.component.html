@@ -1,3 +1,12 @@
+<ng-template #toolName let-tool>
+  @if (knownNameKey(tool); as label) {
+    <span class="tool-label">{{ label | translate }}</span>
+    <code class="tool-name tool-name-technical">{{ tool.name }}</code>
+  } @else {
+    <code class="tool-name">{{ 'mcp-client.tools.quoted' | translate: { name: tool.name } }}</code>
+  }
+</ng-template>
+
 <div class="tools" id="kc-mcp-client-tools" role="group" aria-labelledby="kc-mcp-client-tools-title">
   <h5 class="tools-title" id="kc-mcp-client-tools-title">
     {{ (justAdded() ? 'mcp-client.tools.choose-title' : 'mcp-client.tools.title') | translate: { name: connection().name } }}
@@ -8,7 +17,7 @@
     <ng-template #readingNames>
       <ul class="tool-allow-names">
         @for (tool of reading; track tool.id) {
-          <li><code>{{ tool.name }}</code></li>
+          <li><ng-container [ngTemplateOutlet]="toolName" [ngTemplateOutletContext]="{ $implicit: tool }" /></li>
         }
       </ul>
     </ng-template>
@@ -54,12 +63,9 @@
         @for (tool of page.tools(); track tool.id) {
           <li class="tool-row" [attr.data-tool]="tool.id">
             <div class="tool-head">
-              <code class="tool-name">{{ tool.name }}</code>
-              @if (tool.title) {
-                <span class="tool-title">{{ tool.title }}</span>
-              }
+              <ng-container [ngTemplateOutlet]="toolName" [ngTemplateOutletContext]="{ $implicit: tool }" />
               <span class="chip tool-state" [attr.data-state]="tool.state">{{ stateKey(tool) | translate }}</span>
-              @for (hint of hintKeys(tool); track hint) {
+              @for (hint of hintKeys(tool, false); track hint) {
                 <span class="chip tool-hint">{{ hint | translate }}</span>
               }
             </div>
@@ -73,7 +79,8 @@
                   }
                   <p class="diff-text">{{ accepted.description }}</p>
                   <details class="diff-schema">
-                    <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
+                    <summary>{{ 'mcp-client.tools.details' | translate }}</summary>
+                    <p class="tool-meta">{{ 'mcp-client.tools.schema' | translate }}</p>
                     <pre class="schema-code"><code>{{ schemaText(accepted.inputSchema) }}</code></pre>
                   </details>
                 </div>
@@ -84,7 +91,8 @@
                   }
                   <p class="diff-text">{{ tool.description }}</p>
                   <details class="diff-schema">
-                    <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
+                    <summary>{{ 'mcp-client.tools.details' | translate }}</summary>
+                    <p class="tool-meta">{{ 'mcp-client.tools.schema' | translate }}</p>
                     <pre class="schema-code"><code>{{ schemaText(tool.inputSchema) }}</code></pre>
                   </details>
                 </div>
@@ -94,11 +102,21 @@
                 <summary>{{ 'mcp-client.tools.description' | translate }}</summary>
                 <p class="diff-text">{{ tool.description }}</p>
               </details>
-              <details class="tool-schema">
-                <summary>{{ 'mcp-client.tools.schema' | translate }}</summary>
-                <pre class="schema-code"><code>{{ schemaText(tool.inputSchema) }}</code></pre>
-              </details>
             }
+
+            <details class="tool-details">
+              <summary>{{ 'mcp-client.tools.details' | translate }}</summary>
+              @if (tool.title) {
+                <p class="tool-meta tool-title">{{ 'mcp-client.tools.own-title' | translate: { title: tool.title } }}</p>
+              }
+              @for (hint of hintKeys(tool, true); track hint) {
+                <p class="tool-meta">{{ hint | translate }}</p>
+              }
+              @if (tool.state !== 'Changed' || !tool.accepted) {
+                <p class="tool-meta">{{ 'mcp-client.tools.schema' | translate }}</p>
+                <pre class="schema-code"><code>{{ schemaText(tool.inputSchema) }}</code></pre>
+              }
+            </details>
 
             @if (unusableKey(tool); as reason) {
               <p class="tool-meta tool-unusable">{{ reason | translate }}</p>

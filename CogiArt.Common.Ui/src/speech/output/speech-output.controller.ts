@@ -23,7 +23,8 @@
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
- * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
+ * once per session (the life of the app), never on every question, and only to an owner who set the switch themselves or had a voice
+ * that could speak; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it belongs to this device, also while the other settings come from a linked app), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
@@ -107,6 +108,7 @@ export class SpeechOutputController {
   private lastLanguage: UiLanguage | null = null;
   private statusRequest: Subscription | null = null;
   private unavailableHintGiven = false;
+  private heard = false;
 
   readonly status = this.statusValue.asReadonly();
   readonly failureKey = this.failure.asReadonly();
@@ -150,6 +152,7 @@ export class SpeechOutputController {
     this.statusRequest = this.api.voiceStatus().subscribe({
       next: (status) => {
         this.statusValue.set(status);
+        this.heard ||= status.ready && status.spokenReplies;
         this.refreshingValue.set(false);
       },
       error: () => {
@@ -222,7 +225,7 @@ export class SpeechOutputController {
       this.refresh();
       return;
     }
-    this.giveUnavailableHintOnce(status.reason);
+    if (status.repliesChosen === true || this.heard) this.giveUnavailableHintOnce(status.reason);
   }
 
   answer(event: SpeechAnswerEvent): void {

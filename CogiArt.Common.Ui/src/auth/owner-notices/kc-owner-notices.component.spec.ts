@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpTestingController } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { KcSessionRestrictionService } from '../../core';
 import { settle, textOf } from '../../testing/dom.testing';
@@ -8,6 +9,8 @@ import { AuthTestContext, configureAuthTest } from '../shared/auth-test-setup.te
 import { OWNER_NOTICE_KEYS } from '../shared/owner-notice-keys.constants';
 import { OwnerNotice } from '../shared/owner-notice.interface';
 import { OwnerNotices } from '../shared/owner-notices.interface';
+import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
+import { KcOwnerNoticePlaces } from '../shared/kc-owner-notice-places.interface';
 import { KcOwnerNoticesComponent } from './kc-owner-notices.component';
 
 const URL = '/api/session/notices';
@@ -22,8 +25,13 @@ describe('KcOwnerNoticesComponent', () => {
 
   const button = (): HTMLButtonElement | null => host.querySelector('button');
 
-  async function start(answer: OwnerNotices | null, restricted = false): Promise<void> {
-    context = configureAuthTest(KcOwnerNoticesComponent);
+  const PLACES: KcOwnerNoticePlaces = {
+    linkSource: { path: '/settings', fragment: 'app-link' },
+    linkClients: { path: '/settings', queryParams: { section: 'apps' } },
+  };
+
+  async function start(answer: OwnerNotices | null, restricted = false, places?: KcOwnerNoticePlaces): Promise<void> {
+    context = configureAuthTest(KcOwnerNoticesComponent, places ? [provideRouter([]), { provide: KC_OWNER_NOTICE_PLACES, useValue: places }] : []);
     http = context.http;
     TestBed.inject(KcSessionRestrictionService).set(restricted);
     fixture = TestBed.createComponent(KcOwnerNoticesComponent);
@@ -52,7 +60,7 @@ describe('KcOwnerNoticesComponent', () => {
     const text = textOf(host);
     expect(text).toContain('“Example App”');
     expect(text).toContain('Dec 18, 2026');
-    expect(text).toContain('disconnect the app');
+    expect(text).toContain('disconnect it');
     expect(text).toContain('2');
     expect(text).toContain('Dec 1, 2026');
   });
@@ -103,6 +111,42 @@ describe('KcOwnerNoticesComponent', () => {
 
     expect(textOf(host)).toContain('Example App');
     expect(button()).toBeNull();
+  });
+
+  it('says a notice of today as today with the time, an older one with its date', async () => {
+    const now = new Date();
+    await start({ ...NONE, notices: [{ ...NOTICE, occurredUtc: now.toISOString() }] });
+
+    const time = new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(now);
+    expect(textOf(host)).toContain(`(today, ${time})`);
+    expect(textOf(host)).not.toContain(String(now.getFullYear()));
+  });
+
+  it.each([
+    ['AppConnected', '/settings?section=apps'],
+    ['ConnectedToHouse', '/settings#app-link'],
+    ['HouseCredentialsChanged', '/settings#app-link'],
+    ['AiAddressChanged', '/settings#app-link'],
+  ])('leads from the notice %s straight to the place where it is dealt with', async (kind, address) => {
+    await start({ ...NONE, notices: [{ ...NOTICE, kind }] }, false, PLACES);
+
+    expect(host.querySelector('a.place')?.getAttribute('href')).toBe(address);
+    expect(button()).not.toBeNull();
+  });
+
+  it('offers no way to a place the app does not name, nor for a kind that is dealt with elsewhere', async () => {
+    await start({ ...NONE, notices: [NOTICE, { ...NOTICE, id: 'a2', kind: 'HouseUnreachable' }] }, false, { linkSource: PLACES.linkSource });
+
+    expect(host.querySelector('a')).toBeNull();
+  });
+
+  it('keeps each notice to one line of text without a visible heading, and never drops one by itself', async () => {
+    await start({ ...NONE, notices: [NOTICE] }, false, PLACES);
+
+    expect(host.querySelector('h2')?.classList).toContain('visually-hidden');
+    expect(host.querySelectorAll('.notice .text')).toHaveLength(1);
+    expect(textOf(host.querySelector('.notice .text'))).toContain('If this was not you');
+    expect(button()).not.toBeNull();
   });
 
   it('does not hide that the notices could not be loaded', async () => {

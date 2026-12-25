@@ -47,7 +47,7 @@ public sealed class LocalSpeechTarget(IOptions<CogiArtCommonOptions> options)
             ? new EffectiveSpeechSettings(SpeechEngine.LocalStt, IsOnThisMachine(), SpeechVoiceIds.Default)
             : new EffectiveSpeechSettings(
                 stored.Engine, stored.SpokenReplies ?? IsOnThisMachine(), stored.ReplyVoice ?? SpeechVoiceIds.Default, stored.AiCorrection ?? true,
-                stored.Cleanup ?? false, stored.RecognitionModel ?? SpeechModelIds.Recognition);
+                stored.Cleanup ?? false, stored.RecognitionModel ?? SpeechModelIds.Recognition, stored.SpokenReplies is not null);
 
     private bool IsOnThisMachine()
     {

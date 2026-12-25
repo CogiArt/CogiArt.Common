@@ -18,7 +18,7 @@ import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-
 import { SpeechOutputController } from './speech-output.controller';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
-const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, repliesChosen: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const SENTENCE_ONE = 'Das ist der erste ganze Satz. ';
 const SENTENCE_TWO = 'Das ist der zweite ganze Satz. ';
 const AUDIO = (): ArrayBuffer => new Uint8Array([1, 2, 3, 4]).buffer;
@@ -198,6 +198,21 @@ describe('SpeechOutputController', () => {
 
       expect(speech.failureKey()).toBeNull();
       expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('says nothing about a voice that cannot speak to an owner who never switched it on nor heard it', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable', repliesChosen: false });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
+    });
+
+    it('says it to an owner who has heard the voice before, though they never touched the switch', () => {
+      enable({ ...READY, repliesChosen: false });
+      enable({ ...READY, ready: false, reason: 'Unreachable', repliesChosen: false });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
     });
 
     it('gives no hint when speech itself is switched off, where spoken replies may still be on by default', () => {
