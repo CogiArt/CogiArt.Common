@@ -18,7 +18,7 @@ import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-
 import { SpeechOutputController } from './speech-output.controller';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
-const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, repliesChosen: true, replyVoice: 'supertonic:F1', models: 'Ready' };
+const READY: VoiceStatus = { ready: true, reason: null, spokenReplies: true, replyVoice: 'supertonic:F1', models: 'Ready' };
 const SENTENCE_ONE = 'Das ist der erste ganze Satz. ';
 const SENTENCE_TWO = 'Das ist der zweite ganze Satz. ';
 const AUDIO = (): ArrayBuffer => new Uint8Array([1, 2, 3, 4]).buffer;
@@ -184,7 +184,8 @@ describe('SpeechOutputController', () => {
       ['VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
       ['NoLocalService', 'speech.voice-error.no-local-service'],
       ['Unreachable', 'speech.voice-error.unreachable'],
-    ])('gives the quiet hint for %s once per session, not on every question', async (reason, key) => {
+    ])('gives the quiet hint for %s once per session, and it goes away with the next question', async (reason, key) => {
+      speech.noteSpeechUse();
       enable({ ...READY, ready: false, reason });
       speech.prepare();
       await say(SENTENCE_ONE + 'Rest');
@@ -200,21 +201,39 @@ describe('SpeechOutputController', () => {
       expect(synthesize).not.toHaveBeenCalled();
     });
 
-    it('says nothing about a voice that cannot speak to an owner who never switched it on nor heard it', () => {
-      enable({ ...READY, ready: false, reason: 'Unreachable', repliesChosen: false });
+    it('stays silent when the person has neither used the microphone nor the switch and the voice was never ready', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
       speech.prepare();
 
       expect(speech.failureKey()).toBeNull();
     });
 
-    it('says it to an owner who has heard the voice before, though they never touched the switch', () => {
-      enable({ ...READY, repliesChosen: false });
-      enable({ ...READY, ready: false, reason: 'Unreachable', repliesChosen: false });
+    it('gives the hint after the microphone was used, which an earlier silent question did not use up', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+      speech.noteSpeechUse();
       speech.prepare();
 
       expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
     });
 
+    it('gives the hint to a person who switched spoken replies on themselves', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.setMuted(false).subscribe();
+      updateAnswer.next();
+      statusAnswer.next({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
+    });
+
+    it('gives the hint when the voice was ready once in this session', () => {
+      enable(READY);
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
+    });
     it('gives no hint when speech itself is switched off, where spoken replies may still be on by default', () => {
       enable({ ...READY, ready: false, reason: 'NotConfigured' });
       speech.prepare();
@@ -223,6 +242,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('gives the quiet hint only once even when the reason changes in the same session', () => {
+      speech.noteSpeechUse();
       enable({ ...READY, ready: false, reason: 'Unreachable' });
       speech.prepare();
       enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
@@ -243,6 +263,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('still gives the quiet hint once after the calm install hint was shown', () => {
+      speech.noteSpeechUse();
       enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
       speech.prepare();
       expect(speech.failureKey()).toBe('speech.models.installing');

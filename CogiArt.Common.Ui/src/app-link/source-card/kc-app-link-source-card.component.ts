@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Settings from another app" of a linked app (kc-app-link-source-card): connect with the code of the source app, see in a
+ * Card "Settings from another app" (titled "Shared sign-in and settings" where the app signs in at the house) of a linked app (kc-app-link-source-card): connect with the code of the source app, see in a
  * preview what "Use these" does, apply it, check now and disconnect. Opening the card reads the state and, when linked, asks the
  * source once (POST refresh). The code is read from the password field when sent and the field is cleared at once. It is then
  * held in the card's memory only until this one connect ends: when it asks for a fresh sign-in, the confirmed step-up sends it again,
@@ -29,6 +29,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KcTimestampPipe, statusOf } from '../../core';
+import { SessionStateService } from '../../auth/shared/session-state.service';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
 import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
@@ -81,6 +82,7 @@ const LIST_SEPARATOR = ', ';
 const MANAGED_IN_KEY = 'app-link.source.managed-in';
 const CONNECTED_TO_KEY = 'app-link.source.connected-to';
 const TITLE_KEY = 'app-link.source.title';
+const HOUSE_TITLE_KEY = 'app-link.source.title-house';
 const DISCONNECT_DIALOG = {
   titleKey: 'app-link.source.disconnect-title',
   messageKey: 'app-link.source.disconnect-message',
@@ -117,6 +119,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly language = inject(LanguageService).language;
 
   protected readonly stepUp = inject(AppLinkStepUpService);
+  private readonly session = inject(SessionStateService);
+  protected readonly titleKey = computed(() => (this.session.state()?.signInAtHouse === true ? HOUSE_TITLE_KEY : TITLE_KEY));
 
   protected readonly reconnected = signal(false);
   protected readonly stillListedIn = signal<string | null>(null);
@@ -157,7 +161,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.page?.setSourceCard(TITLE_KEY);
+    this.page?.setSourceCard(this.titleKey());
     this.destroyRef.onDestroy(() => {
       this.dropCode();
       this.page?.setSourceCard(null);

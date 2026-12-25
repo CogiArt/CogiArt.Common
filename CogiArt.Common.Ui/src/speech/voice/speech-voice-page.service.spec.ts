@@ -25,6 +25,7 @@ describe('SpeechVoicePageService', () => {
     refreshQuietly: ReturnType<typeof vi.fn>;
     sample: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
+    noteSpeechUse: ReturnType<typeof vi.fn>;
     status: ReturnType<typeof signal<VoiceStatus | null>>;
     refreshing: ReturnType<typeof signal<boolean>>;
     speaking: ReturnType<typeof signal<boolean>>;
@@ -40,6 +41,7 @@ describe('SpeechVoicePageService', () => {
       refreshQuietly: vi.fn(),
       sample: vi.fn(),
       stop: vi.fn(),
+      noteSpeechUse: vi.fn(),
       status: signal<VoiceStatus | null>(null),
       refreshing: signal(false),
       speaking: signal(false),
@@ -71,6 +73,21 @@ describe('SpeechVoicePageService', () => {
 
     expect(page.settings()).toEqual(STORED);
     expect(speech.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('counts switching spoken replies to %s on the card as working with speech %i times', async (spokenReplies, times) => {
+    http.expectOne(SETTINGS).flush(STORED);
+
+    const saved = firstValueFrom(page.saveVoice({ spokenReplies }));
+    http.expectOne({ method: 'PUT' }).flush(null, NO_CONTENT);
+    await saved;
+    TestBed.tick();
+
+    expect(speech.noteSpeechUse).toHaveBeenCalledTimes(times);
+    http.match(SETTINGS).forEach((request) => request.flush(STORED));
   });
 
   it('reads everything again when the recognition card saved', () => {

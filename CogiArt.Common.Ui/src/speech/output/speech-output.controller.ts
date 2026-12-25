@@ -23,8 +23,8 @@
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
- * once per session (the life of the app), never on every question, and only to an owner who set the switch themselves or had a voice
- * that could speak; a state that could not be read gives no hint. setMuted switches the stored spoken
+ * once per session (the life of the app), never on every question and gone with the next one, and only to a person who works with
+ * speech in this session: used the microphone, switched spoken replies on themselves (noteSpeechUse) or had a voice that was ready; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it belongs to this device, also while the other settings come from a linked app), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
@@ -43,6 +43,7 @@
  * @param answering - Speaking an answer of the app, not the sample sentence and not a text of read
  * @param readingKey - The key of the text of read being read aloud; null while none is
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
+ * @param noteSpeechUse - The person works with speech: the microphone or the switch for spoken replies was used
  * @param event - One event of an answer of the app
  * @param key - The app's key of a text that is read (e.g. the id of an explanation or of a line of a thread)
  * @param text - The text to speak
@@ -108,7 +109,7 @@ export class SpeechOutputController {
   private lastLanguage: UiLanguage | null = null;
   private statusRequest: Subscription | null = null;
   private unavailableHintGiven = false;
-  private heard = false;
+  private worksWithSpeech = false;
 
   readonly status = this.statusValue.asReadonly();
   readonly failureKey = this.failure.asReadonly();
@@ -152,7 +153,7 @@ export class SpeechOutputController {
     this.statusRequest = this.api.voiceStatus().subscribe({
       next: (status) => {
         this.statusValue.set(status);
-        this.heard ||= status.ready && status.spokenReplies;
+        this.noteStatus(status);
         this.refreshingValue.set(false);
       },
       error: () => {
@@ -165,7 +166,10 @@ export class SpeechOutputController {
   refreshQuietly(): void {
     this.statusRequest?.unsubscribe();
     this.statusRequest = this.api.voiceStatus(true).subscribe({
-      next: (status) => this.statusValue.set(status),
+      next: (status) => {
+        this.statusValue.set(status);
+        this.noteStatus(status);
+      },
       error: () => undefined,
     });
   }
@@ -225,7 +229,7 @@ export class SpeechOutputController {
       this.refresh();
       return;
     }
-    if (status.repliesChosen === true || this.heard) this.giveUnavailableHintOnce(status.reason);
+    if (this.worksWithSpeech) this.giveUnavailableHintOnce(status.reason);
   }
 
   answer(event: SpeechAnswerEvent): void {
@@ -248,10 +252,15 @@ export class SpeechOutputController {
     this.releaseWhenDone();
   }
 
+  noteSpeechUse(): void {
+    this.worksWithSpeech = true;
+  }
+
   setMuted(muted: boolean): Observable<WriteResult> {
     if (muted) this.stop();
     return this.api.setSpokenReplies(!muted).pipe(
       tap(() => {
+        if (!muted) this.noteSpeechUse();
         this.refresh();
         this.revision.changed();
       }),
@@ -281,6 +290,10 @@ export class SpeechOutputController {
     this.reading.set(null);
     this.readOptions = null;
     this.queue.stop();
+  }
+
+  private noteStatus(status: VoiceStatus): void {
+    if (status.ready) this.noteSpeechUse();
   }
 
   private giveUnavailableHintOnce(reason: string | null): void {

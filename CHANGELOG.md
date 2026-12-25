@@ -10,8 +10,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **The tool list shows the app's own words for tools of known apps.** Provide `KC_MCP_TOOL_NAME_KEYS` (tool name to i18n key); the
   technical name stands small beside it. Every other tool keeps its own name in quotation marks. Title, further hints and input schema
   are folded under "Details". The tool list of the API carries the new field `knownApp`, decided like `onReadingList`.
-- **The quiet hint about a voice that cannot speak** is given only to an owner who set the switch for spoken replies or has heard the
-  voice. The voice status carries the new field `repliesChosen`. No migration.
+- **The quiet hint about a voice that cannot speak** is given only to a person who works with speech in this session: used the
+  microphone, switched spoken replies on, or had a voice that was ready. The next question removes it.
+- **The card "Settings from another app" is titled "Shared sign-in and settings"** where the app signs in at the house.
+- The texts of the notices "an app was connected" and "connected to the shared sign-in" tell it as something that happened, and on
+  a phone the two buttons of a notice stand side by side.
 - **In the server mode every command of the command line checks the key ring before it runs** (`--emergency-link` included) and does
   not run when the start would refuse the ring: exit code 1 and the way out (so `--way-back` on such a ring ends with 1, no longer 4; 4
   stays for an older database and, outside the server mode, for a ring that cannot be read). The one exception is `--emergency-link revoke-all`, which

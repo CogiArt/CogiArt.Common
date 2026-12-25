@@ -149,6 +149,23 @@ describe('KcOwnerNoticesComponent', () => {
     expect(button()).not.toBeNull();
   });
 
+  it('puts the way to the place and the button to mark as read side by side in one row below the text', async () => {
+    await start({ ...NONE, notices: [NOTICE, { ...NOTICE, id: 'a2' }] }, false, PLACES);
+
+    const rows = host.querySelectorAll('.notice .actions');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].querySelector('#kc-owner-notices-seen')).toBeNull();
+    expect(rows[1].querySelector('a.place')).not.toBeNull();
+    expect(rows[1].querySelector('#kc-owner-notices-seen')).not.toBeNull();
+  });
+
+  it.each(['AppConnected', 'ConnectedToHouse'])('tells the notice %s as something that happened, not as happening now', async (kind) => {
+    await start({ ...NONE, notices: [{ ...NOTICE, kind }] });
+
+    expect(textOf(host)).toContain('was connected');
+    expect(textOf(host)).not.toContain('now');
+  });
+
   it('does not hide that the notices could not be loaded', async () => {
     await start(null);
 

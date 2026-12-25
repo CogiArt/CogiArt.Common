@@ -43,7 +43,7 @@ describe('SpeechInputController', () => {
   let starting: boolean;
   let api: { status: ReturnType<typeof vi.fn>; transcribe: ReturnType<typeof vi.fn> };
   let hooks: { beforeRecording: ReturnType<typeof vi.fn> };
-  let output: { stop: ReturnType<typeof vi.fn>; answering: WritableSignal<boolean> };
+  let output: { stop: ReturnType<typeof vi.fn>; answering: WritableSignal<boolean>; noteSpeechUse: ReturnType<typeof vi.fn> };
   let order: string[];
   let corrections: string[];
   let preferences: {
@@ -125,6 +125,7 @@ describe('SpeechInputController', () => {
         output.answering.set(false);
       }),
       answering: signal(false),
+      noteSpeechUse: vi.fn(),
     };
     preferences = {
       pauseMs: signal(1000),
@@ -1214,6 +1215,15 @@ describe('SpeechInputController', () => {
     expect(bare.phase()).toBe('recording');
     expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
   });
+  it('tells the voice of the app that the person works with speech once the microphone is used', async () => {
+    ready();
+    expect(output.noteSpeechUse).not.toHaveBeenCalled();
+
+    await record();
+
+    expect(output.noteSpeechUse).toHaveBeenCalled();
+  });
+
   it('controller_stops_the_voice_before_a_recording_without_any_app_hook', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({

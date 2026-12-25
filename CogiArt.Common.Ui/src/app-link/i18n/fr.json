@@ -114,5 +114,6 @@
   "app-link.source.skipped-models": "Modèles ignorés (leur identifiant appartient déjà à un autre fournisseur ici, ou ne convient pas) : {{names}}",
   "app-link.source.speech-follows": "Si {{source}} partage aussi la saisie vocale, elle suit également. L’audio peut alors aller au service utilisé par {{source}}.",
   "app-link.source.switched-off-models": "Modèles désactivés : {{names}}",
-  "app-link.source.title": "Réglages d'une autre application"
+  "app-link.source.title": "Réglages d'une autre application",
+  "app-link.source.title-house": "Connexion commune et réglages"
 }

@@ -114,5 +114,6 @@
   "app-link.source.skipped-models": "Modelli ignorati (il loro ID appartiene già a un altro fornitore qui, o non è adatto): {{names}}",
   "app-link.source.speech-follows": "Se {{source}} condivide anche l’input vocale, anche questo segue. L’audio può allora andare al servizio usato da {{source}}.",
   "app-link.source.switched-off-models": "Modelli disattivati: {{names}}",
-  "app-link.source.title": "Impostazioni da un'altra app"
+  "app-link.source.title": "Impostazioni da un'altra app",
+  "app-link.source.title-house": "Accesso comune e impostazioni"
 }

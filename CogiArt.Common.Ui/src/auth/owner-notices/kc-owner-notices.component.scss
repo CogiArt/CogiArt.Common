@@ -31,6 +31,16 @@
   margin: 0;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.actions:empty {
+  display: none;
+}
+
 .further {
   flex-basis: 100%;
   margin: 0;

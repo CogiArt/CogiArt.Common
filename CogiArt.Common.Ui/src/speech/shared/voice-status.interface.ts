@@ -6,7 +6,6 @@ export interface VoiceStatus {
   readonly ready: boolean;
   readonly reason: string | null;
   readonly spokenReplies: boolean;
-  readonly repliesChosen?: boolean;
   readonly replyVoice: string;
   readonly models: SpeechModelInstallStateName;
 }

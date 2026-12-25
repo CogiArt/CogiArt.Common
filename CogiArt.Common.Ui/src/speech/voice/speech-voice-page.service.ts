@@ -80,7 +80,10 @@ export class SpeechVoicePageService {
         ? this.api.updateSettings({ engine: stored.engine, ...update })
         : this.api.setSpokenReplies(update.spokenReplies);
     return save.pipe(
-      tap(() => this.revision.changed()),
+      tap(() => {
+        if (update.spokenReplies === true) this.speech.noteSpeechUse();
+        this.revision.changed();
+      }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });

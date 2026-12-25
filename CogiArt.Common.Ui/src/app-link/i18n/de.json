@@ -114,5 +114,6 @@
   "app-link.source.skipped-models": "Übersprungene Modelle (ihre Kennung gehört hier schon zu einem anderen Anbieter oder passt nicht): {{names}}",
   "app-link.source.speech-follows": "Teilt {{source}} auch die Spracheingabe, folgt sie ebenfalls dort. Ton kann dann an den Dienst gehen, den {{source}} nutzt.",
   "app-link.source.switched-off-models": "Ausgeschaltete Modelle: {{names}}",
-  "app-link.source.title": "Einstellungen von einer anderen App"
+  "app-link.source.title": "Einstellungen von einer anderen App",
+  "app-link.source.title-house": "Gemeinsame Anmeldung und Einstellungen"
 }

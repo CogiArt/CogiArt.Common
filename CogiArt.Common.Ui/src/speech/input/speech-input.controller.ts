@@ -315,6 +315,7 @@ export class SpeechInputController {
       return;
     }
     this.stopListening();
+    this.output.noteSpeechUse();
     this.output.stop();
     this.hooks?.beforeRecording();
     this.voice = RECORDING_VOICE_START;

@@ -60,20 +60,6 @@ public class VoiceStatusServiceTests
         await _client.Received(1).CheckVoiceInstalledAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
     }
 
-    [TestCase(null, false)]
-    [TestCase(true, true)]
-    [TestCase(false, true)]
-    public async Task It_says_whether_the_owner_ever_set_the_switch_for_spoken_replies(bool? stored, bool chosen)
-    {
-        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, SpokenReplies = stored };
-
-        (await _service.GetAsync(CancellationToken.None)).RepliesChosen.ShouldBe(chosen);
-    }
-
-    [Test]
-    public async Task Without_a_stored_row_the_switch_was_never_set() =>
-        (await _service.GetAsync(CancellationToken.None)).RepliesChosen.ShouldBeFalse();
-
     [Test]
     public async Task With_speech_off_it_is_not_configured_with_the_stored_choice_and_the_service_is_not_asked()
     {

@@ -114,5 +114,6 @@
   "app-link.source.skipped-models": "Skipped models (their ID already belongs to another provider here, or does not fit): {{names}}",
   "app-link.source.speech-follows": "If {{source}} shares speech input too, it follows there as well. Your audio may then go to the service {{source}} uses.",
   "app-link.source.switched-off-models": "Models switched off: {{names}}",
-  "app-link.source.title": "Settings from another app"
+  "app-link.source.title": "Settings from another app",
+  "app-link.source.title-house": "Shared sign-in and settings"
 }
