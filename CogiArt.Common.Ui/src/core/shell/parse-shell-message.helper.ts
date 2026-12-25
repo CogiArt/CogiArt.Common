@@ -66,6 +66,8 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
   switch (type) {
     case KcShellMessageType.FOLDED:
       return { type };
+    case KcShellMessageType.FRONT:
+      return isKcShellAppRole(role) ? { type, role } : null;
     case KcShellMessageType.MICROPHONE: {
       const { on, withinMs } = data;
       return typeof on === 'boolean' && typeof withinMs === 'number' && Number.isInteger(withinMs) && withinMs > 0 ? { type, on, withinMs } : null;

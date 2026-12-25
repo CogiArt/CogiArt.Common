@@ -19,6 +19,7 @@ export const KcShellMessageType = {
   SIGNED_OUT: 'signed-out',
   NAV: 'nav',
   NAV_OPEN: 'nav-open',
+  FRONT: 'front',
 } as const;
 
 export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct', RESEARCH: 'research' } as const;

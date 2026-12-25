@@ -1,0 +1,61 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { settle } from '../../testing/dom.testing';
+import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
+import { KcOuterFrameComponent } from './kc-outer-frame.component';
+
+const SHELL: KcFrameShell = {
+  role: 'write',
+  title: 'Notes',
+  path: '/drafts',
+  pages: [{ id: 'drafts', label: 'Drafts', path: '/drafts', symbol: 'notes' }],
+  profilePath: '/profile',
+  settingsPath: '/settings',
+  footer: [{ id: 'imprint', label: 'Imprint', path: '/imprint' }],
+  search: null,
+  filter: null,
+  bell: null,
+  signOut: { busy: false },
+};
+
+describe('KcOuterFrameComponent', () => {
+  const create = async (apps: number) => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), kcTestTranslation()] });
+    useEnglish();
+    const fixture = TestBed.createComponent(KcOuterFrameComponent);
+    fixture.componentRef.setInput('apps', [{ id: 'notes', title: 'Notes', role: 'write' }, { id: 'talk', title: 'Talk', role: 'listen' }].slice(0, apps));
+    fixture.componentRef.setInput('front', 'notes');
+    fixture.componentRef.setInput('shell', SHELL);
+    await settle(fixture);
+    return { fixture, host: fixture.nativeElement as HTMLElement };
+  };
+  const hrefs = (host: HTMLElement, selector: string): (string | null)[] => [...host.querySelectorAll(selector)].map((link) => link.getAttribute('href'));
+
+  it('draws header, navigation and footer once, with the addresses of the app in front', async () => {
+    const { host } = await create(2);
+    expect([host.querySelectorAll('header').length, host.querySelectorAll('.kc-frame-nav').length, host.querySelectorAll('footer').length]).toEqual([1, 1, 1]);
+    expect(hrefs(host, '.kc-frame-logo')).toEqual(['/notes/drafts']);
+    expect(hrefs(host, '.kc-frame-nav-link')).toEqual(['/notes/drafts', '/notes/profile', '/notes/settings']);
+    expect(hrefs(host, 'footer a')).toEqual(['/notes/imprint']);
+  });
+
+  it('offers a switch only with more than one app', async () => {
+    const { host } = await create(1);
+    expect(host.querySelectorAll('.kc-outer-app').length).toBe(0);
+  });
+
+  it('hands sign out and the chosen app on', async () => {
+    const { fixture, host } = await create(2);
+    const actions: KcFrameAction[] = [];
+    const chosen: string[] = [];
+    fixture.componentInstance.action.subscribe((action) => actions.push(action));
+    fixture.componentInstance.appSelected.subscribe((id) => chosen.push(id));
+    host.querySelector<HTMLButtonElement>('.kc-frame-sign-out')?.click();
+    host.querySelectorAll<HTMLButtonElement>('.kc-outer-app')[1].click();
+    expect(actions).toEqual([{ type: 'signOut' }]);
+    expect(chosen).toEqual(['talk']);
+  });
+});

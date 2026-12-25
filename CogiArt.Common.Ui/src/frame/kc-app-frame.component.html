@@ -1,4 +1,5 @@
-<div class="kc-frame" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
+<div class="kc-frame" [class.kc-frame-outside]="outside" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
+  @if (!outside) {
   <header class="kc-frame-header">
     @if (logoIcon() && logoPath(); as start) {
       <a
@@ -188,6 +189,13 @@
     </div>
   </nav>
 
+  }
+  @if (outside && notificationsOpen() && notificationPanel(); as panel) {
+    <div class="kc-frame-outside-panel" [id]="panelId" role="region" [attr.aria-label]="'frame.notifications' | translate">
+      <ng-container *ngTemplateOutlet="panel; context: panelContext" />
+    </div>
+  }
+
   <main #main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
     @if (restriction.restricted()) {
       <p class="kc-frame-restricted alert alert-warning" role="status">{{ restrictedKey() | translate }}</p>
@@ -195,6 +203,7 @@
     <ng-content />
   </main>
 
+  @if (!outside) {
   <footer class="kc-frame-footer">
     @for (link of plainHead() ? [] : footerLinks(); track link.id; let first = $first) {
       @if (!first) {
@@ -207,6 +216,7 @@
       }
     }
   </footer>
+  }
 </div>
 
 <ng-template #ownPicture>

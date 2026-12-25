@@ -1,0 +1,25 @@
+:host {
+  display: block;
+}
+
+.kc-outer-apps {
+  display: flex;
+  gap: var(--spaceSm);
+}
+
+.kc-outer-app {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: var(--spaceXs);
+  border: var(--borderWidthThick) solid transparent;
+  border-radius: var(--radiusXs);
+  background: transparent;
+  color: inherit;
+}
+
+.kc-outer-app-front {
+  border-color: currentcolor;
+}

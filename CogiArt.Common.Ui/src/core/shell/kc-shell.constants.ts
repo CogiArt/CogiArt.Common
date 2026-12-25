@@ -32,3 +32,7 @@ export const KC_SECTION_OPEN_PAGE_PARAM = 'page';
 export const KC_SECTION_OPEN_TOP_PARAM = 'top';
 export const KC_SHELL_SIGN_IN_PROPERTY = 'signIn';
 export const KC_SHELL_HOUSE_PROPERTY = 'house';
+/** True when the shell shows the apps in one frame and says which one is in front. */
+export const KC_SHELL_FRAME_PROPERTY = 'frame';
+export const KC_SHELL_FRONT_PATH = '/__shell/front';
+export const KC_SHELL_FRONT_ROLE_PARAM = 'role';

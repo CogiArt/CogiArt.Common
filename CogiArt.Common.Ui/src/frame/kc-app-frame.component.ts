@@ -59,6 +59,8 @@
  * @param signOutSelected - Click on sign out; asking first is up to the app
  */
 import { DOCUMENT } from '@angular/common';
+import { KC_FRAME_OUTSIDE } from './outside/kc-frame-outside.token';
+import { KcFrameAction } from './outside/kc-frame-contract';
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -220,6 +222,7 @@ export class KcAppFrameComponent {
   protected readonly atProfile = computed(() => this.path() === this.profilePath());
   private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
   private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
+  protected readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
 
   protected readonly mainId = KC_FRAME_MAIN_ID;
   protected readonly panelId = KC_FRAME_NOTIFICATIONS_PANEL_ID;
@@ -241,6 +244,7 @@ export class KcAppFrameComponent {
   constructor() {
     this.followBarDock();
     this.joinHouse();
+    this.joinOutside();
     const config = this.sections;
     if (config.hasUnsavedInput === undefined) return;
     const forget = inject(KcUnsavedInputService).watch(() => config.hasUnsavedInput?.() === true);
@@ -279,6 +283,46 @@ export class KcAppFrameComponent {
       if (height === null) style?.removeProperty('--kcBarDockSpace');
       else style?.setProperty('--kcBarDockSpace', `${height}px`);
     });
+  }
+
+  /** With a frame outside the app: reports what that frame draws and takes what the person did there. */
+  private joinOutside(): void {
+    const outside = this.outside;
+    if (outside === null) return;
+    effect(() => {
+      const shell = {
+        role: this.role(),
+        title: this.logoLabel() || this.appName,
+        path: this.url(),
+        pages: this.pages().map(({ id, label, path, symbol }) => ({ id, label, path, symbol: symbol || GENERAL_SYMBOL })),
+        profilePath: this.profilePath(),
+        settingsPath: this.settingsPath(),
+        footer: this.footerLinks(),
+        search: this.showSearch() ? { placeholder: this.searchPlaceholder(), value: this.searchValue(), hidden: this.searchHidden() } : null,
+        filter: this.showFilter() ? { label: this.filterLabel(), value: this.filterValue(), hidden: this.filterHidden(), options: this.filterOptions() } : null,
+        bell: this.showNotifications() ? { count: this.notificationCount(), problem: this.notificationProblem() } : null,
+        signOut: { busy: this.signOutBusy() },
+      };
+      untracked(() => outside.report(shell));
+    });
+    const forget = outside.onAction((action) => this.actOn(action));
+    inject(DestroyRef).onDestroy(() => {
+      forget();
+      outside.report(null);
+    });
+  }
+
+  private actOn(action: KcFrameAction): void {
+    if (action.type === 'search') {
+      this.searchValue.set(action.value);
+      if (action.submit) this.submitSearch();
+    } else if (action.type === 'filter') {
+      this.filterValue.set(action.value);
+    } else if (action.type === 'bell') {
+      this.selectNotifications();
+    } else {
+      this.signOutSelected.emit();
+    }
   }
 
   private joinHouse(): void {

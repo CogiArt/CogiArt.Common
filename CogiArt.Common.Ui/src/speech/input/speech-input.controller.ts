@@ -87,6 +87,7 @@ import { speechTranscribeErrorKey } from '../shared/speech-transcribe-error-key.
 import { MILLISECONDS_PER_SECOND, SpeechCorrectionOutcome, SpeechLimits, SpeechReason, WAV_MEDIA_TYPE } from '../shared/speech.constants';
 import { TestPhase } from '../shared/test-phase.type';
 import { bargeInConfirmed, nextVoiceActivity, pauseEndsRecording, VOICE_ACTIVITY_START } from '../shared/voice-activity.helper';
+import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { VoiceActivityState } from '../shared/voice-activity-state.interface';
 import { encodeWav } from '../shared/wav-encoder.helper';
 
@@ -100,6 +101,7 @@ const UNCORRECTED: ReadonlySet<SpeechCorrection> = new Set<SpeechCorrection>([
 
 @Injectable()
 export class SpeechInputController {
+  private readonly front = inject(KcFrontService).front;
   private readonly api = inject(DataSpeechService);
   private readonly document = inject(DOCUMENT);
   private readonly browser = this.document.defaultView?.navigator;
@@ -175,6 +177,13 @@ export class SpeechInputController {
     });
     destroyRef.onDestroy(leaveShell);
     effect(() => {
+      if (this.front()) return;
+      untracked(() => {
+        this.held = false;
+        this.endForHiddenBar();
+      });
+    });
+    effect(() => {
       const language = this.language();
       untracked(() => {
         if (this.lastLanguage !== null && this.lastLanguage !== language) this.cancel();
@@ -182,7 +191,7 @@ export class SpeechInputController {
       });
     });
     effect(() => {
-      const bargeIn = this.preferences.bargeIn() && this.available() && !this.locked();
+      const bargeIn = this.front() && this.preferences.bargeIn() && this.available() && !this.locked();
       const answering = this.output.answering();
       untracked(() => {
         if (bargeIn && answering) {
@@ -323,7 +332,7 @@ export class SpeechInputController {
   }
 
   private async begin(): Promise<void> {
-    if (this.locked()) {
+    if (this.locked() || !this.front()) {
       this.held = false;
       return;
     }
@@ -362,7 +371,7 @@ export class SpeechInputController {
   }
 
   private async listen(): Promise<void> {
-    if (this.locked() || this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
+    if (this.locked() || !this.front() || this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
     this.monitoring = true;
     this.activity = VOICE_ACTIVITY_START;
     const run = ++this.run;

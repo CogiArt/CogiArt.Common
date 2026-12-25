@@ -57,6 +57,26 @@ $compact-breakpoint: 479px;
   color: var(--standartTextColor);
 }
 
+.kc-frame.kc-frame-outside {
+  display: block;
+  height: 100%;
+  overflow: auto;
+
+  .kc-frame-main {
+    height: 100%;
+    box-sizing: border-box;
+  }
+}
+
+.kc-frame-outside-panel {
+  position: fixed;
+  top: layout.$header-height;
+  right: 0;
+  width: $panel-width;
+  max-width: 100%;
+  z-index: $panel-z-index;
+}
+
 .kc-frame-header {
   grid-area: header;
   display: flex;

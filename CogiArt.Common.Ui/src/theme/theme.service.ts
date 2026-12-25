@@ -10,7 +10,8 @@
  * @param theme - The theme in use
  * @param mode - The theme to switch to with setTheme; it is stored as the owner's choice
  */
-import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core';
+import { DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { KcFrontService } from '../frame/outside/kc-front.service';
 import { PreferenceStorageService } from '../core';
 import { THEME_OPTIONS } from './theme-options.constants';
 import { ThemeMode } from './theme-mode.type';
@@ -27,7 +28,13 @@ export class ThemeService {
 
   readonly theme = signal<ThemeMode>(this.resolve(this.storage.read(THEME_KEY)));
 
+  private readonly front = inject(KcFrontService).front;
+  private started = false;
+
   constructor() {
+    effect(() => {
+      if (this.front()) untracked(() => this.started && this.apply(this.theme()));
+    });
     const view = this.document.defaultView;
     const onStorage = (event: StorageEvent): void => {
       if (this.storage.concerns(event, THEME_KEY)) this.apply(this.resolve(event.newValue));
@@ -52,7 +59,8 @@ export class ThemeService {
   }
 
   private apply(theme: ThemeMode): void {
-    this.document.documentElement.setAttribute(THEME_ATTRIBUTE, theme);
+    this.started = true;
+    if (this.front()) this.document.documentElement.setAttribute(THEME_ATTRIBUTE, theme);
     this.theme.set(theme);
   }
 }

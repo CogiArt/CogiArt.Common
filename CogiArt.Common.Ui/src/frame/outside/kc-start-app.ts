@@ -1,0 +1,99 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { APP_BASE_HREF, LocationChangeListener, LocationStrategy, PathLocationStrategy } from '@angular/common';
+import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { APP_ID, ApplicationConfig, ApplicationRef, CSP_NONCE, Injectable, reflectComponentType, Type } from '@angular/core';
+import { Router } from '@angular/router';
+import { bootstrapApplication, createApplication, EVENT_MANAGER_PLUGINS, Title } from '@angular/platform-browser';
+import { NgbModal, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
+import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
+import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
+import { KC_FRAME_CONTRACT_VERSION, KC_FRAME_HOST_PROPERTY, KcFrameAction, KcFrameHandle, KcFrameHost, KcFrameStart } from './kc-frame-contract';
+import { KC_FRAME_OUTSIDE, KcFrameOutside } from './kc-frame-outside.token';
+import { KcFrontEventsPlugin } from './kc-front-events.plugin';
+import { KcFrontTitle } from './kc-front-title';
+import { KcFrontService } from './kc-front.service';
+
+const API_URL = /^\/api(?=\/|\?|$)/;
+const ASSET_URL = /^(?:\.\/|\/)?assets\//;
+
+/**
+ * The start of an app in its main file. Without a frame around it this is bootstrapApplication. Inside a frame the app hands the
+ * frame a way to mount it: as its own Angular application in an element of the frame, under its own prefix, with the frame
+ * drawing everything around its content.
+ */
+export function kcStartApp(root: Type<unknown>, config: ApplicationConfig): Promise<unknown> {
+  const host = (globalThis as { [KC_FRAME_HOST_PROPERTY]?: KcFrameHost })[KC_FRAME_HOST_PROPERTY];
+  if (host === undefined) return bootstrapApplication(root, config);
+  host.register((element, start) => mount(root, config, element, start));
+  return Promise.resolve();
+}
+
+/** An address of the app's own server or files, as the frame serves it. */
+export function kcFrameUrl(url: string, start: Pick<KcFrameStart, 'apiBase' | 'assetBase'>): string {
+  if (API_URL.test(url)) return url.replace(API_URL, start.apiBase);
+  return ASSET_URL.test(url) ? start.assetBase + url.replace(/^\.?\//, '') : url;
+}
+
+async function mount(root: Type<unknown>, config: ApplicationConfig, element: HTMLElement, start: KcFrameStart): Promise<KcFrameHandle> {
+  if (start.version !== KC_FRAME_CONTRACT_VERSION) throw new Error(`Frame contract ${start.version} is not supported.`);
+  const actions = new Set<(action: KcFrameAction) => void>();
+  const outside: KcFrameOutside = {
+    report: (shell) => start.report({ version: KC_FRAME_CONTRACT_VERSION, shell }),
+    onAction: (handler) => {
+      actions.add(handler);
+      return () => actions.delete(handler);
+    },
+    othersUnsaved: () => start.othersUnsaved(),
+  };
+  const prefixed: HttpInterceptorFn = (request, next) => {
+    const url = kcFrameUrl(request.url, start);
+    return next(url === request.url ? request : request.clone({ url }));
+  };
+  /** Back and forward reach the router only for addresses of this app. */
+  @Injectable()
+  class OwnPrefix extends PathLocationStrategy {
+    override onPopState(listener: LocationChangeListener): void {
+      super.onPopState((event) => {
+        const path = window.location.pathname;
+        if (path === start.base || path.startsWith(`${start.base}/`)) listener(event);
+      });
+    }
+  }
+  const app: ApplicationRef = await createApplication({
+    providers: [
+      ...config.providers,
+      { provide: APP_ID, useValue: start.name },
+      { provide: CSP_NONCE, useValue: start.nonce },
+      { provide: APP_BASE_HREF, useValue: start.base },
+      { provide: LocationStrategy, useClass: OwnPrefix },
+      { provide: KC_FRAME_OUTSIDE, useValue: outside },
+      { provide: EVENT_MANAGER_PLUGINS, useClass: KcFrontEventsPlugin, multi: true },
+      { provide: Title, useClass: KcFrontTitle },
+      provideHttpClient(withInterceptors([prefixed])),
+    ],
+  });
+  const selector = reflectComponentType(root)?.selector ?? 'app-root';
+  const node = document.createElement(selector);
+  element.append(node);
+  app.bootstrap(root, node);
+  const injector = app.injector;
+  const front = injector.get(KcFrontService);
+  return {
+    navigate: (path) => void injector.get(Router).navigateByUrl(path),
+    setVisible: (visible) => {
+      front.set(visible);
+      if (visible) return;
+      injector.get(NgbModal).dismissAll();
+      injector.get(NgbOffcanvas).dismiss();
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && node.contains(focused)) focused.blur();
+    },
+    act: (action) => actions.forEach((handler) => handler(action)),
+    unsaved: () => injector.get(KcUnsavedInputService).state() !== null || injector.get(KcPageHoldService).held(),
+    destroy: () => {
+      app.destroy();
+      node.remove();
+    },
+  };
+}

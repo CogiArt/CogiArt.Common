@@ -8,7 +8,7 @@
  * kcShellHasHouse whether a house is set up, kcShellFollowsMicrophone whether it takes a microphone that is on along.
  * @param view - The window (or a stand-in) to read the marker from; null or undefined means no window
  */
-import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY, KC_SHELL_HOUSE_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY, KC_SHELL_OPEN_ITEM_PROPERTY, KC_SHELL_SIGN_IN_PROPERTY, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
+import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY, KC_SHELL_FRAME_PROPERTY, KC_SHELL_HOUSE_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY, KC_SHELL_OPEN_ITEM_PROPERTY, KC_SHELL_SIGN_IN_PROPERTY, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
 
 export function kcShellContract(view: object | null | undefined): number | null {
   try {
@@ -50,6 +50,10 @@ export function kcShellHasHouse(view: object | null | undefined): boolean {
 
 export function kcShellFollowsMicrophone(view: object | null | undefined): boolean {
   return announces(view, KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY);
+}
+
+export function kcShellShowsFrame(view: object | null | undefined): boolean {
+  return announces(view, KC_SHELL_FRAME_PROPERTY);
 }
 
 export function kcShellOpensItems(view: object | null | undefined): boolean {

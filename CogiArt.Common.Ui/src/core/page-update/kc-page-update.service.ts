@@ -11,6 +11,7 @@
  */
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { KcKeepPageService } from '../shell/kc-keep-page.service';
 import { KcShellBridgeService } from '../shell/kc-shell-bridge.service';
 import { KcShellMessageType } from '../shell/kc-shell-message.constants';
@@ -35,6 +36,7 @@ export class KcPageUpdateService {
   private readonly keptPage = inject(KcKeepPageService);
   private readonly unsaved = inject(KcUnsavedInputService);
   private readonly holds = inject(KcPageHoldService);
+  private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   private running: string | null = null;
   private checking = false;
   private quietUntil = 0;
@@ -93,6 +95,6 @@ export class KcPageUpdateService {
   }
 
   private wouldLose(): boolean {
-    return Date.now() < this.quietUntil || this.holds.held() || this.unsaved.state() !== null || kcPageShowsWork(this.document);
+    return Date.now() < this.quietUntil || this.holds.held() || this.unsaved.state() !== null || this.outside?.othersUnsaved() === true || kcPageShowsWork(this.document);
   }
 }

@@ -65,6 +65,7 @@ import {
 import { KcPageHoldService } from '../../core';
 import { SpeechUseService } from '../shared/speech-use.service';
 import { LanguageService } from '../../language';
+import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
 import { DataSpeechService } from '../shared/data-speech.service';
@@ -124,7 +125,12 @@ export class SpeechOutputController {
   readonly answering = computed(() => this.speaking() && !this.sampling() && this.reading() === null);
   readonly readingKey = computed(() => (this.speaking() ? this.reading() : null));
 
+  private readonly front = inject(KcFrontService).front;
+
   constructor() {
+    effect(() => {
+      if (!this.front()) untracked(() => this.stop());
+    });
     const onVisibilityChange = (): void => {
       if (this.silencedByShell()) this.stop();
     };

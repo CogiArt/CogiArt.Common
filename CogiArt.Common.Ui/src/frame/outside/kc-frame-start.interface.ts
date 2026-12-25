@@ -1,0 +1,18 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { KcFrameReport } from './kc-frame-report.interface';
+import { KC_FRAME_CONTRACT_VERSION } from './kc-frame-contract';
+
+export interface KcFrameStart {
+  readonly version: typeof KC_FRAME_CONTRACT_VERSION;
+  /** Name of the app; keeps the ids of its component styles apart from another app's. */
+  readonly name: string;
+  /** Prefix of the app's addresses in the router, for example /notes. */
+  readonly base: string;
+  readonly apiBase: string;
+  readonly assetBase: string;
+  readonly nonce: string;
+  readonly report: (report: KcFrameReport) => void;
+  /** Whether another app of the frame holds something a reload of the page would lose. */
+  readonly othersUnsaved: () => boolean;
+}
