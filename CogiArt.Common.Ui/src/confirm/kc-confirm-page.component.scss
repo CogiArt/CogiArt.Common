@@ -1,0 +1,23 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+:host {
+  display: block;
+  padding: var(--spaceXl);
+  background-color: var(--backgroundColorWindow);
+}
+
+h1 {
+  font-size: var(--fontSizeHeadline);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceMd);
+}

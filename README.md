@@ -2451,6 +2451,12 @@ signed-out pages to the sign-in. A request the client shell hands over arrives t
 `/allow`; `leave` answers it.
 
 
+**One confirmation in a window of its own** (`@cogiart/common/confirm`): the route `KC_CONFIRM_PAGE_PATH` (`modal/confirm`) with
+`KcConfirmPageComponent`, outside the app's frame, without a guard or resolver and exempt from any move of signed-out pages to the
+sign-in, also the one an HTTP interceptor makes on a 401. It shows title and text of the app's server as plain text; yes counts only
+after the page has been visible and in front for a second without a break. In a browser it closes itself, or says that the window can be
+closed; in the client shell (`window=1`) it tells the shell its height and its end.
+
 ### 12. Devices (device pairing, opt-in)
 
 The owner connects the app's own client (a desktop shell, a browser extension, a phone app) with a short one-time code instead of a

@@ -1,0 +1,4 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export * from './kc-confirm-page.component';
+export * from './kc-confirm.constants';
