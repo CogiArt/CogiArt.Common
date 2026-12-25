@@ -5,6 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, throwError } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, KcShellBridgeService, KcShellHostService, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -185,7 +186,7 @@ describe('SpeechOutputController', () => {
       ['NoLocalService', 'speech.voice-error.no-local-service'],
       ['Unreachable', 'speech.voice-error.unreachable'],
     ])('gives the quiet hint for %s once per session, and it goes away with the next question', async (reason, key) => {
-      speech.noteSpeechUse();
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason });
       speech.prepare();
       await say(SENTENCE_ONE + 'Rest');
@@ -211,7 +212,7 @@ describe('SpeechOutputController', () => {
     it('gives the hint after the microphone was used, which an earlier silent question did not use up', () => {
       enable({ ...READY, ready: false, reason: 'Unreachable' });
       speech.prepare();
-      speech.noteSpeechUse();
+      TestBed.inject(SpeechUseService).note();
       speech.prepare();
 
       expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
@@ -242,7 +243,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('gives the quiet hint only once even when the reason changes in the same session', () => {
-      speech.noteSpeechUse();
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason: 'Unreachable' });
       speech.prepare();
       enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
@@ -263,7 +264,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('still gives the quiet hint once after the calm install hint was shown', () => {
-      speech.noteSpeechUse();
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
       speech.prepare();
       expect(speech.failureKey()).toBe('speech.models.installing');

@@ -5,6 +5,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, Subject } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { KC_WAIT } from '../../core';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -25,7 +26,6 @@ describe('SpeechVoicePageService', () => {
     refreshQuietly: ReturnType<typeof vi.fn>;
     sample: ReturnType<typeof vi.fn>;
     stop: ReturnType<typeof vi.fn>;
-    noteSpeechUse: ReturnType<typeof vi.fn>;
     status: ReturnType<typeof signal<VoiceStatus | null>>;
     refreshing: ReturnType<typeof signal<boolean>>;
     speaking: ReturnType<typeof signal<boolean>>;
@@ -41,7 +41,6 @@ describe('SpeechVoicePageService', () => {
       refreshQuietly: vi.fn(),
       sample: vi.fn(),
       stop: vi.fn(),
-      noteSpeechUse: vi.fn(),
       status: signal<VoiceStatus | null>(null),
       refreshing: signal(false),
       speaking: signal(false),
@@ -76,9 +75,9 @@ describe('SpeechVoicePageService', () => {
   });
 
   it.each([
-    [true, 1],
-    [false, 0],
-  ])('counts switching spoken replies to %s on the card as working with speech %i times', async (spokenReplies, times) => {
+    [true, true],
+    [false, false],
+  ])('counts switching spoken replies to %s on the card as working with speech: %s', async (spokenReplies, used) => {
     http.expectOne(SETTINGS).flush(STORED);
 
     const saved = firstValueFrom(page.saveVoice({ spokenReplies }));
@@ -86,7 +85,7 @@ describe('SpeechVoicePageService', () => {
     await saved;
     TestBed.tick();
 
-    expect(speech.noteSpeechUse).toHaveBeenCalledTimes(times);
+    expect(TestBed.inject(SpeechUseService).used).toBe(used);
     http.match(SETTINGS).forEach((request) => request.flush(STORED));
   });
 

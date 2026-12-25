@@ -24,7 +24,7 @@
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
  * once per session (the life of the app), never on every question and gone with the next one, and only to a person who works with
- * speech in this session: used the microphone, switched spoken replies on themselves (noteSpeechUse) or had a voice that was ready; a state that could not be read gives no hint. setMuted switches the stored spoken
+ * speech in this session: used the microphone, switched spoken replies on themselves (SpeechUseService) or had a voice that was ready; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it belongs to this device, also while the other settings come from a linked app), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
@@ -43,7 +43,6 @@
  * @param answering - Speaking an answer of the app, not the sample sentence and not a text of read
  * @param readingKey - The key of the text of read being read aloud; null while none is
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
- * @param noteSpeechUse - The person works with speech: the microphone or the switch for spoken replies was used
  * @param event - One event of an answer of the app
  * @param key - The app's key of a text that is read (e.g. the id of an explanation or of a line of a thread)
  * @param text - The text to speak
@@ -63,6 +62,7 @@ import {
   UiLanguage,
   WriteResult,
 } from '../../core';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { LanguageService } from '../../language';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -90,6 +90,7 @@ export class SpeechOutputController {
   private readonly handledByApp = injectErrorHandledByApp();
   private readonly document = inject(DOCUMENT);
   private readonly shellHost = inject(KcShellHostService);
+  private readonly speechUse = inject(SpeechUseService);
 
   private readonly statusValue = signal<VoiceStatus | null>(null);
   private readonly failure = signal<string | null>(null);
@@ -109,7 +110,6 @@ export class SpeechOutputController {
   private lastLanguage: UiLanguage | null = null;
   private statusRequest: Subscription | null = null;
   private unavailableHintGiven = false;
-  private worksWithSpeech = false;
 
   readonly status = this.statusValue.asReadonly();
   readonly failureKey = this.failure.asReadonly();
@@ -229,7 +229,7 @@ export class SpeechOutputController {
       this.refresh();
       return;
     }
-    if (this.worksWithSpeech) this.giveUnavailableHintOnce(status.reason);
+    if (this.speechUse.used) this.giveUnavailableHintOnce(status.reason);
   }
 
   answer(event: SpeechAnswerEvent): void {
@@ -252,15 +252,11 @@ export class SpeechOutputController {
     this.releaseWhenDone();
   }
 
-  noteSpeechUse(): void {
-    this.worksWithSpeech = true;
-  }
-
   setMuted(muted: boolean): Observable<WriteResult> {
     if (muted) this.stop();
     return this.api.setSpokenReplies(!muted).pipe(
       tap(() => {
-        if (!muted) this.noteSpeechUse();
+        if (!muted) this.speechUse.note();
         this.refresh();
         this.revision.changed();
       }),
@@ -293,7 +289,7 @@ export class SpeechOutputController {
   }
 
   private noteStatus(status: VoiceStatus): void {
-    if (status.ready) this.noteSpeechUse();
+    if (status.ready) this.speechUse.note();
   }
 
   private giveUnavailableHintOnce(reason: string | null): void {

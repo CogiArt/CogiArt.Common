@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { TalkKey } from '../shared/speech-input.constants';
 import { KC_ERROR_HANDLED_BY_APP, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, PreferenceStorageService, UiLanguage } from '../../core';
@@ -43,7 +44,7 @@ describe('SpeechInputController', () => {
   let starting: boolean;
   let api: { status: ReturnType<typeof vi.fn>; transcribe: ReturnType<typeof vi.fn> };
   let hooks: { beforeRecording: ReturnType<typeof vi.fn> };
-  let output: { stop: ReturnType<typeof vi.fn>; answering: WritableSignal<boolean>; noteSpeechUse: ReturnType<typeof vi.fn> };
+  let output: { stop: ReturnType<typeof vi.fn>; answering: WritableSignal<boolean> };
   let order: string[];
   let corrections: string[];
   let preferences: {
@@ -125,7 +126,6 @@ describe('SpeechInputController', () => {
         output.answering.set(false);
       }),
       answering: signal(false),
-      noteSpeechUse: vi.fn(),
     };
     preferences = {
       pauseMs: signal(1000),
@@ -1217,11 +1217,11 @@ describe('SpeechInputController', () => {
   });
   it('tells the voice of the app that the person works with speech once the microphone is used', async () => {
     ready();
-    expect(output.noteSpeechUse).not.toHaveBeenCalled();
+    expect(TestBed.inject(SpeechUseService).used).toBe(false);
 
     await record();
 
-    expect(output.noteSpeechUse).toHaveBeenCalled();
+    expect(TestBed.inject(SpeechUseService).used).toBe(true);
   });
 
   it('controller_stops_the_voice_before_a_recording_without_any_app_hook', async () => {
