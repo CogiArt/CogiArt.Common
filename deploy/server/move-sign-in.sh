@@ -70,15 +70,18 @@ read_move() {
     || die "$APP does not tell the state of a move. Run this again when the cause is solved."
 }
 backup_of() { KC_LOCK_HELD="$1" "/usr/local/sbin/$1-backup" pre-deploy < /dev/null; }
-# Word and exit code together: a command ended by a signal may answer 0 and say nothing.
+# Word and exit code together: a command ended by a signal may answer 0 and say nothing. What the house says for a person is shown
+# only with an unclear answer: to "account=present" it says that nothing was changed, which reads like a refusal in the middle of a move.
 import_check() {
-  local answer status=0
-  answer="$(owner_of "$HOUSE_APP" --owner-import --check)" || status=$?
+  local answer status=0 said
+  said="$(mktemp)"
+  answer="$(owner_of "$HOUSE_APP" --owner-import --check 2> "$said")" || status=$?
   case "$status $(value_of "$answer" account)" in
     "0 none") echo none ;;
     "6 present") echo present ;;
-    *) echo "unclear, exit code $status" ;;
+    *) cat "$said" >&2; echo "unclear, exit code $status" ;;
   esac
+  rm -f -- "$said"
 }
 # The word decides, not the exit code.
 house_has() {
@@ -123,6 +126,7 @@ house_holds() { # <why the import failed, or empty>
   status="$(import_check)"
   [[ "$status" != none ]] || { open_again "$HOUSE_APP has no account."; exit 1; }
   [[ "$status" == present ]] || stays_closed "$HOUSE_APP cannot say that it has the account (--owner-import --check: $status)."
+  say "Checked: the account is in $HOUSE_APP."
 }
 
 write_root_file() {
@@ -147,6 +151,7 @@ house_backup() {
   local account
   account="$(import_check)"
   [[ "$account" == present ]] || die "$APP has moved its sign-in, but $HOUSE_APP does not say that it has the account (--owner-import --check: $account), so it was not backed up. Without the account in the house, restore the backup of $HOUSE_APP made after the move. $way_out"
+  say "Checked: the account is in $HOUSE_APP."
   change "back up $HOUSE_APP, which now holds the account"
   backup_of "$HOUSE_APP" \
     || die "The move is done and stays, but the backup of $HOUSE_APP failed: until one succeeds, the account is in no backup made after the move. Solve the cause and run this again."
