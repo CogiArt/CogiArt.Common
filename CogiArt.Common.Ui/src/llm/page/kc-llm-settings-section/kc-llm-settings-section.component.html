@@ -26,7 +26,7 @@
         <kc-llm-unassigned-tasks [tasks]="unassigned()" />
       } @else {
         {{ 'ai-settings.readiness.lead' | translate }}
-        {{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}
+        <span class="readiness-reason">{{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}</span>
       }
     </div>
   }

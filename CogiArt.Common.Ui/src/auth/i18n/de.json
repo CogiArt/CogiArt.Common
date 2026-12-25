@@ -105,7 +105,7 @@
   "auth.notices.app-connected": "Eine App, die sich «{{name}}» nennt, wurde verbunden ({{time}}).",
   "auth.notices.app-connected-act": "Warst du das nicht, trenne sie, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.connected-to-house": "Diese App wurde mit der gemeinsamen Anmeldung «{{name}}» verbunden ({{time}}).",
-  "auth.notices.connected-to-house-act": "Warst du es selbst, genügt «Gelesen». Sonst trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft.",
+  "auth.notices.connected-to-house-act": "Warst du das nicht, trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft. Warst du es selbst, genügt «Gelesen».",
   "auth.notices.further": "Weitere offene Meldungen: {{count}}, die älteste vom {{time}}.",
   "auth.notices.house-credentials-changed": "Bei «{{name}}» wurden Zugangsdaten geändert oder es wurde überall abgemeldet ({{time}}).",
   "auth.notices.house-credentials-changed-act": "Warst du das nicht, trenne diese App von dort und setze die gemeinsame Anmeldung auf ihrem Server zurück.",

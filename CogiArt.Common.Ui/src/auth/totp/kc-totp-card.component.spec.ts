@@ -59,8 +59,9 @@ describe('KcTotpCardComponent', () => {
     http.expectOne('/api/session/totp/enrolment').flush({ ...ENROLMENT, ownProof: true });
     await settle(fixture);
     expect(host.querySelector('#kc-totp-lost-phone')).not.toBeNull();
-    const confirm = host.querySelector('#kc-totp-confirm') as HTMLElement;
-    expect(confirm.compareDocumentPosition(host.querySelector('#kc-totp-lost-phone') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const hint = host.querySelector('#kc-totp-lost-phone') as HTMLElement;
+    expect((host.querySelector('kc-qr-code') as HTMLElement).nextElementSibling).toBe(hint);
+    expect(hint.compareDocumentPosition(host.querySelector('#kc-totp-confirm-code') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('sets up the authenticator: QR code and secret, confirm with the code, recovery codes once, then the new state', async () => {

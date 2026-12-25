@@ -25,6 +25,11 @@
   margin: 0;
 }
 
+// A reason may come with numbered steps, each on a line of its own.
+.readiness-reason {
+  white-space: pre-line;
+}
+
 .load-error {
   @include page.inline-error;
 }

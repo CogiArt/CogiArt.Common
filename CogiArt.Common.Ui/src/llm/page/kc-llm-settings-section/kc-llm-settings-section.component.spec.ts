@@ -150,6 +150,16 @@ describe('KcLlmSettingsSectionComponent', () => {
     expect(textOf(host.querySelector('.readiness-warning'))).toContain('no model is chosen as the default');
   });
 
+  it('keeps the steps to a first model on lines of their own', async () => {
+    await open();
+    flushStart([]);
+    await settle(fixture);
+
+    const reason = host.querySelector('.readiness-warning .readiness-reason');
+    expect(reason?.textContent).toContain('\n1. ');
+    expect(reason?.textContent).toContain('\n3. ');
+  });
+
   it('shows a load error with a reload that loads the lists again', async () => {
     await open();
     flushStart(undefined, 'error');

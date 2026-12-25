@@ -121,7 +121,7 @@ describe('KcSetupCardComponent', () => {
   });
 
 
-  it('warns of a lost phone below the code of the authenticator app', async () => {
+  it('warns of a lost phone at the QR code, before the code of the authenticator app', async () => {
     await create(SERVER_SETUP);
     await type('kc-setup-code', 'CODE');
     await click('kc-setup-start-authenticator');
@@ -129,7 +129,9 @@ describe('KcSetupCardComponent', () => {
     await settle(fixture);
 
     const code = field('kc-setup-totp');
-    expect(code.compareDocumentPosition(host.querySelector('#kc-setup-lost-phone') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const hint = host.querySelector('#kc-setup-lost-phone') as HTMLElement;
+    expect((host.querySelector('kc-qr-code') as HTMLElement).nextElementSibling).toBe(hint);
+    expect(hint.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   describe('unsaved input', () => {

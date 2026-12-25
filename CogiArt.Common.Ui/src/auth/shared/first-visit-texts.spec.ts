@@ -3,6 +3,10 @@
 /**
  * Guard for the texts a new person reads first: every language names what really exists and says what happens next.
  */
+import llmDe from '../../llm/i18n/de.json';
+import llmEn from '../../llm/i18n/en.json';
+import llmFr from '../../llm/i18n/fr.json';
+import llmIt from '../../llm/i18n/it.json';
 import appLinkDe from '../../app-link/i18n/de.json';
 import appLinkEn from '../../app-link/i18n/en.json';
 import appLinkFr from '../../app-link/i18n/fr.json';
@@ -15,6 +19,8 @@ import it_ from '../i18n/it.json';
 
 const AUTH: Record<string, Record<string, string>> = { de, en, fr, it: it_ };
 const APP_LINK: Record<string, Record<string, string>> = { de: appLinkDe, en: appLinkEn, fr: appLinkFr, it: appLinkIt };
+const LLM: Record<string, Record<string, string>> = { de: llmDe, en: llmEn, fr: llmFr, it: llmIt };
+const NO_MODEL_KEYS = ['ai-settings.readiness.no-model', 'ai-settings.readiness.no-model-source-card'];
 const INSTALLER = /Installationsprogramm|installer|programme d.installation|programma di installazione/i;
 const FRESH_MINUTES = '15';
 
@@ -40,6 +46,23 @@ describe('texts of the first visit', () => {
   it('names the button that marks a notice as read in the advice of a new connection', () => {
     for (const [language, texts] of Object.entries(AUTH)) {
       expect(texts['auth.notices.connected-to-house-act'], language).toContain(texts['auth.notices.seen']);
+    }
+  });
+
+  it('gives the three steps to a first model a line each', () => {
+    for (const [language, texts] of Object.entries(LLM)) {
+      for (const key of NO_MODEL_KEYS) {
+        const steps = texts[key].split('\n').slice(1);
+        expect(steps.map((step) => step.slice(0, 3)), `${language} ${key}`).toEqual(['1. ', '2. ', '3. ']);
+      }
+    }
+  });
+
+  it('warns first in the advice of a new connection and reassures after', () => {
+    for (const [language, texts] of Object.entries(AUTH)) {
+      const sentences = texts['auth.notices.connected-to-house-act'].split('. ');
+      expect(sentences[0], language).not.toContain(texts['auth.notices.seen']);
+      expect(sentences.at(-1), language).toContain(texts['auth.notices.seen']);
     }
   });
 

@@ -56,6 +56,9 @@
       } @else if (enrolment(); as started) {
         <p class="note">{{ 'auth.totp.scan-hint' | translate }}</p>
         <kc-qr-code class="qr" [data]="started.otpAuthUri" />
+        @if (started.ownProof) {
+          <p class="note" id="kc-totp-lost-phone">{{ 'auth.totp.lost-phone' | translate }}</p>
+        }
         <p class="note">{{ 'auth.totp.secret-hint' | translate }}</p>
         <code class="secret" id="kc-totp-secret">{{ started.secret }}</code>
         <div class="field">
@@ -81,9 +84,6 @@
             {{ 'common.cancel' | translate }}
           </button>
         </div>
-        @if (started.ownProof) {
-          <p class="note" id="kc-totp-lost-phone">{{ 'auth.totp.lost-phone' | translate }}</p>
-        }
       } @else {
         <p class="state" id="kc-totp-state">{{ 'auth.totp.off' | translate }}</p>
         <button type="button" class="btn btn-primary" id="kc-totp-start" [disabled]="busy()" (click)="start()">
