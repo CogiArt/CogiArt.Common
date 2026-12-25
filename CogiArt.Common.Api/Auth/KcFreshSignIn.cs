@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.Extensions.Options;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Web;
@@ -29,6 +30,9 @@ public static class KcFreshSignIn
 
     /// <summary>The header value of a refusal because the house could not be asked; the same request works once it answers.</summary>
     public const string HouseUnreachableValue = "house-unreachable";
+
+    /// <summary>The header value of a refusal because the step is done on the app's own page (<see cref="KcOwnPage"/>).</summary>
+    public const string OwnPageValue = "own-page";
 
     // Above every body limit of the library's own sensitive routes.
     private const int MaxHeldBodyBytes = 1024 * 1024;
@@ -60,8 +64,9 @@ public static class KcFreshSignIn
     internal static async Task<IResult?> RefusalAtHouseAsync(HttpContext http) =>
         await AsksAtHouseAsync(http) ? await RefusalAsync(http) : null;
 
-    /// <returns>True when the session is one whose proof is given at the house, or that takes none at all</returns>
-    internal static async ValueTask<bool> AsksAtHouseAsync(HttpContext http) => await IsRefusedHereAsync(http, closed: false) || IsAtHouse(http);
+    /// <returns>True when the session is one whose proof is given at the house, or that takes none at all, or the step is done on the app's own page</returns>
+    internal static async ValueTask<bool> AsksAtHouseAsync(HttpContext http) =>
+        await IsRefusedHereAsync(http, closed: false) || IsAtHouse(http) || KcOwnPage.IsElsewhere(http);
 
     private static readonly object Proven = new();
 
@@ -80,6 +85,11 @@ public static class KcFreshSignIn
         if (await IsRefusedHereAsync(http, closed: false))
         {
             return NotFromHere(http);
+        }
+
+        if (KcOwnPage.Refusal(http) is { } elsewhere)
+        {
+            return elsewhere;
         }
 
         if (IsAtHouse(http))
@@ -181,7 +191,7 @@ public static class KcFreshSignIn
 
     private static IResult NotFromHere(HttpContext http) => Refused(http, NotFromHereValue, NotFromHereTitle);
 
-    private static IResult Refused(HttpContext http, string value, string title)
+    internal static IResult Refused(HttpContext http, string value, string title)
     {
         http.Response.Headers[HeaderName] = value;
         return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: title);

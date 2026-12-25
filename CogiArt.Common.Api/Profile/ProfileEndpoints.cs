@@ -45,12 +45,12 @@ public static class ProfileEndpoints
         configure(routes.MapGet(ProfileRoutes.Picture, PictureAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(ProfileRoutes.Name, SaveNameAsync)
+            routes.MapPut(ProfileRoutes.Name, SaveNameAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(ProfileRoutes.MaxNameBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
-            routes.MapPut(ProfileRoutes.Picture, SavePictureAsync)
+            routes.MapPut(ProfileRoutes.Picture, SavePictureAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SharedPictureRules.MaxBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
@@ -59,7 +59,7 @@ public static class ProfileEndpoints
             {
                 await store.SavePictureAsync(null, cancellationToken);
                 return Results.NoContent();
-            }),
+            }).WithWriteKind(KcWriteKind.Ordinary),
             KcEndpointKind.Destructive);
 
         return routes;

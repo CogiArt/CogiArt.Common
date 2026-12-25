@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -38,7 +39,7 @@ public static class OwnerNoticeEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPost(OwnerNoticeRoutes.Seen, SeenAsync)
+            routes.MapPost(OwnerNoticeRoutes.Seen, SeenAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(OwnerNoticeRoutes.MaxSeenBodyBytes)),
             KcEndpointKind.Write);
 

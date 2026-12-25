@@ -2,6 +2,17 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (page that shows several apps)
+
+- **New: `Hosting.FrameOrigins`**, the origins of a page that shows several apps together. They write with the app's cookies; signing in,
+  entries of passwords and codes and everything that needs a fresh sign-in are done on the app's own page: 403 with
+  `X-Kc-Fresh-Sign-In: own-page` (`KcFreshSignIn.OwnPageValue`). For routes of the app: `RequireOwnPage()` or `KcOwnPage.IsElsewhere(http)`.
+  Empty by default, then nothing changes. See the README, "Extra origins".
+- **New: every writing route states its kind**, `[KcWrite(KcWriteKind.Ordinary)]` or `.WithWriteKind(...)` (`Ordinary`, `OwnPage`, `Program`);
+  one without a kind takes nothing from the frame. The routes of the library state theirs. Before an app sets `FrameOrigins` it marks its
+  own routes and adds the two guard tests of the README (`KcWriteKinds.Unclassified`, `KcPipelineSteps.In`).
+- **New: `GET /api/common/frame`** answers `{"writeRules":1}` while `FrameOrigins` is set, so the frame knows the app applies these kinds.
+
 ## Unreleased (restriction of the app's own sessions)
 
 - **An app with `AppLink.SignInOnlyEnabled` has to register an `IAppSessionRestriction`** before `AddCogiArtCommon`, or it does not start:
@@ -21,7 +32,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Fixed: a list line lost its minus when a sentence was cut before the number** (`- Refund incl. VAT. 500 CHF`). `splitSentences` now keeps
   the sign (`-`, `*`, `>`) of a line and its first number in one piece, up to the length limit of a piece; such a line is spoken once it is complete.
 - **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only a clear address is left out now;
-  `/h`, `/kg`, `/settings` (one word after the slash), a colour such as `#ff0000` and `Tel:` with a capital are spoken as written.
+  `/h`, `/kg/d`, `/settings/general` (words after slashes without an id, a query or an anchor), `#no3`, a colour such as `#ff0000`
+  and `Tel:` with a capital are spoken as written.
 
 ## Unreleased (bar dock)
 

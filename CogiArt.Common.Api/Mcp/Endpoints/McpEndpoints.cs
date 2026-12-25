@@ -4,6 +4,7 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Mcp.Auth;
 using CogiArt.Common.Api.Mcp.Tokens;
 using Microsoft.AspNetCore.Authorization;
@@ -67,9 +68,10 @@ public static class McpEndpoints
             (HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
                 CreateAsync(request, service, json, librarySessions, cancellationToken));
         Owner(create.ProvenAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
-        Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
+        Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
+            .WithWriteKind(KcWriteKind.Program)
             .WithMetadata(new McpEndpointMetadata())
             .WithMetadata(new AuthorizeAttribute(KcMcpAuthentication.PolicyName) { AuthenticationSchemes = KcMcpAuthentication.SchemeName })
             .Add(builder =>
@@ -77,7 +79,7 @@ public static class McpEndpoints
                 var inner = builder.RequestDelegate ?? throw new InvalidOperationException(KcMcpOptions.AreaNotEnabledMessage);
                 builder.RequestDelegate = context => McpRouteGate.InvokeAsync(context, inner);
             });
-        endpoints.Map(mcp.Route, McpRouteGate.RefuseOtherMethods).WithOrder(OtherMethodsOrder).AllowAnonymous();
+        endpoints.Map(mcp.Route, McpRouteGate.RefuseOtherMethods).WithWriteKind(KcWriteKind.Program).WithOrder(OtherMethodsOrder).AllowAnonymous();
         return endpoints;
     }
 

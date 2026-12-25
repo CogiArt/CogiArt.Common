@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -47,6 +48,10 @@ public class OwnerNoticesAreaTests
         _client.Dispose();
         await _app.DisposeAsync();
     }
+
+    [Test]
+    public void Every_writing_route_states_its_kind() =>
+        KcWriteKinds.Unclassified(_app.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
 
     [Test]
     public async Task A_notice_the_library_tells_is_shown_until_it_was_seen()

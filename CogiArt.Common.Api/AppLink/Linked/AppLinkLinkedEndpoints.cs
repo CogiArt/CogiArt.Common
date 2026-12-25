@@ -88,13 +88,13 @@ public static class AppLinkLinkedEndpoints
         confirmHost.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(confirmHost, freshSignIn);
 
-        var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync);
+        var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync).WithWriteKind(KcWriteKind.Ordinary);
         configure(answerDefault, KcEndpointKind.Write);
         answerDefault.AddEndpointFilter<ProviderSettingsLockFilter>();
 
         configure(
             routes.MapPost(AppLinkRoutes.SourceRefresh, (AppLinkLinkedService service, CancellationToken cancellationToken) =>
-                service.RefreshAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
+                service.RefreshAsync(cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(

@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -36,20 +37,22 @@ public static class AuthEndpoints
 
         var flood = endpoints.ServiceProvider.GetRequiredService<KcAuthFloodGate>();
         Anonymous(endpoints.MapGet(AuthRoutes.State, SessionStateEndpoint.HandleAsync), KcAuthEndpointKind.AnonymousRead, configure);
-        Anonymous(endpoints.MapPost(AuthRoutes.SetupCode, SetupEndpoints.CheckCodeAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
-        Anonymous(endpoints.MapPost(AuthRoutes.Setup, SetupEndpoints.SetUpAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
-        Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
-        Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync), KcAuthEndpointKind.AnonymousWrite, configure);
+        Anonymous(endpoints.MapPost(AuthRoutes.SetupCode, SetupEndpoints.CheckCodeAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
+        Anonymous(endpoints.MapPost(AuthRoutes.Setup, SetupEndpoints.SetUpAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
+        Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
+        Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync).WithWriteKind(KcWriteKind.Ordinary), KcAuthEndpointKind.AnonymousWrite, configure);
         // Filters run in the order they are added: this one must come before the proof is checked.
         Owner(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)
             .RefusedAtHouse()
+            .RequireOwnPage()
             .AddEndpointFilter(OwnerAccountEndpoints.RefuseBeforeProofAsync)
             .RequireFreshOwnerSignIn();
         Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
-        Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
         Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
         Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)
-            .RefusedAtHouse();
+            .RefusedAtHouse()
+            .RequireOwnPage();
         Fresh(endpoints.MapPost(AuthRoutes.TotpEnrolment, SecondFactorEndpoints.StartEnrolmentAsync), auth.SchemeName, configure, flood)
             .WithMetadata(KcOwnProofPasswordAloneMetadata.Instance);
         Fresh(endpoints.MapPost(AuthRoutes.Totp, SecondFactorEndpoints.ConfirmEnrolmentAsync), auth.SchemeName, configure, flood)

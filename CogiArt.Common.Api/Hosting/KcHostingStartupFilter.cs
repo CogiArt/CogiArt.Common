@@ -114,6 +114,11 @@ public sealed class KcHostingStartupFilter(IOptions<CogiArtCommonOptions> option
             }
         }
 
+        if (hosting.FrameOrigins is { Count: > 0 })
+        {
+            KcFrameSignal.Use(app);
+        }
+
         next(app);
     };
 

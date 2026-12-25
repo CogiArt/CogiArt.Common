@@ -28,6 +28,7 @@
     "paths": {
       "@cogiart/common/*": ["../../CogiArt.Common.Ui/src/*"],
       "@angular/core": ["./node_modules/@angular/core/types/core"],
+      "@angular/platform-browser": ["./node_modules/@angular/platform-browser/types/platform-browser"],
       "@angular/common": ["./node_modules/@angular/common/types/common"],
       "@angular/core/rxjs-interop": ["./node_modules/@angular/core/types/rxjs-interop"],
       "@fortawesome/angular-fontawesome": ["./node_modules/@fortawesome/angular-fontawesome/types/angular-fontawesome"],

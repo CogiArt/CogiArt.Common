@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Mcp.Endpoints;
 using CogiArt.Common.Api.Preferences;
@@ -94,6 +95,14 @@ public class RecoveryRestrictionRouteGuardTests
         using var app = BuildApp();
 
         KcRecoveryRestriction.Ungated(Endpoints(app), KcAuthOptions.DefaultSchemeName).ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Every_writing_route_states_its_kind()
+    {
+        using var app = BuildApp();
+
+        KcWriteKinds.Unclassified(Endpoints(app)).ShouldBeEmpty();
     }
 
     [Test]
