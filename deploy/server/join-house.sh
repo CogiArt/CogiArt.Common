@@ -71,7 +71,7 @@ refuse_own() {
   fi
   say "$APP has an owner with a password of their own; $1. This command joins an app without an owner. Moving an owner's sign-in to the house is another step."
   [[ "$setting" != on ]] || ((gives_back)) || say "$APP is closed by $HOUSE_SIGN_IN_SETTING, for example after a restore of a backup from before the house: $APP-way-back removes that owner and opens the setup, then this command can run."
-  say "When $HOUSE_APP has an account and is to take the place of that password: $APP-join-house --replace-own-sign-in. Then only $HOUSE_APP signs in, and the password, authenticator and recovery codes of $APP go with the first sign-in from there. $what_stays"
+  say "When $HOUSE_APP has an account and is to take the place of that password: $APP-join-house --replace-own-sign-in. Then only $HOUSE_APP signs in. The password, authenticator and recovery codes of $APP no longer count; a release that knows this removes them with the first sign-in from there. $what_stays"
   exit 3
 }
 # Only the plain word counts that the house has an account of its own; no answer is a no. The dry run of the reset changes nothing.
@@ -80,7 +80,10 @@ refuse_without_account() {
   answer="$(owner_of "$HOUSE_APP" --reset-owner 2>/dev/null)" || answer=""
   case "$(value_of "$answer" owner)" in
     own) return 0 ;;
-    none) say "$HOUSE_APP has no account yet; $1. The app that was set up first sets the password for all apps, so the password of $APP must not go now: nobody could sign in. Set up $HOUSE_APP first, then run this again." ;;
+    none)
+      say "$HOUSE_APP has no account yet; $1. The app that was set up first sets the password for all apps, so the password of $APP must not go now: nobody could sign in. Set up $HOUSE_APP first, then run this again."
+      ! release_has owner-handover || say "Or $HOUSE_APP takes over the password of $APP: $APP-move-sign-in --check says what that needs."
+      ;;
     *) say "$HOUSE_APP does not say that it has an account of its own; $1. Without one there nobody could sign in to $APP." ;;
   esac
   exit 3
@@ -260,4 +263,4 @@ read_state || closed "$APP cannot tell its state after the pairing."
 trap - EXIT
 rm -f -- "$JOIN_MARK"
 say_ready
-((!had_password)) || echo "The password, authenticator and recovery codes of $APP go with the first sign-in from $HOUSE_APP. $what_stays"
+((!had_password)) || echo "The password, authenticator and recovery codes of $APP no longer count from now on; a release that knows this removes them with the first sign-in from $HOUSE_APP. $what_stays"

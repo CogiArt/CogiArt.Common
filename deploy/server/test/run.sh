@@ -619,6 +619,17 @@ status=0; join --replace-own-sign-in || status=$?
 expect "$status" 3 "a house that does not say that it has an account of its own"
 grep -q 'does not say that it has an account' "$out/join.log" || fail "refused for another reason"
 sql kcalpha "DELETE FROM app_owner"
+# Another way in is named only when the installed release has it.
+join --replace-own-sign-in || true
+grep -q 'kcbeta-move-sign-in --check' "$out/join.log" || fail "root is not told of the move"
+words=/opt/kcbeta/current/deploy/app.conf
+cp -p "$words" "$out/words.aside"
+sed -i 's/ owner-handover//' "$words"
+status=0; join --replace-own-sign-in || status=$?
+expect "$status" 3 "a house without an account, a release without the move"
+grep -q 'has no account yet' "$out/join.log" || fail "refused for another reason"
+! grep -q 'move-sign-in' "$out/join.log" || fail "a command the release does not have is named"
+cp -p "$out/words.aside" "$words"
 expect "$(beta_owner)" own "the owner after the refusals"
 sql kcbeta "DELETE FROM app_owner"
 systemctl stop kcalpha
@@ -775,7 +786,7 @@ expect "$(beta_owner)" house "the owner after joining"
 expect "$(paired_apps)" 1 "one link at the house"
 at_house || fail "the setting is off after joining"
 expect "$(web kcbeta /health)" 200 "the joined app"
-grep -q 'go with the first sign-in from kcalpha' "$out/join.log" || fail "root is not told when the password goes"
+grep -q 'no longer count from now on' "$out/join.log" || fail "root is not told that the password no longer counts"
 joined "the same words on a joined app" --replace-own-sign-in
 grep -q 'Already joined' "$out/join.log" || fail "a joined app was joined again"
 systemctl reset-failed kcbeta 2>/dev/null || true
@@ -833,6 +844,23 @@ expect "$(beta_owner)" none "the owner after the way back"
 expect "$(beta_link)" none "the link after the way back"
 joined "after a way back"
 expect "$(beta_owner)" house "the owner after joining again"
+
+step "a joined app changes to a release that lists way-back, and back, and the setting stays"
+before="$(readlink -f /opt/kcbeta/current)"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || rm -f "$out/previous.aside"
+RELEASE_WORDS="pairing way-back" release kcbeta knows "$v2"
+kcbeta-install-release "$out/kcbeta-knows.tar.gz" "$(cat "$out/kcbeta-knows.sum")" > "$out/knows.log" 2>&1 \
+  || { cat "$out/knows.log" >&2; fail "an install on a joined app"; }
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-knows "the release after the install"
+at_house || fail "the install turned the setting off"
+kcbeta-install-release --rollback > "$out/knows.log" 2>&1 || { cat "$out/knows.log" >&2; fail "the rollback of a joined app"; }
+expect "$(readlink -f /opt/kcbeta/current)" "$before" "the release after the rollback"
+at_house || fail "the rollback turned the setting off"
+expect "$(beta_owner)" house "the owner after the rollback"
+expect "$(web kcbeta /health)" 200 "the app after the rollback"
+rm -r /opt/kcbeta/releases/kcbeta-knows
+rm -f /opt/kcbeta/previous
+[[ ! -e "$out/previous.aside" ]] || cp -p "$out/previous.aside" /opt/kcbeta/previous
 systemctl reset-failed kcbeta 2>/dev/null || true
 kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
 env_drop kcbeta House__SignIn
