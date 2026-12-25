@@ -4,6 +4,15 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **First visit in plain words.** An app's specs that read the old texts have to follow. No route and no step changed.
+  - Sign-in card: a fixed hint below the form about a lost phone or a forgotten password (`auth.sign-in.help`); a wrong answer
+    names the password alone only where there is no second step (`auth.error.wrong-password`, also in the step-up form).
+  - The warning about a lost phone stands below the code field at the set-up of the authenticator app.
+  - No text names an installer any more; the confirmation at the house says that it lasts 15 minutes and its buttons say what they do.
+  - Connected apps: the hint of a new code says where it goes in the other app; a line explains the shared sign-in
+    (`app-link.clients.sign-in-hint`).
+  - AI: the warning about a missing model gives the steps in one order: provider, key, default model.
+
 - **Settings cards in words for people without technical knowledge**; what was shown before is folded under "Details". An app's specs
   that read the old places or texts have to follow:
   - Connected apps: permissions in words (unknown values as reported), counts of approved, new, changed, vanished and unusable tools;

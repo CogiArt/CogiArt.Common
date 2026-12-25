@@ -98,6 +98,7 @@ describe('KcAppLinkClientsCardComponent', () => {
     http.expectOne(SIGN_IN_URL).flush({ allowed: false });
     await settle(fixture);
     expect(byId('kc-app-link-rights-note')).not.toBeNull();
+    expect(byId('kc-app-link-sign-in-hint')).not.toBeNull();
 
     await click(byId('kc-app-link-sign-in'));
     await click(byId('kc-app-link-create'));

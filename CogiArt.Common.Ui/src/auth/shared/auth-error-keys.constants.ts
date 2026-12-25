@@ -7,6 +7,7 @@ import { RECOVERY_RESTRICTED_ERROR_KEY } from '../../core';
  */
 export const AuthErrorKeys = {
   WRONG: 'auth.error.wrong',
+  WRONG_PASSWORD: 'auth.error.wrong-password',
   CODE_REQUIRED: 'auth.error.code-required',
   CODE_WRONG: 'auth.error.code-wrong',
   TOO_MANY: 'auth.error.too-many',

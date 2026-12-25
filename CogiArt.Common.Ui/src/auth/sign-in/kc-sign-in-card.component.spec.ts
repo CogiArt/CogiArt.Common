@@ -143,6 +143,41 @@ describe('KcSignInCardComponent', () => {
     withRecoveryCode.flush(null, { status: 401, statusText: 'Unauthorized' });
   });
 
+  it('names the password alone only where there is no second step', async () => {
+    await create();
+    await type('kc-sign-in-password', PASSWORD);
+    await submit();
+    http.expectOne(LOGIN_URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#kc-sign-in-error'))).toBe('The sign-in did not work. Check your password.');
+  });
+
+  it('does not say what was wrong where there is a second step', async () => {
+    await create(true);
+    await type('kc-sign-in-password', PASSWORD);
+    await type('kc-sign-in-code', '123456');
+    await submit();
+    http.expectOne(LOGIN_URL).flush(null, { status: 401, statusText: 'Unauthorized' });
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('#kc-sign-in-error'))).toBe('The sign-in did not work. Check the password and the code.');
+  });
+
+  it('shows the same hint about a lost phone or password with and without a second step', async () => {
+    const seen: string[] = [];
+    for (const secondFactor of [false, true]) {
+      await create(secondFactor);
+      seen.push(textOf(host.querySelector('#kc-sign-in-help')));
+      http.verify();
+      TestBed.resetTestingModule();
+    }
+    await create();
+
+    expect(seen[0]).toContain('recovery code');
+    expect(seen[1]).toBe(seen[0]);
+  });
+
   it('shows the code field at once for an owner with an authenticator and tells the wait of a lock', async () => {
     await create(true);
     expect(field('kc-sign-in-code')).not.toBeNull();

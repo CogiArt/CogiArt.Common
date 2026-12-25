@@ -1,0 +1,49 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * Guard for the texts a new person reads first: every language names what really exists and says what happens next.
+ */
+import appLinkDe from '../../app-link/i18n/de.json';
+import appLinkEn from '../../app-link/i18n/en.json';
+import appLinkFr from '../../app-link/i18n/fr.json';
+import appLinkIt from '../../app-link/i18n/it.json';
+import { KC_APP_LINK_CODE_HINT_NAMES } from '../../testing/first-visit-texts.testing';
+import de from '../i18n/de.json';
+import en from '../i18n/en.json';
+import fr from '../i18n/fr.json';
+import it_ from '../i18n/it.json';
+
+const AUTH: Record<string, Record<string, string>> = { de, en, fr, it: it_ };
+const APP_LINK: Record<string, Record<string, string>> = { de: appLinkDe, en: appLinkEn, fr: appLinkFr, it: appLinkIt };
+const INSTALLER = /Installationsprogramm|installer|programme d.installation|programma di installazione/i;
+const FRESH_MINUTES = '15';
+
+describe('texts of the first visit', () => {
+  it('names no installer', () => {
+    for (const [language, texts] of Object.entries(AUTH)) {
+      expect(Object.keys(texts).filter((key) => INSTALLER.test(texts[key])), language).toEqual([]);
+    }
+  });
+
+  it('says how long a confirmation at the source lasts', () => {
+    for (const [language, texts] of Object.entries(AUTH)) expect(texts['auth.house.proof.text'], language).toContain(FRESH_MINUTES);
+  });
+
+  it('says where the code goes with the titles the other app shows', () => {
+    for (const [language, texts] of Object.entries(APP_LINK)) {
+      const hint = texts['app-link.clients.code-hint'];
+      for (const key of KC_APP_LINK_CODE_HINT_NAMES) expect(hint, `${language} ${key}`).toContain(texts[key]);
+      expect(hint, language).toContain('{{time}}');
+    }
+  });
+
+  it('names the button that marks a notice as read in the advice of a new connection', () => {
+    for (const [language, texts] of Object.entries(AUTH)) {
+      expect(texts['auth.notices.connected-to-house-act'], language).toContain(texts['auth.notices.seen']);
+    }
+  });
+
+  it('writes German without the sharp s', () => {
+    expect([...Object.values(de), ...Object.values(appLinkDe)].filter((text) => text.includes('ß'))).toEqual([]);
+  });
+});

@@ -62,7 +62,7 @@ export class KcStepUpFormComponent {
       )
       .subscribe({
         next: () => this.confirmed.emit(),
-        error: (error: unknown) => this.error.set(authErrorText(authFailure(error))),
+        error: (error: unknown) => this.error.set(authErrorText(authFailure(error), this.needsCode())),
       });
   }
 }

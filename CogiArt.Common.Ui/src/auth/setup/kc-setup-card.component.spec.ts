@@ -121,6 +121,17 @@ describe('KcSetupCardComponent', () => {
   });
 
 
+  it('warns of a lost phone below the code of the authenticator app', async () => {
+    await create(SERVER_SETUP);
+    await type('kc-setup-code', 'CODE');
+    await click('kc-setup-start-authenticator');
+    http.expectOne(AUTHENTICATOR_URL).flush({ ...ENROLMENT, ownProof: true });
+    await settle(fixture);
+
+    const code = field('kc-setup-totp');
+    expect(code.compareDocumentPosition(host.querySelector('#kc-setup-lost-phone') as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   describe('unsaved input', () => {
     const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
     const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();

@@ -61,9 +61,6 @@
           <h4 class="step-title" id="kc-setup-authenticator-title">{{ 'auth.setup.authenticator-title' | translate }}</h4>
           <p class="note" id="kc-setup-authenticator-hint">{{ 'auth.setup.authenticator-hint' | translate }}</p>
           @if (enrolment(); as started) {
-            @if (started.ownProof) {
-              <p class="note" id="kc-setup-lost-phone">{{ 'auth.totp.lost-phone' | translate }}</p>
-            }
             <kc-qr-code class="qr" [data]="started.otpAuthUri" />
             <p class="note">{{ 'auth.totp.secret-hint' | translate }}</p>
             <code class="secret" id="kc-setup-secret">{{ started.secret }}</code>
@@ -81,6 +78,9 @@
                 (input)="code.set(inputValue($event))"
               />
             </div>
+            @if (started.ownProof) {
+              <p class="note" id="kc-setup-lost-phone">{{ 'auth.totp.lost-phone' | translate }}</p>
+            }
           } @else {
             <button type="button" class="btn btn-secondary start-btn" id="kc-setup-start-authenticator" [disabled]="busy()" (click)="startAuthenticator()">
               {{ 'auth.setup.start-authenticator' | translate }}
