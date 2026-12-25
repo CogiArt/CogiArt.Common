@@ -30,7 +30,7 @@ import { kcHouseReturnOf } from './kc-house-return.helper';
 import { KcHouseReturn } from './kc-house-return.type';
 import { KcHouseStart } from './kc-house-start.interface';
 import { kcHouseStartAddress } from './kc-house-start-address.helper';
-import { forgetKcHouseWanted, kcHouseReturnQuery, takeKcHouseWanted } from './kc-house-wanted-page.helper';
+import { forgetKcHouseWanted, takeKcHouseWanted } from './kc-house-wanted-page.helper';
 
 const YES_WAIT_MS = 3000;
 
@@ -189,12 +189,15 @@ export class KcHouseReturnComponent implements OnInit {
       });
   }
 
-  /** The sign-in belongs to the host name the house knows, and the kept page to this one: it moves along in the address. */
+  /**
+   * The sign-in belongs to the host name the house knows, and the kept page to this one: the browser opens that page there,
+   * and the app names it as the return target itself.
+   */
   private signInAtHouse(): void {
     const location = this.view?.location;
     const known = parseKcHouseOrigin(this.returnOrigin);
     if (location !== undefined && known !== null && location.origin !== known) {
-      location.replace(`${known}/${kcHouseReturnQuery(takeKcHouseWanted())}`);
+      location.replace(`${known}${takeKcHouseWanted()}`);
       return;
     }
     this.leave(this.data.start(), 'again', null);

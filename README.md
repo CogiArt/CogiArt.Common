@@ -2662,7 +2662,9 @@ differs from `false`) is unchanged, otherwise it is `Changed` and runs no more; 
 or `Allowed` accepts exactly the fingerprint the owner looked at (409 `ToolChangedMeanwhile` otherwise); `Allowed` (runs without a
 question) only for a tool whose hints say it only reads and destroys nothing. The catalogue serves the **accepted** snapshot, never the
 live text. When the server name seen at a check differs from the one the tools were accepted under, every tool is off
-(`serverChanged`) until the owner accepts again.
+(`serverChanged`) until the owner accepts again. After the owner accepts a different server, or changes the address by hand, all
+tools count as new again: what was accepted and chosen before is forgotten (with a different server, the tool just accepted is the
+exception).
 
 **Reaching outside.** Each connection carries the owner's switch "can pass things on" (`reachesOutside`): the other app can send
 content to the internet or to other people. It is on for every new and every existing connection (a row without a value counts as on),
@@ -2817,7 +2819,8 @@ changed tool and the choice Off/Confirm/Allowed (Allowed only for read-only tool
 that connection and asks what may be done; for a known app a button sets Allowed, one request per tool, for the new tools the app's own
 reading list names (`KcMcpClientAppPartner.AllowedTools`; the API says so per tool as `onReadingList`), and names them above itself. An
 app is known when its server gives the partner's name and the connection was made by pairing or leads to this computer. A changed tool,
-one the owner set to Off or ask, and every tool while another server answers stay out of the button. `<kc-mcp-client-audit-card />`: the audit, paged,
+one the owner set to Off or ask, and every tool while another server answers stay out of the button. Each tool is looked at again
+before it is sent, also when the request is repeated after a fresh sign-in. `<kc-mcp-client-audit-card />`: the audit, paged,
 filter by connection; an `OutcomeUnknown` row shows "Result unknown: may have been carried out" and below it the notice naming the
 connection (`MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY` = `mcp-client.call.outcome-unknown`, parameter `MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM`
 = `app`; an app's chat can show the same notice). The app brings `MCP_CLIENT_REQUIRED_APP_KEYS`; optional `mcp-client.app.connection-hint`.

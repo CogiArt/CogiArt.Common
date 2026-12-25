@@ -19,7 +19,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   their names are shown before the click. An app counts as known when its server gives the partner's name and the connection was made by
   pairing or leads to this computer; every other connection is allowed tool by tool. A changed tool, a tool the owner has already set and
   every tool while another server answers stay out of the button. The tool list of the API carries the new field `onReadingList`. Apps:
-  nothing to do; specs that add a connection must answer the tool request that follows. No migration.
+  nothing to do; specs that add a connection must answer the tool request that follows. Each tool is looked at again before it is sent,
+  also when the request is repeated after a fresh sign-in. No migration.
+- **All tools count as new again** after the owner accepts a different server, or changes the address by hand: what was accepted and
+  chosen before is forgotten (with a different server, the tool just accepted is the exception). Apps: nothing to do.
 - **No question to the owner when the other app is not there.** Before a call is put to the owner because the tool is set to ask, a short
   check (3 seconds) asks whether the other app answers. If it is not reached or answers with a server error, the call ends as
   `Unreachable` and nothing waits; if it is only slow, the owner is asked. A call that waits because the conversation holds content from
@@ -32,7 +35,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **The return page of a house sign-in that is no longer valid offers to sign in again.** In a plain browser `from-house` has a
   button "Sign in again" beside the way back. While the app's session lives, the click starts a new proof at the house, and the
   waiting dialog is left with its button "Already confirmed"; without a session it starts the sign-in at the house and the owner
-  lands on the page wanted before. Nothing starts without the click. Specs of an app that expect only the way back there need the
+  lands on the page wanted before, also where the app is open under another host name than the one the house knows: the click then
+  opens that page under the known name. Nothing starts without the click. Specs of an app that expect only the way back there need the
   button too. Nothing else to do for apps.
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
   `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
