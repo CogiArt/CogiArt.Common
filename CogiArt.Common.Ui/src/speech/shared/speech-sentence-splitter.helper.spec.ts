@@ -93,6 +93,12 @@ describe('splitSentences', () => {
       expect(splitSentences(`Die Abrechnung:\n${line}\nDanke`, true).sentences.find((piece) => piece.includes('MwSt.'))).toContain('500 CHF');
     });
 
+    it('does not take a number in the address of a link for the number of the line', () => {
+      const line = '- [Rückerstattung](https://example.com/a2) inkl. MwSt. 500 CHF';
+
+      expect(splitSentences(line, true).sentences).toEqual([line]);
+    });
+
     it('waits for the end of the line while the text still arrives', () => {
       const whole = '- Rückerstattung inkl. MwSt. 500 CHF und mehr. Dann kommt noch ein Satz.\nEnde';
       let buffer = '';

@@ -119,7 +119,7 @@ public class SpeechSynthesisServiceTests
     {
         Store(SpeechEngine.LocalStt);
 
-        await SynthesizeAsync("**Wichtig:** NAME-0001 schrieb [hier](/x).");
+        await SynthesizeAsync("**Wichtig:** NAME-0001 schrieb [hier](/x/1).");
 
         await _client.Received(1).SynthesizeAsync(
             Address, $"Wichtig: {FakeSpokenTextFilter.LongWithheld} schrieb hier.", Voice, Language, Arg.Any<CancellationToken>());

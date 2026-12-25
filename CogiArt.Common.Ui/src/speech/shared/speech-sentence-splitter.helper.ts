@@ -28,6 +28,8 @@ const WHITE_SPACE = /\s/;
 const DIGIT = /\d/;
 const SIGNED_LINE = /^\s*(?:>|[-*]\s)/;
 const NUMBER_OR_CURRENCY = /[\p{N}\p{Sc}]/u;
+/** What may be the address of a link: it is perhaps not spoken, so a number in it does not count. */
+const LINK_ADDRESS = /\]\([^)\s]*\)/g;
 const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g;
 const PREFIX_SEPARATOR = '|';
 
@@ -56,7 +58,7 @@ const isBlank = (value: string): boolean => value.trim() === '';
 const partsSignFromNumber = (buffer: string, start: number, end: number, final: boolean): boolean | null => {
   const head = buffer.slice(start, end);
   const line = head.slice(head.lastIndexOf(NEW_LINE) + 1);
-  if (!SIGNED_LINE.test(line) || NUMBER_OR_CURRENCY.test(line)) return false;
+  if (!SIGNED_LINE.test(line) || NUMBER_OR_CURRENCY.test(line.replace(LINK_ADDRESS, ''))) return false;
   const limit = start + SpeechOutput.MAX_SENTENCE_CHARS;
   const [rest, ...further] = buffer.slice(end, limit).split(NEW_LINE);
   if (NUMBER_OR_CURRENCY.test(rest)) return true;

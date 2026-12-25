@@ -22,7 +22,7 @@ public static partial class TtsTextSanitizer
 
     private const string AddressRest = @"[^)\s\[]*";
 
-    private const string LinkAddress = @"\((?:(?i:[a-z][a-z0-9+.-]*://|(?:mailto|tel):|www\.)|\.{1,2}/|/[a-z]|#[a-z][a-z0-9_-]|\?[a-z][a-z0-9_-]*=|"
+    private const string LinkAddress = @"\((?:(?i:[a-z][a-z0-9+.-]*://|www\.)|(?:mailto|tel):|\.{1,2}/|/[a-z][a-z0-9_-]*[/?#]|#(?![0-9a-f]{3,8}\))[a-z][a-z0-9_-]|\?[a-z][a-z0-9_-]*=|"
         + AddressRest + @"\.(?i:png|jpe?g|gif|webp|svg|pdf|html?|md)(?=[)?#]))" + AddressRest + @"\)";
 
     /// <param name="text">The raw markdown text of the answer</param>
