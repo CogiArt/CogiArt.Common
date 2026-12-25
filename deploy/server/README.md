@@ -5,8 +5,8 @@ An app brings only its configuration file and an example of its settings; every 
 from `APP`. Apps on one server do not share a database, a user, a socket or a settings file.
 
 The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs stand-in apps on a throwaway machine, upgrades,
-installs broken releases, fails backups and restores on purpose, connects one of them to the other, and gives two of them client keys of a
-stand-in speech service. It has not been run with a real app, a real speech service or on a real server.
+installs broken releases, fails backups and restores on purpose, connects one of them to the other, and gives three of them, one with an
+underscore in its name, client keys of a stand-in speech service. It has not been run with a real app, a real speech service or on a real server.
 
 ## What an app brings
 
@@ -66,7 +66,8 @@ RETENTION_DAYS=14
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
 - `SPEECH_APP`: the app of this server that brings the speech service, for example `SPEECH_APP=auditus`. Setup then adds `<app>-speech`.
-  See "The speech service of another app".
+  `APP` may hold underscores then; without them it must be a lower-case letter, then letters or digits. See "The speech service of
+  another app".
 - Set the keys for connections only with a release of the app that has the commands `--app-token` and `--app-connection`: a restore
   calls them and keeps the app closed when they fail.
 - `SAME_MACHINE_SWITCH`, on the app it connects to: the name of its setting that lets programs of this server in, for example
@@ -353,7 +354,8 @@ What it does, each step only when needed:
 
 1. writes a new key as `Speech__ApiKey` into `/etc/notes/notes.env` (owner and mode as before);
 2. writes `notes <SHA-256 of the key>` into `/etc/auditus/stt-clients/clients` (`root:auditus-stt` 0640, folder 0750). The whole file is
-   checked and changes place in one move, because one bad line shuts out every app;
+   checked and changes place in one move, because one bad line shuts out every app. The service takes letters and digits only, so an
+   app `my_notes` is `mynotes` there, and only there;
 3. names that file to the service by the drop-in `/etc/systemd/system/auditus-stt.service.d/clients.conf` and restarts `auditus-stt`. That
    happens for the first app only and ends a dictation that runs at that moment; `auditus` itself is not restarted;
 4. asks the service with the key (200), with a wrong one (401), and whether the key opens more than a client's routes (it must not);
@@ -368,7 +370,11 @@ What it does, each step only when needed:
   client file, or on a new server with the old settings file, run the command again for every app. Restores, rollbacks and new
   releases touch neither the settings file nor the client file, so key and hash stay together.
 - It holds the locks of both apps, in the order of their names.
+- Two apps set up on the server whose names differ in underscores only (`my_notes` and `mynotes`) would be one app to the service. The
+  command refuses both, whether the other one uses the service or not, and changes nothing. `--remove` still works; it takes the line out
+  only when it is the one of the key in the app's own settings file, else it says so and leaves it.
 - With a client key an app lists models, transcribes and speaks. It cannot install a model: that is done in `auditus` only.
+- The app has to start with an empty `Speech__LocalSttUrl`: that is what `--remove` leaves.
 - `--remove` empties the address, takes the key out, restarts `notes`, then takes its line out of the client file; the service refuses the key
   about a second later. The drop-in stays. An address that names another service is left alone.
 - When the service is down later, only dictation and voice of `notes` are; `notes` stays healthy. After a rollback of `auditus` to a

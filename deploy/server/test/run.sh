@@ -2241,9 +2241,9 @@ step "an app gets a key of its own, and a second one another"
 service_says() { # <key> [<method> <path>]
   printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -s --max-time 5 -o /dev/null -w '%{http_code}' -K - -X "${2:-GET}" "http://127.0.0.1:5095${3:-/v1/models}"
 }
-app_hears() { curl -s --max-time 10 --unix-socket "/run/$1/api.sock" -H 'X-Forwarded-Proto: https' "http://$1.local/speech"; }
+app_hears() { curl -s --max-time 10 --unix-socket "/run/$1/api.sock" -H 'X-Forwarded-Proto: https' "http://${1//_/-}.local/speech"; }
 clients=/etc/kcspeech/stt-clients/clients
-line_of() { sed -n "s/^$1 //p" "$clients" 2>/dev/null || true; }
+line_of() { sed -n "s/^${1//_/} //p" "$clients" 2>/dev/null || true; }
 fits() { # <app> <when>
   [[ "$(key_of "$1")" =~ ^[0-9a-f]{64}$ ]] || fail "$2: $1 has no key"
   expect "$(line_of "$1")" "$(printf '%s' "$(key_of "$1")" | sha256sum | cut -d' ' -f1)" "$2: the hash of the key of $1"
@@ -2274,6 +2274,57 @@ fits kctalk "the second app"
 fits kcvoice "beside the second app"
 [[ "$(key_of kcvoice)" != "$(key_of kctalk)" ]] || fail "both apps have the same key"
 expect "$(starts kcspeech-stt)" "$began" "the service is restarted for the second app"
+
+step "an app with underscores in its name is known without them, and two that come out alike are refused"
+sed "s/@NAME@/kc_big_talk/" "$here/kcvoice.conf" > "$out/voice/app.conf"
+bash "$scripts/setup.sh" "$out/voice/app.conf" kc-big-talk.local > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "setup of an app with underscores"; }
+timers_rest kc_big_talk
+release kc_big_talk v1 "$v1"
+ship kc_big_talk v1 > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the release of an app with underscores"; }
+# all_speech: everything a run may change, of every app.
+all_speech() { echo "$(speech_files) $(sha256sum < /etc/kc_big_talk/kc_big_talk.env) $(starts kcvoice) $(starts kctalk) $(starts kc_big_talk) $(starts kcspeech-stt)"; }
+lines_before="$(grep -v '^#' "$clients")"
+speaks kc_big_talk "an app with underscores"
+fits kc_big_talk "an app with underscores"
+expect "$(grep -v '^#' "$clients" | grep -v '^kcbigtalk ')" "$lines_before" "the lines of the other apps"
+fits kcvoice "beside an app with underscores"
+fits kctalk "beside an app with underscores"
+before="$(all_speech)"
+speaks kc_big_talk "another run of an app with underscores"
+expect "$(all_speech)" "$before" "another run of an app with underscores"
+# A copy of its folder is no app of the server; one that is set up counts, also when it does not use the service.
+mkdir /etc/kcbigtalk.copy
+echo APP=kcbigtalk > /etc/kcbigtalk.copy/server.conf
+speaks kc_big_talk "a run beside a copy of another app's folder"
+mkdir /etc/kcbigtalk
+echo APP=kcbigtalk > /etc/kcbigtalk/server.conf
+for check in "" --check; do
+  before="$(all_speech)"
+  ! speech kc_big_talk $check || fail "two apps of one name at the service were accepted ($check)"
+  grep -q 'would know kc_big_talk and kcbigtalk by the same name, kcbigtalk; nothing was changed' "$out/speech.log" || { cat "$out/speech.log" >&2; fail "one name for two apps: refused for another reason"; }
+  expect "$(all_speech)" "$before" "one name for two apps: something changed"
+done
+# The line of the other app: this one's end leaves it.
+own_line="$(line_of kc_big_talk)"
+other_line="$(printf 'the key of the other app' | sha256sum | cut -d' ' -f1)"
+sed -i "s/^kcbigtalk .*/kcbigtalk $other_line/" "$clients"
+sums="$(sha256sum "$clients")"
+speech kc_big_talk --remove || { cat "$out/speech.log" >&2; fail "the end of an app beside one of the same name"; }
+expect "$(sha256sum "$clients")" "$sums" "the client file with the line of the other app"
+grep -q 'may be the one of kcbigtalk and stays' "$out/speech.log" || fail "nobody is told that the line stays"
+expect "$(key_of kc_big_talk) $(app_hears kc_big_talk)" " none" "key and access of the app that ended"
+# Its own line goes, also beside an app of the same name.
+rm /etc/kcbigtalk/server.conf
+speaks kc_big_talk "the app with underscores once more"
+fits kc_big_talk "once more"
+[[ "$(line_of kc_big_talk)" != "$own_line" ]] || fail "the key that ended came back"
+echo APP=kcbigtalk > /etc/kcbigtalk/server.conf
+old_key="$(key_of kc_big_talk)"
+speech kc_big_talk --remove || { cat "$out/speech.log" >&2; fail "the end of its own line beside an app of the same name"; }
+expect "$(line_of kc_big_talk) $(service_says "$old_key")" " 401" "line and key after the end"
+expect "$(grep -v '^#' "$clients")" "$lines_before" "the lines of the other apps after the end"
+rm /etc/kcbigtalk/server.conf /etc/kcbigtalk.copy/server.conf
+systemctl stop kc_big_talk
 
 step "a broken client file and a key that is not the app's own are repaired"
 kept_key="$(key_of kcvoice)"
@@ -2425,6 +2476,11 @@ done
 for line in SPEECH_APP=kcvoice SPEECH_APP=Kc-speech; do
   { grep -v '^SPEECH_APP=' /etc/kcvoice/server.conf; echo "$line"; } > "$out/voice/app.conf"
   ! bash "$scripts/setup.sh" "$out/voice/app.conf" kcvoice.local --check > "$out/voice.log" 2>&1 || fail "accepted: $line"
+done
+for name in k_ k__; do
+  sed "s/^APP=.*/APP=$name/" /etc/kcvoice/server.conf > "$out/voice/app.conf"
+  ! bash "$scripts/setup.sh" "$out/voice/app.conf" kcvoice.local --check > "$out/voice.log" 2>&1 || fail "accepted: APP=$name with SPEECH_APP"
+  grep -q 'APP without its underscores must be' "$out/voice.log" || { cat "$out/voice.log" >&2; fail "APP=$name: refused for another reason"; }
 done
 systemctl stop kcvoice kctalk kcspeech-stt
 

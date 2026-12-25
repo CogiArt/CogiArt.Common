@@ -3,8 +3,8 @@
 #
 # Lets this app use the speech service (unit <speech app>-stt, 127.0.0.1:5095) that SPEECH_APP brings to this server (README.md). The app
 # gets a client key of its own: the key stands in its settings file only, the service gets the SHA-256 in
-# /etc/<speech app>/stt-clients/clients and finds that file by a drop-in of its unit. A client key lists models, transcribes and
-# speaks; it installs nothing. The administrator's key of the service is neither read nor handed on. A key that stands in the settings
+# /etc/<speech app>/stt-clients/clients, under the APP of this app without underscores, and finds that file by a drop-in of its unit. Two
+# apps whose names come out alike are refused. A client key lists models, transcribes and speaks; it installs nothing. The administrator's key of the service is neither read nor handed on. A key that stands in the settings
 # file already is the one that counts, so another run repairs whatever does not fit it. When the app does not get healthy, its settings
 # file comes back as it was. It never prints a key, and no key is in an argument of a process.
 #
@@ -108,7 +108,7 @@ read_clients() { # <file>
 # The whole file for the lines of the other apps and the hash of this one, always in the same order.
 clients_text() { # <hash of this app, or empty>
   printf '%s\n' "# Written by <app>-speech: one line for each app that may use this service, its name and the SHA-256 of its key."
-  { [[ -z "$others" ]] || printf '%s\n' "$others"; [[ -z "$1" ]] || printf '%s %s\n' "$APP" "$1"; } | LC_ALL=C sort
+  { [[ -z "$others" ]] || printf '%s\n' "$others"; [[ -z "$1" ]] || printf '%s %s\n' "$SPEECH_CLIENT" "$1"; } | LC_ALL=C sort
 }
 
 clients_as() { # <text> ; whether file, owner and mode are like that already
@@ -128,6 +128,19 @@ write_clients() { # <text>
   fi
   rm -f -- "$next"
   return 1
+}
+
+# The other apps set up on this server that have the same name at the service, whether they use it or not: one may have used it before.
+same_client() {
+  local files file app
+  files="$(find /etc -mindepth 2 -maxdepth 2 -name server.conf -xtype f)" || return 1
+  while IFS= read -r file; do
+    [[ -n "$file" ]] || continue
+    app="$(conf_value "$file" APP)" || return 1
+    # A copy in another folder sets up nothing.
+    [[ "$file" == "/etc/$app/server.conf" && "$app" != "$APP" && "$(speech_client_of "$app")" == "$SPEECH_CLIENT" ]] || continue
+    echo "$app"
+  done <<< "$files"
 }
 
 [[ -e "$CURRENT" ]] || die "$APP has no release installed yet; nothing was changed."
@@ -150,10 +163,21 @@ own_service=0
 [[ -n "$address" && "${address%/}" != "${ADDRESS%/}" ]] || own_service=1
 
 found="$(read_clients "$clients")"
-others="$(sed -n 's/^ok //p' <<< "$found" | grep -v "^$APP " || true)"
-line_before="$(sed -n "s/^ok $APP //p" <<< "$found")"
+others="$(sed -n 's/^ok //p' <<< "$found" | grep -v "^$SPEECH_CLIENT " || true)"
+line_before="$(sed -n "s/^ok $SPEECH_CLIENT //p" <<< "$found")"
 broken="$(sed -n 's/^broken //p' <<< "$found" | tr '\n' ' ')"
 [[ -z "$broken" ]] || note "$clients has lines the service cannot read ($broken), so it lets no app in. They are left out now; an app that has no speech afterwards needs <app>-speech again."
+
+twin="$(same_client)" || die "The apps of this server could not be looked through; nothing was changed."
+twin="${twin//$'\n'/, }"
+if [[ -n "$twin" ]]; then
+  ((remove)) || die "$service would know $APP and $twin by the same name, $SPEECH_CLIENT; nothing was changed. One of them needs another APP."
+  # The line may be the one of the other app: only the hash of the key in this app's own settings makes it this app's.
+  if [[ -n "$line_before" ]] && [[ -z "$key" || "$(hash_of "$key")" != "$line_before" ]]; then
+    note "the line $SPEECH_CLIENT in $clients is not of the key $APP has; it may be the one of $twin and stays."
+    others+="${others:+$'\n'}$SPEECH_CLIENT $line_before"
+  fi
+fi
 
 env_changed=0 restarted=0 done_well=0 new_key=0 clients_changed=0 copy_needed=0 service_touched=0
 

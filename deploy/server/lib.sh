@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS="" SPEECH_APP=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS="" SPEECH_APP="" SPEECH_CLIENT=""
 CLOSED_MARK="" JOIN_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
 # Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
@@ -90,6 +90,9 @@ write_private_hosts() {
 
 require_root() { [[ $EUID -eq 0 ]] || die "Run as root."; }
 
+# The name an app has at the speech service of another app.
+speech_client_of() { echo "${1//_/}"; } # <app>
+
 # The file is read, never executed: KEY=value lines with a known key and a value without quotes or shell characters.
 load_config() {
   local file="$1" line key value
@@ -145,8 +148,9 @@ load_config() {
   fi
   if [[ -n "$SPEECH_APP" ]]; then
     [[ "$SPEECH_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$SPEECH_APP" != "$APP" ]] || die "SPEECH_APP must be the APP of another app of this server."
-    # The speech service knows this app by its APP and takes only such names.
-    [[ "$APP" =~ ^[a-z][a-z0-9]+$ ]] || die "With SPEECH_APP, APP must be a lower-case letter, then letters or digits."
+    # The speech service takes no underscore in a name: it knows this app by its APP without them.
+    SPEECH_CLIENT="$(speech_client_of "$APP")"
+    [[ "$SPEECH_CLIENT" =~ ^[a-z][a-z0-9]+$ ]] || die "With SPEECH_APP, APP without its underscores must be a lower-case letter, then letters or digits."
   fi
   for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
