@@ -3,6 +3,7 @@
 using System.Security.Cryptography.X509Certificates;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -166,7 +167,7 @@ public class EmergencyRevokeAllKeyRingTests
     private ServiceProvider AppSessionsServices(FakeAppSessions app) =>
         Services<SignInOnlyTestDbContext>(
             options => options.AppLink.SignInOnlyEnabled = true,
-            before: collection => collection.AddSingleton<ISignInAppSessions>(app));
+            before: collection => collection.AddSingleton<ISignInAppSessions>(app).AddSingleton<IAppSessionRestriction>(app));
 
     private ServiceProvider Services<TContext>(
         Action<CogiArtCommonOptions> side, Action<IServiceCollection>? after = null, Action<IServiceCollection>? before = null)

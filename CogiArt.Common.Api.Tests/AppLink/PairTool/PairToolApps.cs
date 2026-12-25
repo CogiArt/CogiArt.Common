@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.AppLink.SignIn;
 using CogiArt.Common.Api.Tests.Integration;
@@ -116,6 +117,7 @@ internal static class PairToolApps
         services.AddDbContext<SignInOnlyTestDbContext>(options => options.UseNpgsql(database).UseSnakeCaseNamingConvention());
         AddKeys(services, keys, AppKeys);
         services.AddSingleton<ISignInAppSessions>(new FakeAppSessions());
+        services.AddSingleton<IAppSessionRestriction>(new FakeAppSessions());
         services.AddCogiArtCommon<SignInOnlyTestDbContext>(options =>
         {
             options.Speech.Enabled = false;

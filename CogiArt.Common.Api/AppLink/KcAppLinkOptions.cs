@@ -4,6 +4,7 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.AppLink.Protocol;
 
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
+using CogiArt.Common.Api.Auth;
 
 namespace CogiArt.Common.Api.AppLink;
 
@@ -43,6 +44,9 @@ public sealed class KcAppLinkOptions
 
     public const string SignInOnlyWithoutSessionsMessage =
         "AppLink.SignInOnlyEnabled needs the app's ISignInAppSessions; register it before AddCogiArtCommon.";
+
+    public const string SignInOnlyWithoutRestrictionMessage =
+        "AppLink.SignInOnlyEnabled needs the app's IAppSessionRestriction; register it before AddCogiArtCommon.";
 
     public const string ReportsWithoutNoticesMessage =
         "ISignInAppSessions.ReportsHouseChanges needs the app's IOwnerSecurityNotices, which tells the owner; register it.";
@@ -109,7 +113,8 @@ public sealed class KcAppLinkOptions
 
     /// <summary>
     /// This app takes nothing but the sign-in from a source and keeps its own sessions (<see cref="ISignInAppSessions"/>). It may be
-    /// a source itself, and it counts neither as connected nor as linked for the settings.
+    /// a source itself, and it counts neither as connected nor as linked for the settings. With this on, the start requires an
+    /// <see cref="IAppSessionRestriction"/>; an app with sessions of its own that leaves this and the Auth area off registers one itself.
     /// </summary>
     public bool SignInOnlyEnabled { get; set; }
 

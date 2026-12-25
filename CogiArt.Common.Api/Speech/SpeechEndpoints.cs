@@ -191,8 +191,8 @@ public static class SpeechEndpoints
         }
 
         var http = request.HttpContext;
-        var mayAgree = OwnerSessionFeature.Of(http) is not { RecoveryRestricted: true };
-        var result = await service.UpdateAsync(input, mayAgree, !KcFreshSignIn.AsksAtHouse(http), cancellationToken);
+        var mayAgree = await KcRecoveryRestriction.OfAsync(http) == KcSessionRestriction.None;
+        var result = await service.UpdateAsync(input, mayAgree, !await KcFreshSignIn.AsksAtHouseAsync(http), cancellationToken);
         if (result == UpdateSpeechSettingsResult.ProofNeeded)
         {
             if (await KcFreshSignIn.RefusalAsync(http) is { } unproven)

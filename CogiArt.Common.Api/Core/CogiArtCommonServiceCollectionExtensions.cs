@@ -170,6 +170,9 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(
                 value => !value.AppLink.SignInOnlyEnabled || IsRegistered<ISignInAppSessions>(services),
                 KcAppLinkOptions.SignInOnlyWithoutSessionsMessage)
+            .Validate(
+                value => !value.AppLink.SignInOnlyEnabled || IsRegistered<IAppSessionRestriction>(services),
+                KcAppLinkOptions.SignInOnlyWithoutRestrictionMessage)
             .Validate(value => !IsAppLinkOn(value) || !string.IsNullOrWhiteSpace(value.AppLink.SecretPurpose), KcAppLinkOptions.MissingSecretPurposeMessage)
             .Validate(value => !IsAppLinkOn(value) || IsAppLinkPurposeDistinct(value), KcAppLinkOptions.SamePurposeMessage)
             .Validate(value => !value.AppLink.LinkedEnabled || value.Llm.Enabled, KcAppLinkOptions.LinkedWithoutLlmMessage)

@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core.Notices;
 using Microsoft.AspNetCore.Http;
 
@@ -11,7 +12,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// "Derived" is a session opened through this interface, "own" one the app opened with its own sign-in. The app registers its
 /// implementation before AddCogiArtCommon, asks <see cref="SignInSessionKeeper.HoldsAsync(HttpContext, Guid, bool, CancellationToken)"/>
 /// on every request of every session, own ones too, and calls <see cref="SignInSessionKeeper.SigningOutAsync(HttpContext, Guid?)"/>
-/// when a session signs out.
+/// when a session signs out. It registers an <see cref="IAppSessionRestriction"/> as well.
 ///
 /// The rules below are part of the contract; <see cref="SignInAppSessionsContract"/> checks those that can be checked from outside.
 /// 1. The sign-in through the source alone never makes a session fresh, and never counts as confirmed with a passkey. A right proof

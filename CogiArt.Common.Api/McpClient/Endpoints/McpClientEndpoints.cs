@@ -144,7 +144,7 @@ public static class McpClientEndpoints
             return stale;
         }
 
-        if (KcFreshSignIn.AsksAtHouse(http)
+        if (await KcFreshSignIn.AsksAtHouseAsync(http)
             && await connections.SwitchesOnOutwardAsync(connectionId, input.Enabled, input.ReachesOutside, cancellationToken)
             && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
         {

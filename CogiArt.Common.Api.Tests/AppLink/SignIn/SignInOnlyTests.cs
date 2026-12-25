@@ -13,6 +13,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
@@ -26,6 +27,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using NUnit.Framework;
 using Shouldly;
@@ -310,6 +312,7 @@ public sealed class SignInOnlyTests
             services: services =>
             {
                 services.AddSingleton<ISignInAppSessions>(_app);
+                services.AddSingleton<IAppSessionRestriction>(_app);
                 PointAtTheSource(services);
             },
             configure: options => options.AppLink.SignInOnlyEnabled = true,
@@ -328,6 +331,50 @@ public sealed class SignInOnlyTests
         using var code = await owner.PostAsync(AppLinkRoutes.Codes, null);
 
         code.IsSuccessStatusCode.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task An_app_that_registers_no_restriction_of_its_sessions_does_not_start()
+    {
+        var refused = await Should.ThrowAsync<OptionsValidationException>(() => StartLinkedAsync(_app, withRestriction: false));
+
+        refused.Failures.ShouldBe([KcAppLinkOptions.SignInOnlyWithoutRestrictionMessage]);
+        await using var started = await StartLinkedAsync(_app);
+    }
+
+    [Test]
+    public async Task A_restricted_session_of_the_app_is_refused_on_the_owner_routes_of_the_library()
+    {
+        await using var both = await AppLinkSourceHost.StartAsync<SignInOnlySourceTestDbContext>(
+            new FakeSharedProviders(), time: _time,
+            services: services =>
+            {
+                services.AddSingleton<ISignInAppSessions>(_app);
+                services.AddSingleton<IAppSessionRestriction>(_app);
+                PointAtTheSource(services);
+            },
+            configure: options => options.AppLink.SignInOnlyEnabled = true,
+            map: host =>
+            {
+                host.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                host.MapCogiArtCommonSignInOnly((_, _) => { });
+            });
+        using var owner = both.GetTestClient();
+        var session = await _app.OpenOwnAsync();
+        owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        owner.DefaultRequestHeaders.Add("Sec-Fetch-Site", "same-origin");
+        owner.DefaultRequestHeaders.Add("Cookie", $"{FakeAppSessions.Cookie}={session}");
+
+        using var before = await owner.PostAsync(AppLinkRoutes.Codes, null);
+        _app.Restricted.Add(session);
+        using var refused = await owner.PostAsync(AppLinkRoutes.Codes, null);
+        using var read = await owner.GetAsync(AppLinkRoutes.Clients);
+
+        before.IsSuccessStatusCode.ShouldBeTrue(before.ToString());
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(KcRecoveryRestriction.HeaderName).ShouldBe([KcRecoveryRestriction.HeaderValue]);
+        read.IsSuccessStatusCode.ShouldBeTrue();
     }
 
     [Test]
@@ -1339,7 +1386,7 @@ public sealed class SignInOnlyTests
         }
     }
 
-    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false, bool originRule = false, bool takesNotices = true) =>
+    private Task<AuthTestHost> StartLinkedAsync(FakeAppSessions? app, bool onServer = false, bool originRule = false, bool takesNotices = true, bool withRestriction = true) =>
         AuthTestHost.StartAsync<SignInOnlyTestDbContext>(
             time: _time,
             serverMode: onServer,
@@ -1362,6 +1409,10 @@ public sealed class SignInOnlyTests
                 if (app is not null)
                 {
                     services.AddSingleton<ISignInAppSessions>(app);
+                    if (withRestriction)
+                    {
+                        services.AddSingleton<IAppSessionRestriction>(app);
+                    }
                 }
 
                 if (takesNotices)

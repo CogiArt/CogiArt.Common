@@ -2127,8 +2127,9 @@ its whole life. Rules ported from Auditus `46ed2599` (`Domain/Models/OwnerSessio
 - **Gate, fail closed:** every owner route of the library carries the recovery gate (`RequireUnrestrictedOwnerSession`, metadata
   `KcRecoveryGateMetadata`); a restricted session passes only routes marked `AllowRecoveryRestrictedSession` (`KcRecoveryAllowedMetadata`).
   Refused: **403**, `X-Kc-Restricted: recovery`, no body (Auditus: 403 + `X-Auditus-Restricted: recovery`, no body); the gate runs before the
-  freshness check, so the answer never carries `X-Kc-Fresh-Sign-In` (no step-up lifts the restriction). Without a session of the Auth area
-  (another scheme, Auth off) the gate lets the request through. `RecoveryRestrictionRouteGuardTests` lists the allowed routes; a new owner
+  freshness check, so the answer never carries `X-Kc-Fresh-Sign-In` (no step-up lifts the restriction). For a session of
+  the app's own the gate asks the app's `IAppSessionRestriction`, which an app with `AppLink.SignInOnlyEnabled` has to register;
+  any other app with sessions of its own and the Auth area off registers it as well. `RecoveryRestrictionRouteGuardTests` lists the allowed routes; a new owner
   route is refused to a restricted session until it is listed there.
 
 | Allowed to a restricted session | Auditus source (allow-list reason) |

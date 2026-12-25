@@ -13,6 +13,7 @@ using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Tests.Auth;
@@ -489,6 +490,7 @@ public sealed class SignInAppsTests
             services: services =>
             {
                 services.AddSingleton<ISignInAppSessions>(_app);
+                services.AddSingleton<IAppSessionRestriction>(_app);
                 services.AddSingleton<AppLinkNameResolver>(new FixedNameResolver());
                 services.AddOptions<HttpClientFactoryOptions>(AppLinkHttpClientNames.SourceOfThisServer)
                     .PostConfigure<AppLinkThisMachineDialer>((options, dialer) =>

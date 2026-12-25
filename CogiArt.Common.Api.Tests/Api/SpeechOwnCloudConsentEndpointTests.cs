@@ -4,12 +4,14 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -42,6 +44,7 @@ public class SpeechOwnCloudConsentEndpointTests
     private TestHost _host = null!;
     private RestrictedSessionStartupFilter _session = null!;
     private ISignInEventRepository _log = null!;
+    private IAppSessionRestriction _app = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -51,11 +54,14 @@ public class SpeechOwnCloudConsentEndpointTests
         var store = new FakeSharedSectionStore(new FakeSharedContent());
         _session = new RestrictedSessionStartupFilter();
         _log = Substitute.For<ISignInEventRepository>();
+        _app = Substitute.For<IAppSessionRestriction>();
+        _app.OfAsync(Arg.Any<HttpContext>()).Returns(KcSessionRestriction.None);
         _host = await TestHost.StartSpeechAsync(overrides: services =>
         {
             services.AddSingleton<ICloudSpeechProviderSource>(_providers);
             services.AddSingleton<IAppLinkSharedSectionStore>(store);
             services.AddSingleton<IStartupFilter>(_session);
+            services.AddSingleton(_app);
             services.AddSingleton(new SignInEventRecorder(_log, TimeProvider.System, NullLogger<SignInEventRecorder>.Instance));
         });
         // Switched on after the start, so that only the sign-in log sees an auth area; the host does not set one up.
@@ -135,6 +141,21 @@ public class SpeechOwnCloudConsentEndpointTests
         await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
         _providers.Address = MovedAddress;
         _session.Restricted = true;
+
+        var response = await _host.Client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadAsync()).GetProperty("recognitionModel").GetString().ShouldBe(LocalModel);
+    }
+
+    [TestCase(KcSessionRestriction.Recovery)]
+    [TestCase(KcSessionRestriction.EmergencyLink)]
+    [TestCase(KcSessionRestriction.Unknown)]
+    public async Task A_restricted_session_of_the_app_agrees_to_nothing_new(KcSessionRestriction restriction)
+    {
+        await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
+        _providers.Address = MovedAddress;
+        _app.OfAsync(Arg.Any<HttpContext>()).Returns(restriction);
 
         var response = await _host.Client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });
 

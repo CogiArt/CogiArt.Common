@@ -205,7 +205,7 @@ public static class LlmEndpoints
             return stale;
         }
 
-        if (!redirects && KcFreshSignIn.AsksAtHouse(request.HttpContext)
+        if (!redirects && await KcFreshSignIn.AsksAtHouseAsync(request.HttpContext)
             && await service.SwitchesOnInternetAsync(providerId, input, cancellationToken)
             && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } unproven)
         {

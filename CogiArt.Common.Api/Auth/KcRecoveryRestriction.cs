@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CogiArt.Common.Api.Auth;
 
@@ -16,8 +17,9 @@ namespace CogiArt.Common.Api.Auth;
 /// every endpoint that does not carry <see cref="AllowRecoveryRestrictedSession"/>, with 403, <see cref="HeaderName"/> =
 /// <see cref="HeaderValue"/> and no body; it runs before the freshness check, so a refused request never carries the fresh-sign-in mark (no
 /// step-up lifts the restriction). Every owner route of the library carries the gate; an app puts it on its own routes, best on the group
-/// that holds them, and lets single routes through with <see cref="AllowRecoveryRestrictedSession"/>. Without a session of the Auth area
-/// (another scheme, the area off) the gate lets the request through; the route's own authorization decides. <see cref="Ungated"/> lists the
+/// that holds them, and lets single routes through with <see cref="AllowRecoveryRestrictedSession"/>. For a
+/// session of the app's own the gate asks <see cref="IAppSessionRestriction"/>. Without a session (another scheme) the route's own
+/// authorization decides. <see cref="Ungated"/> lists the
 /// endpoints that need authorization but carry no gate, for an app's guard test.
 /// </summary>
 public static class KcRecoveryRestriction
@@ -34,9 +36,9 @@ public static class KcRecoveryRestriction
         builder.WithMetadata(KcRecoveryGateMetadata.Instance).AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
-            if (OwnerSessionFeature.Of(http) is { RecoveryRestricted: true } session
+            if (await OfAsync(http) is var restriction and not KcSessionRestriction.None
                 && http.GetEndpoint()?.Metadata.GetMetadata<KcRecoveryAllowedMetadata>() is var allowed
-                && (allowed is null || (!allowed.AlsoEmergencyLink && session.AuthMethod == OwnerAuthMethod.EmergencyLink)))
+                && (allowed is null || (!allowed.AlsoEmergencyLink && restriction == KcSessionRestriction.EmergencyLink)))
             {
                 http.Response.Headers[HeaderName] = HeaderValue;
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
@@ -44,6 +46,26 @@ public static class KcRecoveryRestriction
 
             return await next(context);
         });
+
+    /// <param name="http">The current request</param>
+    /// <returns>The restriction of its session, one of the Auth area or of the app's own</returns>
+    internal static async ValueTask<KcSessionRestriction> OfAsync(HttpContext http)
+    {
+        if (OwnerSessionFeature.Of(http) is { } session)
+        {
+            return !session.RecoveryRestricted ? KcSessionRestriction.None
+                : session.AuthMethod == OwnerAuthMethod.EmergencyLink ? KcSessionRestriction.EmergencyLink
+                : KcSessionRestriction.Recovery;
+        }
+
+        if (http.RequestServices.GetService<IAppSessionRestriction>() is not { } app)
+        {
+            return KcSessionRestriction.None;
+        }
+
+        var restriction = await app.OfAsync(http);
+        return restriction is KcSessionRestriction.None or KcSessionRestriction.Recovery ? restriction : KcSessionRestriction.EmergencyLink;
+    }
 
     /// <param name="builder">The route a restricted session may use although its group or area carries the gate</param>
     public static TBuilder AllowRecoveryRestrictedSession<TBuilder>(this TBuilder builder)

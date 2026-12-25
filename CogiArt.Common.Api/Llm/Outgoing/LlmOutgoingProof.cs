@@ -18,7 +18,7 @@ internal static class LlmOutgoingProof
     /// <param name="change">Makes the change and answers the request</param>
     internal static async Task<IResult> ChangeAsync(HttpContext http, Func<LlmOutgoingCheck, Task<bool>> letsOut, Func<Task<IResult>> change)
     {
-        if (!KcFreshSignIn.AsksAtHouse(http))
+        if (!await KcFreshSignIn.AsksAtHouseAsync(http))
         {
             return await change();
         }
@@ -33,7 +33,7 @@ internal static class LlmOutgoingProof
     /// <summary>The check alone, for a change that takes long and cannot hold up the others.</summary>
     /// <returns>The refusal, or null when the change may be made</returns>
     internal static async Task<IResult?> RefusalAsync(HttpContext http, Func<LlmOutgoingCheck, Task<bool>> letsOut) =>
-        KcFreshSignIn.AsksAtHouse(http) && await letsOut(http.RequestServices.GetRequiredService<LlmOutgoingCheck>())
+        await KcFreshSignIn.AsksAtHouseAsync(http) && await letsOut(http.RequestServices.GetRequiredService<LlmOutgoingCheck>())
             ? await KcFreshSignIn.RefusalAsync(http)
             : null;
 }

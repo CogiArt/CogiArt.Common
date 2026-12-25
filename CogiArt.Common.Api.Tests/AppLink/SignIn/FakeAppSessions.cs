@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http;
 namespace CogiArt.Common.Api.Tests.AppLink.SignIn;
 
 /// <summary>An app with sessions of its own, in memory; the switches break one rule of the contract each.</summary>
-internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHarness
+internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHarness, IAppSessionRestriction
 {
     private static readonly TimeSpan FreshTime = TimeSpan.FromMinutes(15);
 
@@ -371,6 +371,11 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public Task<bool> HasUnrestrictedSessionAsync(HttpContext http) =>
         Task.FromResult(Presented(http) is { } row && Active(row) && (!Restricted.Contains(row.Id) || EmergencyCountsAsUnrestricted));
+
+    public ValueTask<KcSessionRestriction> OfAsync(HttpContext http) =>
+        ValueTask.FromResult(Presented(http) is not { } row || !Active(row) || !Restricted.Contains(row.Id) ? KcSessionRestriction.None
+            : row.Emergency ? KcSessionRestriction.EmergencyLink
+            : KcSessionRestriction.Recovery);
 
     /// <summary>What the app does on ending the session of an emergency link, before it ends it.</summary>
     internal Action? OnEmergencyEnd { get; set; }

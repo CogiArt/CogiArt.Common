@@ -44,7 +44,7 @@ public static class KcFreshSignIn
     public static TBuilder RefusedAtHouse<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
         builder.WithMetadata(KcRefusedAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
-            (IsRefusedHere(context.HttpContext, closed: true) ? NotFromHere(context.HttpContext) : null) ?? await next(context));
+            (await IsRefusedHereAsync(context.HttpContext, closed: true) ? NotFromHere(context.HttpContext) : null) ?? await next(context));
 
     /// <summary>
     /// Needs the owner's fresh proof at the house while the owner signs in there, and nothing otherwise. For sensitive routes that ask for
@@ -58,10 +58,10 @@ public static class KcFreshSignIn
     /// <summary>The check of <see cref="ProvenAtHouse{TBuilder}"/> inside a route that needs it only for some of its requests.</summary>
     /// <returns>Null also for an owner who does not sign in at the house</returns>
     internal static async Task<IResult?> RefusalAtHouseAsync(HttpContext http) =>
-        AsksAtHouse(http) ? await RefusalAsync(http) : null;
+        await AsksAtHouseAsync(http) ? await RefusalAsync(http) : null;
 
     /// <returns>True when the session is one whose proof is given at the house, or that takes none at all</returns>
-    internal static bool AsksAtHouse(HttpContext http) => IsRefusedHere(http, closed: false) || IsAtHouse(http);
+    internal static async ValueTask<bool> AsksAtHouseAsync(HttpContext http) => await IsRefusedHereAsync(http, closed: false) || IsAtHouse(http);
 
     private static readonly object Proven = new();
 
@@ -77,7 +77,7 @@ public static class KcFreshSignIn
     internal static async Task<IResult?> RefusalAsync(HttpContext http)
     {
         // Before the own proof: at the house this app has no password to ask for.
-        if (IsRefusedHere(http, closed: false))
+        if (await IsRefusedHereAsync(http, closed: false))
         {
             return NotFromHere(http);
         }
@@ -111,12 +111,19 @@ public static class KcFreshSignIn
 
     /// <param name="http">The request</param>
     /// <param name="closed">True for a route no proof opens while the owner signs in at the house</param>
-    private static bool IsRefusedHere(HttpContext http, bool closed) =>
-        http.Features.Get<OwnerSessionFeature>() is { } feature
+    private static async ValueTask<bool> IsRefusedHereAsync(HttpContext http, bool closed)
+    {
+        if (http.Features.Get<OwnerSessionFeature>() is not { } feature)
+        {
+            // The library cannot confirm a session of the app's own, so a restricted one gives no proof here.
+            return await KcRecoveryRestriction.OfAsync(http) != KcSessionRestriction.None;
+        }
+
         // A restricted session from the source or an emergency link never becomes fresh, at the house or not.
-        && (feature.Session is { AuthMethod: OwnerAuthMethod.EmergencyLink }
+        return feature.Session is { AuthMethod: OwnerAuthMethod.EmergencyLink }
                 or { RecoveryRestricted: true, AuthMethod: OwnerAuthMethod.Linked }
-            || (feature.AtHouse && (closed || !TakesHouseProof(http))));
+            || (feature.AtHouse && (closed || !TakesHouseProof(http)));
+    }
 
     // The proof of the house counts for a time, never for one action.
     private static bool TakesHouseProof(HttpContext http) =>

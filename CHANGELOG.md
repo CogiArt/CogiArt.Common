@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (restriction of the app's own sessions)
+
+- **An app with `AppLink.SignInOnlyEnabled` has to register an `IAppSessionRestriction`** before `AddCogiArtCommon`, or it does not start:
+  `services.AddScoped<IAppSessionRestriction, ...>()`. It says whether the session of a request is unrestricted (`None`), opened on the recovery
+  way (`Recovery`) or with an emergency link (`EmergencyLink`); `Unknown` counts as restricted. The library's owner routes
+  answer a restricted session with 403 and `X-Kc-Restricted`; a change that sends content out anew answers 403 with `X-Kc-Fresh-Sign-In: not-from-here`.
+  An app with sessions of its own that leaves `SignInOnlyEnabled` off registers it as well. Nothing changes for an app that uses the Auth area.
+
 ## Unreleased (every page in the house)
 
 - **`kc-app-frame` with `sharedInHouse` reports every page**, one without a `symbol` with the general symbol (`notes`); such a page used to be
