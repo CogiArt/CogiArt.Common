@@ -18,6 +18,12 @@ public static class SignInRoutes
     /// <summary>Anonymous at the linked app: the name of the source, for the sign-in page.</summary>
     public const string SourceName = "api/app-link/sign-in/source";
 
+    /// <summary>
+    /// At the linked app, for a full session of the owner: the other apps and the source, for the switcher in the frame. Anonymous for the
+    /// framework like <see cref="FreshStart"/>, it asks for the session itself.
+    /// </summary>
+    public const string Apps = "api/app-link/sign-in/apps";
+
     /// <summary>Anonymous at the linked app: opens it once with an emergency link.</summary>
     public const string Once = "api/app-link/sign-in/once";
     public const string OnceNotices = "api/app-link/sign-in/once/notices";

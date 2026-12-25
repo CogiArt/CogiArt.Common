@@ -220,6 +220,34 @@ public sealed class SignInFreshLibraryTests
         });
     }
 
+    [TestCase(OwnerAuthMethod.Linked, true, HttpStatusCode.Forbidden)]
+    [TestCase(OwnerAuthMethod.EmergencyLink, true, HttpStatusCode.Forbidden)]
+    [TestCase(OwnerAuthMethod.EmergencyLink, false, HttpStatusCode.Forbidden)]
+    [TestCase(OwnerAuthMethod.Linked, false, HttpStatusCode.OK)]
+    public async Task Only_a_full_session_reads_the_other_apps(OwnerAuthMethod method, bool restricted, HttpStatusCode expected)
+    {
+        await WithAppAsync((context, _) => context.Set<OwnerSession>().ExecuteUpdateAsync(set => set
+            .SetProperty(session => session.RecoveryRestricted, restricted).SetProperty(session => session.AuthMethod, method)));
+
+        using var answer = await _app.SendAsync(HttpMethod.Get, "/" + SignInRoutes.Apps, null, _cookie);
+        using var anonymous = await _app.SendAsync(HttpMethod.Get, "/" + SignInRoutes.Apps, null, null);
+
+        answer.StatusCode.ShouldBe(expected);
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
+    public async Task An_app_whose_owner_does_not_sign_in_at_the_house_names_no_other_apps()
+    {
+        await WithAppAsync((context, _) => context.Set<OwnerAccount>()
+            .ExecuteUpdateAsync(set => set.SetProperty(owner => owner.SignInAtHouse, false)));
+
+        using var answer = await _app.SendAsync(HttpMethod.Get, "/" + SignInRoutes.Apps, null, _cookie);
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await answer.Content.ReadAsStringAsync()).ShouldBe("{\"apps\":[]}");
+    }
+
     [Test]
     public async Task A_session_that_became_restricted_or_ended_is_not_confirmed()
     {

@@ -5,13 +5,15 @@
  * the icon rail (the pages of the app at the top, profile and settings at its foot), the main area for the app's content (usually
  * its router outlet; its id is KC_FRAME_MAIN_ID) and the footer. An icon of a page that declares an input "selected" gets true while
  * its page is open; the rail sets --iconStandartColor and --iconSelectedColor, so icons that paint themselves with these tokens
- * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. The frame holds no data and navigates only through the router links built from the paths the app passes in; the app
+ * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. Apart from the other apps in its head the frame holds no data, and it navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
  * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
  * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol and its settings
  * sections, opens them when the shell asks, and leads its settings and profile to the house. In the app, the pages of its own
  * sections have an outline with two groups, the points of all apps and the app's sections; the house shows no outline, its pages
  * list the sections of the app in front themselves. A section on the app's profile path is reported with the user symbol.
+ * In a plain browser with a full session of the shared sign-in the head shows the other apps next to the logo (app-switcher); the frame
+ * asks the app's server for them itself, the app passes in nothing for it.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon. None (the house) keeps the frame neutral
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
@@ -92,6 +94,8 @@ import { KcUnsavedInputService } from '../core/unsaved-input/kc-unsaved-input.se
 import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
 import { KcBarRoleName } from '../bar/kc-bar-role.type';
+import { KcAppSwitcherComponent } from './app-switcher/kc-app-switcher.component';
+import { KcAppSwitcherService } from './app-switcher/kc-app-switcher.service';
 import { KcIconFilterComponent } from './icons/kc-icon-filter.component';
 import { KcIconNotificationComponent } from './icons/kc-icon-notification.component';
 import { KcIconSettingComponent } from './icons/kc-icon-setting.component';
@@ -130,6 +134,7 @@ const PROFILE_SECTION_SYMBOL = 'user';
     RouterLink,
     RouterLinkActive,
     TranslateModule,
+    KcAppSwitcherComponent,
     KcIconFilterComponent,
     KcIconNotificationComponent,
     KcIconSettingComponent,
@@ -140,6 +145,7 @@ const PROFILE_SECTION_SYMBOL = 'user';
   templateUrl: './kc-app-frame.component.html',
   styleUrl: './kc-app-frame.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [KcAppSwitcherService],
   host: { '(document:click)': 'closeOnOutsideClick($event)', '(document:keydown.escape)': 'closeNotifications()' },
 })
 export class KcAppFrameComponent {
@@ -202,8 +208,10 @@ export class KcAppFrameComponent {
   protected readonly plainHead = computed(
     () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.outline() !== null,
   );
-  private readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
+  protected readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
   private readonly document = inject(DOCUMENT);
+  protected readonly switcher = inject(KcAppSwitcherService);
+  protected readonly inSettings = computed(() => this.path() === this.settingsPath() || this.path().startsWith(this.settingsPath() + ROOT_PATH));
   /** The app's sections under the points of all apps; null where the frame shows no outline, as always in the house. */
   protected readonly outline = computed(() => {
     if (!this.house || this.plain() || !this.inHouse()) return null;

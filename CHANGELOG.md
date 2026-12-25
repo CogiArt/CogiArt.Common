@@ -4,6 +4,25 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **The frame switches between the apps of the shared sign-in.** In a plain browser `kc-app-frame` shows, right after the logo, one sign
+  per connected app, the own one marked and the house last; a click asks about unsaved input and opens the other app in the same tab, from
+  the settings at its settings. The house always opens at its settings. An app passes in nothing new: name and role come from the inputs
+  `logoLabel` (or `KC_APP_NAME`) and `role`. Nothing shows in the client shell, in a session that is restricted or not signed in at the
+  house, and below two apps (the house does not count). Header, rail and footer keep their sizes.
+  - **Linked app:** new route `GET api/app-link/sign-in/apps`, `AllowAnonymous` for the framework: it answers 401 without a session and
+    403 to a restricted one. An app with route inventories (guard tests) adds it. An app that is signed in at with
+    `ISignInAppSessions` returns from `CurrentSessionAsync` only sessions signed in at the house, with `Restricted` set as before; one that
+    reads the session itself calls `setKind`, else its frame shows nothing.
+  - **Source:** new route `GET api/app-link/sections/apps`, link token only, asked for with the existing right `sign-in`. It names the
+    *other* living links that have that right and a clean origin: name, role, origin, nothing else. An app that is a source adds
+    the route to its inventory and may set `o.AppLink.AppRoles["<app name>"] = "listen" | "write" | "conduct" | "research"`; a role only
+    picks the sign that is drawn. An app without a known role shows its first letter.
+  - Only https origins count. While the source itself runs on http on this computer (`AppLink.SourceAddress`, not in the server mode),
+    `http` to this computer counts too. The answer is kept for 60 seconds. An older source, an error or a source
+    out of reach means no signs and no message: update the source first, then the apps. No migration.
+- **The page before the shared sign-in says when no password is needed** (`auth.house.going`, `auth.house.going-generic`): only if the owner
+  is already signed in there.
+
 - **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds
   `<app>-speech` (`--check`, `--remove`). It gives the app a client key of its own (`Speech__ApiKey`, `Speech__LocalSttUrl` in its settings
   file) and the service its hash; the first app restarts the service once. The service has to be 1.2.0 or later. An app without the key

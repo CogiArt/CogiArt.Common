@@ -1,4 +1,8 @@
 {
+  "frame.apps": "App",
+  "frame.apps-current": "{{name}}, questa app",
+  "frame.apps-house": "Impostazioni comuni ({{name}})",
+  "frame.apps-open": "Apri {{name}}",
   "frame.discard-confirm": "Ignora",
   "frame.discard-message": "I dati non salvati di questa pagina andranno persi.",
   "frame.discard-once-message": "Questa pagina mostra qualcosa che viene visualizzato una sola volta. Se esci, non potrà essere mostrato di nuovo.",

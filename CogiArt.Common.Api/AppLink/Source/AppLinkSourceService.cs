@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink.SameMachine;
+using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using System.Buffers.Text;
 using System.Text.Json;
@@ -30,6 +31,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="librarySections">The shared settings of the library's own areas</param>
 /// <param name="sameMachine">Where a linked app on this computer leaves its proof</param>
 /// <param name="profile">The app's profile; null when it shares none</param>
+/// <param name="signInRight">Which link may use the sign-in; null when this app does not offer it</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -41,7 +43,8 @@ public sealed class AppLinkSourceService(
     ILogger<AppLinkSourceService> logger,
     IEnumerable<IAppLinkSectionSource> librarySections,
     AppLinkSameMachineFolder sameMachine,
-    ISharedProfileReader? profile = null)
+    ISharedProfileReader? profile = null,
+    ISignInLinkRight? signInRight = null)
 {
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
         [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
@@ -309,6 +312,53 @@ public sealed class AppLinkSourceService(
                     ? null
                     : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// The sealed list of the other apps the owner can open with the same sign-in: name, role for the icon and origin, nothing else.
+    /// Only a living link with the sign-in right gets it, and only such links are in it.
+    /// </summary>
+    /// <param name="linkId">The link of the presented token; it is not in the list</param>
+    /// <param name="requestNumber">The fresh number of this request</param>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>No answer when the link is gone or its key cannot be opened</returns>
+    public async Task<AppLinkSealedResponse?> FetchAppsAsync(Guid linkId, byte[] requestNumber, CancellationToken cancellationToken)
+    {
+        var granted = signInRight is not null && await signInRight.IsGrantedAsync(linkId, cancellationToken);
+        return await AnswerAsync(
+            linkId, AppLinkProtocol.AppsSection, requestNumber,
+            async _ => new AppLinkSharedAnswer
+            {
+                State = AppLinkAnswerStates.Content,
+                Content = JsonSerializer.SerializeToUtf8Bytes(await OtherAppsAsync(linkId, cancellationToken), AppLinkJson.Options),
+            },
+            new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked },
+            _ => signInRight is null
+                ? new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotOffered }
+                : granted ? null : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
+            cancellationToken);
+    }
+
+    private async Task<SignInAppList> OtherAppsAsync(Guid linkId, CancellationToken cancellationToken)
+    {
+        var apps = new List<SignInAppEntry>();
+        var loopbackHttp = !options.Value.Hosting.IsServer && SignInAppRules.AllowsLoopbackHttp(options.Value.AppLink.SourceAddress);
+        foreach (var client in await repository.ListAsync(cancellationToken))
+        {
+            if (client.Id == linkId || client.State != AppLinkClientState.Active)
+            {
+                continue;
+            }
+
+            var name = client.PairingAppName ?? client.Label;
+            var role = options.Value.AppLink.AppRoles.TryGetValue(name, out var known) ? known : null;
+            if (SignInAppRules.Clean(name, role, client.ReturnOrigin, loopbackHttp) is { } app && await signInRight!.IsGrantedAsync(client.Id, cancellationToken))
+            {
+                apps.Add(app);
+            }
+        }
+
+        return new SignInAppList(apps.OrderBy(app => app.Name, StringComparer.Ordinal).Take(SignInAppRules.MaxApps).ToList());
     }
 
     private async Task<AppLinkSealedResponse?> AnswerAsync<TAnswer>(

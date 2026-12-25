@@ -1,0 +1,108 @@
+@use "../../core/styles/layout";
+
+$sign-size: 34px;
+$narrow-sign-size: 30px;
+
+:host {
+  --kcSwitcherMark: var(--iconStandartColor);
+
+  display: block;
+  flex: none;
+}
+
+.kc-bar-role-listen {
+  --kcSwitcherMark: var(--kcRoleMarkListen);
+}
+
+.kc-bar-role-write {
+  --kcSwitcherMark: var(--kcRoleMarkWrite);
+}
+
+.kc-bar-role-conduct {
+  --kcSwitcherMark: var(--kcRoleMarkConduct);
+}
+
+.kc-bar-role-research {
+  --kcSwitcherMark: var(--kcRoleMarkResearch);
+}
+
+.kc-app-switcher-list {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kc-app-switcher-entry {
+  display: flex;
+  flex: none;
+}
+
+.kc-app-switcher-sign {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: $sign-size;
+  height: $sign-size;
+  border-radius: var(--radiusMd);
+  color: var(--colorInactive);
+  text-decoration: none;
+
+  ::ng-deep svg {
+    color: var(--colorInactive);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: calc(-1 * var(--focusRingWidth));
+  }
+}
+
+a.kc-app-switcher-sign:hover {
+  color: var(--iconStandartColor);
+
+  ::ng-deep svg {
+    color: var(--iconStandartColor);
+  }
+}
+
+.kc-app-switcher-current {
+  color: var(--kcSwitcherMark);
+
+  ::ng-deep svg {
+    color: var(--kcSwitcherMark);
+  }
+
+  &::after {
+    position: absolute;
+    inset: auto var(--spaceXs) 0;
+    border-bottom: var(--borderWidthThick) solid var(--kcSwitcherMark);
+    content: "";
+  }
+}
+
+.kc-app-switcher-letter {
+  font-size: var(--fontSizeTitle);
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (max-width: layout.$narrow-breakpoint) {
+  .kc-app-switcher {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .kc-app-switcher-list {
+    gap: 0;
+  }
+
+  .kc-app-switcher-sign {
+    width: $narrow-sign-size;
+    height: $narrow-sign-size;
+  }
+}

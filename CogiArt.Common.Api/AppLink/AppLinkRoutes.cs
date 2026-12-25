@@ -15,6 +15,9 @@ public static class AppLinkRoutes
     public const string SpeechSection = "api/app-link/sections/speech";
     public const string SpeechGlossarySection = "api/app-link/sections/speech-glossary";
 
+    /// <summary>The other apps a linked app can lead to; the sign-in right opens it, no section of its own.</summary>
+    public const string AppsSection = "api/app-link/sections/apps";
+
     private const string SectionPrefix = "api/app-link/sections/";
 
     public static string SectionOf(string section) => SectionPrefix + section;
