@@ -66,6 +66,8 @@ public static class KcOwnerCommandLine
         + "The owner with their password would be DELETED.";
     private const string KeptNotice =
         "A reset keeps every other setting and the sign-in log. After the new setup check what a stranger who was signed in may have changed.";
+    private const string KeptAtHouseNotice =
+        "A reset keeps every other setting and the sign-in log. After the app is connected to the house again check what a stranger who was signed in may have changed.";
 
     /// <summary>True only when the first argument is exactly one of the switches.</summary>
     /// <param name="args">The command line arguments</param>
@@ -128,7 +130,7 @@ public static class KcOwnerCommandLine
                     _ => "No owner exists; the next start asks for the setup.",
                 });
                 await output.WriteLineAsync(AppLinksNotice);
-                await output.WriteLineAsync(KeptNotice);
+                await output.WriteLineAsync(atHouse ? KeptAtHouseNotice : KeptNotice);
                 return SucceededExitCode;
             }
 
@@ -144,7 +146,7 @@ public static class KcOwnerCommandLine
             await services.GetRequiredService<LocalAppStateFile>().RefreshAsync();
             await output.WriteLineAsync(existed ? "The owner was removed, every MCP token revoked and every lock lifted." : "No owner existed; every lock was lifted.");
             await output.WriteLineAsync(AppLinksNotice);
-            await output.WriteLineAsync(KeptNotice);
+            await output.WriteLineAsync(atHouse ? KeptAtHouseNotice : KeptNotice);
             await output.WriteLineAsync(atHouse
                 ? "Restart the app now. The owner signs in at the house: the app stays closed until it is connected to it again."
                 : $"Restart the app now. Where a setup code is needed the start writes a new one; run the app with {SetupLinkSwitch} to show the setup link.");

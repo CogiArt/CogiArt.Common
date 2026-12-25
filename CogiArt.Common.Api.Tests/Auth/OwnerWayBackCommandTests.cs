@@ -58,6 +58,26 @@ public class OwnerWayBackCommandTests
         output.ToString().Contains(KcOwnerCommandLine.WayBackNoHouse).ShouldBe(warned);
     }
 
+    [TestCase(true, "After the app is connected to the house again check")]
+    [TestCase(false, "After the new setup check")]
+    public async Task The_reset_names_the_next_step_that_exists(bool atHouse, string nextStep)
+    {
+        var options = new CogiArtCommonOptions();
+        options.Auth.SignInAtHouse = atHouse;
+        await using var provider = new ServiceCollection()
+            .AddSingleton<IOwnerReset>(new Reset(true, false))
+            .AddSingleton(Options.Create(options))
+            .Configure<CogiArtCommonOptions>(_ => { })
+            .BuildServiceProvider();
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+
+        await KcOwnerCommandLine.RunAsync(provider, [KcOwnerCommandLine.ResetSwitch], output, error);
+
+        output.ToString().ShouldContain(nextStep);
+        output.ToString().Contains("new setup").ShouldBe(!atHouse);
+    }
+
     private sealed class Reset(bool canSignInAtHouse, bool olderDatabase, bool houseTrace = true) : IOwnerReset
     {
         public bool Returned { get; private set; }

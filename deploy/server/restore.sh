@@ -124,7 +124,11 @@ fi
 # The key ring lies with the files: a database of another moment may hold secrets the present key ring cannot read, silently.
 if [[ "$KEYRING_CERTIFICATE" == yes ]] && ((!with_files)); then
   ((database_only)) || die "$APP keeps a key ring: restore with --files, or say --database-only to put back the database alone."
-  note "only the database is restored. Every secret $APP stored encrypted that the present key ring cannot read is lost without a message: enter AI provider keys, passwords of mail accounts and other services anew, pair and connect anew, and set up the authenticator anew if sign-in refuses its code."
+  sign_in_after="pair and connect anew, and set up the authenticator anew if sign-in refuses its code."
+  if [[ -n "$HOUSE_APP" && -n "$HOUSE_SIGN_IN_SETTING" ]] && [[ "$(env_value "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING")" =~ ^[Tt][Rr][Uu][Ee]$ ]]; then
+    sign_in_after="pair and connect anew. The owner's password and authenticator are at $HOUSE_APP and are not affected."
+  fi
+  note "only the database is restored. Every secret $APP stored encrypted that the present key ring cannot read is lost without a message: enter AI provider keys, passwords of mail accounts and other services anew, $sign_in_after"
 fi
 prefix="${dump%.dump.age}"
 checksums="$prefix.sha256"
