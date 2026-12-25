@@ -223,7 +223,7 @@ if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; 
   answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH" || true)"
   answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no|lost|unknown' | tail -1 || true)"
   [[ "$answer" == yes || ( "$answer" == empty && -z "$previous" ) ]] \
-    || die "$name cannot open the key ring of $APP (its check answered: ${answer:-nothing usable}); nothing was switched."
+    || die "$name cannot open the key ring of $APP or the secrets stored with it (its check answered: ${answer:-nothing usable}); nothing was switched. See the README of CogiArt.Common, \"A lost key ring certificate\" and \"Key ring check of a new release\"."
 fi
 
 [[ -z "$previous" ]] || require_space

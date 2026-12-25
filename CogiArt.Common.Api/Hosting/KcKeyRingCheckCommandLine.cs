@@ -11,9 +11,10 @@ namespace CogiArt.Common.Api.Hosting;
 /// <summary>
 /// The command <c>--check-key-ring</c> of an app's new release, before it takes over a server: can this program work with the key ring
 /// and the database that are there? It prints exactly one word. <c>yes</c> (exit 0): the key ring fits the rules of the server mode and
-/// of the app and holds keys this program can read. <c>no</c> (1): a rule is broken, a key cannot be read or the app's setup failed.
+/// of the app, holds keys this program can read, and the secrets stored in the database open (<see cref="KcStoredSecretCheck"/>).
+/// <c>no</c> (1): a rule is broken, a key cannot be read, the secrets of a purpose do not open or the app's setup failed.
 /// Without any key the database decides (<see cref="KcProtectedDataCheck"/>): <c>empty</c> (2), it holds nothing protected;
-/// <c>lost</c> (3), it holds something whose keys are gone; <c>unknown</c> (4), it could not be asked. Outside the server mode the
+/// <c>lost</c> (3), it holds something whose keys are gone; <c>unknown</c> (4), it could not be asked (also when the ring is readable). Outside the server mode the
 /// answer is <c>yes</c>. It builds a host of its own that is never started: no port, no migration, no hosted service, no key, no folder.
 /// Logging is off and what the app's setup writes to the console is dropped.
 /// </summary>
@@ -84,7 +85,18 @@ public static class KcKeyRingCheckCommandLine
         builder.Logging.ClearProviders();
         builder.Services.PostConfigure<KeyManagementOptions>(keys => keys.AutoGenerateKeys = false);
         await using var app = builder.Build();
-        return KeyRingAnswer(app.Services, check) ?? await KcProtectedDataCheck.FindAsync(check.ConnectionString) switch
+        var ring = KeyRingAnswer(app.Services, check);
+        if (ring == Yes)
+        {
+            return await KcStoredSecretCheck.OpensAsync(app.Services, check.Common, check.ConnectionString) switch
+            {
+                true => Yes,
+                false => No,
+                null => Unknown,
+            };
+        }
+
+        return ring ?? await KcProtectedDataCheck.FindAsync(check.ConnectionString) switch
         {
             KcProtectedData.None => Empty,
             KcProtectedData.Present => Lost,
