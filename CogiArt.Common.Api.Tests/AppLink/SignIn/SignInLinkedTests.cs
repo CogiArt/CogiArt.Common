@@ -741,8 +741,8 @@ public sealed class SignInLinkedTests
     {
         await _linked.DisposeAsync();
         _linked = await StartLinkedAsync(atHouseOnServer: true);
-        await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteUpdateAsync(
-            set => set.SetProperty(row => row.State, state).SetProperty(row => row.SameServerLinkId, row => row.LinkId)));
+        await PairShouldEndAsync(await OfferedCodeAsync("https://app.example.test"), AppLinkPairingOutcome.Paired);
+        await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteUpdateAsync(set => set.SetProperty(row => row.State, state)));
         var before = await StateAsync(_linked, ask: true);
         before.ShouldContain(told);
         before.ShouldContain(KcOwnerCommandLine.HouseLinkHeld);
