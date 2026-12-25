@@ -4,6 +4,7 @@ using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm.Audit;
 using CogiArt.Common.Api.Llm.Discovery;
 using CogiArt.Common.Api.Llm.Outgoing;
@@ -64,6 +65,10 @@ public static class LlmEndpoints
         if (options.Auth.Enabled)
         {
             create.RequireFreshOwnerSignIn();
+        }
+        else
+        {
+            create.RequireOwnPage();
         }
 
         Locked(
@@ -199,7 +204,8 @@ public static class LlmEndpoints
             return refusal!;
         }
 
-        var redirects = options.Value.Auth.Enabled && await service.ChangesDestinationAsync(providerId, input, cancellationToken);
+        var redirects = (options.Value.Auth.Enabled || KcOwnPage.IsElsewhere(request.HttpContext))
+            && await service.ChangesDestinationAsync(providerId, input, cancellationToken);
         if (redirects && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
         {
             return stale;

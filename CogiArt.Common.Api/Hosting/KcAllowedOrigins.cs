@@ -5,7 +5,7 @@ namespace CogiArt.Common.Api.Hosting;
 /// <summary>
 /// The extra origins the Origin rule accepts in both modes (<see cref="KcHostingOptions.AllowedOrigins"/> only without the app's
 /// cookies, <see cref="KcHostingOptions.AllowedCookieOrigins"/> and the Tauri origins with <see cref="KcHostingOptions.AllowTauriOrigins"/>
-/// also with them) and the host names of the local mode (this computer's names unless <see cref="KcHostingOptions.OmitLoopbackHosts"/>,
+/// also with them, <see cref="KcHostingOptions.FrameOrigins"/> with the exceptions of <see cref="KcOwnPage"/>) and the host names of the local mode (this computer's names unless <see cref="KcHostingOptions.OmitLoopbackHosts"/>,
 /// with <see cref="KcHostingOptions.AllowLanAccess"/> also <see cref="KcHostingOptions.LanHosts"/>). An origin is compared in its normal form:
 /// scheme, host and a port other than the scheme's default, in lower case. Only <c>chrome-extension://*</c> and <c>moz-extension://*</c>
 /// are wildcards: they accept every extension of that browser.
@@ -82,7 +82,7 @@ public static class KcAllowedOrigins
 
     /// <summary>
     /// True when the origin may write with the app's own cookies: an exact entry of <see cref="KcHostingOptions.AllowedCookieOrigins"/>
-    /// or, when opted in, a Tauri origin (the app's own window). An entry of <see cref="KcHostingOptions.AllowedOrigins"/> alone never
+    /// or <see cref="KcHostingOptions.FrameOrigins"/> or, when opted in, a Tauri origin (the app's own window). An entry of <see cref="KcHostingOptions.AllowedOrigins"/> alone never
     /// is: such an origin (e.g. any browser extension) writes only without the app's cookies, with its own bearer token.
     /// </summary>
     /// <param name="origin">The value of the <c>Origin</c> header</param>
@@ -91,9 +91,27 @@ public static class KcAllowedOrigins
     {
         var normalized = Normalize(origin);
         return normalized is not null
+            && (IsOwnPageListed(origin, hosting)
+                || (hosting.FrameOrigins ?? []).Any(entry => string.Equals(Normalize(entry), normalized, StringComparison.Ordinal)));
+    }
+
+    /// <summary>True for an entry of <see cref="KcHostingOptions.AllowedCookieOrigins"/> or, when opted in, a Tauri origin.</summary>
+    internal static bool IsOwnPageListed(string? origin, KcHostingOptions hosting)
+    {
+        var normalized = Normalize(origin);
+        return normalized is not null
             && (hosting.AllowedCookieOrigins ?? []).Concat(hosting.AllowTauriOrigins ? TauriOrigins : [])
                 .Any(entry => string.Equals(Normalize(entry), normalized, StringComparison.Ordinal));
     }
+
+    /// <summary>True for an entry of <see cref="KcHostingOptions.FrameOrigins"/>, also under another name of this computer.</summary>
+    internal static bool IsFrame(string? origin, KcHostingOptions hosting) =>
+        Normalize(origin) is { } normalized
+        && (hosting.FrameOrigins ?? []).Any(entry => Normalize(entry) is { } frame && IsSamePlace(new Uri(frame), new Uri(normalized)));
+
+    private static bool IsSamePlace(Uri left, Uri right) =>
+        string.Equals(left.Scheme, right.Scheme, StringComparison.Ordinal) && left.Port == right.Port
+        && (string.Equals(left.Host, right.Host, StringComparison.Ordinal) || (left.IsLoopback && right.IsLoopback));
 
     /// <summary>True for a host name or IP address without scheme, port, path or wildcard (an IPv6 address with or without brackets).</summary>
     /// <param name="host">A configured entry of <see cref="KcHostingOptions.LanHosts"/></param>

@@ -114,6 +114,20 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<CogiAr
             || (CarriesAppCookie(request, hosting.OriginRuleCookieNames) && !(fetchSite.Count == 1 && IsOneOf(fetchSite[0], SameOriginValue)));
     }
 
+    /// <summary>True when the request names exactly one <c>Origin</c> and it is the app's own page, never one of <see cref="KcHostingOptions.FrameOrigins"/>.</summary>
+    internal static bool IsFromOwnPage(HttpRequest request, KcHostingOptions hosting)
+    {
+        if (!request.Headers.TryGetValue(HeaderNames.Origin, out var origins) || origins.Count != 1 || KcAllowedOrigins.IsFrame(origins[0], hosting))
+        {
+            return false;
+        }
+
+        var origin = origins[0];
+        return hosting.IsServer
+            ? hosting.NormalizedPublicOrigin is { } publicOrigin && string.Equals(origin, publicOrigin, StringComparison.OrdinalIgnoreCase)
+            : KcAllowedOrigins.IsOwnPageListed(origin, hosting) || (!hosting.ExplicitOwnOriginsOnly && IsLocalOwnOrigin(origin, request, hosting));
+    }
+
     /// <summary>
     /// Local mode: the origin is the API's own under any of the local host names (127.0.0.1, localhost and [::1] are one computer; with LAN
     /// access also the LAN hosts): same scheme as the request and same port as its <c>Host</c>. A browser labels localhost against

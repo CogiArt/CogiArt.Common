@@ -1633,6 +1633,15 @@ in `AllowedOrigins`. `Hosting:AllowTauriOrigins = true` adds `tauri://localhost`
 wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie-signed page (dev server, public name behind a proxy) in
 `AllowedOrigins` moves it to `AllowedCookieOrigins`.
 
+**A page that shows several apps together:** its origin stands in `Hosting:FrameOrigins` of every app it shows (exact, default empty:
+nothing changes), and in none of the other lists. It writes with the app's cookies, except for the steps that are done on the app's own
+page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, and everything that needs a fresh sign-in or
+sends content out anew. Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
+origin or an entry of `AllowedCookieOrigins`. Any other request, also one without `Origin`, gets 403 with `X-Kc-Fresh-Sign-In: own-page`,
+and the page offers the way to the app's own page. Signing out, taking something away and the sign-in through the source stay open to the
+frame. The proxy in between passes `Origin` on as it came and names the app in `Host`. An app puts `RequireOwnPage()` on such routes of
+its own, or asks `KcOwnPage.IsElsewhere(http)` in a controller.
+
 **Server mode** is for an API on a server behind a reverse proxy (TLS ends at the proxy) and starts **only** when every check below passes.
 
 ```csharp

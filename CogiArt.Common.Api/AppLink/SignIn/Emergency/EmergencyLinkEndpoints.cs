@@ -5,6 +5,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -33,7 +34,7 @@ internal static class EmergencyLinkEndpoints
     {
         var flood = new SignInFloodGate();
         var once = endpoints.MapPost(SignInRoutes.Once, UseAsync);
-        once.AllowAnonymous().AddEndpointFilter(flood.FilterAsync);
+        once.AllowAnonymous().AddEndpointFilter(flood.FilterAsync).RequireOwnPage();
         configure(once, KcEndpointKind.Write);
         var notices = endpoints.MapGet(SignInRoutes.OnceNotices, NoticesAsync);
         protect(notices);

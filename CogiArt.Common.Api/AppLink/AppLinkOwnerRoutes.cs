@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -58,7 +59,7 @@ internal static class AppLinkOwnerRoutes
         {
             // The app's own policy does not know the house.
             builder.RequireAuthorization(policy);
-            builder.RefusedAtHouse();
+            builder.RefusedAtHouse().RequireOwnPage();
         }
         else
         {

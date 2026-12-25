@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (page that shows several apps)
+
+- **New: `Hosting.FrameOrigins`**, the origins of a page that shows several apps together. They write with the app's cookies; signing in,
+  entries of passwords and codes and everything that needs a fresh sign-in are done on the app's own page: 403 with
+  `X-Kc-Fresh-Sign-In: own-page` (`KcFreshSignIn.OwnPageValue`). For routes of the app: `RequireOwnPage()` or `KcOwnPage.IsElsewhere(http)`.
+  Empty by default, then nothing changes. See the README, "Extra origins".
+
 ## Unreleased (restriction of the app's own sessions)
 
 - **An app with `AppLink.SignInOnlyEnabled` has to register an `IAppSessionRestriction`** before `AddCogiArtCommon`, or it does not start:

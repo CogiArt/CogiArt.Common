@@ -19,7 +19,7 @@ namespace CogiArt.Common.Api.Hosting;
 /// socket). The Development environment is refused (detailed error pages). Without a web server (a headless host) the listener, proxy,
 /// origin and host rules do not apply. The local mode is refused for a listener beyond this computer without <c>AllowLanAccess</c>,
 /// with <c>AllowLanAccess</c> also for the host switch <c>ForwardedHeaders_Enabled</c> (any LAN device could claim to be this computer),
-/// and for <c>OmitLoopbackHosts</c> without a counted LAN host; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there) or <c>LanHosts</c> entry.
+/// and for <c>OmitLoopbackHosts</c> without a counted LAN host; both modes refuse a malformed <c>AllowedOrigins</c>, <c>AllowedCookieOrigins</c> (also a wildcard there), <c>FrameOrigins</c> (also an origin of another list) or <c>LanHosts</c> entry.
 /// </summary>
 public static class KcHostingConfigurationCheck
 {
@@ -63,6 +63,8 @@ public static class KcHostingConfigurationCheck
         "Hosting.AllowedOrigins must hold origins (scheme://host[:port], e.g. chrome-extension://<id> or http://localhost:4300) or chrome-extension://* / moz-extension://*; '*', 'null', paths and other wildcards are refused.";
     public const string AllowedCookieOriginsProblem =
         "Hosting.AllowedCookieOrigins must hold exact origins (scheme://host[:port], e.g. http://localhost:4300 or https://notes.example.org); the extension wildcards chrome-extension://* and moz-extension://*, '*', 'null', paths and other wildcards are refused there.";
+    public const string FrameOriginsProblem =
+        "Hosting.FrameOrigins must hold exact origins (scheme://host[:port]) that are neither Hosting.PublicOrigin nor an entry of Hosting.AllowedCookieOrigins or Hosting.AllowedOrigins; wildcards, 'null' and paths are refused.";
     public const string LanHostsProblem =
         "Hosting.LanHosts must hold host names or IP addresses only (no scheme, port, path or wildcard).";
     public const string OmitLoopbackHostsProblem =
@@ -216,6 +218,13 @@ public static class KcHostingConfigurationCheck
         if ((options.AllowedCookieOrigins ?? []).Any(entry => !KcAllowedOrigins.IsValidCookieEntry(entry)))
         {
             yield return AllowedCookieOriginsProblem;
+        }
+
+        if ((options.FrameOrigins ?? []).Any(entry => !KcAllowedOrigins.IsValidCookieEntry(entry))
+            || (options.AllowedCookieOrigins ?? []).Concat(options.AllowedOrigins ?? []).Append(options.PublicOrigin)
+                .Any(entry => KcAllowedOrigins.IsFrame(entry, options)))
+        {
+            yield return FrameOriginsProblem;
         }
 
         if ((options.LanHosts ?? []).Any(host => !KcAllowedOrigins.IsValidHost(host)))
