@@ -68,7 +68,7 @@ refuse_own() {
     return 0
   fi
   say "$APP has an owner with a password of their own; $1. This command joins an app without an owner. Moving an owner's sign-in to the house is another step."
-  [[ "$setting" != on ]] || say "$APP is closed by $HOUSE_SIGN_IN_SETTING, for example after a restore of a backup from before the house: $APP-way-back removes that owner and opens the setup, then this command can run."
+  [[ "$setting" != on ]] || ((gives_back)) || say "$APP is closed by $HOUSE_SIGN_IN_SETTING, for example after a restore of a backup from before the house: $APP-way-back removes that owner and opens the setup, then this command can run."
   say "When $HOUSE_APP has an account and is to take the place of that password: $APP-join-house --replace-own-sign-in. Then only $HOUSE_APP signs in, and the password, authenticator and recovery codes of $APP go with the first sign-in from there. $what_stays"
   exit 3
 }
@@ -97,17 +97,17 @@ say_closed() {
 }
 # The end of a run that did not join an app with a password of its own. As long as the app does not say that its owner comes from the
 # house, that password holds, and the door a run closed opens again. The service stands still meanwhile, so nobody signs in between
-# the answer and the opening.
+# the answer and the opening. When something of the app cannot be stopped, a pairing may still be under way: then nothing is opened.
 open_again() {
-  local status=$?
+  local status=$? still=1
   trap '' HUP INT TERM PIPE
   trap - EXIT
   set +e
-  stop_commands "$APP" || say "A command of $APP could not be stopped."
-  systemctl stop "$UNIT"
-  if ! read_state; then
+  stop_commands "$APP" || { say "A command of $APP could not be stopped."; still=0; }
+  systemctl stop "$UNIT" || { say "$UNIT could not be stopped."; still=0; }
+  if ((!still)) || ! read_state; then
     if own_door_shut; then
-      say "$APP cannot tell its state, so its own door was not opened again."
+      say "It is not certain whose sign-in $APP has now, so its own door was not opened again."
       owner=own
       say_closed
     else
@@ -140,9 +140,9 @@ say_ready() {
 }
 
 read_state || die "$APP cannot tell its state; nothing was changed. A database older than the release: start $APP once, then run this again."
-# A run that was killed closed the door of an app with a password of its own: this one joins the app or opens that door again.
+# A run that was killed stopped an app with a password of its own or closed its door: this one joins the app or opens that door again.
 if [[ -e "$JOIN_MARK" ]]; then
-  if [[ "$owner" == own && "$setting" == on ]]; then
+  if [[ "$owner" == own ]]; then
     gives_back=1
     trap open_again EXIT
   else
@@ -173,6 +173,8 @@ had_password=0
 [[ "$owner" != own ]] || had_password=1
 if [[ "$setting" != on ]]; then
   if ((had_password)); then
+    # Written before the service stops, so that also after a power failure it is known whose door this is.
+    mark "$JOIN_MARK" "own" || die "$JOIN_MARK could not be written; $APP was not joined."
     gives_back=1
     trap open_again EXIT
   fi
@@ -186,8 +188,6 @@ if [[ "$setting" != on ]]; then
     ((had_password)) || { start_again; replace_own=0; }
     refuse_own "$APP was not joined"
   fi
-  # Written first, so that also after a power failure it is known whose door this is.
-  ((!had_password)) || mark "$JOIN_MARK" "own" || die "$JOIN_MARK could not be written; $APP was not joined."
   change "set $HOUSE_SIGN_IN_SETTING=true in $ENV_FILE"
   env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" true || { start_again; die "$ENV_FILE could not be written; nothing was changed."; }
   read_state || closed "$APP cannot tell its state with the new setting; $UNIT stays stopped."

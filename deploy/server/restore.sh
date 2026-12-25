@@ -124,6 +124,8 @@ if ((only_finish)); then
       open="${open//mixed/}"
       mark "$CLOSED_MARK" "${open//release/}"
     fi
+    # As after a restore that ran through: a door a killed run of join-house closed may not be the one of this owner.
+    rm -f -- "$JOIN_MARK"
     settle_restore || die "$STILL_CLOSED"
   fi
   systemctl start "$UNIT"
@@ -261,8 +263,6 @@ if ! swap_database before; then
   die "The databases could not be renamed, or that cannot be told yet."
 fi
 swapped=1
-# The door a killed run of join-house closed was the one of the owner before.
-rm -f -- "$JOIN_MARK" || true
 [[ -z "$unfit" ]] || mark "$CLOSED_MARK" "$unfinished"
 if ((with_files)); then
   change "replace $DATA, keep the present folder as $DATA.before-$now"
@@ -281,6 +281,8 @@ if ((with_files)); then
   fi
   mark "$CLOSED_MARK" "$to_end"
 fi
+# The door a killed run of join-house closed was the one of the owner before.
+rm -f -- "$JOIN_MARK" || true
 watch_interrupt
 if [[ -e "$CURRENT" ]]; then
   # Before the service starts, so that no restored secret signs in.

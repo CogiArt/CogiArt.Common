@@ -659,6 +659,7 @@ killed_run
 status=0; join || status=$?
 expect "$status" 3 "the run without the word after a killed one"
 own_door "after a killed run, without the word"
+! grep -q 'removes that owner' "$out/join.log" || fail "root is told to remove an owner whose door opens again"
 killed_run
 env_line kcbeta Test__Fail=link-to-house
 ! join --replace-own-sign-in || fail "a failed pairing after a killed run was reported as done"
@@ -668,6 +669,11 @@ killed_run
 systemctl stop kcalpha
 ! join --replace-own-sign-in || fail "joined to a house that does not run"
 own_door "after a killed run, without the house"
+# Killed after the service stopped and before the setting: the next run starts the app again.
+echo own > /etc/kcbeta/own-door-closed
+systemctl stop kcbeta
+! join --replace-own-sign-in || fail "joined to a house that does not run"
+own_door "after a run killed before the setting, without the house"
 systemctl start kcalpha
 for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || break; sleep 1; done
 # The same without that mark, as after a backup from before the house: the door was closed before the run and stays so.
