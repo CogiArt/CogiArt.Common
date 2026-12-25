@@ -26,7 +26,8 @@
  * @param onBlock - Called with the level (root mean square) and the length in milliseconds of every block; null for none
  * @param rolling - Keep only the newest maxSeconds instead of the first ones
  */
-import { Injectable, signal } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { KcPageHoldService } from '../../core';
 import { MILLISECONDS_PER_SECOND } from '../shared/speech.constants';
 import { AUDIO_FIRST_CHANNEL, AUDIO_MONO_CHANNELS, SPEECH_RECORDING_SECONDS, SpeechLimits } from '../shared/speech.constants';
 import { litBarCount, rmsOf } from '../shared/audio-level.helper';
@@ -56,6 +57,11 @@ export class AudioCaptureService {
 
   readonly session = this.sessionValue.asReadonly();
   readonly muted = this.mutedValue.asReadonly();
+
+  constructor() {
+    const release = inject(KcPageHoldService).hold(() => this.busy());
+    inject(DestroyRef).onDestroy(release);
+  }
 
   async start(
     deviceId: string | null,

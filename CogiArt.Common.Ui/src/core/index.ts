@@ -30,6 +30,7 @@ export * from './load-answer.helper';
 export * from './load-answer.type';
 export * from './loaded-resource';
 export * from './missing-required-app-keys.helper';
+export * from './page-update/kc-page-hold.service';
 export * from './preference-storage.service';
 export * from './problem-details-key.helper';
 export * from './problem-title.helper';

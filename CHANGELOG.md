@@ -43,6 +43,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
     out of reach means no signs and no message: update the source first, then the apps. No migration.
 - **The page before the shared sign-in says when no password is needed** (`kc-house-sign-in`, new text `auth.house.already`): only if the
   owner is already signed in there.
+- **A page that stays open loads a new version by itself.** `provideCogiArtCommon` does it; no app line is needed. When the page
+  is shown or focused, and every five minutes while shown, it reads its index document past the cache and, when the main script
+  has another name, loads the same address again, once per version. It waits while a text field or editable area was changed, a
+  dialog is open, a recording or an answer runs, a request is pending or a report of unsaved input stands. A field of an Angular
+  form counts only once the form calls it dirty; any other field filled by a binding counts as changed and makes the page wait.
+  An app that holds something the page does not show says so with `KcPageHoldService.hold()`. A release that changes only styles
+  or texts is not noticed.
+
+- **The microphone follows a switch between the apps in the client.** `kc-bar` does it itself; an app that already hands it a
+  `SpeechInputController` needs no code. In the bar page `/bar` of a client that announces `followsMicrophone` the bar reports
+  whether the talk mode is on or off, and the bar switched to takes that state as a click would (the app's `microphonePressed`
+  is emitted). Nothing happens without speech recognition or during a recording, and nothing is switched on while the bar is
+  locked or awaits an answer. An older client changes nothing.
+  - New: `SpeechInputController.follow()`, `KcShellBridgeService.followsMicrophone()`, `isBar()`, `reportMicrophone()`, the message
+    `microphone`. A spec that stands in for the controller in a bar with such a client needs `follow`.
 
 - **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds
   `<app>-speech` (`--check`, `--remove`). It gives the app a client key of its own (`Speech__ApiKey`, `Speech__LocalSttUrl` in its settings

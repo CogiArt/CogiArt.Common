@@ -2,9 +2,14 @@
 
 /**
  * Registers the app's configuration of the library in one call; optional ports the app leaves out are simply not provided.
- * It throws at once when the fallback language is not one of the supported languages.
+ * It throws at once when the fallback language is not one of the supported languages. In a page that loaded a main script it also
+ * starts KcPageUpdateService, which loads the page again after an update; kcPageHoldInterceptor keeps it from doing so while a request
+ * of HttpClient is under way, without a line of the app.
  * @param config - Storage prefix, app name, supported and fallback languages, API base, notifier and the optional hooks and ports
  */
+import { DOCUMENT } from '@angular/common';
+// Angular's own token for interceptors a library adds from the root; private, so kc-page-update.spec.ts proves it still works.
+import { ɵHTTP_ROOT_INTERCEPTOR_FNS as HTTP_ROOT_INTERCEPTOR_FNS } from '@angular/common/http';
 import { FaConfig } from '@fortawesome/angular-fontawesome';
 import { EnvironmentProviders, makeEnvironmentProviders, provideEnvironmentInitializer, inject, Provider } from '@angular/core';
 import { KC_ERROR_HANDLED_BY_APP } from './kc-error-handled-by-app';
@@ -25,6 +30,9 @@ import {
   KC_STORAGE_PREFIX,
   KC_SUPPORTED_LANGUAGES,
 } from './kc-tokens';
+import { kcPageHoldInterceptor } from './page-update/kc-page-hold.interceptor';
+import { kcMainScriptUrl } from './page-update/kc-main-script-url.helper';
+import { KcPageUpdateService } from './page-update/kc-page-update.service';
 import { unsupportedFallbackLanguageError } from './cogiart-common-config-errors.constants';
 import { CogiArtCommonConfig } from './cogiart-common-config.interface';
 
@@ -34,6 +42,7 @@ export function provideCogiArtCommon(config: CogiArtCommonConfig): EnvironmentPr
     { provide: KC_APP_NAME, useValue: config.appName },
     { provide: KC_SUPPORTED_LANGUAGES, useValue: config.supportedLanguages },
     ...notifierProviders(config.notifier),
+    { provide: HTTP_ROOT_INTERCEPTOR_FNS, useValue: kcPageHoldInterceptor, multi: true },
   ];
   if (config.fallbackLanguage !== undefined) {
     if (!config.supportedLanguages.includes(config.fallbackLanguage)) {
@@ -56,6 +65,8 @@ export function provideCogiArtCommon(config: CogiArtCommonConfig): EnvironmentPr
     // A strict content security policy refuses injected style elements; kc-global.scss carries the rules instead.
     provideEnvironmentInitializer(() => {
       inject(FaConfig).autoAddCss = false;
+      const document = inject(DOCUMENT);
+      if (kcMainScriptUrl(document, document.baseURI) !== null) inject(KcPageUpdateService).start();
     }),
   ]);
 }

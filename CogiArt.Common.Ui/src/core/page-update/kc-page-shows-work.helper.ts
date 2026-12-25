@@ -1,0 +1,41 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * True while the page shows something that loading it again would lose: a text field that differs from what it was filled with,
+ * a field a form counts as changed, a filled editable area, an open dialog or blocks collected in the input bar. A field an
+ * Angular form calls pristine holds the form's value, not the person's; any other field is compared with its initial value.
+ * @param source - The document to look at
+ */
+import {
+  KC_PAGE_CLOSED_SELECTOR,
+  KC_PAGE_DIALOG_SELECTOR,
+  KC_PAGE_DIRTY_CLASS,
+  KC_PAGE_EDITABLE_SELECTOR,
+  KC_PAGE_FIELD_SELECTOR,
+  KC_PAGE_PRISTINE_CLASS,
+  KC_PAGE_SEGMENT_SELECTOR,
+  KC_PAGE_UNTYPED_INPUT_TYPES,
+} from './kc-page-update.constants';
+
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+function changed(field: Field): boolean {
+  if (field.classList.contains(KC_PAGE_DIRTY_CLASS)) return true;
+  if (field.classList.contains(KC_PAGE_PRISTINE_CLASS) || !('defaultValue' in field)) return false;
+  if (field.readOnly || field.disabled || KC_PAGE_UNTYPED_INPUT_TYPES.has(field.type)) return false;
+  return field.value !== field.defaultValue;
+}
+
+function shown(element: Element): boolean {
+  if (element.closest(KC_PAGE_CLOSED_SELECTOR) !== null) return false;
+  return element.checkVisibility?.({ visibilityProperty: true }) ?? true;
+}
+
+export function kcPageShowsWork(source: Document): boolean {
+  return (
+    Array.from(source.querySelectorAll<Field>(KC_PAGE_FIELD_SELECTOR)).some(changed) ||
+    Array.from(source.querySelectorAll(KC_PAGE_EDITABLE_SELECTOR)).some((area) => (area.textContent ?? '').trim() !== '') ||
+    Array.from(source.querySelectorAll(KC_PAGE_DIALOG_SELECTOR)).some(shown) ||
+    source.querySelector(KC_PAGE_SEGMENT_SELECTOR) !== null
+  );
+}

@@ -1080,6 +1080,59 @@ describe('SpeechInputController', () => {
     });
   });
 
+  describe('a microphone that follows a switch', () => {
+    it('switches the talk mode on once the recognition is ready and records nothing', () => {
+      ready();
+
+      expect(microphone.follow(true)).toBe(true);
+
+      expect(preferences.switchTalkMode).toHaveBeenCalledWith(true);
+      expect(capture.start).not.toHaveBeenCalled();
+    });
+
+    it('leaves a talk mode that already has the wanted state', () => {
+      ready();
+      expect(microphone.follow(false)).toBe(false);
+      preferences.talkMode.set(true);
+      expect(microphone.follow(true)).toBe(false);
+      expect(preferences.switchTalkMode).not.toHaveBeenCalled();
+    });
+
+    it('switches off as the click would, also while locked, and never during a recording', async () => {
+      ready();
+      preferences.talkMode.set(true);
+      await record();
+      expect(microphone.follow(false)).toBe(false);
+      microphone.cancel();
+      microphone.lockMicrophone(true);
+
+      expect(microphone.follow(false)).toBe(true);
+      expect(preferences.switchTalkMode).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it('does nothing without recognition, while locked or while another recording holds the microphone', () => {
+      expect(microphone.follow(true)).toBe(false);
+      ready();
+      microphone.lockMicrophone(true);
+      expect(microphone.follow(true)).toBe(false);
+      microphone.lockMicrophone(false);
+      capture.busy.mockReturnValue(true);
+      expect(microphone.follow(true)).toBe(false);
+
+      expect(preferences.switchTalkMode).not.toHaveBeenCalled();
+    });
+
+    it('shows no message when the microphone is refused', async () => {
+      ready();
+      preferences.switchTalkMode.mockResolvedValue('denied');
+
+      microphone.follow(true);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.messageKey()).toBeNull();
+    });
+  });
+
   describe('speech pause', () => {
     it('ends the recording after 1000 ms of silence once speech was heard, and only puts the text into the field', async () => {
       await record();
