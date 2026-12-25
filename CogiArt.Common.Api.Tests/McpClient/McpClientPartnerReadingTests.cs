@@ -205,6 +205,120 @@ public class McpClientPartnerReadingTests
     }
 
     [Test]
+    public async Task A_listed_tool_that_says_it_reads_but_destroys_asks()
+    {
+        var tool = McpPeerHost.ReadTool();
+        tool.Annotations!.DestructiveHint = true;
+        _peer.Tools = [tool];
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName]);
+
+        await PairAsync(services);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    [Test]
+    public async Task A_listed_tool_that_is_missing_stays_open_and_asks_once_it_appears()
+    {
+        _peer.Tools = [McpPeerHost.ReadTool()];
+        await using var services = Services([McpPeerHost.ReadToolName, OtherTool], [McpPeerHost.ReadToolName, OtherTool]);
+        var paired = await PairAsync(services, _peer.BaseUrl);
+        paired.Outcome.ShouldBe(McpClientSetupOutcome.ToolsOpen);
+        paired.OpenTools.ShouldBe([OtherTool]);
+
+        _peer.Tools = [McpPeerHost.ReadTool(), Counting()];
+        await PairAsync(services, _peer.BaseUrl);
+        await using (var context = TestDatabase.CreateMcpClientContext())
+        {
+            (await context.Set<McpClientTool>().SingleAsync(tool => tool.Name == OtherTool)).Policy.ShouldBe(McpClientToolPolicy.Off);
+        }
+
+        await AcceptAsync(services);
+
+        (await PolicyAsync(OtherTool)).ShouldBe(McpClientToolPolicy.Confirm);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Allowed);
+    }
+
+    /// <summary>Switched off, or allowed by the owner although the program names no such tool.</summary>
+    [TestCase(McpClientToolPolicy.Off, true)]
+    [TestCase(McpClientToolPolicy.Allowed, false)]
+    public async Task The_owners_value_stays_through_pairing_again_and_the_tools_command(McpClientToolPolicy chosen, bool listed)
+    {
+        await using var services = Services(Both, listed ? Both : null);
+        await PairAsync(services);
+        await ChooseAsync(services, McpPeerHost.ReadToolName, chosen);
+
+        await PairAsync(services);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(chosen);
+        await AcceptAsync(services);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(chosen);
+    }
+
+    [Test]
+    public async Task Pairing_at_a_new_address_keeps_the_owners_off_and_allows_nothing()
+    {
+        _peer.Tools = [McpPeerHost.ReadTool(), Counting()];
+        await using var services = Services([McpPeerHost.ReadToolName, OtherTool], [McpPeerHost.ReadToolName, OtherTool]);
+        await PairAsync(services);
+        await ChooseAsync(services, McpPeerHost.ReadToolName, McpClientToolPolicy.Off);
+        await using var moved = await McpPeerHost.StartAsync(Secret);
+        moved.Tools = _peer.Tools;
+
+        (await PairAsync(services, moved.BaseUrl)).Outcome.ShouldBe(McpClientSetupOutcome.Ready);
+
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Off);
+        (await PolicyAsync(OtherTool)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    /// <summary>The tool turns into a writing one, or only its text changes.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task An_allowed_tool_the_partner_changed_runs_no_more_and_asks_once_accepted(bool nowWrites)
+    {
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName]);
+        await PairAsync(services);
+        var changed = McpPeerHost.ReadTool(nowWrites ? "Lists the items." : "Lists the items and more.");
+        changed.Annotations!.ReadOnlyHint = !nowWrites;
+        _peer.Tools = [changed];
+        await using var scope = services.CreateAsyncScope();
+        var client = scope.ServiceProvider.GetRequiredService<IKcMcpClientService>();
+
+        (await client.GetCatalogAsync(McpClientCatalogMode.Refresh, CancellationToken.None)).Tools.ShouldBeEmpty();
+        (await client.BeginRun(foreignContent: false).CallToolAsync(ReadKey, null, CancellationToken.None))
+            .Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        (await PairAsync(services, _peer.BaseUrl)).Outcome.ShouldBe(McpClientSetupOutcome.ToolsOpen);
+        _peer.CallArguments.ShouldBeEmpty();
+
+        await using var accepting = services.CreateAsyncScope();
+        var setup = accepting.ServiceProvider.GetRequiredService<McpClientSetupService>();
+        var shown = (await setup.ChangesAsync(App, CancellationToken.None)).Tools.Single();
+        (await setup.AcceptChangedAsync(App, shown.Name, shown.SeenFingerprint, CancellationToken.None))
+            .Outcome.ShouldBe(McpClientSetupOutcome.Ready);
+        (await PolicyAsync(McpPeerHost.ReadToolName)).ShouldBe(McpClientToolPolicy.Confirm);
+    }
+
+    /// <summary>No refresh in between: the new server version makes the call itself look at the tools first.</summary>
+    [Test]
+    public async Task An_allowed_tool_that_turned_writing_with_a_new_server_version_is_not_called()
+    {
+        await using var services = Services([McpPeerHost.ReadToolName], [McpPeerHost.ReadToolName]);
+        await PairAsync(services);
+        var port = _peer.Port;
+        await _peer.DisposeAsync();
+        _peer = await McpPeerHost.StartAsync(Secret, serverVersion: "2.0.0", port: port);
+        var writing = McpPeerHost.ReadTool();
+        writing.Annotations!.ReadOnlyHint = false;
+        _peer.Tools = [writing];
+        await using var scope = services.CreateAsyncScope();
+        var run = scope.ServiceProvider.GetRequiredService<IKcMcpClientService>().BeginRun(foreignContent: false);
+
+        var result = await run.CallToolAsync(ReadKey, null, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ToolChanged);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task An_update_that_lists_more_allows_nothing_on_a_connection_that_exists()
     {
         _peer.Tools = [McpPeerHost.ReadTool(), Counting()];
@@ -316,6 +430,14 @@ public class McpClientPartnerReadingTests
         await using var scope = services.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<McpClientSetupService>().AcceptToolsAsync(App, CancellationToken.None))
             .Outcome.ShouldBe(McpClientSetupOutcome.Ready);
+    }
+
+    private static async Task ChooseAsync(ServiceProvider services, string name, McpClientToolPolicy policy)
+    {
+        var tool = await ToolAsync(name);
+        await using var scope = services.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<McpClientToolService>().SetPolicyAsync(tool.Id, policy, tool.SeenFingerprint))
+            .ShouldBe(McpClientPolicyOutcome.Saved);
     }
 
     private static ModelContextProtocol.Protocol.Tool Silent()
