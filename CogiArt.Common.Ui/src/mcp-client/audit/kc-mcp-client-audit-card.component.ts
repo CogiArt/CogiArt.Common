@@ -2,8 +2,9 @@
 
 /**
  * Card "Tool calls and changes" (kc-mcp-client-audit-card): the audit of the McpClient area, newest first, one page at a time (20 rows,
- * back and forward by the total), as a list that reads in a narrow card: each entry shows the time, the tool (or the kind when there is
- * no tool) and the outcome in its first line (a tool of a known app in the app's own words, KC_MCP_TOOL_NAME_KEYS, any other in
+ * back and forward by the total), as a list that reads in a narrow card: each entry shows the time, the app (the connection's name as
+ * stored with the entry, so also after the connection is deleted), the tool (or the kind when there is no tool) and the outcome in its
+ * first line (a tool of a known app in the app's own words, KC_MCP_TOOL_NAME_KEYS, any other in
  * quotation marks under its own name). Successful reads of the tools are routine and hidden until the switch shows them; a line says
  * how many of the page are hidden, and failed or refused checks always show. The pages count every entry. the kind with the policy, the connection, the tool, the duration, the sizes of request and
  * answer and the first characters of the HMACs of arguments and result (never the arguments or the result) sit in a collapsed details

@@ -61,6 +61,11 @@
   white-space: nowrap;
 }
 
+.audit-connection {
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}
+
 .audit-tool {
   overflow-wrap: anywhere;
 }

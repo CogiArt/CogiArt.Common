@@ -97,6 +97,24 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(shown[3]).toContain('Strange');
   });
 
+  it('names the app in the row itself, also for a deleted connection, and leaves no gap without a name', async () => {
+    await create();
+    http.expectOne(auditUrl(1)).flush({
+      items: [
+        { ...ENTRY, kind: 'ConnectionRemoved', toolName: null, outcome: null, connectionId: 'gone', connectionName: 'Old calendar' },
+        { ...ENTRY, id: 2, connectionId: null, connectionName: 'Old calendar' },
+        { ...ENTRY, id: 3, connectionId: null, connectionName: '' },
+      ],
+      total: 3,
+    });
+    await settle(fixture);
+
+    const [removed, call, unnamed] = Array.from(host.querySelectorAll<HTMLElement>('#kc-mcp-client-audit-list > .audit-row'));
+    expect(textOf(removed.querySelector('.audit-head .audit-connection'))).toBe('Old calendar');
+    expect(textOf(call.querySelector('.audit-head .audit-connection'))).toBe('Old calendar');
+    expect(unnamed.querySelector('.audit-connection')).toBeNull();
+  });
+
   it('shortens the hashed key of an unknown tool in the first line', async () => {
     await create();
     const hashed = `hmac:${'ab'.repeat(32)}`;
@@ -137,7 +155,7 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(head.querySelector('.audit-time')).not.toBeNull();
     expect(textOf(head.querySelector('.audit-tool'))).toBe('“search_mail”');
     expect(textOf(head.querySelector('.audit-outcome'))).toBe('Done');
-    expect(textOf(head)).not.toContain('Mail reader');
+    expect(textOf(head.querySelector('.audit-connection'))).toBe('Mail reader');
     const details = call.querySelector('details.audit-details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(textOf(details)).toContain('Mail reader');

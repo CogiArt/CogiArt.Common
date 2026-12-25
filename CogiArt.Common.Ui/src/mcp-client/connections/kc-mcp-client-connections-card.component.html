@@ -80,6 +80,10 @@
       @if (page.connections().length === 0) {
         <p class="empty" id="kc-mcp-client-empty">{{ 'mcp-client.empty' | translate }}</p>
       } @else {
+        <div class="outside-explanation">
+          <strong class="outside-explanation-title">{{ 'mcp-client.outside.label' | translate }}</strong>
+          <div class="form-text" id="kc-mcp-client-outside-hint">{{ 'mcp-client.outside.hint' | translate }}</div>
+        </div>
         <ul class="connection-list" id="kc-mcp-client-list" aria-labelledby="kc-mcp-client-list-title">
           @for (connection of page.connections(); track connection.id) {
             @let seen = server(connection.serverName, connection.serverVersion);
@@ -232,11 +236,10 @@
                     [id]="'kc-mcp-client-outside-' + connection.id"
                     [checked]="connection.reachesOutside"
                     [disabled]="busy() || page.restricted()"
-                    [attr.aria-describedby]="'kc-mcp-client-outside-hint-' + connection.id"
+                    aria-describedby="kc-mcp-client-outside-hint"
                     (change)="setOutside(connection, outsideBox)"
                   />
                   <label class="form-check-label" [for]="'kc-mcp-client-outside-' + connection.id">{{ 'mcp-client.outside.label' | translate }}</label>
-                  <div class="form-text" [id]="'kc-mcp-client-outside-hint-' + connection.id">{{ 'mcp-client.outside.hint' | translate }}</div>
                 </div>
                 <div class="connection-actions">
                   <button

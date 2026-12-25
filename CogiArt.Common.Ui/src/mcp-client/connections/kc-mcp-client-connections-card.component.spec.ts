@@ -329,7 +329,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
   it('says when the switch asks and when it does not', async () => {
     await create();
 
-    const hint = textOf(inRow('.connection-outside .form-text'));
+    const hint = textOf(host.querySelector('#kc-mcp-client-outside-hint'));
     expect(hint).toContain('before every call');
     expect(hint).toContain('not directly from you');
     expect(hint).toContain('Ask me each time');
@@ -515,7 +515,30 @@ describe('KcMcpClientConnectionsCardComponent', () => {
 
     const box = inRow<HTMLInputElement>('.connection-outside input');
     expect(box.checked).toBe(true);
-    expect(textOf(inRow('.connection-outside'))).toContain('internet or to other people');
+    expect(textOf(inRow('.connection-outside'))).toContain('Can pass things on');
+    const explanation = host.querySelector(`#${box.getAttribute('aria-describedby')}`);
+    expect(textOf(explanation)).toContain('internet or to other people');
+  });
+
+  it('explains the switch once above the list, in view, and ties every switch to that explanation', async () => {
+    await create([CONNECTION, { ...CONNECTION, id: 'second', key: 'notes', name: 'Notes' }]);
+
+    const explanation = host.querySelector('#kc-mcp-client-outside-hint') as HTMLElement;
+    expect(textOf(host).split('internet or to other people')).toHaveLength(2);
+    expect(explanation.closest('details, kc-explanation, .connection-row')).toBeNull();
+    const list = host.querySelector('#kc-mcp-client-list') as HTMLElement;
+    expect(explanation.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const switches = Array.from(host.querySelectorAll<HTMLInputElement>('.connection-outside input'));
+    expect(switches).toHaveLength(2);
+    for (const box of switches) {
+      expect(box.getAttribute('aria-describedby')).toBe(explanation.id);
+      expect(textOf(box.parentElement?.querySelector(`label[for="${box.id}"]`) ?? null)).toBe('Can pass things on');
+    }
+  });
+
+  it('leaves the explanation of the switch out while there is no connection', async () => {
+    await create([]);
+    expect(host.querySelector('#kc-mcp-client-outside-hint')).toBeNull();
   });
 
   it('sends the switch the owner turns off and shows it off', async () => {

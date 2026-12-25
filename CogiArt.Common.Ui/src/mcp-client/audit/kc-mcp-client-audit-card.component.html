@@ -56,6 +56,9 @@
             <li class="audit-row">
               <div class="audit-head">
                 <span class="audit-time">{{ entry.occurredUtc | kcTimestamp: language() }}</span>
+                @if (entry.connectionName) {
+                  <span class="audit-connection">{{ entry.connectionName }}</span>
+                }
                 @if (entry.toolName) {
                   @if (knownNameKey(entry); as nameKey) {
                     <span class="audit-tool">{{ nameKey | translate }}</span>

@@ -51,6 +51,15 @@
   @include page.empty-state-single;
 }
 
+.outside-explanation {
+  margin-bottom: var(--spaceSm);
+}
+
+.outside-explanation-title {
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
 .connection-list {
   @include page.settings-list;
 }
