@@ -47,7 +47,7 @@
   "bar.microphone-talk-mode-on": "Modalità parlato attivata",
   "bar.microphone-unavailable": "L'input vocale non è disponibile",
   "bar.panel-close": "Chiudi",
-  "bar.panel-new": "Nuovo",
+  "bar.panel-new": "Nuova conversazione",
   "bar.role-label": "{{bar}}, ruolo {{role}}",
   "bar.role-switch": "{{role}}, cambia ruolo",
   "bar.send": "Invia",

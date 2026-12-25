@@ -47,7 +47,7 @@
   "bar.microphone-talk-mode-on": "Talk mode on",
   "bar.microphone-unavailable": "Speech input is not available",
   "bar.panel-close": "Close",
-  "bar.panel-new": "New",
+  "bar.panel-new": "New conversation",
   "bar.role-label": "{{bar}}, role {{role}}",
   "bar.role-switch": "{{role}}, change role",
   "bar.send": "Send",

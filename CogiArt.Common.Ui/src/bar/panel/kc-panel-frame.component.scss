@@ -3,8 +3,10 @@
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
   border-radius: var(--radiusLg);
   background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowFloating);
 }
 
 :host([data-role='write']) {
@@ -25,35 +27,22 @@
 .kc-panel-head {
   display: flex;
   align-items: center;
-  gap: var(--spaceMd);
-  padding: var(--spaceMd);
-  border-inline-start: var(--borderWidthHeavy) solid var(--cardBorderColor);
-}
-
-.kc-bar-role-listen {
-  border-inline-start-color: var(--kcRoleStripeListen);
-}
-
-.kc-bar-role-write {
-  border-inline-start-color: var(--kcRoleStripeWrite);
-}
-
-.kc-bar-role-conduct {
-  border-inline-start-color: var(--kcRoleStripeConduct);
-}
-
-.kc-bar-role-research {
-  border-inline-start-color: var(--kcRoleStripeResearch);
+  gap: var(--spaceXs);
+  padding: var(--spaceMd) var(--spaceLg) var(--spaceXs) var(--spaceXl);
 }
 
 .kc-panel-role-icon {
   display: inline-flex;
   align-items: center;
+  margin-inline-end: var(--spaceXs);
 }
 
 .kc-panel-role-name {
   flex: 1 1 auto;
   min-width: 0;
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  color: var(--colorLabel);
 }
 
 .kc-panel-notice {
