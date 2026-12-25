@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **The move of a sign-in says what changes.** `<app>-move-sign-in --check` names what is different after the move, and a finished move
+  says where the owner signs in and, when the installed release of the app lists `emergency-link` in `RELEASE_COMMANDS`, how root makes
+  a link for an emergency. An app that lists the word needs an `<app>-owner` that hands on `--emergency-link`; the one of these server
+  scripts does. No migration.
 - **In the server mode every command of the command line checks the key ring before it runs** (`--emergency-link` included) and does
   not run when the start would refuse the ring: exit code 1 and the way out (so `--way-back` on such a ring ends with 1, no longer 4; 4
   stays for an older database and, outside the server mode, for a ring that cannot be read). The one exception is `--emergency-link revoke-all`, which
