@@ -9,11 +9,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   sessions opened with them. Sessions from the house, access tokens, devices and connected apps stay. A pairing, an emergency link and a
   restricted session remove nothing. No migration, no setting.
   - `IOwnerSessionRepository.AddAsync` has a last optional parameter `ownSignInSeen`; only an app that implements the interface itself adds it.
-  - Server: `<app>-join-house --replace-own-sign-in` joins an app whose owner has a password of its own, once the house has an account.
-    When such a run fails before the app belongs to the house, it leaves no link that signs in and the app's own door opens again; an app
-    root had linked before stays closed until root decides. `--way-back --ask-house` also says `house-link-held=yes|no`. Without the switch such an app is refused as
-    before. `<app>-restore` says when the restored owner has a password of their own. Run setup again to get the scripts.
-    While the sign-in at the house is set, `<app>-install-release` switches only to releases that list `way-back`.
+  - Server: `<app>-join-house --replace-own-sign-in` joins an app whose owner has a password of its own, once the house has an account. When
+    such a run fails before the app belongs to the house, it leaves no link that signs in and the app's own door opens again; an app root
+    had linked before stays closed until root decides. `--way-back --ask-house` also says `house-link-held=yes|no`; the switch refuses a
+    release that does not, and so does every run after one that was killed. Without the switch such an app is refused as before.
+    `<app>-restore` says when the restored owner has a password of their own. Run setup again to get the scripts. While the sign-in at the
+    house is set, `<app>-install-release` switches only to releases that list `way-back`.
   - An app whose privacy text names the password, the authenticator and the recovery codes says that they are in this app only as long as
     the owner does not sign in at the house.
 

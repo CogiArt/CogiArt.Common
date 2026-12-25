@@ -241,9 +241,14 @@ them in its settings.
 When the run fails or is interrupted before the app says that its owner comes from the house, the link it made no longer signs in
 (`--forget-same-server`; settings taken over from the house stay), the setting is turned off again and the password holds as before;
 sessions may have ended. When the link cannot be taken back, or root had linked `notes` before and the pairing had begun, `notes` stays
-closed and the command says how to go on. A run that was killed cannot do that, so `/etc/notes/own-door-closed` lies there from the stop
-of the service until the join is done: run the command again, it joins the app or opens its door. An app that was already closed by the
-setting before the first run (a backup from before the house) stays closed when a run fails.
+closed and the command says how to go on. When the earlier link is gone or no longer counts as one of this server, `notes` opens its door
+and root reads what is left. A run that was killed cannot do that, so `/etc/notes/own-door-closed` lies there from the stop of the service
+until the join is done, or until a run has opened the door and started the service: run the command again, it joins the app or opens its
+door. An app that was already closed by the setting before the first run (a backup from before the house) stays closed when a run fails.
+
+The switch needs a release whose `--way-back --ask-house` says `house-link-held=yes|no`. With an older one the command changes nothing, also
+after a run that was killed, and asks for the new version of `notes` first; installing it is possible while `notes` is closed. When it was
+installed before and rolled back, `notes-install-release --rollback` goes to it.
 
 While the setting is on, `<app>-install-release` installs and rolls back only to releases that list `way-back`: another one would not know
 the setting and would open the app's own door.

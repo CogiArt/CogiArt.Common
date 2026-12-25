@@ -171,6 +171,10 @@ def pairing_command(arguments):
         ends = os.environ.get("Test__Fail", "")
         unfinished = "true" if ends == "link-to-house-unfinished" else "false"
         query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{secret}', '{address}', true, {unfinished});")
+        # The settings of the house could not be taken over: the new link is removed again.
+        if ends == "link-to-house-dropped":
+            query("DELETE FROM house_link;")
+            sys.exit(1)
         if ends in ("link-to-house-unfinished", "link-to-house-unmarked"):
             sys.exit(1)
         if signs_in_at_house():

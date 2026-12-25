@@ -652,15 +652,20 @@ own_door() { # <when>
   ! at_house || fail "the app is closed $1"
   expect "$(beta_owner)" own "the owner $1"
   expect "$(web kcbeta /health)" 200 "the app $1"
-  grep -q 'signs in with its own password as before' "$out/join.log" || fail "root is not told that the password holds $1"
+  grep -q 'signs in with its own password' "$out/join.log" || fail "root is not told that the password holds $1"
   ! grep -q 'takes no sign-in' "$out/join.log" || fail "root is told that the app is closed $1"
   [[ ! -e /etc/kcbeta/own-door-closed ]] || fail "the mark of a running join stayed $1"
   expect "$(sql kcbeta "SELECT count(*) FROM house_link WHERE attested")" "${2:-0}" "links at the app $1"
+}
+without_the_earlier() { # <when> <words>
+  grep -q "$2" "$out/join.log" || fail "root is not told what became of the earlier connection $1"
+  ! grep -q 'as before' "$out/join.log" || fail "root is told that all is as before $1"
 }
 for verb in link-to-house link-to-house-late link-to-house-unfinished link-to-house-unmarked; do
   env_line kcbeta "Test__Fail=$verb"
   ! join --replace-own-sign-in || fail "a pairing that failed was reported as done ($verb)"
   own_door "after $verb"
+  grep -q 'with its own password as before' "$out/join.log" || fail "root is not told that all is as before after $verb"
   env_drop kcbeta Test__Fail
 done
 status=0; join || status=$?
@@ -698,6 +703,7 @@ for unfinished in true false; do
   kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link from before could not be removed"
   ! join || fail "a run without the word joined"
   own_door "after root removed the link from before (unfinished: $unfinished)"
+  without_the_earlier "after root removed it" 'no longer counts as one of this server'
 done
 # A link from before stays while no pairing began, and also when the house offers none; it closes the app once the pairing began.
 env_drop kcbeta House__SignIn
@@ -714,28 +720,101 @@ env_drop kcbeta Test__Fail
 kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link could not be removed"
 ! join || fail "a run without the word joined"
 own_door "after root removed the link"
+without_the_earlier "after root removed the link" 'no longer counts as one of this server'
 # With the setting off no pairing was under way, whatever the mark says: a link stays as it is.
 for begun in link-none link-before; do
   held_link false
   echo "own $begun" > /etc/kcbeta/own-door-closed
   ! join || fail "a run without the word joined"
   own_door "with the mark $begun and the setting off" 1
+  grep -q 'holds a connection with kcalpha (answer of the house: ended)' "$out/join.log" || fail "root is not told of the connection"
+  ! grep -q 'it had before' "$out/join.log" || fail "root is told more of the connection than is known"
 done
-# A release that does not say whether it holds a link: the link of the run goes, one from before keeps the app closed.
+# A release that does not say whether it holds a link: with the switch, and after a killed run also without it, nothing changes.
+row() { sql kcbeta "SELECT coalesce(string_agg(secret || attested || unfinished, ','), 'none') FROM house_link"; }
+refused_unchanged() { # <when> [the switch]
+  local env link mark began status=0
+  env="$(beta_env)" link="$(row)" mark="$(cat /etc/kcbeta/own-door-closed 2>/dev/null || echo none)" began="$(starts kcbeta)"
+  join "${@:2}" || status=$?
+  expect "$status" 3 "$1"
+  grep -q 'First install the new version of kcbeta' "$out/join.log" || fail "root is not told to install the new version: $1"
+  expect "$(beta_env)" "$env" "the settings, $1"
+  expect "$(row)" "$link" "the link, $1"
+  expect "$(beta_owner)" own "the owner, $1"
+  expect "$(cat /etc/kcbeta/own-door-closed 2>/dev/null || echo none)" "$mark" "the mark, $1"
+  expect "$(starts kcbeta)" "$began" "the service, $1"
+}
 env_line kcbeta Test__Old=house-link-held
+for unfinished in true false; do
+  held_link "$unfinished"
+  refused_unchanged "a release without the word (unfinished: $unfinished)" --replace-own-sign-in
+  for begun in "" " link-none" " link-before"; do
+    killed_run "own$begun"
+    refused_unchanged "a release without the word after a killed run, own$begun" --replace-own-sign-in
+    refused_unchanged "a release without the word or the switch after a killed run, own$begun"
+    grep -q 'stays closed' "$out/join.log" || fail "root is not told that the app is still closed"
+  done
+  rm /etc/kcbeta/own-door-closed
+  env_drop kcbeta House__SignIn
+done
+echo own > /etc/kcbeta/own-door-closed
+systemctl stop kcbeta
+refused_unchanged "a release without the word, killed before the setting"
+! systemctl is-active --quiet kcbeta || fail "a refused run started the service"
+grep -q 'systemctl start kcbeta' "$out/join.log" || fail "root is not told how the app runs until then"
+rm /etc/kcbeta/own-door-closed
+systemctl start kcbeta
+status=0; join || status=$?
+expect "$status" 3 "a release without the word, no switch and no killed run"
+grep -q 'has an owner with a password of their own' "$out/join.log" || fail "refused for another reason"
+# What root is told can be done: the new version goes in while the app is closed by a killed run, and the next run opens the door.
 killed_run "own link-none"
 held_link true
-! join || fail "a run without the word joined"
-own_door "after a run killed while pairing, an older release"
-killed_run "own link-before"
-held_link true
-! join || fail "a run without the word joined"
-stays_shut "with a link from before, an older release"
-grep -q 'install a newer release of kcbeta' "$out/join.log" || fail "root is not told that a newer release helps"
+before="$(readlink -f /opt/kcbeta/current)"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || rm -f "$out/previous.aside"
+release kcbeta says "$v2"
+systemctl stop kcbeta
+systemctl reset-failed kcbeta 2>/dev/null || true
+kcbeta-install-release "$out/kcbeta-says.tar.gz" "$(cat "$out/kcbeta-says.sum")" > "$out/says.log" 2>&1 \
+  || { cat "$out/says.log" >&2; fail "the new version of an app closed by a killed run"; }
+expect "$(cat /etc/kcbeta/own-door-closed)" "own link-none" "the mark after the install"
+at_house || fail "the install opened the own door"
 env_drop kcbeta Test__Old
-kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link could not be removed"
 ! join || fail "a run without the word joined"
-own_door "with a newer release"
+own_door "with the new version"
+# Rolled back after another killed run: the version is there already, so the way to it is the rollback.
+killed_run "own link-none"
+held_link true
+env_line kcbeta Test__Old=house-link-held
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "a rollback of an app closed by a killed run"; }
+refused_unchanged "after a rollback to a release without the word"
+grep -q 'kcbeta-install-release --rollback goes to it' "$out/join.log" || fail "root is not told the way to the version that was there"
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "the rollback to the new version"; }
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-says "the version that was there"
+env_drop kcbeta Test__Old
+! join || fail "a run without the word joined"
+own_door "with the new version again"
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "back to the release before"; }
+expect "$(readlink -f /opt/kcbeta/current)" "$before" "the release as before"
+rm -r /opt/kcbeta/releases/kcbeta-says
+rm -f /opt/kcbeta/previous
+[[ ! -e "$out/previous.aside" ]] || cp -p "$out/previous.aside" /opt/kcbeta/previous
+# The new link took the place of the one from before and was removed again: root hears that no connection is left.
+held_link false
+env_line kcbeta Test__Fail=link-to-house-dropped
+! join --replace-own-sign-in || fail "a pairing that ended early was reported as done"
+own_door "after a pairing that was removed again"
+without_the_earlier "after a pairing that was removed again" 'before the pairing is gone'
+env_drop kcbeta Test__Fail
+# The service does not start again: the mark stays until it runs, and the next run starts it.
+touch /opt/kcbeta/current/api/BROKEN
+! join --replace-own-sign-in || fail "joined an app that does not start"
+! at_house || fail "the setting stayed on"
+[[ -e /etc/kcbeta/own-door-closed ]] || fail "the mark went before the service ran"
+rm /opt/kcbeta/current/api/BROKEN
+systemctl stop kcbeta
+! join || fail "a run without the word joined"
+own_door "after a service that did not start"
 sql kcbeta "DELETE FROM house_link"
 # An app that cannot tell its state: root hears that it is still closed.
 killed_run
@@ -1312,6 +1391,16 @@ hanging_app=kcalpha
 expect "$(beta_owner)" own "the owner after an interrupted joining"
 expect "$(web kcbeta /health)" 200 "the app after an interrupted joining"
 grep -q 'signs in with its own password as before' "$out/interrupt.log" || gap "an interrupted joining does not say that the password holds"
+# An app without an owner has no door to give back: root hears where it stands.
+env_drop kcbeta House__SignIn
+sql kcbeta "DELETE FROM app_owner; DELETE FROM house_link"
+systemctl reset-failed kcbeta 2>/dev/null || true
+hanging_app=kcbeta
+interrupt_at link-to-house kcbeta-join-house
+hanging_app=kcalpha
+at_house || gap "an interrupted joining of an app without an owner opened it"
+grep -q 'Interrupted: House__SignIn is on' "$out/interrupt.log" || gap "an interrupted joining of an app without an owner does not say where it stands"
+grep -q 'kcbeta-join-house again' "$out/interrupt.log" || gap "an interrupted joining of an app without an owner does not say how to go on"
 env_drop kcbeta House__SignIn
 sql kcbeta "DELETE FROM app_owner; DELETE FROM house_link"
 sql kcalpha "DELETE FROM app_owner; DELETE FROM app_link"
