@@ -169,6 +169,10 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     http.expectOne(CONNECTIONS_URL).flush('boom', { status: 500, statusText: 'Server Error' });
     await settle(fixture);
 
+    const short = field('kc-mcp-client-data-flow-short');
+    expect(short.getAttribute('role')).toBe('note');
+    expect(short.closest('.explanation-more, details, [hidden]')).toBeNull();
+    expect(textOf(short)).toBe('What a connected app delivers goes to the language model of TestApp.');
     const note = field('kc-mcp-client-data-flow');
     expect(note.getAttribute('role')).toBe('note');
     expect(note.closest('.explanation-more')?.hasAttribute('hidden')).toBe(true);

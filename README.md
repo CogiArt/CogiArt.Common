@@ -2818,7 +2818,8 @@ or confirms a tool: that is the app's chat route.
 #### UI (`@cogiart/common/mcp-client`, separate entry)
 
 `<kc-mcp-client-connections-card />`: intro (app key `mcp-client.app.intro`), the data-flow notice (app key `mcp-client.app.data-flow`:
-where the results of the other apps go, e.g. "through your AI provider"; always visible), the add form (key suggested from the name,
+where the results of the other apps go, e.g. "through your AI provider"; folded with the intro), one short sentence of it that stands
+without unfolding (app key `mcp-client.app.data-flow-short`), the add form (key suggested from the name,
 token as a password field, cleared on submit and close, never kept in a signal), the list (address, token as `…` + last four, status
 with last check, the server seen at the last check **next to** the accepted one, tool counts with a marker for new or changed tools),
 the switch "can pass things on" (in the add form, on, and on each connection), test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a

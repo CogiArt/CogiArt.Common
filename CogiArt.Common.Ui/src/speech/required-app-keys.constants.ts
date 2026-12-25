@@ -16,3 +16,6 @@ export const SPEECH_REQUIRED_APP_KEYS: readonly string[] = [
   'settings.speech.voice-unreachable',
   'speech.voice-error.voice-not-installed',
 ];
+
+/** Texts an app may add: without one the speech cards show nothing in its place. */
+export const SPEECH_OPTIONAL_APP_KEYS: readonly string[] = ['settings.speech.cleanup.not-configured-details'];

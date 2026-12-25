@@ -43,6 +43,7 @@
   "devices.app.scope-explanation": "Un client demo collegato può solo chiamare il ping demo. Non vede impostazioni né chiavi.",
   "mcp-client.app.connection-hint": "Il token di accesso lo crei nell’altra app in Impostazioni, Strumenti di IA. Per il partner della demo si trova in appsettings.json (Demo:McpClient:PeerToken).",
   "mcp-client.app.data-flow": "La demo mostra solo a te ciò che restituisce uno strumento di un’altra app. Un’app reale lo passa al suo modello linguistico, cioè al tuo fornitore di IA.",
+  "mcp-client.app.data-flow-short": "La demo mostra solo a te ciò che fornisce un’app collegata; un’app reale lo passa al suo modello linguistico.",
   "mcp-client.app.intro": "Qui colleghi la demo ad altre app di questo computer che hanno un server MCP. L’assistente della demo può poi usare gli strumenti che autorizzi.",
   "mcp-settings.intro": "Uno strumento di IA esterno può collegarsi alla demo con un token e usare le impostazioni della demo nei limiti del tuo accesso. La demo stessa non invia nulla a un fornitore.",
   "mcp-settings.privacy": "Lo strumento che colleghi e il suo fornitore ricevono tutto ciò che lo strumento richiama dalla demo. Decidi tu quale strumento collegare e ne sei responsabile. Revoca un token appena non ti serve più.",

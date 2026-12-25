@@ -2,6 +2,7 @@
 
 import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
 import { of } from 'rxjs';
+import { TranslateService } from '@ngx-translate/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -856,6 +857,28 @@ describe('SpeechSettingsCardComponent', () => {
       http.expectOne(SETTINGS_URL).flush(LOCAL);
       http.expectOne(STATUS_URL).flush(READY);
       await settle(fixture);
+    });
+  });
+
+  describe('where the app says how the smoothing service is set up', () => {
+    const state = (): string => textOf(field('kc-speech-cleanup-state'));
+
+    it('folds it below the sentence that none is set up', async () => {
+      await create({ ...LOCAL, cleanupService: 'NotConfigured' });
+      TestBed.inject(TranslateService).setTranslation('en', { 'settings.speech.cleanup.not-configured-details': 'Set TestApp:Speech:CleanupUrl.' }, true);
+      await settle(fixture);
+
+      const details = host.querySelector('#kc-speech-cleanup-state details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(textOf(details.querySelector('summary'))).toBe('Details');
+      expect(textOf(details.querySelector('p'))).toBe('Set TestApp:Speech:CleanupUrl.');
+      expect(state()).toContain('No local smoothing service is set up.');
+    });
+
+    it('shows no fold for an app that has nothing to add', async () => {
+      await create({ ...LOCAL, cleanupService: 'NotConfigured' });
+
+      expect(host.querySelector('#kc-speech-cleanup-state details')).toBeNull();
     });
   });
 });

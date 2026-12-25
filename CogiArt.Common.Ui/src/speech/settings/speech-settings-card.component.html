@@ -207,6 +207,13 @@
           <div class="form-text" id="kc-speech-cleanup-state" role="status" aria-live="polite">
             @if (stored.cleanupService === cleanupStates.NOT_CONFIGURED) {
               {{ 'settings.speech.cleanup.not-configured' | translate }}
+              @let setup = 'settings.speech.cleanup.not-configured-details' | translate;
+              @if (setup !== 'settings.speech.cleanup.not-configured-details') {
+                <details>
+                  <summary>{{ 'speech.outage.details' | translate }}</summary>
+                  <p>{{ setup }}</p>
+                </details>
+              }
             } @else if (stored.cleanupService === cleanupStates.UNREACHABLE) {
               {{ 'settings.speech.cleanup.unreachable' | translate }}
             }

@@ -6,6 +6,6 @@
  * missingRequiredAppKeys). Optional: mcp-client.app.connection-hint, where the owner finds a token in the other app; the add panel shows
  * it only when the app brings it.
  */
-export const MCP_CLIENT_REQUIRED_APP_KEYS: readonly string[] = ['mcp-client.app.data-flow', 'mcp-client.app.intro'];
+export const MCP_CLIENT_REQUIRED_APP_KEYS: readonly string[] = ['mcp-client.app.data-flow', 'mcp-client.app.data-flow-short', 'mcp-client.app.intro'];
 
 export const MCP_CLIENT_OPTIONAL_APP_KEYS: readonly string[] = ['mcp-client.app.connection-hint'];

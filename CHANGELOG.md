@@ -8,7 +8,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   that read the old places or texts have to follow:
   - Connected apps: permissions in words (unknown values as reported), counts of approved, new, changed, vanished and unusable tools;
     address, token, short name, versions and times are folded. The data-flow note and the limits sit inside
-    "What connected apps can do here". The text `mcp-client.counts` is gone.
+    "What connected apps can do here". The text `mcp-client.counts` is gone. New required app key `mcp-client.app.data-flow-short`:
+    one short sentence about where the data goes, visible without unfolding.
+  - Speech: an app may add `settings.speech.cleanup.not-configured-details`, folded below "no smoothing service set up".
   - Tool log: tool names of known apps in the app's words; successful re-reads of the tool list are hidden behind a switch, refused and
     failed ones are always shown.
   - AI: a provider says where it is, its address is folded; the rows of the model update are folded, failed or switched-off models of

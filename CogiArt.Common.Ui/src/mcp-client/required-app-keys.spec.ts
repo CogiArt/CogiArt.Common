@@ -15,8 +15,8 @@ import mcpClientIt from './i18n/it.json';
 
 
 describe('MCP_CLIENT_REQUIRED_APP_KEYS', () => {
-  it('lists the two texts every app words itself', () => {
-    expect(missingRequiredAppKeys({}, MCP_CLIENT_REQUIRED_APP_KEYS)).toEqual(['mcp-client.app.data-flow', 'mcp-client.app.intro']);
+  it('lists the three texts every app words itself', () => {
+    expect(missingRequiredAppKeys({}, MCP_CLIENT_REQUIRED_APP_KEYS)).toEqual(['mcp-client.app.data-flow', 'mcp-client.app.data-flow-short', 'mcp-client.app.intro']);
   });
 
   it.each(Object.keys(TEST_APP_CATALOGUES))('lists nothing for a file that brings every text (%s)', (language) => {
