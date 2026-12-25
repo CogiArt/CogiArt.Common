@@ -86,7 +86,9 @@ export class McpClientPageService {
   }
 
   add(key: string, name: string, baseUrl: string, secret: string, reachesOutside: boolean): Observable<McpClientWriteResult> {
-    return this.write(this.api.addConnection({ key: key.trim(), name: name.trim(), baseUrl: baseUrl.trim(), token: secret, reachesOutside }), null);
+    return this.run(this.api.addConnection({ key: key.trim(), name: name.trim(), baseUrl: baseUrl.trim(), token: secret, reachesOutside }), null).pipe(
+      map(({ value, result }) => (value === null ? result : { ...result, connectionId: value.id })),
+    );
   }
 
   update(connection: McpClientConnection, name: string, enabled: boolean, reachesOutside?: boolean): Observable<McpClientWriteResult> {

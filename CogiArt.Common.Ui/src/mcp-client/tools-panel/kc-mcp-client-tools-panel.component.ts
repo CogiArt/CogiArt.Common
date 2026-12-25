@@ -9,16 +9,18 @@
  * disabled for a tool that may write (with the reason), a gone or unusable tool can only be Off (with the reason). Save is only
  * possible after a pick, so an untouched tool never loses its stored policy. Saving sends the fingerprint of what the owner looked at;
  * when the tool changed meanwhile the list is read again and the owner is asked to look again. Everything the other app sent is shown
- * as plain text. Uses the page service of the card.
+ * as plain text. Right after the connection was added the heading asks the owner to choose. For a known app one button allows, one request
+ * per tool, the tools the program's own reading list names (never because of the server's own hints, which only limit what may be Allowed);
+ * it stops at the first refusal. Uses the page service of the card.
  * @param connection - The connection whose tools are shown
+ * @param justAdded - True right after the connection was added
  * @param choices - The owner's unsaved choice per tool id
  * @param savingId - The tool whose policy is being saved; null when none
  * @param errorKey - i18n key of the last refusal; null when there is none
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize } from 'rxjs';
 import { KC_NOTIFIER, KcTimestampPipe, COMMON_SAVED_KEY } from '../../core';
 import { LanguageService } from '../../language';
 import { McpClientPageService } from '../connections/mcp-client-page.service';
@@ -59,6 +61,7 @@ const JSON_INDENT = 2;
 })
 export class KcMcpClientToolsPanelComponent {
   readonly connection = input.required<McpClientConnection>();
+  readonly justAdded = input(false);
 
   protected readonly page = inject(McpClientPageService);
   protected readonly language = inject(LanguageService).language;
@@ -71,6 +74,11 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly savingId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
+  protected readonly readingToAllow = computed(() =>
+    this.page
+      .tools()
+      .filter((tool) => tool.onReadingList === true && tool.mayBeAllowed && this.acceptable(tool) && tool.effectivePolicy !== ALLOWED),
+  );
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.page.tools().some((tool) => this.canSave(tool)) });
@@ -145,30 +153,40 @@ export class KcMcpClientToolsPanelComponent {
     this.savePolicy(tool, this.choice(tool));
   }
 
-  private savePolicy(tool: McpClientTool, policy: McpClientToolPolicy): void {
+  protected allowReading(): void {
+    const waiting = [...this.readingToAllow()];
+    const next = (): void => {
+      const tool = waiting.shift();
+      if (tool === undefined) this.notifier.success?.(COMMON_SAVED_KEY);
+      else this.savePolicy(tool, ALLOWED, next);
+    };
+    next();
+  }
+
+  private savePolicy(tool: McpClientTool, policy: McpClientToolPolicy, then?: () => void): void {
     if (this.savingId() !== null) return;
     this.savingId.set(tool.id);
     this.errorKey.set(null);
     this.kept.drop();
     this.page
       .setPolicy(tool, policy)
-      .pipe(
-        finalize(() => this.savingId.set(null)),
-        takeUntilDestroyed(this.destroyRef),
-      )
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {
+        this.savingId.set(null);
         if (result.sessionEnded || result.handledByApp === true) return;
         const key = result.errorKey ?? result.fieldErrorKeys.Policy ?? null;
         this.errorKey.set(key);
         if (key === McpClientErrorKeys.FRESH_SIGN_IN) {
           this.errorKey.set(null);
-          this.kept.keep(() => this.savePolicy(tool, policy), {
+          this.kept.keep(() => this.savePolicy(tool, policy, then), {
             key: policy === 'Allowed' ? 'auth.step-up.after.tool-allow' : 'auth.step-up.after.tool-confirm',
             params: { name: tool.name },
           });
         }
         if (key === null || result.toolChanged) this.forget(tool);
-        if (key === null) this.notifier.success?.(COMMON_SAVED_KEY);
+        if (key !== null) return;
+        if (then) then();
+        else this.notifier.success?.(COMMON_SAVED_KEY);
       });
   }
 

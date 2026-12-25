@@ -31,6 +31,8 @@ const QUOTED = /(['"`])([a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+)\1/g;
 const FAMILIAR_FRENCH_PRONOUN = /(?:^|[^\p{L}])(?:tu|toi|ton|ta|tes|te|t['’])(?![\p{L}])|-(?:toi|tu)(?![\p{L}])/iu;
 const FORMAL_ADDRESS = /\b(?:Sie|Ihnen|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres)\b/;
 const LANGUAGES: string[] = [...UI_LANGUAGES];
+const INTERNAL_NAME = /Klacks/;
+const THEME_NAME_KEY = 'theme.klacks';
 const THIS_COMPUTER: Readonly<Record<string, RegExp>> = {
   de: /\b(?:diese[mnrs]?)\s+(?:Computer|Rechner|Maschine)\b/iu,
   en: /\bthis\s+(?:computer|machine)\b/iu,
@@ -88,6 +90,13 @@ describe('i18n catalogue of the library', () => {
     it.each(LANGUAGES)('never says "this computer" in %s, because the app may run on a server (it names the computer running the app)', (language) => {
       const offenders = Object.entries(catalogue(language))
         .filter(([, text]) => typeof text === 'string' && THIS_COMPUTER[language].test(text))
+        .map(([key]) => key);
+      expect(offenders).toEqual([]);
+    });
+
+    it.each(LANGUAGES)('names no speech product in %s, only the theme that carries the name', (language) => {
+      const offenders = Object.entries(catalogue(language))
+        .filter(([key, text]) => key !== THEME_NAME_KEY && typeof text === 'string' && INTERNAL_NAME.test(text))
         .map(([key]) => key);
       expect(offenders).toEqual([]);
     });

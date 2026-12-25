@@ -54,6 +54,21 @@ public class McpClientPartnerReadingTests
         (await PolicyAsync(McpPeerHost.WriteToolName)).ShouldBe(McpClientToolPolicy.Confirm);
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task The_listed_tools_say_that_they_are_on_the_reading_list(bool listed)
+    {
+        await using var services = Services(Both, listed ? [McpPeerHost.ReadToolName] : null);
+        await PairAsync(services);
+        var connectionId = (await ToolAsync(McpPeerHost.ReadToolName)).ConnectionId;
+        await using var scope = services.CreateAsyncScope();
+
+        var tools = (await scope.ServiceProvider.GetRequiredService<McpClientToolService>().ToolsAsync(connectionId, CancellationToken.None))!;
+
+        tools.Single(tool => tool.Name == McpPeerHost.ReadToolName).OnReadingList.ShouldBe(listed);
+        tools.Single(tool => tool.Name == McpPeerHost.WriteToolName).OnReadingList.ShouldBeFalse();
+    }
+
     [Test]
     public async Task Without_the_list_every_tool_asks()
     {

@@ -72,7 +72,7 @@ public sealed partial class McpClientToolService(
         var tools = await repository.ToolsAsync(connection.Id, cancellationToken);
         return new McpClientCheckResult(
             status, connection.ServerName, connection.ServerVersion, connection.ProtocolVersion, durationMs,
-            tools.Select(tool => Summary(tool, connection)).ToList());
+            tools.Select(tool => Listed(tool, connection)).ToList());
     }
 
     /// <summary>Refreshes one connection's tools and writes its audit row.</summary>
@@ -114,7 +114,7 @@ public sealed partial class McpClientToolService(
             return null;
         }
 
-        return (await repository.ToolsAsync(connection.Id, cancellationToken)).Select(tool => Summary(tool, connection)).ToList();
+        return (await repository.ToolsAsync(connection.Id, cancellationToken)).Select(tool => Listed(tool, connection)).ToList();
     }
 
     public Task<McpClientPolicyOutcome> SetPolicyAsync(Guid toolId, McpClientToolPolicy policy, string? fingerprint) =>
@@ -164,6 +164,14 @@ public sealed partial class McpClientToolService(
     }
 
     public override string ToString() => nameof(McpClientToolService);
+
+    private McpClientToolSummary Listed(McpClientTool tool, McpClientConnection connection) =>
+        Summary(tool, connection) with
+        {
+            OnReadingList = Settings.AppPartners.Any(partner =>
+                string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal)
+                && partner.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true),
+        };
 
     internal static McpClientToolSummary Summary(McpClientTool tool, McpClientConnection connection)
     {
