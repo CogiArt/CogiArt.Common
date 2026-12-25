@@ -69,6 +69,9 @@ require_fit_for_move() { # <release folder>
   # Once root's file is there, a release that does not know the mark would accept the old password again.
   [[ ! -e "$CONF_DIR/sign-in-at-house" ]] || release_has owner-mark "$1" \
     || die "$name does not list owner-mark in RELEASE_COMMANDS, and the sign-in of $APP has moved to its house; nothing was switched."
+  # The same for an app that joined its house by the setting: a release that does not know the setting has its own door open.
+  [[ -z "$HOUSE_SIGN_IN_SETTING" || ! "$(env_value "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING")" =~ ^[Tt][Rr][Uu][Ee]$ ]] || release_has way-back "$1" \
+    || die "$name does not list way-back in RELEASE_COMMANDS, and $APP signs in at $HOUSE_APP; nothing was switched. $APP-way-back takes the sign-in back first."
 }
 
 if ((rollback)); then

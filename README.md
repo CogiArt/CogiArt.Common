@@ -2323,7 +2323,11 @@ its harness also names the app's endpoints, and the app has to refuse such a ses
 **Sign-in at the house (`Auth.SignInAtHouse`).** The owner has no password in this app and comes from the shared sign-in; the
 setting needs the Auth area and `AppLink.LinkedEnabled` and comes from the environment or the installation settings only. A
 marked owner row (`IOwnerAccountRepository.MarkSignInAtHouseAsync`) closes the own door too. The session state says
-`signInAtHouse`. In such a session the proof for a sensitive step is given at the house: a route with
+`signInAtHouse`. With the first unrestricted sign-in from the house the app removes the password hash, the authenticator and the recovery
+codes of its owner row, marks the row and ends the sessions opened with them, all in the step that stores the new session. The row,
+the sessions from the house, access tokens, devices and connected apps stay. Pairing alone, an emergency link and a restricted session
+remove nothing, and an app whose own door is open keeps its password when it opens a session from another app.
+In a session from the house the proof for a sensitive step is given at the house: a route with
 `RequireFreshOwnerSignIn` answers 403 with `X-Kc-Fresh-Sign-In: required`, the page starts `api/app-link/sign-in/fresh/start` and
 the finish makes the session fresh for 15 minutes. Right before the step the app asks the house about the session; without an answer the
 step is refused with `house-unreachable`. A route with `RefusedAtHouse` (password, authenticator, recovery codes, local step-up)

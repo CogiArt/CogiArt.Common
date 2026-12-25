@@ -16,7 +16,7 @@ CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
 ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS=""
-CLOSED_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
+CLOSED_MARK="" JOIN_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
 # Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
 readonly KNOWN_EXTENSIONS="vector"
@@ -167,7 +167,7 @@ load_config() {
   BASE="/opt/$APP" RELEASES="/opt/$APP/releases" CURRENT="/opt/$APP/current" DATA="/var/lib/$APP" CONF_DIR="/etc/$APP"
   BACKUPS="/var/backups/kc/$APP" SOCKET="/run/$APP/api.sock" ENV_FILE="/etc/$APP/$APP.env"
   LIB_DIR="/usr/local/lib/kc-server/$APP" PROXY_GROUP="$APP-proxy" UNIT="$APP.service"
-  CLOSED_MARK="$CONF_DIR/restore-unfinished" REPEAT_MARK="$CONF_DIR/connections-to-end"
+  CLOSED_MARK="$CONF_DIR/restore-unfinished" JOIN_MARK="$CONF_DIR/own-door-closed" REPEAT_MARK="$CONF_DIR/connections-to-end"
   PENDING_MARK="$CONF_DIR/not-ended"
   STILL_CLOSED="$UNIT stays stopped, also after a reboot: a restore is unfinished, and an access to or from another app that was ended since the backup may be back. When the cause above is solved: $APP-restore --finish"
   STILL_TO_REPEAT="Not every access of $APP to and from other apps is ended yet; until then it cannot be connected. When the cause above is solved: $APP-restore --finish"
@@ -433,8 +433,9 @@ env_next_number() { # <file> <name>
 env_set() {
   local file="$1" next
   next="$(mktemp "$file.next-XXXXXX")"
-  { grep -Eiv -- "^$2=" "$file" || true; printf '%s=%s\n' "$2" "$3"; } > "$next"
-  chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
+  # grep answers 1 when no other line is left; anything else, as a full disk, keeps the file as it is.
+  { { grep -Eiv -- "^$2=" "$file" || [[ $? == 1 ]]; } && printf '%s=%s\n' "$2" "$3"; } > "$next" && sync -- "$next" \
+    && chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
     || { rm -f -- "$next"; return 1; }
 }
 

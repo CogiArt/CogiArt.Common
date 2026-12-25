@@ -54,6 +54,7 @@ state="$(owner_of "$APP" --way-back)" || die "$APP cannot be asked whether its s
 grep -qx 'house-setting=off' <<< "$(tr -d '\r' <<< "$state")" \
   || die "$HOUSE_SIGN_IN_SETTING is still on, set somewhere else than $ENV_FILE (unit, installation settings of $APP): turn it off there and run this again. $UNIT stays stopped."
 trap - EXIT
+rm -f -- "$JOIN_MARK"
 systemctl start "$UNIT"
 healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT. Then: $APP-owner --setup-link"
 # The link is a key to the app: it goes to a terminal only, never into a log or a file.

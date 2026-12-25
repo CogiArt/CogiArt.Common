@@ -123,7 +123,8 @@ Only one of install, backup and restore runs per app at a time; a nightly backup
 
 ## Moving an owner's sign-in to the house
 
-For an app that already has an owner with a password of their own (`join-house` refuses it):
+For an app that already has an owner with a password of their own, while the house has no account: the sign-in of the app becomes the one
+of the house. (When the house has an account, `join-house --replace-own-sign-in` is the way, see "Pairing with the house".)
 
 ```
 notes-move-sign-in --check     # is everything ready, and what will be different? changes nothing
@@ -212,8 +213,8 @@ It needs `HOUSE_SIGN_IN_SETTING` in the `app.conf` of `notes` (the name of its `
 in the `RELEASE_COMMANDS` of its release; run setup again after adding them. That setting belongs in the env file only, never in
 `SERVICE_ARGS` or a systemd drop-in, because the command that tells the state reads the env file alone. The order keeps the app closed until the house answers for it:
 
-1. The app says its state (`--way-back --ask-house`). An owner with a password of their own ends the command (exit code 3), and nothing changed:
-   moving such an owner to the house is another step. So does a release that does not say all of it.
+1. The app says its state (`--way-back --ask-house`). An owner with a password of their own ends the command (exit code 3), and nothing changed
+   (see below). A release that does not say all of it ends it too.
 2. The service stops, the state is asked again, the setting becomes `true`, the service starts. From here on the app takes no password
    and no setup.
 3. The house's code goes through a pipe into the app. The house ends an earlier link of the same app, also one the app never got to
@@ -223,6 +224,34 @@ in the `RELEASE_COMMANDS` of its release; run setup again after adding them. Tha
 
 When a step after the setting fails, the app stays closed: solve the cause and run the command again, or `notes-way-back`. On a joined app
 it changes nothing while the house confirms the link; a link the house ended is paired anew, and without an answer nothing changes.
+
+**An app whose owner has a password of its own** joins only when root says so:
+
+```
+notes-join-house --replace-own-sign-in
+```
+
+The house must have an account already (`owner=own` in the answer of `<house>-owner --reset-owner`, which changes nothing without
+`--confirm`). Without one the command refuses with exit code 3: the app that was set up first sets the password for all, so the one of
+`notes` must not go; when the release of `notes` lists `owner-handover`, the command also names `notes-move-sign-in`. From the pairing on
+only the house signs in: the password, authenticator and recovery codes of `notes` no longer count, and a release that knows this removes
+them with the first unrestricted sign-in from the house. The AI access (tokens), paired devices and connected apps of `notes` stay; check
+them in its settings.
+
+When the run fails or is interrupted before the app says that its owner comes from the house, the link it made no longer signs in
+(`--forget-same-server`; settings taken over from the house stay), the setting is turned off again and the password holds as before;
+sessions may have ended. When the link cannot be taken back, or root had linked `notes` before and the pairing had begun, `notes` stays
+closed and the command says how to go on. When the earlier link is gone or no longer counts as one of this server, `notes` opens its door
+and root reads what is left. A run that was killed cannot do that, so `/etc/notes/own-door-closed` lies there from the stop of the service
+until the join is done, or until a run has opened the door and started the service: run the command again, it joins the app or opens its
+door. An app that was already closed by the setting before the first run (a backup from before the house) stays closed when a run fails.
+
+The switch needs a release whose `--way-back --ask-house` says `house-link-held=yes|no`. With an older one the command changes nothing, also
+after a run that was killed, and asks for the new version of `notes` first; installing it is possible while `notes` is closed. When it was
+installed before and rolled back, `notes-install-release --rollback` goes to it.
+
+While the setting is on, `<app>-install-release` installs and rolls back only to releases that list `way-back`: another one would not know
+the setting and would open the app's own door.
 
 To connect an app that keeps its own sign-in (the setting off), the two commands by hand, in one line:
 
@@ -241,6 +270,10 @@ as one of this server (`--forget-same-server`); both are then paired again (`<ap
 run these two only when the installed release says it has them: `pairing` in `RELEASE_COMMANDS` of the `deploy/app.conf` **of the release**
 (a release without them would start as a server instead). A release without the line is started as it is, and root is told that the
 pairings were not ended. An app adds the line in the version that runs `KcPairingCommandLine`, before its migration and start.
+
+A backup from before an app was joined holds the owner's password of that time. Without the setting for the sign-in at the house, for
+example on a new server, that password counts after the restore. The restore says so (with `way-back` in `RELEASE_COMMANDS`) and names
+`<app>-join-house --replace-own-sign-in`.
 
 A restore runs both pairing commands whatever `server.conf` says; an app without that side answers with exit code 9, which is no
 failure. What a release could not run stays in `/etc/<app>/not-ended` until a release with the commands ran it; `setup.sh` reports it.

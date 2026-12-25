@@ -151,6 +151,11 @@ public sealed class AppLinkPairingService(
     public async Task<bool> IsPairedAsync(CancellationToken cancellationToken) =>
         await store.ReadAsync(cancellationToken) is { State: AppLinkLinkState.Active } source && source.SameServerLinkId == source.LinkId;
 
+    /// <summary>As <see cref="IsPairedAsync"/>, also before the settings of the house were taken over.</summary>
+    public async Task<bool> HoldsHouseLinkAsync(CancellationToken cancellationToken) =>
+        await store.ReadAsync(cancellationToken) is { State: AppLinkLinkState.Preview or AppLinkLinkState.Active } source
+        && source.SameServerLinkId == source.LinkId;
+
     /// <summary>Asks the house whether the link holds. Nothing is stored or ended here: the running app does that itself.</summary>
     public async Task<AppLinkHouseAnswer> AskNowAsync(CancellationToken cancellationToken)
     {
@@ -237,8 +242,13 @@ public sealed class AppLinkPairingService(
         }
 
         var now = time.GetUtcNow().UtcDateTime;
-        await owners.MarkSignInAtHouseAsync(now);
-        await sessions.RevokeOthersAsync(null, now);
+        await using (var transaction = await store.BeginTransactionAsync(CancellationToken.None))
+        {
+            await owners.MarkSignInAtHouseAsync(now);
+            await sessions.RevokeOthersAsync(null, now);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+
         if (localState is not null)
         {
             await localState.RefreshAsync();

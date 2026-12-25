@@ -42,6 +42,8 @@ public static class KcOwnerCommandLine
     public const string OwnerHouse = "owner=house";
     public const string HouseLinkPaired = "house-link=paired";
     public const string HouseLinkNone = "house-link=none";
+    public const string HouseLinkHeld = "house-link-held=yes";
+    public const string HouseLinkNotHeld = "house-link-held=no";
     public const string AppNameKey = "app-name=";
     public const string HouseAnswerNone = "house-answer=none";
     public const string HouseAnswerHolds = "house-answer=holds";
@@ -237,6 +239,7 @@ public static class KcOwnerCommandLine
         await output.WriteLineAsync(AppNameKey + TextSanitizer.CleanName(common.AppLink.AppName, AppLinkLimits.NameLength));
         if (askHouse)
         {
+            await output.WriteLineAsync(pairing is not null && await pairing.HoldsHouseLinkAsync(none) ? HouseLinkHeld : HouseLinkNotHeld);
             await output.WriteLineAsync((pairing is null ? AppLinkHouseAnswer.None : await pairing.AskNowAsync(none)) switch
             {
                 AppLinkHouseAnswer.Holds => HouseAnswerHolds,

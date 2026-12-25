@@ -26,6 +26,9 @@ public sealed class LibrarySignInSessions(
     SignInEventRecorder recorder,
     TimeProvider time) : ISignInLinkedSessions
 {
+    // In the owner's stamp: there was a password in this app when it was read.
+    private const string OwnSignInSuffix = "+own";
+
     public Task<bool> IsActiveAsync(Guid sessionId) => sessions.IsActiveAsync(sessionId, Now(), CancellationToken.None);
 
     public Task RevokeAsync(Guid sessionId) => sessions.RevokeAsync(sessionId, Now());
@@ -44,7 +47,9 @@ public sealed class LibrarySignInSessions(
         signalUtc is { } until ? rows.EndOpenedUntilAsync(until, Now()) : Task.CompletedTask;
 
     public async Task<string?> OwnerStampAsync(CancellationToken cancellationToken) =>
-        (await owners.FindAsync(cancellationToken))?.CredentialVersion.ToString(CultureInfo.InvariantCulture);
+        await owners.FindAsync(cancellationToken) is { } owner
+            ? owner.CredentialVersion.ToString(CultureInfo.InvariantCulture) + (owner.PasswordHash.Length > 0 ? OwnSignInSuffix : string.Empty)
+            : null;
 
     // Here "signed out everywhere" and the end of the source's session do it all.
     public bool FollowsCredentials => false;
@@ -71,7 +76,9 @@ public sealed class LibrarySignInSessions(
 
     public async Task<string?> AddAsync(HttpContext http, Guid sessionId, DateTime sourceEndsUtc, string ownerStamp, bool restricted)
     {
-        if (!long.TryParse(ownerStamp, NumberStyles.None, CultureInfo.InvariantCulture, out var credentialVersion))
+        var ownSignInSeen = ownerStamp.EndsWith(OwnSignInSuffix, StringComparison.Ordinal);
+        var number = ownSignInSeen ? ownerStamp[..^OwnSignInSuffix.Length] : ownerStamp;
+        if (!long.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var credentialVersion))
         {
             return null;
         }
@@ -99,7 +106,7 @@ public sealed class LibrarySignInSessions(
             CreatedIp = device.Ip,
         };
         var replaced = await OwnerCookieSession.ReadAsync(http) is { AuthMethod: OwnerAuthMethod.EmergencyLink } emergency ? emergency.Id : (Guid?)null;
-        return await sessions.AddAsync(session, credentialVersion, OwnerSessionDefaults.MaxActive, replaced) ? token.PlainToken : null;
+        return await sessions.AddAsync(session, credentialVersion, OwnerSessionDefaults.MaxActive, replaced, ownSignInSeen) ? token.PlainToken : null;
     }
 
     public async Task SignInAsync(HttpContext http, Guid sessionId, string secret)

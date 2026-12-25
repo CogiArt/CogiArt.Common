@@ -475,12 +475,16 @@ wait "$other" || fail "the backup beside the timer"
 
 step "a restore of the connected app ends its connection, and connecting anew needs a new yes"
 sleep 1
+sql kcbeta "INSERT INTO app_owner VALUES ('own')"
 kcbeta-backup nightly > "$out/before-restore-beta.log" 2>&1 || fail "the backup of the connected app"
 beta_dump="$(written "$out/before-restore-beta.log")"
 kcbeta-restore "$beta_dump" --identity /root/kcbeta-backup-identity.txt > "$out/restore-beta.log" 2>&1 || { cat "$out/restore-beta.log" >&2; fail "the restore of the connected app"; }
 expect "$(stored)" none "no secret after the restore"
 expect "$(attested)" f "the restored link counts no more as one of this server"
 grep -q 'kcbeta-join-house' "$out/restore-beta.log" || fail "the restore does not name the command that pairs anew"
+grep -q 'it counts again' "$out/restore-beta.log" || fail "the restore does not say that the password of the backup counts"
+grep -q 'kcbeta-join-house --replace-own-sign-in' "$out/restore-beta.log" || fail "the restore does not name the way of an app with a password of its own"
+sql kcbeta "DELETE FROM app_owner"
 pair > "$out/pair-again.log" 2>&1 || { cat "$out/pair-again.log" >&2; fail "not paired again"; }
 run_timer || fail "the timer after the restore"
 expect "$(stored)" none "the timer does not connect"
@@ -590,8 +594,8 @@ grep -q 'does not list way-back' "$out/way-back.log" || fail "root is not told w
 mv "$conf.aside" "$conf"
 
 step "join-house refuses before it changes anything: an owner with a password, a release that does not tell its state, a house that is down"
-join() { systemctl reset-failed kcbeta 2>/dev/null || true; kcbeta-join-house > "$out/join.log" 2>&1; }
-joined() { join || { cat "$out/join.log" >&2; fail "$1"; }; }
+join() { systemctl reset-failed kcbeta 2>/dev/null || true; kcbeta-join-house "$@" > "$out/join.log" 2>&1; }
+joined() { join "${@:2}" || { cat "$out/join.log" >&2; fail "$1"; }; }
 beta_env() { sha256sum < /etc/kcbeta/kcbeta.env; }
 beta_owner() { sql kcbeta "SELECT coalesce(string_agg(origin, ''), 'none') FROM app_owner"; }
 beta_link() { sql kcbeta "SELECT coalesce(string_agg(md5(secret), ''), 'none') FROM house_link"; }
@@ -604,6 +608,29 @@ untouched="$(beta_env)" began="$(starts kcbeta)"
 status=0; join || status=$?
 expect "$status" 3 "an app with an owner of its own"
 grep -q 'password of their own' "$out/join.log" || fail "root is not told why"
+grep -q 'kcbeta-join-house --replace-own-sign-in' "$out/join.log" || fail "root is not told the way of an app with a password of its own"
+grep -q 'connected apps of kcbeta stay' "$out/join.log" || fail "root is not told what stays"
+! join --replace || fail "an unknown argument was taken"
+status=0; join --replace-own-sign-in || status=$?
+expect "$status" 3 "a house without an account"
+grep -q 'has no account yet' "$out/join.log" || fail "root is not told that the house has no account"
+sql kcalpha "INSERT INTO app_owner VALUES ('house')"
+status=0; join --replace-own-sign-in || status=$?
+expect "$status" 3 "a house that does not say that it has an account of its own"
+grep -q 'does not say that it has an account' "$out/join.log" || fail "refused for another reason"
+sql kcalpha "DELETE FROM app_owner"
+# Another way in is named only when the installed release has it.
+join --replace-own-sign-in || true
+grep -q 'kcbeta-move-sign-in --check' "$out/join.log" || fail "root is not told of the move"
+words=/opt/kcbeta/current/deploy/app.conf
+cp -p "$words" "$out/words.aside"
+sed -i 's/ owner-handover//' "$words"
+status=0; join --replace-own-sign-in || status=$?
+expect "$status" 3 "a house without an account, a release without the move"
+grep -q 'has no account yet' "$out/join.log" || fail "refused for another reason"
+! grep -q 'move-sign-in' "$out/join.log" || fail "a command the release does not have is named"
+cp -p "$out/words.aside" "$words"
+expect "$(beta_owner)" own "the owner after the refusals"
 sql kcbeta "DELETE FROM app_owner"
 systemctl stop kcalpha
 ! join || fail "joined to a house that does not run"
@@ -616,6 +643,235 @@ grep -q 'does not tell all of its state' "$out/join.log" || fail "root is not to
 ! at_house || fail "the setting was turned on for a release that does not tell its state"
 env_drop kcbeta Test__Old
 expect "$(paired_apps)" 0 "nothing was paired"
+
+step "an app with a password of its own: a run that fails opens its door again, and one that succeeds joins it"
+for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || break; sleep 1; done
+sql kcalpha "INSERT INTO app_owner VALUES ('own')"
+sql kcbeta "INSERT INTO app_owner VALUES ('own')"
+own_door() { # <when>
+  ! at_house || fail "the app is closed $1"
+  expect "$(beta_owner)" own "the owner $1"
+  expect "$(web kcbeta /health)" 200 "the app $1"
+  grep -q 'signs in with its own password' "$out/join.log" || fail "root is not told that the password holds $1"
+  ! grep -q 'takes no sign-in' "$out/join.log" || fail "root is told that the app is closed $1"
+  [[ ! -e /etc/kcbeta/own-door-closed ]] || fail "the mark of a running join stayed $1"
+  expect "$(sql kcbeta "SELECT count(*) FROM house_link WHERE attested")" "${2:-0}" "links at the app $1"
+}
+without_the_earlier() { # <when> <words>
+  grep -q "$2" "$out/join.log" || fail "root is not told what became of the earlier connection $1"
+  ! grep -q 'as before' "$out/join.log" || fail "root is told that all is as before $1"
+}
+for verb in link-to-house link-to-house-late link-to-house-unfinished link-to-house-unmarked; do
+  env_line kcbeta "Test__Fail=$verb"
+  ! join --replace-own-sign-in || fail "a pairing that failed was reported as done ($verb)"
+  own_door "after $verb"
+  grep -q 'with its own password as before' "$out/join.log" || fail "root is not told that all is as before after $verb"
+  env_drop kcbeta Test__Fail
+done
+status=0; join || status=$?
+expect "$status" 3 "a run without the word after a failed one"
+# A run that was killed: the next one opens the door again when it cannot join, with the word or without it, also without the house.
+killed_run() { env_drop kcbeta House__SignIn; env_line kcbeta House__SignIn=true; echo "${1:-own}" > /etc/kcbeta/own-door-closed; }
+# held_link <unfinished>: a link at the app as a pairing leaves it.
+held_link() { sql kcbeta "DELETE FROM house_link; INSERT INTO house_link VALUES ('kcsecret-held', 'https://kcalpha.local/connect', true, $1)"; }
+stays_shut() { # <when>
+  at_house || fail "the own door was opened $1"
+  expect "$(beta_owner)" own "the owner $1"
+  expect "$(sql kcbeta "SELECT count(*) FROM house_link WHERE attested")" 1 "links at the app $1"
+  [[ -e /etc/kcbeta/own-door-closed ]] || fail "the mark is gone $1"
+  grep -q 'takes no sign-in' "$out/join.log" || fail "root is not told that the app is closed $1"
+}
+for unfinished in true false; do
+  killed_run "own link-none"
+  held_link "$unfinished"
+  status=0; join || status=$?
+  expect "$status" 3 "the run after one killed while pairing"
+  own_door "after a run killed while pairing (unfinished: $unfinished)"
+  # The command that takes the link back says it did and did not.
+  killed_run "own link-none"
+  held_link "$unfinished"
+  env_line kcbeta Test__Silent=forget-same-server
+  ! join || fail "a link that stayed was reported as done"
+  stays_shut "with a link that could not be taken back (unfinished: $unfinished)"
+  env_drop kcbeta Test__Silent
+  # A link from before the pairing is root's to remove.
+  killed_run "own link-before"
+  held_link "$unfinished"
+  ! join || fail "a run with a link from before was reported as done"
+  stays_shut "with a link from before (unfinished: $unfinished)"
+  grep -q 'kcbeta-owner --forget-same-server' "$out/join.log" || fail "root is not told how to keep the password"
+  kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link from before could not be removed"
+  ! join || fail "a run without the word joined"
+  own_door "after root removed the link from before (unfinished: $unfinished)"
+  without_the_earlier "after root removed it" 'no longer counts as one of this server'
+done
+# A link from before stays while no pairing began, and also when the house offers none; it closes the app once the pairing began.
+env_drop kcbeta House__SignIn
+held_link false
+env_line kcalpha Test__Fail=pair-offer
+! join --replace-own-sign-in || fail "joined without an offer"
+own_door "after a house that offers nothing" 1
+env_drop kcalpha Test__Fail
+env_drop kcbeta House__SignIn
+env_line kcbeta Test__Fail=link-to-house-unfinished
+! join --replace-own-sign-in || fail "a pairing that ended early was reported as done"
+stays_shut "after a pairing in the place of an earlier link"
+env_drop kcbeta Test__Fail
+kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link could not be removed"
+! join || fail "a run without the word joined"
+own_door "after root removed the link"
+without_the_earlier "after root removed the link" 'no longer counts as one of this server'
+# With the setting off no pairing was under way, whatever the mark says: a link stays as it is.
+for begun in link-none link-before; do
+  held_link false
+  echo "own $begun" > /etc/kcbeta/own-door-closed
+  ! join || fail "a run without the word joined"
+  own_door "with the mark $begun and the setting off" 1
+  grep -q 'holds a connection with kcalpha (answer of the house: ended)' "$out/join.log" || fail "root is not told of the connection"
+  ! grep -q 'it had before' "$out/join.log" || fail "root is told more of the connection than is known"
+done
+# A release that does not say whether it holds a link: with the switch, and after a killed run also without it, nothing changes.
+row() { sql kcbeta "SELECT coalesce(string_agg(secret || attested || unfinished, ','), 'none') FROM house_link"; }
+refused_unchanged() { # <when> [the switch]
+  local env link mark began status=0
+  env="$(beta_env)" link="$(row)" mark="$(cat /etc/kcbeta/own-door-closed 2>/dev/null || echo none)" began="$(starts kcbeta)"
+  join "${@:2}" || status=$?
+  expect "$status" 3 "$1"
+  grep -q 'First install the new version of kcbeta' "$out/join.log" || fail "root is not told to install the new version: $1"
+  expect "$(beta_env)" "$env" "the settings, $1"
+  expect "$(row)" "$link" "the link, $1"
+  expect "$(beta_owner)" own "the owner, $1"
+  expect "$(cat /etc/kcbeta/own-door-closed 2>/dev/null || echo none)" "$mark" "the mark, $1"
+  expect "$(starts kcbeta)" "$began" "the service, $1"
+}
+env_line kcbeta Test__Old=house-link-held
+for unfinished in true false; do
+  held_link "$unfinished"
+  refused_unchanged "a release without the word (unfinished: $unfinished)" --replace-own-sign-in
+  for begun in "" " link-none" " link-before"; do
+    killed_run "own$begun"
+    refused_unchanged "a release without the word after a killed run, own$begun" --replace-own-sign-in
+    refused_unchanged "a release without the word or the switch after a killed run, own$begun"
+    grep -q 'stays closed' "$out/join.log" || fail "root is not told that the app is still closed"
+  done
+  rm /etc/kcbeta/own-door-closed
+  env_drop kcbeta House__SignIn
+done
+echo own > /etc/kcbeta/own-door-closed
+systemctl stop kcbeta
+refused_unchanged "a release without the word, killed before the setting"
+! systemctl is-active --quiet kcbeta || fail "a refused run started the service"
+grep -q 'systemctl start kcbeta' "$out/join.log" || fail "root is not told how the app runs until then"
+rm /etc/kcbeta/own-door-closed
+systemctl start kcbeta
+status=0; join || status=$?
+expect "$status" 3 "a release without the word, no switch and no killed run"
+grep -q 'has an owner with a password of their own' "$out/join.log" || fail "refused for another reason"
+# What root is told can be done: the new version goes in while the app is closed by a killed run, and the next run opens the door.
+killed_run "own link-none"
+held_link true
+before="$(readlink -f /opt/kcbeta/current)"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || rm -f "$out/previous.aside"
+release kcbeta says "$v2"
+systemctl stop kcbeta
+systemctl reset-failed kcbeta 2>/dev/null || true
+kcbeta-install-release "$out/kcbeta-says.tar.gz" "$(cat "$out/kcbeta-says.sum")" > "$out/says.log" 2>&1 \
+  || { cat "$out/says.log" >&2; fail "the new version of an app closed by a killed run"; }
+expect "$(cat /etc/kcbeta/own-door-closed)" "own link-none" "the mark after the install"
+at_house || fail "the install opened the own door"
+env_drop kcbeta Test__Old
+! join || fail "a run without the word joined"
+own_door "with the new version"
+# Rolled back after another killed run: the version is there already, so the way to it is the rollback.
+killed_run "own link-none"
+held_link true
+env_line kcbeta Test__Old=house-link-held
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "a rollback of an app closed by a killed run"; }
+refused_unchanged "after a rollback to a release without the word"
+grep -q 'kcbeta-install-release --rollback goes to it' "$out/join.log" || fail "root is not told the way to the version that was there"
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "the rollback to the new version"; }
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-says "the version that was there"
+env_drop kcbeta Test__Old
+! join || fail "a run without the word joined"
+own_door "with the new version again"
+kcbeta-install-release --rollback > "$out/says.log" 2>&1 || { cat "$out/says.log" >&2; fail "back to the release before"; }
+expect "$(readlink -f /opt/kcbeta/current)" "$before" "the release as before"
+rm -r /opt/kcbeta/releases/kcbeta-says
+rm -f /opt/kcbeta/previous
+[[ ! -e "$out/previous.aside" ]] || cp -p "$out/previous.aside" /opt/kcbeta/previous
+# The new link took the place of the one from before and was removed again: root hears that no connection is left.
+held_link false
+env_line kcbeta Test__Fail=link-to-house-dropped
+! join --replace-own-sign-in || fail "a pairing that ended early was reported as done"
+own_door "after a pairing that was removed again"
+without_the_earlier "after a pairing that was removed again" 'before the pairing is gone'
+env_drop kcbeta Test__Fail
+# The service does not start again: the mark stays until it runs, and the next run starts it.
+touch /opt/kcbeta/current/api/BROKEN
+! join --replace-own-sign-in || fail "joined an app that does not start"
+! at_house || fail "the setting stayed on"
+[[ -e /etc/kcbeta/own-door-closed ]] || fail "the mark went before the service ran"
+rm /opt/kcbeta/current/api/BROKEN
+systemctl stop kcbeta
+! join || fail "a run without the word joined"
+own_door "after a service that did not start"
+sql kcbeta "DELETE FROM house_link"
+# An app that cannot tell its state: root hears that it is still closed.
+killed_run
+env_line kcbeta Test__Old=way-back
+! join || fail "went on without the state"
+grep -q 'this run changed nothing' "$out/join.log" || fail "root is not told that this run changed nothing"
+grep -q 'stays closed' "$out/join.log" || fail "root is not told that the app is still closed"
+env_drop kcbeta Test__Old
+killed_run
+status=0; join || status=$?
+expect "$status" 3 "the run without the word after a killed one"
+own_door "after a killed run, without the word"
+! grep -q 'removes that owner' "$out/join.log" || fail "root is told to remove an owner whose door opens again"
+killed_run
+env_line kcbeta Test__Fail=link-to-house
+! join --replace-own-sign-in || fail "a failed pairing after a killed run was reported as done"
+own_door "after a killed run and a failed pairing"
+env_drop kcbeta Test__Fail
+killed_run
+systemctl stop kcalpha
+! join --replace-own-sign-in || fail "joined to a house that does not run"
+own_door "after a killed run, without the house"
+# Killed after the service stopped and before the setting: the next run starts the app again.
+echo own > /etc/kcbeta/own-door-closed
+systemctl stop kcbeta
+! join --replace-own-sign-in || fail "joined to a house that does not run"
+own_door "after a run killed before the setting, without the house"
+systemctl start kcalpha
+for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || break; sleep 1; done
+# The same without that mark, as after a backup from before the house: the door was closed before the run and stays so.
+env_drop kcbeta House__SignIn
+env_line kcbeta House__SignIn=true
+status=0; join || status=$?
+expect "$status" 3 "a closed app with an owner of its own, without the word"
+grep -q 'kcbeta-join-house --replace-own-sign-in' "$out/join.log" || fail "root is not told how to go on"
+env_line kcbeta Test__Fail=link-to-house
+! join --replace-own-sign-in || fail "a failed pairing of a closed app was reported as done"
+at_house || fail "a door that was closed before the run was opened"
+grep -q 'kcbeta-join-house --replace-own-sign-in again' "$out/join.log" || fail "root does not read how to go on"
+env_drop kcbeta Test__Fail
+joined "a closed app with an owner of its own" --replace-own-sign-in
+expect "$(beta_owner)" house "the owner of the closed app after joining"
+kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back"; }
+sql kcbeta "INSERT INTO app_owner VALUES ('own')"
+joined "an app with a password of its own" --replace-own-sign-in
+expect "$(beta_owner)" house "the owner after joining"
+[[ ! -e /etc/kcbeta/own-door-closed ]] || fail "the mark of a running join stayed after it"
+expect "$(paired_apps)" 1 "one link at the house"
+at_house || fail "the setting is off after joining"
+expect "$(web kcbeta /health)" 200 "the joined app"
+grep -q 'no longer count from now on' "$out/join.log" || fail "root is not told that the password no longer counts"
+joined "the same words on a joined app" --replace-own-sign-in
+grep -q 'Already joined' "$out/join.log" || fail "a joined app was joined again"
+systemctl reset-failed kcbeta 2>/dev/null || true
+kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back after joining"; }
+env_drop kcbeta House__SignIn
+sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
 
 step "a pairing that ends after the house stored it leaves the app closed, and the next run replaces the half link"
 for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || break; sleep 1; done
@@ -667,6 +923,23 @@ expect "$(beta_owner)" none "the owner after the way back"
 expect "$(beta_link)" none "the link after the way back"
 joined "after a way back"
 expect "$(beta_owner)" house "the owner after joining again"
+
+step "a joined app changes to a release that lists way-back, and back, and the setting stays"
+before="$(readlink -f /opt/kcbeta/current)"
+cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || rm -f "$out/previous.aside"
+RELEASE_WORDS="pairing way-back" release kcbeta knows "$v2"
+kcbeta-install-release "$out/kcbeta-knows.tar.gz" "$(cat "$out/kcbeta-knows.sum")" > "$out/knows.log" 2>&1 \
+  || { cat "$out/knows.log" >&2; fail "an install on a joined app"; }
+expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-knows "the release after the install"
+at_house || fail "the install turned the setting off"
+kcbeta-install-release --rollback > "$out/knows.log" 2>&1 || { cat "$out/knows.log" >&2; fail "the rollback of a joined app"; }
+expect "$(readlink -f /opt/kcbeta/current)" "$before" "the release after the rollback"
+at_house || fail "the rollback turned the setting off"
+expect "$(beta_owner)" house "the owner after the rollback"
+expect "$(web kcbeta /health)" 200 "the app after the rollback"
+rm -r /opt/kcbeta/releases/kcbeta-knows
+rm -f /opt/kcbeta/previous
+[[ ! -e "$out/previous.aside" ]] || cp -p "$out/previous.aside" /opt/kcbeta/previous
 systemctl reset-failed kcbeta 2>/dev/null || true
 kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || fail "the last way back"
 env_drop kcbeta House__SignIn
@@ -676,23 +949,25 @@ sql kcalpha "DELETE FROM app_link; DELETE FROM app_owner"
 gaps=""
 gap() { echo "DOES NOT HOLD: $*" >&2; gaps+="$*; "; }
 healthy_alpha() { for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || return 0; sleep 1; done; return 1; }
-# interrupt_at <verb> <command...>: the command of kcalpha with that verb hangs; then Ctrl-C reaches the script and its children.
+# interrupt_at <verb> <command...>: the command of kcalpha, or of the app hanging_app names, with that verb hangs; then Ctrl-C reaches the
+# script and its children.
+hanging_app=kcalpha
 interrupt_at() {
-  rm -f /var/lib/kcalpha/hanging
-  env_line kcalpha "Test__Hang=$1"
+  rm -f /var/lib/$hanging_app/hanging
+  env_line "$hanging_app" "Test__Hang=$1"
   set -m
   KC_COMMAND_SECONDS=40 "${@:2}" > "$out/interrupt.log" 2>&1 &
   local job=$!
   set +m
-  for _ in $(seq 300); do [[ ! -s /var/lib/kcalpha/hanging ]] || break; sleep 0.2; done
-  [[ -s /var/lib/kcalpha/hanging ]] || { cat "$out/interrupt.log" >&2; fail "$1 was not reached"; }
-  env_drop kcalpha Test__Hang
+  for _ in $(seq 300); do [[ ! -s /var/lib/$hanging_app/hanging ]] || break; sleep 0.2; done
+  [[ -s /var/lib/$hanging_app/hanging ]] || { cat "$out/interrupt.log" >&2; fail "$1 was not reached"; }
+  env_drop "$hanging_app" Test__Hang
   kill -INT -- "-$job"
   wait "$job" || true
-  ! systemctl is-active --quiet "$(cat /var/lib/kcalpha/hanging)" \
-    && [[ "$(systemctl show -p ActiveState --value "$(cat /var/lib/kcalpha/hanging)")" != activating ]] \
+  ! systemctl is-active --quiet "$(cat /var/lib/$hanging_app/hanging)" \
+    && [[ "$(systemctl show -p ActiveState --value "$(cat /var/lib/$hanging_app/hanging)")" != activating ]] \
     || gap "the command $1 goes on after its script was interrupted"
-  systemctl stop "$(cat /var/lib/kcalpha/hanging)" 2>/dev/null || true
+  systemctl stop "$(cat /var/lib/$hanging_app/hanging)" 2>/dev/null || true
 }
 
 step "the move of a sign-in: --check says ready and changes nothing"
@@ -1065,6 +1340,11 @@ mkdir -p /opt/kcbeta/releases/kcbeta-old/deploy
 printf 'RELEASE_COMMANDS=pairing\n' > /opt/kcbeta/releases/kcbeta-old/deploy/app.conf
 echo /opt/kcbeta/releases/kcbeta-old > /opt/kcbeta/previous
 refused_install "a rollback to a release without the mark" "does not list owner-mark" --rollback
+mv "$root_file" "$root_file.aside"
+env_line kcbeta House__SignIn=true
+refused_install "a rollback of a joined app to a release that does not know the setting" "does not list way-back" --rollback
+env_drop kcbeta House__SignIn
+mv "$root_file.aside" "$root_file"
 rm -r /opt/kcbeta/releases/kcbeta-old /opt/kcbeta/previous
 cp -p "$out/previous.aside" /opt/kcbeta/previous 2>/dev/null || true
 
@@ -1104,6 +1384,29 @@ grep -q 'run kcalpha-way-back again' "$out/interrupt.log" || gap "an interrupted
 env_drop kcalpha House__SignIn
 systemctl start kcalpha
 healthy_alpha || fail "the app after an interrupted way back"
+sql kcalpha "INSERT INTO app_owner VALUES ('own')"
+sql kcbeta "INSERT INTO app_owner VALUES ('own')"
+systemctl reset-failed kcbeta 2>/dev/null || true
+hanging_app=kcbeta
+interrupt_at link-to-house kcbeta-join-house --replace-own-sign-in
+hanging_app=kcalpha
+! at_house || gap "an interrupted joining leaves an app with a password of its own closed"
+expect "$(beta_owner)" own "the owner after an interrupted joining"
+expect "$(web kcbeta /health)" 200 "the app after an interrupted joining"
+grep -q 'signs in with its own password as before' "$out/interrupt.log" || gap "an interrupted joining does not say that the password holds"
+# An app without an owner has no door to give back: root hears where it stands.
+env_drop kcbeta House__SignIn
+sql kcbeta "DELETE FROM app_owner; DELETE FROM house_link"
+systemctl reset-failed kcbeta 2>/dev/null || true
+hanging_app=kcbeta
+interrupt_at link-to-house kcbeta-join-house
+hanging_app=kcalpha
+at_house || gap "an interrupted joining of an app without an owner opened it"
+grep -q 'Interrupted: House__SignIn is on' "$out/interrupt.log" || gap "an interrupted joining of an app without an owner does not say where it stands"
+grep -q 'kcbeta-join-house again' "$out/interrupt.log" || gap "an interrupted joining of an app without an owner does not say how to go on"
+env_drop kcbeta House__SignIn
+sql kcbeta "DELETE FROM app_owner; DELETE FROM house_link"
+sql kcalpha "DELETE FROM app_owner; DELETE FROM app_link"
 
 step "a database rename whose answer is lost: what is there decides"
 psql_tool="$(command -v psql)"
