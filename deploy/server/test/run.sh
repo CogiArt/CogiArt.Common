@@ -2180,10 +2180,14 @@ for app in kcvoice kctalk; do
 done
 [[ -x /usr/local/sbin/kcvoice-speech && ! -e /usr/local/sbin/kcalpha-speech ]] || fail "the command is not where it belongs"
 key_of() { sed -n 's/^Speech__ApiKey=//p' "/etc/$1/$1.env"; }
+# Every key that is made is noted at its source, also one that a run takes back.
+mkdir "$out/keynote"
+printf '#!/bin/sh\n%s "$@" | tee -a "%s"\n' "$(command -v openssl)" "$out/keys" > "$out/keynote/openssl"
+chmod 0755 "$out/keynote/openssl"
 # speech <app> [arguments]: in a process group of its own. Every key an app ever had and every output is kept for the look at the end.
 speech() {
   local status=0
-  setsid -w "$1-speech" "${@:2}" > "$out/speech.log" 2>&1 || status=$?
+  PATH="$out/keynote:$PATH" setsid -w "$1-speech" "${@:2}" > "$out/speech.log" 2>&1 || status=$?
   cat "$out/speech.log" >> "$out/speech-all.log"
   key_of "$1" >> "$out/keys"
   return "$status"
@@ -2338,6 +2342,7 @@ speech_afresh() {
   ends_speech kcvoice "$1"
   rm -rf /etc/systemd/system/kcspeech-stt.service.d /etc/kcspeech/stt-clients
   systemctl daemon-reload
+  systemctl reset-failed kcvoice 2>/dev/null || true
   speech_up
 }
 speech_afresh "before a service that does not start"
@@ -2353,21 +2358,25 @@ speech_env "Stt__ApiKey=$admin_key"
 step "a run that is killed after any step is made up by the next one, and one that is ended undoes itself"
 # Shims before the real commands: they note every argument and, after the <CUT_AT>th call that fits CUT, end the whole run.
 mkdir "$out/cut"
-for command in mv systemctl curl grep sed awk cp sha256sum openssl find stat; do
+for command in mv systemctl curl grep sed awk cp sha256sum find stat sync chown chmod mktemp cut sort; do
   cat > "$out/cut/$command" << SHIM
 #!/bin/sh
 echo "$command \$*" >> "$out/arguments"
 $(command -v "$command") "\$@" || exit
 [ -n "\${CUT:-}" ] || exit 0
 case "$command \$*" in \$CUT) echo >> "$out/cut/count" ;; *) exit 0 ;; esac
-[ "\$(wc -l < "$out/cut/count")" -ne "\$CUT_AT" ] || kill -"\${CUT_SIGNAL:-KILL}" -- "-\$(ps -o pgid= -p \$\$ | tr -d ' ')"
+[ "\$(wc -l < "$out/cut/count")" -ne "\$CUT_AT" ] || kill -"\${CUT_SIGNAL:-KILL}" "-\$(ps -o pgid= -p \$\$ | tr -d ' ')"
 SHIM
   chmod 0755 "$out/cut/$command"
 done
 cut_run() { # <nth> <pattern> [signal]
+  local status=0 ended=137
+  [[ "${3:-KILL}" == KILL ]] || ended=143
   rm -f "$out/cut/count"
-  ! PATH="$out/cut:$PATH" CUT="$2" CUT_AT="$1" CUT_SIGNAL="${3:-KILL}" speech kcvoice || fail "the run was not cut at '$2'"
+  PATH="$out/cut:$PATH" CUT="$2" CUT_AT="$1" CUT_SIGNAL="${3:-KILL}" speech kcvoice || status=$?
   [[ -s "$out/cut/count" ]] || { cat "$out/speech.log" >&2; fail "the run never came to '$2'"; }
+  # Not an ordinary failure: the signal has to have ended the run.
+  expect "$status" "$ended" "the exit code of a run cut at '$2'"
 }
 no_leftovers() { [[ -z "$(find /etc/kcvoice /etc/kcspeech -name '*.next*' -o -name '*.before-speech')" ]] || fail "$1: a file of a run is left"; }
 for cut in '1 mv *kcvoice.env' '1 mv *stt-clients/clients' '1 mv *clients.conf' '1 systemctl restart kcspeech-stt.service' '2 mv *kcvoice.env' '1 systemctl restart kcvoice.service'; do
@@ -2380,13 +2389,28 @@ for cut in '1 mv *kcvoice.env' '1 mv *stt-clients/clients' '1 mv *clients.conf' 
   speaks kcvoice "one more run after '$cut'"
   expect "$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)" "$before" "one more run after '$cut'"
 done
-speech_afresh "before a run that is ended"
-before="$(sha256sum /etc/kcvoice/kcvoice.env)"
-cut_run 2 'mv *kcvoice.env' TERM
-expect "$(sha256sum /etc/kcvoice/kcvoice.env)" "$before" "the settings after a run that was ended"
-expect "$(line_of kcvoice)" "" "the hash after a run that was ended"
-expect "$(app_hears kcvoice)" none "the app after a run that was ended"
-no_leftovers "a run that was ended"
+for cut in '1 sync *kcvoice.env.next-*' '2 mv *kcvoice.env'; do
+  speech_afresh "before a run that is ended"
+  before="$(sha256sum /etc/kcvoice/kcvoice.env)"
+  cut_run "${cut%% *}" "${cut#* }" TERM
+  expect "$(sha256sum /etc/kcvoice/kcvoice.env)" "$before" "the settings after a run that was ended at '$cut'"
+  expect "$(line_of kcvoice)" "" "the hash after a run that was ended at '$cut'"
+  expect "$(app_hears kcvoice)" none "the app after a run that was ended at '$cut'"
+  no_leftovers "a run that was ended at '$cut'"
+done
+speech_afresh "before a run that is ended while the service does not start"
+speech_env "Stt__ApiKey=$admin_key" Test__BreakOnClients=1
+cut_run 1 'systemctl restart kcspeech-stt.service' TERM
+[[ ! -e /etc/systemd/system/kcspeech-stt.service.d/clients.conf ]] || fail "the drop-in stayed after a run that was ended"
+expect "$(service_says "$admin_key")" 200 "the service after a run that was ended"
+speech_env "Stt__ApiKey=$admin_key"
+# Once the hash goes, an end of the run waits until the run is done.
+speaks kcvoice "before an end that is told to stop"
+old_key="$(key_of kcvoice)"
+rm -f "$out/cut/count"
+PATH="$out/cut:$PATH" CUT='mv *stt-clients/clients' CUT_AT=1 CUT_SIGNAL=TERM speech kcvoice --remove || fail "an end that was told to stop left the hash half way"
+[[ -s "$out/cut/count" ]] || fail "the end never came to the client file"
+expect "$(key_of kcvoice)$(line_of kcvoice) $(service_says "$old_key")" " 401" "key, hash and access after an end that was told to stop"
 
 step "no key of the speech service is in an output, an argument or a log"
 PATH="$out/cut:$PATH" speech kcvoice || fail "the run whose arguments are noted"

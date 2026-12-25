@@ -84,7 +84,13 @@ running_file() {
   { tr '\0' '\n' < "/proc/$pid/environ" | sed -n 's/^Stt__ClientKeyFile=//p'; } 2>/dev/null || true
 }
 # Only the administrator's key gets past the service's guard on a path that is no route: 404 for it, 401 for every other.
-is_admin_key() { [[ "$(service_code v1/no-such-route "$1")" == 404 ]]; }
+is_admin_key() {
+  case "$(service_code v1/no-such-route "$1")" in
+    404) return 0 ;;
+    401) return 1 ;;
+    *) die "$service does not say whether the key in $ENV_FILE is the one of its administrator; nothing was changed." ;;
+  esac
+}
 
 hash_of() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 
@@ -117,6 +123,7 @@ write_clients() { # <text>
   next="$(mktemp "$clients.next-XXXXXX")" || return 1
   if printf '%s\n' "$1" > "$next" && [[ "$(cat "$next")" == "$1" ]] && ! read_clients "$next" | grep '^broken' >/dev/null \
     && chown "root:$service" "$next" && chmod 0640 "$next" && sync -- "$next" && mv -f -- "$next" "$clients"; then
+    sync -- "$folder" || true
     return 0
   fi
   rm -f -- "$next"
@@ -135,6 +142,8 @@ require_finished "$APP" "$SPEECH_APP"
 for thing in "/etc/$SPEECH_APP" "$folder" "$clients"; do
   [[ ! -e "$thing" && ! -L "$thing" ]] || root_only "$thing" || die "$thing has to belong to root alone and be no link; nothing was changed."
 done
+# Not even by chance a name root's shell exports.
+unset key
 address="$(env_value "$ENV_FILE" "$URL_SETTING")"
 key="$(env_value "$ENV_FILE" "$KEY_SETTING")"
 own_service=0
@@ -146,19 +155,30 @@ line_before="$(sed -n "s/^ok $APP //p" <<< "$found")"
 broken="$(sed -n 's/^broken //p' <<< "$found" | tr '\n' ' ')"
 [[ -z "$broken" ]] || note "$clients has lines the service cannot read ($broken), so it lets no app in. They are left out now; an app that has no speech afterwards needs <app>-speech again."
 
-env_changed=0 restarted=0 done_well=0 new_key=0 clients_changed=0
+env_changed=0 restarted=0 done_well=0 new_key=0 clients_changed=0 copy_needed=0 service_touched=0
 
 # A copy for the way back. It holds secrets and goes at the end of every run.
 keep_env() {
   ((!env_changed)) || return 0
-  cp -p -- "$ENV_FILE" "$env_copy"
+  # Without a whole copy there is no way back.
+  { cp -p -- "$ENV_FILE" "$env_copy" && sync -- "$env_copy" && cmp -s -- "$ENV_FILE" "$env_copy"; } || die "$ENV_FILE could not be copied; nothing was changed in it."
   env_changed=1
+}
+
+# Without the drop-in, as before the first app; when that is not what keeps the service down, it goes back, as other apps need it.
+start_without_file() {
+  rm -f -- "$drop_in"
+  if restart_service; then say "$service runs again as before, without $drop_in."; return; fi
+  install_text "$drop_in" 0644 "$drop_in_text"
+  systemctl daemon-reload || true
+  say "$service does not start, also not without the client file; see journalctl -u $service."
 }
 
 go_back() {
   local as_before=1
+  ((!service_touched)) || service_runs || start_without_file
   if ((env_changed)); then
-    mv -f -- "$env_copy" "$ENV_FILE" || { as_before=0; say "$ENV_FILE could not be put back; it is as before in $env_copy."; }
+    mv -f -- "$env_copy" "$ENV_FILE" || { as_before=0 copy_needed=1; say "$ENV_FILE could not be put back; it is as before in $env_copy. Put it back by hand: the next run removes that copy."; }
   fi
   # A new key is gone with the settings file, so its hash goes too. The hash of a key that was there before stays.
   if ((clients_changed && new_key && as_before)); then
@@ -181,13 +201,13 @@ go_back() {
 
 finish() {
   local status=$?
+  trap '' HUP INT TERM PIPE
   trap - EXIT
   set +e
-  trap '' HUP INT TERM PIPE
   if ((!done_well)); then
     ((status)) || status=1
     go_back
-    ((env_changed)) || clean_up
+    ((copy_needed)) || clean_up
   fi
   exit "$status"
 }
@@ -233,6 +253,8 @@ if ((remove)); then
     ((!was_healthy)) || die "$APP does not get healthy without the speech service; its access was not ended."
     say "$APP does not get healthy, as before this run; see journalctl -u $UNIT."
   fi
+  # Key and hash go together: no way back from here on.
+  trap '' INT TERM
   if [[ -e "$clients" ]]; then
     wanted="$(clients_text "")"
     if ! clients_as "$wanted" && change "take $APP out of $clients"; then
@@ -242,7 +264,7 @@ if ((remove)); then
   ((!CHECK)) || exit 0
   done_well=1
   clean_up
-  if [[ "$key" =~ ^[A-Za-z0-9._~+/=-]+$ ]] && systemctl is-active --quiet "$service.service"; then
+  if ((own_service)) && [[ "$key" =~ ^[A-Za-z0-9._~+/=-]+$ ]] && systemctl is-active --quiet "$service.service"; then
     service_answers v1/models "$key" 401 || die "The settings are changed, but $service still takes the key $APP had; see journalctl -u $service."
   fi
   echo "$APP does not use the speech service of $SPEECH_APP any more."
@@ -296,15 +318,14 @@ drop_in_text="# Written by <app>-speech: the apps of this server that may use th
 Environment=Stt__ClientKeyFile=$clients"
 install_text "$drop_in" 0644 "$drop_in_text"
 if [[ "$(running_file)" != "$clients" ]] && change "restart $service, which ends a dictation that runs there now"; then
+  service_touched=1
   if ! restart_service; then
     say "$service does not start with the client file; trying without it."
-    rm -f -- "$drop_in"
-    ! restart_service || die "$service runs again as before, without $drop_in; $APP was not connected. See journalctl -u $service."
-    # Not the cause, and other apps need it.
-    install_text "$drop_in" 0644 "$drop_in_text"
-    systemctl daemon-reload || true
-    die "$service does not start, also not without the client file; see journalctl -u $service."
+    start_without_file
+    service_touched=0
+    die "$APP was not connected; see journalctl -u $service."
   fi
+  service_touched=0
 fi
 
 if ((!CHECK)); then

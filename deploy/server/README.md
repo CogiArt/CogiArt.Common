@@ -363,6 +363,7 @@ What it does, each step only when needed:
   not read, and an app that holds it gets a key of its own instead.
 - When `notes` does not get healthy, its settings file comes back as before, and the hash of a new key goes. When `auditus-stt` does not
   start with the drop-in, the drop-in goes and it runs as before.
+- Do not edit the settings file while the command runs: its way back puts the file back as it was at the start.
 - A run that ended early is made up by the next one. The key in the settings file is the one that counts: after a lost or broken
   client file, or on a new server with the old settings file, run the command again for every app. Restores, rollbacks and new
   releases touch neither the settings file nor the client file, so key and hash stay together.
