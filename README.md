@@ -1708,9 +1708,9 @@ ways are gone, everything the old keys protected is lost; then:
 
 **Key ring check of a new release (`--check-key-ring`).** `KcKeyRingCheckCommandLine` tells before a switch whether this program can
 work with the key ring and the database that are there. It prints exactly one word: `yes` (exit 0, the ring fits the rules and holds
-keys this program can read), `no` (1, a rule is broken, a key cannot be read or the app's setup failed), and without any key what the
-database says: `empty` (2, no database, no tables or nothing protected in it), `lost` (3, it holds an owner or a protected value whose
-keys are gone) or `unknown` (4, it could not be asked: no connection, a missing right; never read it as `empty`). Outside the server
+keys this program can read, and the secrets stored in the database open), `no` (1, a rule is broken, a key cannot be read, stored secrets
+do not open or the app's setup failed), and without any key what the database says: `empty` (2, no database, no tables or nothing protected in it), `lost` (3, it holds an owner or a protected value whose
+keys are gone) or `unknown` (4, it could not be asked: no connection, a missing right; never read it as `empty`; also with a readable ring). Outside the server
 mode it is `yes`. It writes nothing, migrates nothing and opens no port. The app calls it as the **first lines of its `Program.cs`**,
 before its own builder and any migration:
 
@@ -1723,10 +1723,17 @@ public static void Configure(WebApplicationBuilder builder, KcKeyRingCheckSetup 
     builder.Configuration.AddMySecretFiles();                       // the app's own configuration sources, if any
     builder.Services.AddMyDataProtection(builder.Configuration);
     MyHosting.Apply(check.Hosting, builder.Configuration);          // the mode and KeyRingPath
+    MyLlmSettings.Apply(check.Common.Llm);                          // every area with a SecretPurpose: Llm, Auth, McpClient, AppLink
     check.ConnectionString = builder.Configuration.GetConnectionString("Default");
     // check.FindOwnProblems = services => [...];                   // optional: the app's own rules, in the server mode only
 }
 ```
+
+A changed purpose or application name leaves every key readable and still opens nothing that is stored. So the check also opens the
+secrets of the areas whose `SecretPurpose` stands in `check.Common` (AI provider keys, authenticator, tokens of connected apps, app
+links): one that opens is enough per purpose, so a secret lost earlier does not stop an update, none stored is fine, and a table or
+column an older database does not have yet holds nothing. An area whose settings are not applied here is not looked at. After a lost key
+ring the answer stays `no` while a purpose has only secrets of the old keys; enter them again or remove them.
 
 A setup that throws counts as `no`, so read the connection string without a check that throws. An app lists `key-ring-check` in
 `RELEASE_COMMANDS` of its `deploy/app.conf` **only once it has this command**: a release that does not know the switch would start as a

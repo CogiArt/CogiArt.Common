@@ -152,7 +152,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `app-link.source.default-question-off` has a new text.
 - **Hosting: the command `--check-key-ring` comes from the library.** `KcKeyRingCheckCommandLine` answers `yes` (exit 0), `no` (1),
   `empty` (2), `lost` (3) or `unknown` (4) and writes nothing; without a key in the ring it asks the database whether it holds protected
-  data (`KcProtectedDataCheck`). An app calls it first in its `Program.cs` and only then lists `key-ring-check` in `RELEASE_COMMANDS`;
+  data (`KcProtectedDataCheck`), and with readable keys it opens the secrets stored under the purposes in `check.Common`, so apply the
+  settings of every area with a `SecretPurpose` there. An app calls it first in its `Program.cs` and only then lists `key-ring-check` in `RELEASE_COMMANDS`;
   `KcReleaseCommandList` now reports the word without this call and the call without the word (also for an app with a check command of its
   own). New guard helper `KcProtectedNameGuard`: every column for a `Protect` result has `Protected` in its name. No migration. See README,
   section 10.

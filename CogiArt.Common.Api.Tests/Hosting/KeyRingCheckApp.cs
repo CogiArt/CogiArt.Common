@@ -22,7 +22,9 @@ internal static class KeyRingCheckApp
     internal const string DatabaseKey = "App:Database";
     internal const string OwnProblemKey = "App:OwnProblem";
     internal const string BrokenSetupKey = "App:BrokenSetup";
-    private const string ApplicationName = "KeyRingCheckApp";
+    internal const string LlmPurposeKey = "App:LlmPurpose";
+    internal const string AppLinkPurposeKey = "App:AppLinkPurpose";
+    internal const string ApplicationName = "KeyRingCheckApp";
 
     internal static void Configure(WebApplicationBuilder builder, KcKeyRingCheckSetup check)
     {
@@ -32,6 +34,8 @@ internal static class KeyRingCheckApp
         check.Hosting.Mode = settings.GetValue<KcHostingMode>(ModeKey);
         check.Hosting.KeyRingPath = settings[KeyRingKey];
         check.ConnectionString = settings[DatabaseKey];
+        check.Common.Llm.SecretPurpose = settings[LlmPurposeKey] ?? string.Empty;
+        check.Common.AppLink.SecretPurpose = settings[AppLinkPurposeKey] ?? string.Empty;
         check.FindOwnProblems = _ => settings.GetValue<bool>(OwnProblemKey) ? ["a problem of the app"] : [];
         if (settings.GetValue<bool>(BrokenSetupKey))
         {
@@ -44,10 +48,10 @@ internal static class KeyRingCheckApp
         }
     }
 
-    internal static void AddKeyRing(IServiceCollection services, string folder, string certificate)
+    internal static void AddKeyRing(IServiceCollection services, string folder, string certificate, string name = ApplicationName)
     {
         var loaded = TestKeyRingCertificate.Load(certificate);
-        services.AddDataProtection(options => options.ApplicationDiscriminator = ApplicationName)
+        services.AddDataProtection(options => options.ApplicationDiscriminator = name)
             .AddKeyManagementOptions(options => options.AutoGenerateKeys = true)
             .PersistKeysToFileSystem(new DirectoryInfo(folder))
             .ProtectKeysWithCertificate(loaded)

@@ -21,6 +21,9 @@ public class KcKeyRingCheckCommandLineTests
     private const string ClosedPort = "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x";
     private const string LinkTable = "CREATE TABLE app_link_source (id int, protected_link_key text)";
     private const string LinkRow = "INSERT INTO app_link_source VALUES (1, 'cipher')";
+    private const string ProviderTable = "CREATE TABLE llm_provider_setting (protected_api_key text)";
+    private const string LlmPurpose = "KeyRingCheckApp.Llm";
+    private const string AppLinkPurpose = "KeyRingCheckApp.AppLink";
     private const string KeyFilePattern = "key-*.xml";
     private const string PlainKeyFile = "key-00000000-0000-0000-0000-000000000000.xml";
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(90);
@@ -108,6 +111,82 @@ public class KcKeyRingCheckCommandLineTests
     public Task A_setup_that_fails_is_no() =>
         ShouldAnswerAsync("no", 1, [.. Server(ClosedPort), Argument(KeyRingCheckApp.BrokenSetupKey, "true")]);
 
+    [Test]
+    public async Task Stored_secrets_that_open_are_yes_in_both_encodings()
+    {
+        await using var database = await ThrowawayDatabase.CreateAsync(
+            ProviderTable, ProviderRow(Protect(LlmPurpose)), LinkTable, LinkSecretRow(ProtectBytes(AppLinkPurpose)));
+        var before = await database.ContentAsync();
+
+        await ShouldAnswerAsync("yes", 0, WithPurposes(database.ConnectionString));
+
+        (await database.ContentAsync()).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task A_changed_purpose_or_application_name_is_no()
+    {
+        await using var purpose = await ThrowawayDatabase.CreateAsync(ProviderTable, ProviderRow(Protect("an earlier purpose")));
+        await using var name = await ThrowawayDatabase.CreateAsync(ProviderTable, ProviderRow(Protect(LlmPurpose, "an earlier name")));
+
+        await ShouldAnswerAsync("no", 1, WithPurposes(purpose.ConnectionString));
+        await ShouldAnswerAsync("no", 1, WithPurposes(name.ConnectionString));
+    }
+
+    [Test]
+    public async Task One_purpose_that_opens_does_not_hide_another_that_does_not()
+    {
+        await using var database = await ThrowawayDatabase.CreateAsync(
+            ProviderTable, ProviderRow(Protect(LlmPurpose)), LinkTable, LinkSecretRow(ProtectBytes("an earlier purpose")));
+
+        await ShouldAnswerAsync("no", 1, WithPurposes(database.ConnectionString));
+    }
+
+    [Test]
+    public async Task A_secret_lost_earlier_beside_one_that_opens_is_yes()
+    {
+        await using var database = await ThrowawayDatabase.CreateAsync(ProviderTable, ProviderRow("lost"), ProviderRow(Protect(LlmPurpose)));
+
+        await ShouldAnswerAsync("yes", 0, WithPurposes(database.ConnectionString));
+    }
+
+    [TestCase]
+    [TestCase("CREATE TABLE llm_provider_setting (id int)", "INSERT INTO llm_provider_setting VALUES (1)")]
+    [TestCase(ProviderTable, "INSERT INTO llm_provider_setting VALUES (NULL), ('')")]
+    public async Task A_readable_ring_and_no_stored_secret_is_yes_also_before_the_migration(params string[] statements)
+    {
+        WriteKey();
+        await using var database = await ThrowawayDatabase.CreateAsync(statements);
+
+        await ShouldAnswerAsync("yes", 0, WithPurposes(database.ConnectionString));
+    }
+
+    [Test]
+    public async Task A_readable_ring_and_no_database_yet_is_yes()
+    {
+        WriteKey();
+
+        await ShouldAnswerAsync("yes", 0, WithPurposes(ThrowawayDatabase.On(ThrowawayDatabase.NewName())));
+    }
+
+    [Test]
+    public async Task Stored_secrets_that_cannot_be_asked_for_are_unknown()
+    {
+        await using var database = await ThrowawayDatabase.CreateAsync(ProviderTable, ProviderRow(Protect(LlmPurpose)));
+
+        await ShouldAnswerAsync("unknown", 4, WithPurposes(await database.AsRoleAsync()));
+        await ShouldAnswerAsync("unknown", 4, WithPurposes(ClosedPort));
+        await ShouldAnswerAsync("unknown", 4, WithPurposes(string.Empty));
+    }
+
+    [Test]
+    public async Task No_key_and_a_stored_secret_stays_lost()
+    {
+        await using var database = await ThrowawayDatabase.CreateAsync(ProviderTable, ProviderRow("cipher"));
+
+        await ShouldAnswerAsync("lost", 3, WithPurposes(database.ConnectionString));
+    }
+
     [TestCase(false)]
     [TestCase(true)]
     public async Task No_key_and_no_database_is_empty(bool withFolder)
@@ -169,6 +248,17 @@ public class KcKeyRingCheckCommandLineTests
         Argument(KeyRingCheckApp.DatabaseKey, database),
     ];
 
+    private string[] WithPurposes(string database) =>
+    [
+        .. Server(database),
+        Argument(KeyRingCheckApp.LlmPurposeKey, LlmPurpose),
+        Argument(KeyRingCheckApp.AppLinkPurposeKey, AppLinkPurpose),
+    ];
+
+    private static string ProviderRow(string secret) => $"INSERT INTO llm_provider_setting VALUES ('{secret}')";
+
+    private static string LinkSecretRow(string secret) => $"INSERT INTO app_link_source VALUES (1, '{secret}')";
+
     private static string Argument(string key, string value) => $"--{key}={value}";
 
     private async Task ShouldAnswerAsync(string word, int code, string[] settings)
@@ -209,10 +299,21 @@ public class KcKeyRingCheckCommandLineTests
 
     private void WriteKey()
     {
-        var services = new ServiceCollection().AddLogging();
-        KeyRingCheckApp.AddKeyRing(services, _ring, _certificate);
-        using var provider = services.BuildServiceProvider();
-        provider.GetRequiredService<IDataProtectionProvider>().CreateProtector("test").Protect("value");
+        Protect("test");
         Directory.GetFiles(_ring, KeyFilePattern).Length.ShouldBe(1);
+    }
+
+    private string Protect(string purpose, string name = KeyRingCheckApp.ApplicationName) =>
+        WithProtector(purpose, name, protector => protector.Protect("value"));
+
+    private string ProtectBytes(string purpose) =>
+        WithProtector(purpose, KeyRingCheckApp.ApplicationName, protector => Convert.ToBase64String(protector.Protect(new byte[32])));
+
+    private string WithProtector(string purpose, string name, Func<IDataProtector, string> protect)
+    {
+        var services = new ServiceCollection().AddLogging();
+        KeyRingCheckApp.AddKeyRing(services, _ring, _certificate, name);
+        using var provider = services.BuildServiceProvider();
+        return protect(provider.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose));
     }
 }
