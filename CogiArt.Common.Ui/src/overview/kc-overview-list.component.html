@@ -1,0 +1,13 @@
+<ul class="rows">
+  @for (row of rows(); track row.id) {
+    <li>
+      <a class="row-link" [routerLink]="row.path">
+        <span class="row-symbol" [attr.title]="row.iconLabel"><fa-icon [icon]="row.icon" aria-hidden="true" /></span>
+        <span class="visually-hidden">{{ row.iconLabel }}:</span>
+        <span class="row-title">{{ row.title }}</span>
+        <span class="row-time">{{ row.time }}</span>
+        <span class="row-open" aria-hidden="true"><fa-icon [icon]="openIcon" /></span>
+      </a>
+    </li>
+  }
+</ul>

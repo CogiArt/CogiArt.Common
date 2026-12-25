@@ -1,0 +1,39 @@
+<svg class="day-chart" [attr.viewBox]="viewBox" aria-hidden="true" focusable="false">
+  <line class="baseline" [attr.x1]="geometry.plotLeft" [attr.y1]="geometry.baseline" [attr.x2]="geometry.plotRight" [attr.y2]="geometry.baseline" />
+  @for (column of bars(); track column.dayKey) {
+    @let date = column.today ? (keys().today | translate) : column.dateLabel;
+    @if (column.count === 0) {
+      <rect class="bar-empty" [class.today]="column.today" [attr.x]="column.x" [attr.y]="column.topY" [attr.width]="column.width" [attr.height]="column.height">
+        <title>{{ column.titleKey | translate: { date: date } }}</title>
+      </rect>
+    } @else {
+      <path class="bar" [class.today]="column.today" [attr.d]="column.path">
+        <title>{{ column.titleKey | translate: { date: date, count: column.count } }}</title>
+      </path>
+    }
+    @if (column.today) {
+      <text class="bar-value" text-anchor="middle" [attr.x]="column.centreX" [attr.y]="column.topY - geometry.valueGap">{{ column.count }}</text>
+    }
+    @if (column.axisLabel) {
+      <text class="axis-label" text-anchor="middle" [attr.x]="column.centreX" [attr.y]="geometry.axisLabelY">{{ date }}</text>
+    }
+  }
+</svg>
+
+<table class="visually-hidden">
+  <caption>{{ keys().caption | translate }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ keys().day | translate }}</th>
+      <th scope="col">{{ keys().count | translate }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (column of bars(); track column.dayKey) {
+      <tr>
+        <th scope="row">{{ column.today ? (keys().today | translate) : column.dateLabel }}</th>
+        <td>{{ column.count }}</td>
+      </tr>
+    }
+  </tbody>
+</table>

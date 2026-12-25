@@ -1,0 +1,72 @@
+$icon-size: 52px;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceLg) var(--spaceXl);
+  min-width: 0;
+}
+
+.hero-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $icon-size;
+  height: $icon-size;
+  border-radius: 50%;
+  font-size: var(--fontSizeKeyFigureIcon);
+
+  &.tone-info {
+    background-color: color-mix(in srgb, var(--colorInfo) 18%, transparent);
+    color: var(--colorInfo);
+  }
+
+  &.tone-warning {
+    background-color: color-mix(in srgb, var(--colorWarning) 16%, transparent);
+    color: var(--colorWarning);
+  }
+}
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.hero-number {
+  margin: 0;
+  font-size: var(--fontSizeKeyFigure);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--colorHeadline);
+  overflow-wrap: anywhere;
+}
+
+.hero-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.calm {
+  .hero-icon {
+    background-color: transparent;
+    color: var(--colorInactive);
+  }
+
+  .hero-number {
+    color: var(--colorInactive);
+  }
+}
