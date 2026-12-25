@@ -1,5 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Net.Http.Json;
+using Microsoft.Extensions.Options;
+using CogiArt.Common.Api.Core;
 using System.Net;
 using System.Text.Json;
 using CogiArt.Common.Api.Auth;
@@ -100,6 +103,31 @@ public class McpClientEndpointsTests
         (await _host.GetAsync("/api/mcp-client/audit?page=0", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await _host.GetAsync("/api/mcp-client/audit?pageSize=101", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await _host.GetAsync("/api/mcp-client/audit?page=2147483647&pageSize=100", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
+    public async Task A_connection_that_stays_inside_is_switched_on_from_the_own_page_and_off_from_the_frame()
+    {
+        const string Frame = "http://localhost:5600";
+        var cookie = await _host.SetUpOwnerAsync();
+        var path = "/api/mcp-client/connections/" + (await Json(await Add(cookie, "peer", Token))).GetProperty("id").GetString();
+        (await _host.SendAsync(HttpMethod.Put, path, new { name = "Peer", enabled = true, reachesOutside = false }, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        // Set after the host was built: what is asked here is the check inside the route.
+        _host.App.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.FrameOrigins = [Frame];
+
+        (await SwitchAsync(false, Frame)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var refused = await SwitchAsync(true, Frame);
+        refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        refused.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.OwnPageValue]);
+        (await SwitchAsync(true, "http://localhost")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        Task<HttpResponseMessage> SwitchAsync(bool enabled, string origin)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, path) { Content = JsonContent.Create(new { name = "Peer", enabled }) };
+            request.Headers.Add("Cookie", cookie);
+            request.Headers.Add("Origin", origin);
+            return _host.Client.SendAsync(request);
+        }
     }
 
     [Test]
