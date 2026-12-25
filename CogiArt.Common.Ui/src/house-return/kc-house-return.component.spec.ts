@@ -440,4 +440,11 @@ describe('KcHouseReturnComponent', () => {
     for (const log of logs) expect(log).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
+  it('keeps its card off the edges of the screen', async () => {
+    await create('');
+
+    const style = getComputedStyle(fixture.nativeElement as HTMLElement);
+    for (const side of [style.paddingTop, style.paddingLeft, style.paddingRight]) expect(side).toContain('--space');
+  });
+
 });

@@ -245,7 +245,6 @@
   "auth.totp.confirm": "Bestätigen",
   "auth.totp.disable": "Authenticator-App entfernen",
   "auth.totp.disabled-done": "Die Authenticator-App ist entfernt.",
-  "auth.totp.enabled-done": "Die Authenticator-App ist eingerichtet. Andere Sitzungen wurden beendet.",
   "auth.totp.intro": "Mit einer Authenticator-App braucht die Anmeldung zusätzlich zum Passwort einen Code, der alle 30 Sekunden wechselt.",
   "auth.totp.lost-phone": "Geht dein Handy verloren, sind alle geschützten Änderungen gesperrt, bis die Anmeldung zurückgesetzt wird. Richte die App deshalb auch auf einem zweiten Gerät ein.",
   "auth.totp.off": "Aus: die Anmeldung braucht nur das Passwort.",

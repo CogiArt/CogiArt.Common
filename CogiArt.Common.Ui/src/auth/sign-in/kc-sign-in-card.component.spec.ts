@@ -189,4 +189,11 @@ describe('KcSignInCardComponent', () => {
     expect(textOf(host.querySelector('#kc-sign-in-error'))).toBe('Too many attempts. Wait 30 seconds, then try again.');
     expect(signedIn).toBe(0);
   });
+  it('gives the switch to the recovery code room at its sides', async () => {
+    await create(true);
+
+    const style = getComputedStyle(host.querySelector('#kc-sign-in-switch') as HTMLElement);
+    for (const side of [style.paddingLeft, style.paddingRight]) expect(side).toContain('--space');
+  });
+
 });

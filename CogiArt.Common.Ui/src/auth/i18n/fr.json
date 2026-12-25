@@ -245,7 +245,6 @@
   "auth.totp.confirm": "Confirmer",
   "auth.totp.disable": "Supprimer l'application d'authentification",
   "auth.totp.disabled-done": "L'application d'authentification est supprimée.",
-  "auth.totp.enabled-done": "L'application d'authentification est configurée. Les autres sessions ont été fermées.",
   "auth.totp.intro": "Avec une application d'authentification, la connexion demande en plus du mot de passe un code qui change toutes les 30 secondes.",
   "auth.totp.lost-phone": "Si vous perdez votre téléphone, toute modification protégée est bloquée jusqu’à la réinitialisation de la connexion. Configurez aussi l’application sur un second appareil.",
   "auth.totp.off": "Désactivée : la connexion ne demande que le mot de passe.",

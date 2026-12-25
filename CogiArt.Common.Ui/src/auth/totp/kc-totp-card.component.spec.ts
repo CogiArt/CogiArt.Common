@@ -86,8 +86,10 @@ describe('KcTotpCardComponent', () => {
 
     expect(textOf(host.querySelector('#kc-recovery-list'))).toBe('AAAAA-BBBBB');
     expect(host.querySelector('#kc-totp-secret')).toBeNull();
-    expect(context.notifier.success).toHaveBeenCalledWith('auth.totp.enabled-done');
+    expect(context.notifier.success).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.showsRecoveryCodes()).toBe(true);
     await click('kc-recovery-dismiss');
+    expect(fixture.componentInstance.showsRecoveryCodes()).toBe(false);
     http.expectOne(SESSION_URL).flush({ ...SIGNED_OUT, state: 'SignedIn', secondFactorRequired: true });
     await settle(fixture);
     expect(textOf(host.querySelector('#kc-totp-left'))).toContain('10');

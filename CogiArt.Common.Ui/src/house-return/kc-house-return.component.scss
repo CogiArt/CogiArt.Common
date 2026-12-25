@@ -2,8 +2,12 @@
 
 @use "../core/styles/page";
 
+// The page stands alone, without a frame around it: the card keeps off the edges of a phone.
 :host {
   display: block;
+  padding-top: var(--spaceXl);
+  padding-left: var(--spaceXl);
+  padding-right: var(--spaceXl);
 }
 
 .card {

@@ -7,9 +7,10 @@
  * code) and, where the API allows it (not in the server mode), the removal with a code. When the API asks for a fresh sign-in first,
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
  * card, never in a storage or a log. After a set-up is confirmed the session state is read again only once the codes are dismissed,
- * so an app that switches its view by that state cannot take them away. A 409 closes a started set-up, which the API has dropped by then.
+ * so an app that switches its view by that state cannot take them away.
+ * No notice pops up at the confirmation: it could cover codes that are shown only once. A 409 closes a started set-up, which the API has dropped by then.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -32,7 +33,6 @@ import { SessionStateService } from '../shared/session-state.service';
 import { TotpEnrolment } from '../shared/totp-enrolment.interface';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
-const ENABLED_KEY = 'auth.totp.enabled-done';
 const DISABLED_KEY = 'auth.totp.disabled-done';
 
 @Component({
@@ -57,6 +57,8 @@ export class KcTotpCardComponent implements OnInit {
   protected readonly icons = AUTH_ICONS;
   protected readonly enrolment = signal<TotpEnrolment | null>(null);
   protected readonly recoveryCodes = signal<readonly string[] | null>(null);
+  /** True while the recovery codes are on screen, so a page around the card can drop what no longer applies. */
+  readonly showsRecoveryCodes = computed(() => this.recoveryCodes() !== null);
   protected readonly code = signal('');
   protected readonly busy = signal(false);
   private readonly renewing = signal(false);
@@ -97,7 +99,6 @@ export class KcTotpCardComponent implements OnInit {
     this.send(this.api.confirmTotp(this.code().trim()), (answer) => {
       this.enrolment.set(null);
       this.recoveryCodes.set(answer.recoveryCodes);
-      this.notifier.success?.(ENABLED_KEY);
       this.sessionReloadDue = true;
       this.statusResource.load();
     }, '#kc-totp-confirm');

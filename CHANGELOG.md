@@ -14,6 +14,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   - AI: the warning about a missing model gives the steps in one order: provider, key, default model, each on a line of its own
     (`.readiness-reason`).
   - The advice of the notice about a new connection to the house warns first and reassures after.
+  - The authenticator card shows no success notice at the set-up any more (`auth.totp.enabled-done` is removed): it could cover the
+    recovery codes. It tells by `showsRecoveryCodes` whether they are on screen.
+  - The switch to the recovery code has room at its sides; the page `/from-house` keeps off the screen edges.
 
 - **Settings cards in words for people without technical knowledge**; what was shown before is folded under "Details". An app's specs
   that read the old places or texts have to follow:

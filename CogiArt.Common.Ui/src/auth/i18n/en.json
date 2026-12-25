@@ -245,7 +245,6 @@
   "auth.totp.confirm": "Confirm",
   "auth.totp.disable": "Remove the authenticator app",
   "auth.totp.disabled-done": "The authenticator app is removed.",
-  "auth.totp.enabled-done": "The authenticator app is set up. Other sessions were ended.",
   "auth.totp.intro": "With an authenticator app the sign-in needs, besides the password, a code that changes every 30 seconds.",
   "auth.totp.lost-phone": "If you lose your phone, every protected change is blocked until the sign-in is reset. Set the app up on a second device as well.",
   "auth.totp.off": "Off: the sign-in needs only the password.",

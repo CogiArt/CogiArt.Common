@@ -245,7 +245,6 @@
   "auth.totp.confirm": "Conferma",
   "auth.totp.disable": "Rimuovi l'app di autenticazione",
   "auth.totp.disabled-done": "L'app di autenticazione è stata rimossa.",
-  "auth.totp.enabled-done": "L'app di autenticazione è configurata. Le altre sessioni sono state chiuse.",
   "auth.totp.intro": "Con un'app di autenticazione l'accesso richiede, oltre alla password, un codice che cambia ogni 30 secondi.",
   "auth.totp.lost-phone": "Se perdi il telefono, ogni modifica protetta è bloccata finché l’accesso non viene reimpostato. Configura l’app anche su un secondo dispositivo.",
   "auth.totp.off": "Disattivata: l'accesso richiede solo la password.",
