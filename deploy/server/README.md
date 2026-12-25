@@ -5,7 +5,8 @@ An app brings only its configuration file and an example of its settings; every 
 from `APP`. Apps on one server do not share a database, a user, a socket or a settings file.
 
 The dry run of CI (`test/run.sh`, workflow "Server deploy scripts") installs stand-in apps on a throwaway machine, upgrades,
-installs broken releases, fails backups and restores on purpose, and connects one of them to the other. It has not been run with a real app or on a real server.
+installs broken releases, fails backups and restores on purpose, connects one of them to the other, and gives two of them client keys of a
+stand-in speech service. It has not been run with a real app, a real speech service or on a real server.
 
 ## What an app brings
 
@@ -64,6 +65,8 @@ RETENTION_DAYS=14
   update that changes either, run `setup.sh` of the new release first: it writes the new question, and only then may `<app>-connect` ask.
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
+- `SPEECH_APP`: the app of this server that brings the speech service, for example `SPEECH_APP=auditus`. Setup then adds `<app>-speech`.
+  See "The speech service of another app".
 - Set the keys for connections only with a release of the app that has the commands `--app-token` and `--app-connection`: a restore
   calls them and keeps the app closed when they fail.
 - `SAME_MACHINE_SWITCH`, on the app it connects to: the name of its setting that lets programs of this server in, for example
@@ -112,6 +115,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-restore --finish [--files-checked]         # after a restore that says so
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
+<app>-speech                                     # [--remove] [--check], only with SPEECH_APP
 ```
 
 Then add your address to `/etc/caddy/<app>-allowlist.caddy` (empty means 403 for everybody) and reload Caddy.
@@ -329,6 +333,46 @@ An app taken out of `CONNECTS_TO` stays connected until its secret ends; setup n
 and nothing starts. Of `connections` and `owner-handover` it takes the side the app has by its `app.conf` (`SAME_MACHINE_SWITCH` or
 `SAME_SERVER_PATHS`: `--app-token`; `CONNECTS_TO`: `--app-connection`; `IS_HOUSE`: `--owner-*`; `HOUSE_APP`: `--move-*`), because a program that is asked a switch it does not handle starts as a second server. The list is in `owner-command.sh`.
 It stops a command after 15 minutes (`KC_COMMAND_SECONDS`), the scripts stop theirs after two.
+
+## The speech service of another app
+
+One app of the server brings a speech service (unit `<speech app>-stt`, `http://127.0.0.1:5095/`); others use it with a client key of
+their own. For an app `notes` with `SPEECH_APP=auditus`, as root:
+
+```
+notes-speech --check     # what would change
+notes-speech
+notes-speech --remove
+```
+
+It expects of the app that brings the service: `/etc/auditus`, the group and unit `auditus-stt`, a line `stt X.Y.Z` in
+`/opt/auditus/current/RELEASE` with 1.2.0 or later (older ones know no client keys), and a key of its own for the service. When one of
+these is missing, nothing is changed. Without the unit the command says so and ends with exit code 0: the app works without speech.
+
+What it does, each step only when needed:
+
+1. writes a new key as `Speech__ApiKey` into `/etc/notes/notes.env` (owner and mode as before);
+2. writes `notes <SHA-256 of the key>` into `/etc/auditus/stt-clients/clients` (`root:auditus-stt` 0640, folder 0750). The whole file is
+   checked and changes place in one move, because one bad line shuts out every app;
+3. names that file to the service by the drop-in `/etc/systemd/system/auditus-stt.service.d/clients.conf` and restarts `auditus-stt`. That
+   happens for the first app only and ends a dictation that runs at that moment; `auditus` itself is not restarted;
+4. asks the service with the key (200), with a wrong one (401), and whether the key opens more than a client's routes (it must not);
+5. sets `Speech__LocalSttUrl=http://127.0.0.1:5095/`, restarts `notes` and waits until it is healthy.
+
+- The key is in the settings file of `notes` only, never in an output, an argument or a log. The administrator's key of the service is
+  not read, and an app that holds it gets a key of its own instead.
+- When `notes` does not get healthy, its settings file comes back as before, and the hash of a new key goes. When `auditus-stt` does not
+  start with the drop-in, the drop-in goes and it runs as before.
+- A run that ended early is made up by the next one. The key in the settings file is the one that counts: after a lost or broken
+  client file, or on a new server with the old settings file, run the command again for every app. Restores, rollbacks and new
+  releases touch neither the settings file nor the client file, so key and hash stay together.
+- It holds the locks of both apps, in the order of their names.
+- With a client key an app lists models, transcribes and speaks. It cannot install a model: that is done in `auditus` only.
+- `--remove` empties the address, takes the key out, restarts `notes`, then takes its line out of the client file; the service refuses the key
+  about a second later. The drop-in stays. An address that names another service is left alone.
+- When the service is down later, only dictation and voice of `notes` are; `notes` stays healthy. After a rollback of `auditus` to a
+  release with a service before 1.2.0 the keys are refused until a newer one is back; nothing has to be run again.
+- The unit of `notes` needs no change: it denies link-local addresses only (`IPAddressDeny=link-local`), so `127.0.0.1` is open to it.
 
 ## Extensions
 

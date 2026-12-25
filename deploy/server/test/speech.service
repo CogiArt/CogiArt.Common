@@ -1,0 +1,28 @@
+# Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+#
+# Unit of the stand-in speech service of the CI dry run (test/speech.py): a user of its own, the settings file and the limits on the file
+# system a real one runs under.
+
+[Unit]
+Description=Stand-in speech service
+
+[Service]
+Type=simple
+User=kcspeech-stt
+Group=kcspeech-stt
+EnvironmentFile=/etc/kcspeech/stt.env
+ExecStart=/usr/bin/python3 /opt/kcspeech/current/stt/speech.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+ProtectProc=invisible
+
+[Install]
+WantedBy=multi-user.target

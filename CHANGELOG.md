@@ -4,6 +4,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds
+  `<app>-speech` (`--check`, `--remove`). It gives the app a client key of its own (`Speech__ApiKey`, `Speech__LocalSttUrl` in its settings
+  file) and the service its hash; the first app restarts the service once. The service has to be 1.2.0 or later. An app without the key
+  changes nothing. `APP` must then be letters and digits only. Not tried with a real speech service yet. See `deploy/server/README.md`,
+  "The speech service of another app".
+
 - **No speech model is downloaded without an explicit yes.** New switch `KcSpeechOptions.AutoInstallModels`, **default `false`**.
   - A server that relies on the automatic installation sets `o.Speech.AutoInstallModels = true`; without it a missing model is only
     listed and reported, and the owner loads it on the speech settings card. Installed models keep working unchanged.
