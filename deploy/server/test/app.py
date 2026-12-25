@@ -378,6 +378,9 @@ def house_command(verb, argument):
         # 4a alone: the check of a house that has the account.
         misbehave("owner-import-check-4a" if account else "owner-import-check")
         print("account=present" if account else "account=none", flush=True)
+        if account:
+            # As the house says it, for a person who asks by hand.
+            print("The house has an account already. Nothing was changed.", file=sys.stderr)
         sys.exit(6 if account else 0)
     misbehave(verb)
     if verb == "owner-handover":
