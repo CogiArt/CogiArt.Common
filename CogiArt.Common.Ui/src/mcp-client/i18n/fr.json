@@ -162,6 +162,8 @@
   "mcp-client.tools-label": "Afficher les outils de « {{name}} »",
   "mcp-client.tools.accept": "Accepter",
   "mcp-client.tools.accepted-version": "Accepté",
+  "mcp-client.tools.allow-list": "Le bouton autorise ces outils :",
+  "mcp-client.tools.allow-list-many": "Le bouton autorise {{count}} outils : afficher les noms",
   "mcp-client.tools.allow-reading": "Autoriser toutes les lectures",
   "mcp-client.tools.allowed-reason": "Autorisé n’est possible que pour un outil qui déclare seulement lire et ne rien détruire. Cet outil peut écrire : il peut au plus vous demander à chaque fois.",
   "mcp-client.tools.choose-title": "Choisissez ce que {{appName}} peut faire",

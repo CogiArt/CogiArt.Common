@@ -3,10 +3,30 @@
     {{ (justAdded() ? 'mcp-client.tools.choose-title' : 'mcp-client.tools.title') | translate: { name: connection().name } }}
   </h5>
   <p class="tools-note">{{ 'mcp-client.tools.intro' | translate }}</p>
-  @if (readingToAllow().length > 0) {
+  @let reading = readingToAllow();
+  @if (reading.length > 0) {
+    <ng-template #readingNames>
+      <ul class="tool-allow-names">
+        @for (tool of reading; track tool.id) {
+          <li><code>{{ tool.name }}</code></li>
+        }
+      </ul>
+    </ng-template>
+    @if (reading.length > mostNamesShownOpen) {
+      <details class="tool-allow-list" id="kc-mcp-client-allow-list">
+        <summary>{{ 'mcp-client.tools.allow-list-many' | translate: { count: reading.length } }}</summary>
+        <ng-container [ngTemplateOutlet]="readingNames" />
+      </details>
+    } @else {
+      <div class="tool-allow-list" id="kc-mcp-client-allow-list">
+        <p class="tools-note">{{ 'mcp-client.tools.allow-list' | translate }}</p>
+        <ng-container [ngTemplateOutlet]="readingNames" />
+      </div>
+    }
     <button
       type="button"
       class="btn btn-secondary tool-allow-reading"
+      aria-describedby="kc-mcp-client-allow-list"
       [disabled]="savingId() !== null || page.restricted()"
       (click)="allowReading()"
     >

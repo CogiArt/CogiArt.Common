@@ -22,6 +22,16 @@
   @include page.settings-card-note;
 }
 
+.tool-allow-list {
+  margin: var(--spaceXs) 0 var(--spaceSm);
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}
+
+.tool-allow-names {
+  margin: var(--spaceXs) 0 0;
+}
+
 .load-state,
 .field-error {
   min-height: 0;

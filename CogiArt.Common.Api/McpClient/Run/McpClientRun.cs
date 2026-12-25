@@ -18,8 +18,7 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// effective policy (off, unknown, changed refuse), arguments (one object, size), secret scan against every stored token of the owner
 /// (<see cref="McpClientSecretScan"/>),
 /// an identical waiting call is returned again, budget, repeated write, a call that waits (McpClientConfirmRule: Confirm, or foreign content and a connection that reaches outside) is stored (it takes a slot of
-/// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time) after one short question whether the other app answers at all, without
-/// the arguments (<see cref="ReachDeadlineSeconds"/>; no answer ends the call as Unreachable and nothing waits), otherwise a slot, the remote call under its deadline, the
+/// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
 /// untrusted frame with every stored token redacted. At call time the server must still answer initialize with the accepted name
 /// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
 /// then calls, or answers ToolChanged. A writing tool (accepted read-only hint not true) whose call left the client and then broke off
@@ -35,7 +34,11 @@ public sealed class McpClientRun
     /// <summary>The most calls one run keeps waiting for the owner at a time.</summary>
     public const int MaxPendingPerRun = 5;
 
-    /// <summary>How long the question whether the other app answers may take before the owner is asked.</summary>
+    /// <summary>
+    /// How long the question whether the other app answers may take before the owner is asked. It is put only for a call that waits
+    /// because its tool is set to ask: with <see cref="McpClientConfirmReason.ForeignContentOutward"/> nothing goes to the other app before
+    /// the owner's yes.
+    /// </summary>
     public const int ReachDeadlineSeconds = 3;
 
     /// <summary>The audit's tool name of a key that names no tool: this prefix and the key's HMAC, never the key itself.</summary>
@@ -191,7 +194,7 @@ public sealed class McpClientRun
         {
             if (!waitingAlready)
             {
-                if (!await AnswersAsync(connection, pending.Id, cancellationToken))
+                if (pending.Call.Reason == McpClientConfirmReason.ToolPolicy && !await AnswersAsync(connection, pending.Id, cancellationToken))
                 {
                     Take(pending.Id);
                     return await FailedAsync(McpClientAuditKind.Call, connection, tool, McpClientCallOutcome.Unreachable, 0, argumentsHmac, requestBytes);
@@ -207,9 +210,9 @@ public sealed class McpClientRun
     }
 
     /// <summary>
-    /// The short question before the owner is asked: does the other app answer at all? Only no answer (not reached, too late, a server
-    /// error such as a proxy with no app behind it) says no; a busy slot, a refused token or an unreadable one leave the question to the
-    /// call after the yes. A cancel drops the waiting call.
+    /// The short question before the owner is asked: is the other app there at all? Only "not reached" and a server error (such as a proxy
+    /// with no app behind it) say no; a slow answer, a busy slot, a refused token or an unreadable one leave the question to the call after
+    /// the yes. A cancel drops the waiting call.
     /// </summary>
     private async Task<bool> AnswersAsync(McpClientConnection connection, Guid pendingCallId, CancellationToken cancellationToken)
     {
@@ -221,7 +224,7 @@ public sealed class McpClientRun
         try
         {
             var probe = await _services.Remote.TestAsync(connection.BaseUrl, token, ReachDeadlineSeconds, cancellationToken);
-            return probe.Failure is not (McpClientRemoteFailure.Unreachable or McpClientRemoteFailure.Timeout or McpClientRemoteFailure.ServerError);
+            return probe.Failure is not (McpClientRemoteFailure.Unreachable or McpClientRemoteFailure.ServerError);
         }
         catch (OperationCanceledException)
         {

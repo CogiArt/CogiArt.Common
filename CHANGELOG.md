@@ -9,12 +9,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
   `IOwnerSecurityNotices` leaves it off and changes nothing; with both the start fails.
 - **Choosing right after connecting an app.** After a tool connection was added, its tools open with the question what may be done. For an
-  app that the program knows, one button allows exactly the tools on the program's own reading list (`KcMcpClientAppPartner.AllowedTools`).
-  The tool list of the API carries the new field `onReadingList`. Apps: nothing to do; specs that add a connection must answer the tool
-  request that follows. No migration.
-- **No question to the owner when the other app does not answer.** Before a call is put to the owner, a short check (3 seconds) asks
-  whether the other app answers; if not, the call ends as `Unreachable` and nothing waits. Apps: tests of a waiting call need a reachable
-  test server. No migration.
+  app that the program knows, one button allows the new tools on the program's own reading list (`KcMcpClientAppPartner.AllowedTools`);
+  their names are shown before the click. An app counts as known when its server gives the partner's name and the connection was made by
+  pairing or leads to this computer; every other connection is allowed tool by tool. A changed tool, a tool the owner has already set and
+  every tool while another server answers stay out of the button. The tool list of the API carries the new field `onReadingList`. Apps:
+  nothing to do; specs that add a connection must answer the tool request that follows. No migration.
+- **No question to the owner when the other app is not there.** Before a call is put to the owner because the tool is set to ask, a short
+  check (3 seconds) asks whether the other app answers. If it is not reached or answers with a server error, the call ends as
+  `Unreachable` and nothing waits; if it is only slow, the owner is asked. A call that waits because the conversation holds content from
+  elsewhere and the connection can pass things on sends nothing before the owner's yes. Apps: tests of a call waiting for a tool set to ask
+  need a reachable test server. No migration.
 - **The input bar's speech message stands below the row** outside the client shell, so the field keeps its width on a narrow screen.
   Apps: nothing to do.
 - **The speech texts name no product.** The language files of the speech area say "speech service" and, when it is down, that speech

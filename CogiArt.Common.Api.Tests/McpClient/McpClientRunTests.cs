@@ -142,6 +142,64 @@ public class McpClientRunTests
         _peer = await McpPeerHost.StartAsync(Token);
     }
 
+    /// <summary>With foreign content and a connection that reaches outside, nothing goes to the other app before the owner's yes.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_call_that_may_carry_foreign_content_out_sends_nothing_before_the_yes(bool writes)
+    {
+        await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", enabled: true, reachesOutside: true);
+        var run = Service.BeginRun(true);
+        var before = _peer.Requests;
+        var seen = _peer.Authorizations.Count;
+
+        var waiting = await run.CallToolAsync(writes ? WriteKey : ReadKey, new JsonObject(), CancellationToken.None);
+
+        waiting.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
+        waiting.Pending!.Reason.ShouldBe(McpClientConfirmReason.ForeignContentOutward);
+        _peer.Requests.ShouldBe(before);
+        _peer.Authorizations.Count.ShouldBe(seen);
+        (await run.ConfirmAsync(waiting.Pending.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    [Test]
+    public async Task A_call_that_may_carry_foreign_content_out_is_put_to_the_owner_although_the_app_is_down()
+    {
+        await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", enabled: true, reachesOutside: true);
+        var run = Service.BeginRun(true);
+        await _peer.DisposeAsync();
+
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        waiting.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
+        _peer = await McpPeerHost.StartAsync(Token);
+    }
+
+    [Test]
+    public async Task A_call_to_an_app_that_answers_too_slowly_is_put_to_the_owner()
+    {
+        var run = Service.BeginRun(false);
+        _peer.BeforeAnswer = () => Task.Delay(TimeSpan.FromSeconds(McpClientRun.ReachDeadlineSeconds + 2));
+
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        waiting.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
+        _peer.BeforeAnswer = null;
+        (await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.Ok);
+    }
+
+    [Test]
+    public async Task A_call_to_an_app_with_a_server_error_is_not_put_to_the_owner()
+    {
+        var run = Service.BeginRun(false);
+        _peer.Token = "changed";
+        _peer.RefusalStatus = 502;
+
+        var result = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Unreachable);
+        result.Pending.ShouldBeNull();
+    }
+
     [Test]
     public async Task A_waiting_call_expires()
     {

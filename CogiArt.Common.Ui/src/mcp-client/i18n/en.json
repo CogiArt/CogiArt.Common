@@ -162,6 +162,8 @@
   "mcp-client.tools-label": "Show the tools of \"{{name}}\"",
   "mcp-client.tools.accept": "Accept",
   "mcp-client.tools.accepted-version": "Accepted",
+  "mcp-client.tools.allow-list": "The button allows these tools:",
+  "mcp-client.tools.allow-list-many": "The button allows {{count}} tools: show the names",
   "mcp-client.tools.allow-reading": "Allow all reading ones",
   "mcp-client.tools.allowed-reason": "Allowed is only possible for a tool that says it only reads and destroys nothing. This tool may write, so it can at most ask you each time.",
   "mcp-client.tools.choose-title": "Choose what {{appName}} may do",

@@ -11,13 +11,15 @@
  * when the tool changed meanwhile the list is read again and the owner is asked to look again. Everything the other app sent is shown
  * as plain text. Right after the connection was added the heading asks the owner to choose. For a known app one button allows, one request
  * per tool, the tools the program's own reading list names (never because of the server's own hints, which only limit what may be Allowed);
- * it stops at the first refusal. Uses the page service of the card.
+ * it stops at the first refusal. The button takes only new tools nobody chose anything for, none while another server answers, and their
+ * names stand above it (folded when there are many), so the owner sees what the click allows. Uses the page service of the card.
  * @param connection - The connection whose tools are shown
  * @param justAdded - True right after the connection was added
  * @param choices - The owner's unsaved choice per tool id
  * @param savingId - The tool whose policy is being saved; null when none
  * @param errorKey - i18n key of the last refusal; null when there is none
  */
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
@@ -50,11 +52,12 @@ const NEW: McpClientToolState = 'New';
 const CHANGED: McpClientToolState = 'Changed';
 const SAVE_KEY = 'common.save';
 const JSON_INDENT = 2;
+const MOST_NAMES_SHOWN_OPEN = 5;
 
 @Component({
   selector: 'kc-mcp-client-tools-panel',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, KcTimestampPipe, KcStepUpAgainComponent],
+  imports: [NgTemplateOutlet, TranslateModule, KcTimestampPipe, KcStepUpAgainComponent],
   templateUrl: './kc-mcp-client-tools-panel.component.html',
   styleUrl: './kc-mcp-client-tools-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,11 +77,21 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly savingId = signal<string | null>(null);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
-  protected readonly readingToAllow = computed(() =>
-    this.page
+  protected readonly mostNamesShownOpen = MOST_NAMES_SHOWN_OPEN;
+  protected readonly readingToAllow = computed(() => {
+    if (this.connection().serverChanged) return [];
+    const choices = this.choices();
+    return this.page
       .tools()
-      .filter((tool) => tool.onReadingList === true && tool.mayBeAllowed && this.acceptable(tool) && tool.effectivePolicy !== ALLOWED),
-  );
+      .filter(
+        (tool) =>
+          tool.onReadingList === true &&
+          tool.mayBeAllowed &&
+          tool.state === NEW &&
+          tool.policy === OFF &&
+          (choices.get(tool.id) ?? ALLOWED) === ALLOWED,
+      );
+  });
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.page.tools().some((tool) => this.canSave(tool)) });
@@ -155,8 +168,12 @@ export class KcMcpClientToolsPanelComponent {
 
   protected allowReading(): void {
     const waiting = [...this.readingToAllow()];
+    // Only what was named at the click, and of that only what still qualifies: the owner may choose something while a sign-in is asked.
+    const stillQualifies = (tool: McpClientTool): boolean =>
+      this.readingToAllow().some((current) => current.id === tool.id && current.seenFingerprint === tool.seenFingerprint);
     const next = (): void => {
-      const tool = waiting.shift();
+      let tool = waiting.shift();
+      while (tool !== undefined && !stillQualifies(tool)) tool = waiting.shift();
       if (tool === undefined) this.notifier.success?.(COMMON_SAVED_KEY);
       else this.savePolicy(tool, ALLOWED, next);
     };

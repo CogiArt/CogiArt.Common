@@ -69,6 +69,86 @@ public class McpClientPartnerReadingTests
         tools.Single(tool => tool.Name == McpPeerHost.WriteToolName).OnReadingList.ShouldBeFalse();
     }
 
+    /// <summary>A connection nobody paired, to a host elsewhere, that reports a known app's server name, gets no list.</summary>
+    [Test]
+    public async Task A_connection_that_is_neither_paired_nor_on_this_machine_is_on_no_list()
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        var connectionId = await AddByHandAsync(services);
+        (await OnListAsync(services, connectionId)).ShouldBeTrue("on this machine");
+
+        await MoveAsync("https://elsewhere.example/mcp", paired: false);
+
+        (await OnListAsync(services, connectionId)).ShouldBeFalse();
+    }
+
+    [TestCase("http://127.0.0.1:5999/mcp", true)]
+    [TestCase("http://127.9.8.7:5999/mcp", true)]
+    [TestCase("http://[::1]:5999/mcp", true)]
+    [TestCase("http://localhost:5999/mcp", true)]
+    [TestCase("https://127.0.0.1.elsewhere.example/mcp", false)]
+    [TestCase("https://localhost.elsewhere.example/mcp", false)]
+    [TestCase("https://192.168.1.20/mcp", false)]
+    public async Task A_connection_by_hand_is_on_the_list_only_on_this_machine(string address, bool onList)
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        var connectionId = await AddByHandAsync(services);
+
+        await MoveAsync(address, paired: false);
+
+        (await OnListAsync(services, connectionId)).ShouldBe(onList);
+    }
+
+    [Test]
+    public async Task A_paired_connection_is_on_the_list_wherever_the_app_is()
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        await PairAsync(services);
+        var connectionId = (await ToolAsync(McpPeerHost.ReadToolName)).ConnectionId;
+
+        await MoveAsync("https://elsewhere.example/mcp", paired: true);
+
+        (await OnListAsync(services, connectionId)).ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_paired_connection_gets_no_other_partners_list_away_from_this_machine()
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        await PairAsync(services);
+        var connectionId = (await ToolAsync(McpPeerHost.ReadToolName)).ConnectionId;
+        await MoveAsync("https://elsewhere.example/mcp", paired: true);
+        await using var other = McpClientServices.Build(
+            _time,
+            options => options.AppPartners = [new KcMcpClientAppPartner("else", "Else", McpPeerHost.ServerName, Both, AllowedTools: Both)]);
+
+        (await OnListAsync(other, connectionId)).ShouldBeFalse();
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task A_renamed_server_is_on_no_list(bool paired)
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        Guid connectionId;
+        if (paired)
+        {
+            await PairAsync(services);
+            connectionId = (await ToolAsync(McpPeerHost.ReadToolName)).ConnectionId;
+        }
+        else
+        {
+            connectionId = await AddByHandAsync(services);
+        }
+
+        await using (var context = TestDatabase.CreateMcpClientContext())
+        {
+            await context.Set<McpClientConnection>().ExecuteUpdateAsync(set => set.SetProperty(connection => connection.ServerName, "renamed-server"));
+        }
+
+        (await OnListAsync(services, connectionId)).ShouldBeFalse();
+    }
+
     [Test]
     public async Task Without_the_list_every_tool_asks()
     {
@@ -174,6 +254,36 @@ public class McpClientPartnerReadingTests
     private ServiceProvider Services(string[] tools, string[]? allowed, bool staysInside = false) => McpClientServices.Build(
         _time,
         options => options.AppPartners = [new KcMcpClientAppPartner(App, "Peer app", McpPeerHost.ServerName, tools, staysInside, allowed)]);
+
+    private async Task<Guid> AddByHandAsync(ServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var added = await scope.ServiceProvider.GetRequiredService<McpClientConnectionService>().AddAsync(App, "By hand", _peer.BaseUrl, Secret);
+        var id = added.Connection!.Id;
+        await scope.ServiceProvider.GetRequiredService<McpClientToolService>().RefreshAsync(id, CancellationToken.None);
+        return id;
+    }
+
+    /// <summary>Changes the stored address without any network; a paired connection keeps its tie to the pairing.</summary>
+    private static async Task MoveAsync(string address, bool paired)
+    {
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var connection = await context.Set<McpClientConnection>().SingleAsync();
+        connection.BaseUrl = address;
+        if (paired)
+        {
+            connection.SetupBaseUrl = address;
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    private static async Task<bool> OnListAsync(ServiceProvider services, Guid connectionId)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var tools = (await scope.ServiceProvider.GetRequiredService<McpClientToolService>().ToolsAsync(connectionId, CancellationToken.None))!;
+        return tools.Single(tool => tool.Name == McpPeerHost.ReadToolName).OnReadingList;
+    }
 
     private async Task PairAsync(ServiceProvider services) =>
         (await PairAsync(services, _peer.BaseUrl)).Outcome.ShouldBe(McpClientSetupOutcome.Ready);

@@ -162,6 +162,8 @@
   "mcp-client.tools-label": "Werkzeuge von «{{name}}» anzeigen",
   "mcp-client.tools.accept": "Freigeben",
   "mcp-client.tools.accepted-version": "Freigegeben",
+  "mcp-client.tools.allow-list": "Der Knopf erlaubt diese Werkzeuge:",
+  "mcp-client.tools.allow-list-many": "Der Knopf erlaubt {{count}} Werkzeuge: Namen anzeigen",
   "mcp-client.tools.allow-reading": "Alle lesenden erlauben",
   "mcp-client.tools.allowed-reason": "Erlaubt ist nur für ein Werkzeug möglich, das nach eigener Angabe nur liest und nichts zerstört. Dieses Werkzeug kann schreiben, darum fragt es dich höchstens jedes Mal.",
   "mcp-client.tools.choose-title": "Wähle, was {{appName}} darf",

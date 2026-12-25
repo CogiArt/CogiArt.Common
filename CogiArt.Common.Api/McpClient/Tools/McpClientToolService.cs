@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Text;
+using CogiArt.Common.Api.McpClient.Address;
 using CogiArt.Common.Api.McpClient.Remote;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
@@ -169,9 +170,17 @@ public sealed partial class McpClientToolService(
         Summary(tool, connection) with
         {
             OnReadingList = Settings.AppPartners.Any(partner =>
-                string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal)
-                && partner.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true),
+                IsPartnersApp(connection, partner) && partner.AllowedTools?.Contains(tool.Name, StringComparer.Ordinal) == true),
         };
+
+    /// <summary>
+    /// The name a server gives itself is anybody's to choose, so it does not count alone: the connection also has to be the one the pairing
+    /// made under the partner's key, or lead to this computer.
+    /// </summary>
+    private static bool IsPartnersApp(McpClientConnection connection, KcMcpClientAppPartner partner) =>
+        string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal)
+        && ((connection.SetupTokenId is not null && string.Equals(partner.App, connection.Key, StringComparison.Ordinal))
+            || (Uri.TryCreate(connection.BaseUrl, UriKind.Absolute, out var address) && McpClientAddressRule.IsLoopbackHost(address.DnsSafeHost)));
 
     internal static McpClientToolSummary Summary(McpClientTool tool, McpClientConnection connection)
     {

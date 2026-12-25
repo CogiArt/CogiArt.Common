@@ -162,6 +162,8 @@
   "mcp-client.tools-label": "Mostra gli strumenti di «{{name}}»",
   "mcp-client.tools.accept": "Accetta",
   "mcp-client.tools.accepted-version": "Accettato",
+  "mcp-client.tools.allow-list": "Il pulsante consente questi strumenti:",
+  "mcp-client.tools.allow-list-many": "Il pulsante consente {{count}} strumenti: mostra i nomi",
   "mcp-client.tools.allow-reading": "Consenti tutti quelli di lettura",
   "mcp-client.tools.allowed-reason": "Consentito è possibile solo per uno strumento che dichiara di leggere soltanto e di non distruggere nulla. Questo strumento può scrivere, quindi al massimo ti chiede ogni volta.",
   "mcp-client.tools.choose-title": "Scegli cosa può fare {{appName}}",

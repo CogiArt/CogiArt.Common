@@ -2690,12 +2690,13 @@ only:** the client never allows or refuses anything because of it; what a token 
 object, size) → secret scan (any stored token of the owner refuses the call: every key, string and number, each alone and joined,
 folded (control, format and white-space characters removed, lower case), percent-decoded, base64 runs (standard or URL-safe, any
 alignment) and hex runs decoded up to 8192 characters) → budget → the same writing
-call with the same arguments as any earlier write of the run refuses (`RepeatedWriteRefused`) → a call that waits (`Confirm`, or the rule under "Reaching outside") is stored after one
-short question whether the other app answers at all (the arguments stay here; `McpClientRun.ReachDeadlineSeconds` = 3; no answer or a
-server error ends the call as `Unreachable` and nothing waits; a new call only, not one that already waits) (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
+call with the same arguments as any earlier write of the run refuses (`RepeatedWriteRefused`) → a call that waits (`Confirm`, or the rule under "Reaching outside") is stored (it takes its slot of the budget now, a confirmation does not count again; the same tool with the same arguments returns
 the waiting call already stored, without a second audit row; at most `McpClientRun.MaxPendingPerRun` = 5 wait at a time, more answer
 `TooManyPendingCalls`; expired ones are dropped when a run begins or is found; a confirmation runs only while the accepted tool, the
-address, the token and the accepted server name are still those of the moment the call was stored, otherwise `ToolChanged`) → otherwise a slot, the call under its deadline, the frame. The frame:
+address, the token and the accepted server name are still those of the moment the call was stored, otherwise `ToolChanged`) → otherwise a slot, the call under its deadline, the frame. Before a new call waits for a tool set to ask, one short question goes to the other app
+whether it is there at all (without the arguments; `McpClientRun.ReachDeadlineSeconds` = 3; not reached or a server error ends the call as
+`Unreachable` and nothing waits, a slow answer lets the owner be asked). A call that waits under "Reaching outside" sends nothing before
+the owner's yes. The frame:
 `{"untrustedExternalContent": true, "notice", "source": {"connection", "tool"}, "isError", "truncated", "data": [...]}` with the text
 blocks (control and format characters removed), the cleaned structured content and `{"omitted": "<type>"}` for image, audio and
 resource blocks (never fetched), cut at `MaxResultChars` without splitting a character; every stored token of the owner (and its other-case, percent-, hex- and
@@ -2748,8 +2749,10 @@ token as a password field, cleared on submit and close, never kept in a signal),
 with last check, the server seen at the last check **next to** the accepted one, tool counts with a marker for new or changed tools),
 the switch "can pass things on" (in the add form, on, and on each connection), test, refresh, enable, rename, replace token, change address, delete; the tool panel with hints, state, accepted vs. seen text for a
 changed tool and the choice Off/Confirm/Allowed (Allowed only for read-only tools). After a successful add the card opens the tools of
-that connection and asks what may be done; for a known app a button sets Allowed, one request per tool, for the tools the app's own
-reading list names (`KcMcpClientAppPartner.AllowedTools` found by the server name; the API says so per tool as `onReadingList`). `<kc-mcp-client-audit-card />`: the audit, paged,
+that connection and asks what may be done; for a known app a button sets Allowed, one request per tool, for the new tools the app's own
+reading list names (`KcMcpClientAppPartner.AllowedTools`; the API says so per tool as `onReadingList`), and names them above itself. An
+app is known when its server gives the partner's name and the connection was made by pairing or leads to this computer. A changed tool,
+one the owner set to Off or ask, and every tool while another server answers stay out of the button. `<kc-mcp-client-audit-card />`: the audit, paged,
 filter by connection; an `OutcomeUnknown` row shows "Result unknown: may have been carried out" and below it the notice naming the
 connection (`MCP_CLIENT_OUTCOME_UNKNOWN_NOTICE_KEY` = `mcp-client.call.outcome-unknown`, parameter `MCP_CLIENT_OUTCOME_UNKNOWN_APP_PARAM`
 = `app`; an app's chat can show the same notice). The app brings `MCP_CLIENT_REQUIRED_APP_KEYS`; optional `mcp-client.app.connection-hint`.

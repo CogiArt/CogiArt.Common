@@ -1075,18 +1075,20 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     const second: McpClientTool = { ...listed, id: 't-second', name: 'get_draft', seenFingerprint: 'fp-second' };
     const hintOnly: McpClientTool = { ...TOOL, id: 't-hint', name: 'read_other', onReadingList: false };
 
-    const connect = async (tools: readonly McpClientTool[]): Promise<void> => {
+    const connect = async (tools: readonly McpClientTool[], connection: McpClientConnection = CONNECTION): Promise<void> => {
       await create([]);
       await click(field('kc-mcp-client-add'));
       typeInto(field<HTMLInputElement>('kc-mcp-client-add-name'), CONNECTION.name);
       typeInto(field<HTMLInputElement>('kc-mcp-client-add-address'), CONNECTION.baseUrl);
       field<HTMLInputElement>('kc-mcp-client-add-token').value = SECRET;
       await click(field('kc-mcp-client-add-submit'));
-      http.expectOne((request) => request.method === 'POST').flush(CONNECTION);
-      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne((request) => request.method === 'POST').flush(connection);
+      http.expectOne(CONNECTIONS_URL).flush([connection]);
       http.expectOne(TOOLS_URL).flush(tools);
       await settle(fixture);
     };
+
+    const namedTools = (): string[] => Array.from(host.querySelectorAll('.tool-allow-list code'), (name) => name.textContent!.trim());
 
     const button = (): HTMLButtonElement | null => host.querySelector('.tool-allow-reading');
 
@@ -1112,6 +1114,66 @@ describe('KcMcpClientConnectionsCardComponent', () => {
 
       http.expectNone((request) => request.url.endsWith('/policy'));
       expect(notifier.success).toHaveBeenLastCalledWith('common.saved');
+    });
+
+    const acceptedAs = (policy: 'Off' | 'Confirm'): McpClientTool => ({
+      ...listed,
+      id: `t-${policy}`,
+      name: `accepted_${policy.toLowerCase()}`,
+      state: 'Accepted',
+      policy,
+      effectivePolicy: policy,
+    });
+    const changed: McpClientTool = { ...listed, id: 't-changed', name: 'changed_tool', state: 'Changed' };
+
+    it.each([
+      ['a changed tool', changed],
+      ['a tool the owner switched off', acceptedAs('Off')],
+      ['a tool the owner set to ask', acceptedAs('Confirm')],
+      ['a new tool with a stored choice to ask', { ...listed, policy: 'Confirm' as const }],
+    ])('offers no button for %s', async (_case, tool) => {
+      await connect([tool]);
+
+      expect(button()).toBeNull();
+      expect(namedTools()).toEqual([]);
+    });
+
+    it('offers no button when another server answers', async () => {
+      await connect([listed, second], { ...CONNECTION, serverName: 'renamed-server', serverChanged: true });
+
+      expect(button()).toBeNull();
+    });
+
+    it('names the tools the button will allow, and only those are sent', async () => {
+      await connect([listed, changed, acceptedAs('Off'), acceptedAs('Confirm'), hintOnly]);
+
+      expect(namedTools()).toEqual(['list_drafts']);
+      expect(host.querySelector('details.tool-allow-list')).toBeNull();
+      expect(button()!.getAttribute('aria-describedby')).toBe(host.querySelector('.tool-allow-list')!.id);
+      await click(button()!);
+      const request = http.expectOne(`/api/mcp-client/tools/${listed.id}/policy`);
+      request.flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(TOOLS_URL).flush([]);
+      await settle(fixture);
+      http.expectNone((other) => other.url.endsWith('/policy'));
+    });
+
+    it('folds a long list of names', async () => {
+      const many = Array.from({ length: 6 }, (_, index) => ({ ...listed, id: `t-${index}`, name: `list_${index}` }));
+
+      await connect(many);
+
+      expect(host.querySelector('details.tool-allow-list summary')).not.toBeNull();
+      expect(namedTools()).toEqual(many.map((tool) => tool.name));
+    });
+
+    it('leaves out a tool the owner picked something else for without saving yet', async () => {
+      await connect([listed, second]);
+
+      await click(host.querySelector<HTMLInputElement>(`[data-tool="${second.id}"] input[value="Confirm"]`)!);
+
+      expect(namedTools()).toEqual(['list_drafts']);
     });
 
     it('offers no button for an app whose tools are not on a list', async () => {
