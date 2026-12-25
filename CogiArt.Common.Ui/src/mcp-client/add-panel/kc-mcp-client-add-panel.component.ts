@@ -31,10 +31,9 @@ import { McpClientLimits } from '../shared/mcp-client-limits.constants';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { suggestConnectionKey } from '../shared/suggest-connection-key.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
-import { KC_HOUSE_START_AGAIN_KEY } from '../../house-return/kc-house-failure.helper';
-import { MCP_CLIENT_WRITE_OK } from '../shared/mcp-client-write-failure.helper';
 
 const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
 
@@ -66,7 +65,7 @@ export class KcMcpClientAddPanelComponent {
   protected readonly reachesOutside = signal(true);
   protected readonly busy = signal(false);
   protected readonly result = signal<McpClientWriteResult | null>(null);
-  protected readonly repeat = signal<(() => void) | null>(null);
+  protected readonly kept = new KcKeptCall();
 
   constructor() {
     kcReportUnsavedInput({
@@ -97,14 +96,14 @@ export class KcMcpClientAddPanelComponent {
     field.value = '';
     this.entryFilled.set(false);
     const [key, name, address, outside] = [this.key(), this.name(), this.address(), this.reachesOutside()];
-    this.send(() => this.page.add(key, name, address, secret, outside));
+    this.send(name, () => this.page.add(key, name, address, secret, outside));
   }
 
   // The secret stays only in the kept call, until the proof the server asks for is given or the owner gives up.
-  private send(write: () => Observable<McpClientWriteResult>): void {
+  private send(name: string, write: () => Observable<McpClientWriteResult>): void {
     this.busy.set(true);
     this.result.set(null);
-    this.repeat.set(null);
+    this.kept.drop();
     write()
       .pipe(
         finalize(() => this.busy.set(false)),
@@ -113,25 +112,12 @@ export class KcMcpClientAddPanelComponent {
       .subscribe((result) => {
         if (result.sessionEnded || result.handledByApp === true) return;
         this.result.set(result);
-        if (result.errorKey === McpClientErrorKeys.FRESH_SIGN_IN) this.repeat.set(() => this.send(write));
+        if (result.errorKey === McpClientErrorKeys.FRESH_SIGN_IN) {
+          this.result.set(null);
+          this.kept.keep(() => this.send(name, write), { key: 'auth.step-up.after.connection-add', params: { name } });
+        }
         if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.added.emit();
       });
-  }
-
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.();
-  }
-
-  protected cancelProof(): void {
-    this.repeat.set(null);
-    this.result.set(null);
-  }
-
-  protected lapse(): void {
-    this.repeat.set(null);
-    this.result.set({ ...MCP_CLIENT_WRITE_OK, errorKey: KC_HOUSE_START_AGAIN_KEY });
   }
 
   protected readEntry(): void {

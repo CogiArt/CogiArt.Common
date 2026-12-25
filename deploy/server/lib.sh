@@ -25,6 +25,27 @@ declare -gA CONNECT_QUESTIONS=()
 MADE=0 TAKEN=0
 
 die() { echo "error: $*" >&2; exit 1; }
+
+# Each command of an app runs in a unit of its own name (kc-command-<app>-...), which goes on when the script that started it ends.
+# So a run stops the commands of the apps it holds locked before it undoes, switches or starts anything, and at once when it is
+# interrupted; systemctl stop waits until they have ended. The EXIT trap of a script runs after that.
+LOCKED_APPS=""
+stop_commands() { # <app>...
+  local app
+  for app in "$@"; do systemctl stop "kc-command-$app-*.service" || return 1; done
+}
+interrupted() { # <exit code>
+  trap '' HUP INT TERM PIPE
+  stop_commands $LOCKED_APPS || echo "A command of $LOCKED_APPS could not be stopped." >&2 || true
+  exit "$1"
+}
+# INT and TERM alone: a script that has begun to ignore a lost terminal keeps ignoring it.
+watch_interrupt() {
+  trap 'interrupted 130' INT
+  trap 'interrupted 143' TERM
+}
+trap 'interrupted 129' HUP
+watch_interrupt
 note() { echo "note: $*" || true; }
 # say: a message on the way back; an output that is gone must not stop it.
 say() { echo "$*" >&2 || true; }
@@ -175,6 +196,7 @@ lock_app() { # <seconds to wait>
   exec 9>"/run/kc/$APP.lock"
   flock -w "$1" 9 || die "Another install, backup or restore of $APP is running."
   export KC_LOCK_HELD="$APP"
+  LOCKED_APPS="$APP"
 }
 
 # The locks of two apps, for a job that writes into both. Always taken in the order of the app names, and neither is held while
@@ -185,7 +207,7 @@ lock_apps() { # <seconds to wait> <app> <app>
   install -d -m 0700 /run/kc
   while true; do
     exec {first_lock}>"/run/kc/$first.lock" {second_lock}>"/run/kc/$second.lock"
-    if flock -n "$first_lock" && flock -n "$second_lock"; then return 0; fi
+    if flock -n "$first_lock" && flock -n "$second_lock"; then LOCKED_APPS="$first $second"; return 0; fi
     exec {first_lock}>&- {second_lock}>&-
     ((SECONDS < until_second)) || return 1
     sleep 5
@@ -201,7 +223,8 @@ wait_free() { # <seconds to wait> <app>
 # After a restore. Two marks in /etc/<app>, written by root as a whole:
 #   restore-unfinished    the unit does not start while it lies there. It names what is to do: issued (what the app issued to other
 #                         apps), stored (what it holds from them), disconnect (every app paired with it, a house), forget (that root
-#                         attested its own link to the house), mixed (database and files may not belong together).
+#                         attested its own link to the house), mixed (database and files may not belong together), release
+#                         (a way back of a release did not end: database and installed release may not fit together).
 #   connections-to-end    the database was older than the connections and had no place for the owner's no: the same commands run again
 #                         after the first start, and nothing is connected or renewed before.
 mark() { # <file> <what is to do>
@@ -222,7 +245,7 @@ command_of_release() { # <release folder> <switch> [<argument>...]
   local -a host_binds=()
   [[ "$PRIVATE_HOSTS" != yes ]] || host_binds=(-p "BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts")
   # shellcheck disable=SC2086
-  systemd-run --wait --pipe --collect -q -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
+  systemd-run --wait --pipe --collect -q --unit="kc-command-$APP-$BASHPID-$RANDOM" -p "User=$APP" -p "Group=$PROXY_GROUP" -p "SupplementaryGroups=$APP" \
     -p Type=oneshot -p "TimeoutStartSec=${KC_COMMAND_SECONDS:-120}" -p TimeoutStopSec=10 -p Environment=Logging__LogLevel__Default=Warning "${host_binds[@]}" \
     -p "EnvironmentFile=$ENV_FILE" -p "WorkingDirectory=$1/api" /bin/bash "$LIB_DIR/run-command.sh" ${EXEC//"$CURRENT"/"$1"} "${@:2}" < /dev/null
 }
@@ -311,6 +334,10 @@ settle_restore() {
   parts="$(cat "$CLOSED_MARK")" || return 1
   if [[ " $parts " == *" mixed "* ]]; then
     say "Database and files of $APP may not belong together; $APP-restore --finish says what to look at."
+    return 1
+  fi
+  if [[ " $parts " == *" release "* ]]; then
+    say "Database and installed release of $APP may not fit together; $APP-restore --finish says what to look at."
     return 1
   fi
   end_connections "$parts"
@@ -513,6 +540,11 @@ restore_dump() { # <database> <dump>
   return "$status"
 }
 
+# A unit file changed without a reload leaves systemd with the old unit, which may not know the mark that keeps a service closed.
+current_unit() {
+  [[ "$(systemctl show -p NeedDaemonReload --value "$UNIT" 2>/dev/null)" != yes ]] || systemctl daemon-reload
+}
+
 database_exists() { [[ "$(pg -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" == 1 ]]; }
 
 drop_database() { pg -c "DROP DATABASE IF EXISTS \"$1\""; }
@@ -537,11 +569,14 @@ prepare_database() {
 swap_database() {
   KEPT_DB="${APP}_$1_$(date -u +%Y%m%d%H%M%S)"
   pg -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$APP'" >/dev/null || return 1
-  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$KEPT_DB\"; ALTER DATABASE \"$FRESH_DB\" RENAME TO \"$APP\"; COMMIT;"
+  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$KEPT_DB\"; ALTER DATABASE \"$FRESH_DB\" RENAME TO \"$APP\"; COMMIT;" && return 0
+  # The answer may be lost after the server committed: what is there decides, and no answer counts as not done.
+  database_exists "$KEPT_DB"
 }
 
 unswap_database() {
-  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$FRESH_DB\"; ALTER DATABASE \"$KEPT_DB\" RENAME TO \"$APP\"; COMMIT;"
+  pg -c "BEGIN; ALTER DATABASE \"$APP\" RENAME TO \"$FRESH_DB\"; ALTER DATABASE \"$KEPT_DB\" RENAME TO \"$APP\"; COMMIT;" && return 0
+  database_exists "$FRESH_DB"
 }
 
 free_kb() { df -Pk "$1" | awk 'NR==2{print $4}'; }

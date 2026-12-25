@@ -39,9 +39,13 @@ if ((!confirmed)); then
   [[ "$reply" == yes ]] || die "Nothing was changed."
 fi
 
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
+# 129, 130, 143: interrupted (lib.sh).
+trap 'case $? in 129 | 130 | 143) say "Interrupted: $UNIT is stopped and $APP stays closed; run $APP-way-back again to finish." ;; esac' EXIT
 systemctl stop "$UNIT"
 if ! owner_of "$APP" --way-back --confirm; then
   failed="The command of $APP did not succeed and the setting was not touched: $APP stays closed to a new password. Run this again"
+  trap - EXIT
   { systemctl start "$UNIT" && healthy; } || die "$failed. $UNIT does not run again, see journalctl -u $UNIT."
   die "$failed; the service runs again."
 fi
@@ -49,6 +53,7 @@ env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" false || die "$ENV_FILE could not b
 state="$(owner_of "$APP" --way-back)" || die "$APP cannot be asked whether its sign-in is still at the house; $UNIT stays stopped."
 grep -qx 'house-setting=off' <<< "$(tr -d '\r' <<< "$state")" \
   || die "$HOUSE_SIGN_IN_SETTING is still on, set somewhere else than $ENV_FILE (unit, installation settings of $APP): turn it off there and run this again. $UNIT stays stopped."
+trap - EXIT
 systemctl start "$UNIT"
 healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT. Then: $APP-owner --setup-link"
 # The link is a key to the app: it goes to a terminal only, never into a log or a file.

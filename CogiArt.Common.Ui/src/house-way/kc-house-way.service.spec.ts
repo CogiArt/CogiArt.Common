@@ -18,6 +18,8 @@ const BACK = 'https://app.example/from-house';
 const APPROVE = '/api/app-link/sign-in/approve';
 const DONE: KcHouseAnswer = { status: 'done', release: RELEASE, returnAddress: BACK };
 
+import { KC_OWN_PROOF_ACTION } from '../auth/own-proof/kc-own-proof-action.token';
+
 describe('KcHouseWayService', () => {
   let steps: string[];
   let location: { hash: string; href: string; replace: (url: string) => void };
@@ -98,7 +100,9 @@ describe('KcHouseWayService', () => {
     const way = taken('fresh');
 
     const cancelled = way.approveFresh();
-    http.expectOne(`${APPROVE}-fresh`).flush(null, { status: 403, statusText: 'x' });
+    const asked = http.expectOne(`${APPROVE}-fresh`);
+    expect(asked.request.context.get(KC_OWN_PROOF_ACTION)?.text).toBe('auth.proof.action.app-fresh');
+    asked.flush(null, { status: 403, statusText: 'x' });
     await expect(cancelled).rejects.toBeDefined();
     expect(way.held()).toBe(true);
 

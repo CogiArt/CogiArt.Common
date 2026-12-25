@@ -46,17 +46,68 @@ say_mixed() {
   say "In use are the database $APP and the folder $DATA. A database ${APP}_new_<time> means that the databases had not changed places yet; a folder $DATA.new-<time> holds the restored files that are not in use yet. Rename so that both are from the backup or both are as before (README.md, Going back), then: $APP-restore --finish --files-checked"
 }
 
+# What a person needs after a way back of a release that did not get to its end.
+say_release() {
+  local note before="" since="" installed kept replaced database exchanged=0 steps=""
+  note="$(find "$BACKUPS" -maxdepth 2 -path '*/.rollback-*/release-before' -printf '%T@ %p\n' | sort -rn | sed -n '1s/^[^ ]* //p')"
+  # A full disk can leave the note empty or cut off.
+  [[ -z "$note" ]] || read -r before since < "$note" || true
+  installed="$(basename "$(readlink -f "$CURRENT")")"
+  kept="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_failed_[0-9]{14}\$'")"
+  say "The way back to the release before did not get to its end; database and installed release may not fit together, and $UNIT stays stopped."
+  say "Release installed now: $installed. Databases ${APP}_failed_<time>: ${kept:-none}."
+  if [[ -z "$before" || ! "$since" =~ ^[0-9]{14}$ ]]; then
+    say "The release before is not on record. Find the dump in $BACKUPS/.rollback-*, make database and release fit (README.md, Going back), then: $APP-restore --finish --files-checked"
+    return
+  fi
+  # A restore that was cut off right after its databases changed places leaves the word in the mark.
+  replaced="$(pg -c "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname ~ '^${APP}_before_[0-9]{14}\$'")"
+  for database in $replaced; do
+    [[ "${database##*_}" < "$since" ]] || {
+      say "A restore has put a backup in place of the database since; the one it replaced is $database. Do not put the dump of that install back."
+      say "Next: see that $installed is the release for that backup, then: $APP-restore --finish --files-checked"
+      return
+    }
+  done
+  for database in $kept; do [[ "${database##*_}" < "$since" ]] || exchanged=1; done
+  say "Release before the install: $before. Dump of the database as before the install: ${note%/*}/dump. It belongs to $before."
+  [[ "$installed" == "$before" ]] || steps+=" Point $CURRENT at it: ln -sfn $RELEASES/$before $CURRENT."
+  if ((exchanged)); then say "The database $APP is already the one as before the install."
+  else
+    say "The database $APP is still the one migrated for the newer release."
+    steps+=" Then put the dump back (README.md, Going back)."
+  fi
+  say "Next:$steps Then: $APP-restore --finish --files-checked"
+}
+
 if ((only_finish)); then
   [[ -z "$dump$identity" ]] && ((!with_files)) || die "--finish takes no backup."
   if [[ ! -e "$CLOSED_MARK" && ! -e "$REPEAT_MARK" ]]; then echo "No restore of $APP is unfinished."; exit 0; fi
+  ! grep -qwE 'issued|stored|disconnect' "$CLOSED_MARK" 2>/dev/null \
+    || say "This ends the access of $APP to and from other apps: afterwards every connection and pairing has to be made anew (README.md, Pairing and Connections)."
   change "end the access of $APP to and from other apps, then start $UNIT" || exit 0
   lock_app 0
-  [[ -e "$CURRENT" ]] || die "$APP has no release installed; the first one does this before it starts."
-  if [[ -e "$CLOSED_MARK" ]]; then
-    open="$(cat "$CLOSED_MARK")"
+  if [[ ! -e "$CURRENT" ]]; then
+    # Without a release only the word after a look can be taken: no release is installed while the mark says mixed.
+    open="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
     if [[ " $open " == *" mixed "* ]]; then
       ((files_checked)) || { say_mixed; exit 1; }
       mark "$CLOSED_MARK" "${open//mixed/}"
+      echo "Noted: database and files belong together. Install a release of $APP now; it does the rest before it starts."
+      exit 0
+    fi
+    die "$APP has no release installed; the first one does this before it starts."
+  fi
+  if [[ -e "$CLOSED_MARK" ]]; then
+    open="$(cat "$CLOSED_MARK")"
+    if [[ " $open " == *" mixed "* || " $open " == *" release "* ]]; then
+      if ((!files_checked)); then
+        [[ " $open " != *" mixed "* ]] || say_mixed
+        [[ " $open " != *" release "* ]] || say_release
+        exit 1
+      fi
+      open="${open//mixed/}"
+      mark "$CLOSED_MARK" "${open//release/}"
     fi
     settle_restore || die "$STILL_CLOSED"
   fi
@@ -93,6 +144,10 @@ stopped=0 swapped=0 consistent=1 new_data="" done_well=0 now=""
 # pairings: a house disconnects every app, and a paired app no longer counts its link as one of this server.
 closed_before="$(cat "$CLOSED_MARK" 2>/dev/null || true)"
 to_end="${closed_before//mixed/}"
+to_end="${to_end//release/}"
+# Stays in the mark until the restored database is in place.
+unfit=""
+[[ " $closed_before " != *" release "* ]] || unfit=" release"
 [[ -z "$SAME_MACHINE_SWITCH" ]] || to_end+=" issued"
 [[ -z "$CONNECTS_TO" ]] || to_end+=" stored"
 # Both, whatever server.conf says: an app without a side of the pairing says so, and that is no failure.
@@ -127,6 +182,7 @@ finish() {
   trap - EXIT
   set +e
   trap '' HUP INT TERM PIPE
+  stop_commands "$APP" || say "A command of $APP could not be stopped."
   # A signal leaves $? at 0: without the mark of a finished restore every end is a failure.
   ((done_well)) || ((status)) || status=1
   ((swapped)) || [[ -z "$FRESH_DB" ]] || drop_database "$FRESH_DB"
@@ -168,19 +224,23 @@ if ((with_files)); then
 fi
 
 trap '' HUP PIPE
+stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
+current_unit || die "systemd could not reload $UNIT; nothing was changed."
 change "stop $UNIT"
 stopped=1
 systemctl stop "$UNIT"
 # Database and folder change places together: no interrupt in between.
 trap '' INT TERM
-if ((with_files)); then mark "$CLOSED_MARK" "$to_end mixed"; else mark "$CLOSED_MARK" "$to_end"; fi
+unfinished="$to_end"
+((!with_files)) || unfinished+=" mixed"
+mark "$CLOSED_MARK" "$unfinished$unfit"
 change "the restored database takes the name $APP"
 if ! swap_database before; then
-  # Without an answer of the server the databases may have changed places all the same; then the mark stays.
-  ! database_exists "$FRESH_DB" || mark_as_before
-  die "The databases could not be renamed."
+  # The server may still finish a rename it has not answered for, so the mark stays.
+  die "The databases could not be renamed, or that cannot be told yet."
 fi
 swapped=1
+[[ -z "$unfit" ]] || mark "$CLOSED_MARK" "$unfinished"
 if ((with_files)); then
   change "replace $DATA, keep the present folder as $DATA.before-$now"
   moved=0
@@ -198,7 +258,7 @@ if ((with_files)); then
   fi
   mark "$CLOSED_MARK" "$to_end"
 fi
-trap - INT TERM
+watch_interrupt
 if [[ -e "$CURRENT" ]]; then
   # Before the service starts, so that no restored secret signs in.
   settle_restore || die "Restored, but the access to and from other apps is not ended. The database as before is $KEPT_DB."

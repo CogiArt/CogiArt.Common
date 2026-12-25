@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.SecondFactor;
@@ -256,6 +257,80 @@ public class DevicesLifecycleTests
         (await _context.Set<DeviceEvent>().CountAsync(row => row.Kind == DeviceEventKind.Paired)).ShouldBe(1);
         (await pairing.PairAsync(new DevicePairRequest(waiting, "Laptop", null, null), new DeviceClient("203.0.113.7", null, "https://example.org")))
             .Outcome.ShouldBe(DevicePairOutcome.CodeInvalid);
+    }
+
+    [Test]
+    public async Task A_pairing_during_a_reset_that_is_not_yet_committed_waits_and_leaves_no_device()
+    {
+        await using var blocker = TestDatabase.CreateDevicesContext();
+        await using var blocking = await blocker.Database.BeginTransactionAsync();
+        await blocker.Database.ExecuteSqlRawAsync("LOCK TABLE sign_in_event IN SHARE ROW EXCLUSIVE MODE");
+        await using var resetContext = TestDatabase.CreateDevicesContext();
+        var resetting = new OwnerReset<DevicesTestDbContext>(resetContext).ResetAsync(Start.UtcDateTime);
+        await WaitForWaitersAsync(1, resetting);
+        resetting.IsCompleted.ShouldBeFalse();
+
+        await using var pairContext = TestDatabase.CreateDevicesContext();
+        var pairing = AddDeviceOfTheSessionAsync(pairContext);
+        await WaitForWaitersAsync(2, pairing);
+        var pairedBeforeCommit = pairing.IsCompleted;
+        await blocking.CommitAsync();
+        (await resetting).ShouldBeTrue();
+
+        (await pairing).ShouldBe(DeviceAddOutcome.SessionEnded);
+        pairedBeforeCommit.ShouldBeFalse();
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_reset_waits_for_a_pairing_under_way_and_deletes_its_device()
+    {
+        await using var blocker = TestDatabase.CreateDevicesContext();
+        await using var blocking = await blocker.Database.BeginTransactionAsync();
+        await blocker.Database.ExecuteSqlRawAsync("LOCK TABLE device_event IN SHARE ROW EXCLUSIVE MODE");
+        await using var pairContext = TestDatabase.CreateDevicesContext();
+        var pairing = AddDeviceOfTheSessionAsync(pairContext);
+        await WaitForWaitersAsync(1, pairing);
+
+        await using var resetContext = TestDatabase.CreateDevicesContext();
+        var resetting = new OwnerReset<DevicesTestDbContext>(resetContext).ResetAsync(Start.UtcDateTime);
+        await WaitForWaitersAsync(2, resetting);
+        resetting.IsCompleted.ShouldBeFalse();
+        await blocking.CommitAsync();
+
+        (await pairing).ShouldBe(DeviceAddOutcome.Added);
+        (await resetting).ShouldBeTrue();
+        (await _context.Set<PairedDevice>().CountAsync()).ShouldBe(0);
+    }
+
+    private static Task<DeviceAddOutcome> AddDeviceOfTheSessionAsync(DevicesTestDbContext context)
+    {
+        var options = new KcDevicesOptions();
+        KcDevicesOptionsTests.Valid(options);
+        var now = Start.UtcDateTime;
+        var device = new PairedDevice
+        {
+            Id = Guid.NewGuid(), OwnerId = 1, Name = "Laptop", TokenHash = new string('b', 64), DisplaySuffix = "abcd",
+            Scope = KcDevicesOptionsTests.ValidScope, CreatedUtc = now,
+        };
+        return new PairedDeviceRepository<DevicesTestDbContext>(context).AddAsync(
+            device, SessionId, options.MaxActiveDevices, DeviceExpiry.At(now, options),
+            new DeviceEvent { Id = Guid.NewGuid(), OccurredUtc = now, Kind = DeviceEventKind.Paired });
+    }
+
+    /// <summary>Returns when so many wait for a lock, or when <paramref name="running"/> ended without waiting.</summary>
+    private static async Task WaitForWaitersAsync(int count, Task running)
+    {
+        await using var context = TestDatabase.CreateDevicesContext();
+        var watch = Stopwatch.StartNew();
+        while (!running.IsCompleted
+               && await context.Database.SqlQueryRaw<int>(
+                       "SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
+                   .SingleAsync() < count)
+        {
+            watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20), "Nothing waits for the lock.");
+            await Task.Delay(20);
+        }
     }
 
     [Test]

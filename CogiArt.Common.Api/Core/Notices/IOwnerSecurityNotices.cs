@@ -3,11 +3,12 @@
 namespace CogiArt.Common.Api.Core.Notices;
 
 /// <summary>
-/// Tells the owner, in the app's own way, about one of the three events of <see cref="OwnerSecurityNoticeKind"/>; no other change of the
-/// access is told here. Optional: the app registers its implementation; without one only the sign-in log says it. The library calls it
-/// after the change is stored, in a scope of its own, and goes on after 5 seconds. A command of root is a
-/// process of its own, without the app's bot or timers: the implementation stores the notice as open and returns at once, and the
-/// running app sends it.
+/// Tells the owner, in the app's own way, about an event of <see cref="OwnerSecurityNoticeKind"/>; no other change of the access is told
+/// here. Optional: the app registers its implementation. Without one nothing is told; the sign-in log names a connected app and a moved
+/// address, but not a connection root made. The library calls it after the change is stored, in a scope of its own, and goes on after
+/// 5 seconds. The implementation stores the notice as open and returns at once, and the running app sends it: to return means stored,
+/// not delivered. A command of root is a process of its own, without the app's bot or timers, and may end before a slow app has stored
+/// the notice.
 /// </summary>
 public interface IOwnerSecurityNotices
 {

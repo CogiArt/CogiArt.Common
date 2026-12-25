@@ -101,6 +101,21 @@ describe('KcLlmProvidersCardComponent', () => {
     await settle(fixture);
   };
 
+  it('sends nothing when the owner cancels the proof of a deletion', async () => {
+    await open([providerOf({ providerId: 'other', providerName: 'Other' })]);
+    mockModal(Promise.resolve(true));
+    trashOf(rows()[0]).click();
+    await afterClick();
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/other' }).flush(null, UNPROVEN);
+    await settle(fixture);
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    (host.querySelector('#kc-step-up-cancel') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    http.expectNone('/api/llm/providers/other');
+  });
+
   it('asks for the proof the server wants and deletes the same provider after it, without asking twice', async () => {
     const provider = providerOf({ providerId: 'other', providerName: 'Other' });
     await open([provider]);

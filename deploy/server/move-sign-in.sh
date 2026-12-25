@@ -55,6 +55,8 @@ rollback="$(cat "/opt/$APP/previous" 2>/dev/null || true)"
 [[ ! -d "$rollback" || "$rollback" -ef "$current" ]] || release_has owner-mark "$rollback" \
   || die "The release $APP would roll back to, $(basename "$rollback"), does not list owner-mark in RELEASE_COMMANDS; nothing was changed. Install one more release of $APP."
 require_finished "$APP" "$HOUSE_APP"
+# Commands an interrupted run left behind.
+((CHECK)) || stop_commands "$APP" "$HOUSE_APP" || die "A command of $APP or $HOUSE_APP could not be stopped; nothing was changed."
 systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
 
 value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p"; }
@@ -195,7 +197,11 @@ change "hand the sign-in of $APP to $HOUSE_APP (handover $number)"
 "/usr/local/sbin/$APP-owner" --move-export < /dev/null | "/usr/local/sbin/$HOUSE_APP-owner" --owner-import > /dev/null \
   && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
 failed=""
-((sides[0] == 0 && sides[1] == 0)) || failed=" The export ended with ${sides[0]}, the import with ${sides[1]}."
+if ((sides[0] || sides[1])); then
+  # A command that lost its caller may still run: an import that ends after the app is open again would open both doors.
+  stop_commands "$APP" "$HOUSE_APP" || stays_closed "A command of $APP or $HOUSE_APP could not be stopped."
+  failed=" The export ended with ${sides[0]}, the import with ${sides[1]}."
+fi
 house_holds "$failed" || exit 1
 write_root_file
 commit

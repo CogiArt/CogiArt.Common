@@ -1421,7 +1421,7 @@ app.MapCogiArtCommonMcp(CookieAuthenticationDefaults.AuthenticationScheme, confi
 | `POST <Route>` (default `/mcp`) | – | MCP token only; see answers above |
 | `GET api/mcp/settings` | Read | `{ route, serverName, tokenPrefix, scopes, defaultScope, tokenLifetimeDays, maxActiveTokensPerOwner, confirmScopes, callCountWindowDays }` (`confirmScopes` is `[]` without confirm scopes, `callCountWindowDays` `null` without a call counter) |
 | `GET api/mcp/tokens` | Read | newest first, at most 200; `{ id, label, prefix, displaySuffix, scope, state, createdUtc, expiresUtc, lastUsedUtc, revokedUtc, callCount }` (`callCount` `null` without a call counter), never the token; `state` is always the name `"Active"`/`"Expired"`/`"Revoked"`, whatever the app's JSON options say (since 2026-12-18, P8; before, an app without a string enum converter sent a number) |
-| `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens |
+| `POST api/mcp/tokens` | SecretWrite | `{ label, scope?, confirmed? }`, at most 4 KB; 201 with `token` (once); 400 keys `Label`/`Scope`/`Confirmation`; 409 too many active tokens; with the library's sessions 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` when only the sign-in changed |
 | `DELETE api/mcp/tokens/{id}` | Destructive | 204 (also when already revoked), 404 unknown or not visible; cancels the token's running jobs |
 
 #### UI (`@cogiart/common/mcp`)
@@ -2010,8 +2010,12 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   by a new password, setting up or removing the authenticator, new recovery codes and signing out everywhere (not by a rehash). A
   sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
   recovery codes also needs its own session to be active. Raising it also deletes every waiting link code of a source, one offered by root
-  included; connected apps stay. A link code is stored only while its session and the number hold (401 when the session ended, 409
-  with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
+  included; connected apps stay. Ending a single session (signing out, a sign-off from a linked app) deletes the waiting
+  codes too, without raising the number; a sign-in that replaces or pushes out a session leaves them. A link code is stored only while its session and
+  the number hold (401 when the session ended, 409 with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. A new
+  access token, a new tool connection or its new address or token, a new link to a source and the sign-in right given to a connected app are
+  stored under the same check, with the same answers; what is already stored stays when a session ends. With the Auth area on, token or
+  link routes mapped with another scheme than `Auth.SchemeName` log a warning at start. The column is part of the Auth model: run `dotnet ef migrations add <Name>`.
 - **Password hashing:** ASP.NET Core `PasswordHasher<T>` V3 (PBKDF2-HMAC-SHA512, 100 000 iterations), behind `IOwnerPasswordHasher`
   (an app may register its own before `AddCogiArtCommon`). Password 12–128 characters. Recovery codes are hashed with the same hasher
   (as in Auditus). TOTP secrets are stored encrypted with the app's Data Protection (`SecretPurpose`).
@@ -2316,11 +2320,33 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`). These three events and no others: a new password or authenticator, a reset and an emergency link are
-not told. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
+address (`AiAddressChanged`); an app with sessions of its own also gets the notices about its house, see below. No other event is
+told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
 it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
-seconds. A command of root is a process of its own without the app's bot, so store the notice as open, return at once, let the running app send it
+seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it
 and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
+
+**Changes at the house, for an app with sessions of its own (`AppLink.SignInOnlyEnabled`).** The status answers of the house carry, on wish, a
+number that changes with the owner's password, authenticator and recovery codes and with a sign-out everywhere. When it is another one
+than the last of this link, also a smaller one, the derived sessions end; own ones stay. With `ISignInAppSessions.ReportsHouseChanges`
+the app also asks at the start and every five minutes, without naming a session, so no session at the house lives longer by it, and
+`IOwnerSecurityNotices` gets:
+
+- `HouseCredentialsChanged`: the text names all four causes, since the number does not say which: password, authenticator or recovery
+  codes changed, or signed out everywhere;
+- `HouseLinkEnded`: the connection was ended at the house; not told when the owner disconnects in the app. Whoever ends the link first
+  and changes the password afterwards is noticed by this;
+- `HouseUnreachable`: about an hour of unanswered questions while the app runs; only a sealed answer counts as one;
+- `HouseCredentialsNotNamed`: the house answers, but for about an hour it has not named the number it named before on this link (an
+  older version, or somebody hides a change). No session ends by it. A house that never named one is not told;
+- `HouseReachableAgain`: the house answers again as before.
+
+A notice is taken once `NoticeAsync` returned. After a failure or 5 seconds it comes again five minutes later with the same id, also
+after a restart. `HouseCredentialsChanged` goes out at most once an hour: further changes end the derived sessions at once and make one
+notice after the hour, with the time of the latest. Each notice carries the name of its own house. **Limits:** only the last ended link
+and the latest open change are kept while the app takes no notice; a house in foreign hands can lie about the number. A house that
+never answered since the link was made is not told as unreachable. An app with the sessions of the library gets none of this: there the
+sessions end with those of the house.
 
 **In a plain browser** the sign-in card shows a button that leads to the house; in the client shell it says so, or that the client
 has to be updated. An app that signs in at the house adds in its UI:
@@ -2663,8 +2689,8 @@ origin stands in). One line joins the two sides:
   server mode a return origin is https.
 - When the app says the connection was changed meanwhile, the house may hold an active link that no app has a token for. It ends with
   the next pairing of that app or with `--disconnect-all-apps`.
-- A changed address of an AI service is written to the app's sign-in log. **Open:** the owner is not yet notified of a pairing or of
-  a changed address.
+- A changed address of an AI service is written to the app's sign-in log. An app
+  with `IOwnerSecurityNotices` tells its owner of it and of the pairing.
 - The offer also names itself in the pipe (`cogiart-pairing-offer:<id>`, no secret; the app skips the line).
   `house --withdraw-pairing <id>` takes this one offer back: an unused code goes, a connection made with it ends. Every other connection
   stays. It answers 0 also when there is nothing left to take back.

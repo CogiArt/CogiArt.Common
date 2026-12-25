@@ -35,4 +35,8 @@ internal sealed class SignInAnswerContent
     // Sent only to an app that asked for it: an older one refuses members it does not know.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Restricted { get; init; }
+
+    // Sent only on the wish of the app, for the same reason; in a status whatever it says.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? CredentialVersion { get; init; }
 }

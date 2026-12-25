@@ -7,7 +7,8 @@ namespace CogiArt.Common.Api.Mcp.Tokens;
 
 /// <summary>
 /// The MCP tokens in the app's database context. Adding counts the owner's active tokens and inserts under a table lock in one
-/// transaction, so parallel creations never pass the limit. The lookup reads by the unique hash index, active tokens only.
+/// transaction (the caller's when one is open), so parallel creations never pass the limit. The lookup
+/// reads by the unique hash index, active tokens only.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRepository
@@ -15,7 +16,9 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
 {
     public async Task<bool> AddWithinLimitAsync(McpAccessToken token, int maxActive, DateTime nowUtc, CancellationToken cancellationToken)
     {
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = context.Database.CurrentTransaction is null
+            ? await context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
         await context.Database.ExecuteSqlRawAsync(McpTables.LockSql, cancellationToken);
         var ownerId = token.OwnerId;
         var active = await Tokens().Where(McpAccessToken.ActiveAt(nowUtc)).CountAsync(stored => stored.OwnerId == ownerId, cancellationToken);
@@ -25,7 +28,11 @@ public sealed class McpTokenRepository<TContext>(TContext context) : IMcpTokenRe
         }
 
         await AddAsync(token, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
         return true;
     }
 

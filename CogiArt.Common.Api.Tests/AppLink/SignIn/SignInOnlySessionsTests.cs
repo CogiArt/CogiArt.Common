@@ -17,6 +17,7 @@ public sealed class SignInOnlySessionsTests
     private SignInOnlySessions _sessions = null!;
     private DateTime _start;
     private ManualTimeProvider _time = null!;
+    private SignInAttemptStore _attempts = null!;
 
     [SetUp]
     public void SetUp()
@@ -24,8 +25,13 @@ public sealed class SignInOnlySessionsTests
         _app = new FakeAppSessions();
         _start = _app.Now;
         _time = new ManualTimeProvider(new DateTimeOffset(_start, TimeSpan.Zero));
-        _sessions = new SignInOnlySessions(_app, new FakeOwnSignOutRepository(), null!, new FakeEmergencyLinkAppRepository(), _time);
+        _attempts = new SignInAttemptStore();
+        _sessions = new SignInOnlySessions(
+            _app, new FakeOwnSignOutRepository(), null!, new FakeEmergencyLinkAppRepository(), _attempts, _time);
     }
+
+    [TearDown]
+    public void TearDown() => _attempts.Dispose();
 
     private async Task<(Guid Own, Guid Derived)> OpenBothAsync()
     {

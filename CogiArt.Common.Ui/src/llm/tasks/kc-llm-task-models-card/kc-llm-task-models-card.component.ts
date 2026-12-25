@@ -19,11 +19,12 @@
  * Without declared tasks the card renders nothing.
  * @param savingTaskKey - The task whose choice is being saved; null when none
  * @param errors - i18n key of the last refusal per task key
- * @param repeat - The task and the call that wait for the owner's proof; null while no proof is asked
+ * @param kept - The choice that waits for the owner's proof
+ * @param keptTaskKey - The task whose row shows the step
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
@@ -34,6 +35,8 @@ import { LlmTask } from '../../shared/llm-task.interface';
 import { TaskModelOption } from './task-model-option.interface';
 import { TaskKeyUnreadableHint } from './task-key-unreadable-hint.interface';
 import { TaskNoModelTexts } from './task-no-model-texts.interface';
+import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
+import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -58,11 +61,13 @@ const KEY_UNREADABLE_NO_MODEL_KEY = 'ai-settings.task.key-unreadable-no-model';
 export class KcLlmTaskModelsCardComponent {
   protected readonly page = inject(LlmSettingsPageService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
 
   protected readonly defaultValue = DEFAULT_VALUE;
   protected readonly savingTaskKey = signal<string | null>(null);
   protected readonly errors = signal<Readonly<Record<string, string>>>({});
-  protected readonly repeat = signal<{ readonly taskKey: string; readonly run: () => void } | null>(null);
+  protected readonly kept = new KcKeptCall();
+  protected readonly keptTaskKey = signal<string | null>(null);
 
   protected readonly defaultModelName = computed(() =>
     this.page.defaultModelProblem() === null ? (this.page.models().find((model) => model.isDefault)?.modelName ?? null) : null,
@@ -114,21 +119,8 @@ export class KcLlmTaskModelsCardComponent {
   }
 
   protected choose(task: LlmTask, select: HTMLSelectElement): void {
-    this.cancelProof();
+    this.kept.drop();
     this.send(task, select, select.value === DEFAULT_VALUE ? null : select.value);
-  }
-
-  protected proven(): void {
-    const repeat = this.repeat();
-    this.repeat.set(null);
-    repeat?.run();
-  }
-
-  protected cancelProof(): void {
-    const repeat = this.repeat();
-    if (repeat === null) return;
-    this.repeat.set(null);
-    this.setError(repeat.taskKey, null);
   }
 
   // The select shows the stored choice again while the proof is asked; the same choice is sent once more after it.
@@ -147,14 +139,25 @@ export class KcLlmTaskModelsCardComponent {
         next: (errorKey) => {
           answered = true;
           if (errorKey === null) return;
-          this.setError(task.taskKey, errorKey);
           select.value = previous;
-          if (errorKey === AuthErrorKeys.FRESH_SIGN_IN) this.repeat.set({ taskKey: task.taskKey, run: () => this.send(task, select, modelId) });
+          if (errorKey !== AuthErrorKeys.FRESH_SIGN_IN) {
+            this.setError(task.taskKey, errorKey);
+            return;
+          }
+          this.keptTaskKey.set(task.taskKey);
+          this.kept.keep(() => this.send(task, select, modelId), this.afterChoice(task, modelId));
         },
         complete: () => {
           if (!answered) select.value = previous;
         },
       });
+  }
+
+  private afterChoice(task: LlmTask, modelId: string | null): KcAfterProof {
+    const label = String(this.translate.instant(task.labelKey));
+    if (modelId === null) return { key: 'auth.step-up.after.task-default', params: { task: label } };
+    const name = this.page.models().find((model) => model.modelId === modelId)?.modelName ?? modelId;
+    return { key: 'auth.step-up.after.task-model', params: { task: label, name } };
   }
 
   private setError(taskKey: string, errorKey: string | null): void {

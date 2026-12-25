@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
+using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.McpClient.Service;
@@ -20,7 +21,8 @@ namespace CogiArt.Common.Api.McpClient.Endpoints;
 /// Maps the owner's routes of the McpClient area (<see cref="McpClientRoutes"/>), pinned to the Auth area's cookie scheme with the
 /// recovery gate first: a session opened with a recovery code may read the settings, connections, tools and audit but change nothing;
 /// adding a connection, changing its address, replacing its token and switching a tool on (Confirm or Allowed, not Off) also need a
-/// fresh sign-in. Bodies are at most
+/// fresh sign-in. A new connection, address or token is stored only while the session holds: 401 when it ended meanwhile, 409 with a
+/// <c>code</c> when only the owner's sign-in changed. Bodies are at most
 /// <see cref="McpClientFieldLimits.MaxBodyBytes"/>; every answer carries <c>Cache-Control: no-store</c>; the app's callback gets each
 /// route with its <see cref="KcAuthEndpointKind"/> (its CSRF filter goes there). Adding a connection lists its tools at once (they
 /// arrive New and Off); the connection is saved also when that check fails, its status says why. Mapping needs the area switched on,
@@ -97,13 +99,25 @@ public static class McpClientEndpoints
         HttpContext http, McpClientConnectionService connections, McpClientToolService tools, IOptions<JsonOptions> json,
         CancellationToken cancellationToken)
     {
+        // Read first, here and below: whatever changes from here on is found when the connection is stored.
+        if (await OwnerSessionHold.ReadAsync(http, cancellationToken) is not { } session)
+        {
+            return Results.Unauthorized();
+        }
+
         var (input, refusal) = await ReadAsync<McpClientConnectionInput>(http.Request, json, cancellationToken);
         if (refusal is not null)
         {
             return refusal;
         }
 
-        var result = await connections.AddAsync(input!.Key, input.Name, input.BaseUrl, input.Token, input.ReachesOutside);
+        var result = await session.StoreResultAsync(
+            () => connections.AddAsync(input!.Key, input.Name, input.BaseUrl, input.Token, input.ReachesOutside));
+        if (result is null)
+        {
+            return await session.ChangedAsync(cancellationToken);
+        }
+
         if (result.Outcome != McpClientConnectionOutcome.Saved)
         {
             return Refusal(result.Outcome);
@@ -143,15 +157,37 @@ public static class McpClientEndpoints
     private static async Task<IResult> ChangeEndpointAsync(
         Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
+        if (await OwnerSessionHold.ReadAsync(http, cancellationToken) is not { } session)
+        {
+            return Results.Unauthorized();
+        }
+
         var (input, refusal) = await ReadAsync<McpClientEndpointInput>(http.Request, json, cancellationToken);
-        return refusal ?? Answer((await connections.ChangeEndpointAsync(connectionId, input!.BaseUrl, input.Token)).Outcome);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var result = await session.StoreResultAsync(() => connections.ChangeEndpointAsync(connectionId, input!.BaseUrl, input.Token));
+        return result is null ? await session.ChangedAsync(cancellationToken) : Answer(result.Outcome);
     }
 
     private static async Task<IResult> ReplaceTokenAsync(
         Guid connectionId, HttpContext http, McpClientConnectionService connections, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
+        if (await OwnerSessionHold.ReadAsync(http, cancellationToken) is not { } session)
+        {
+            return Results.Unauthorized();
+        }
+
         var (input, refusal) = await ReadAsync<McpClientTokenInput>(http.Request, json, cancellationToken);
-        return refusal ?? Answer((await connections.ReplaceTokenAsync(connectionId, input!.Token)).Outcome);
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        var result = await session.StoreResultAsync(() => connections.ReplaceTokenAsync(connectionId, input!.Token));
+        return result is null ? await session.ChangedAsync(cancellationToken) : Answer(result.Outcome);
     }
 
     private static async Task<IResult> DeleteAsync(Guid connectionId, McpClientConnectionService connections) =>

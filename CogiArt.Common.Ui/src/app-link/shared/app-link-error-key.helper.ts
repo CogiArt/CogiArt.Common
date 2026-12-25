@@ -10,7 +10,8 @@ import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED, HOUSE_UNREACHABLE_VALUE, NOT_FROM_HERE_VALUE } from '../../auth/shared/auth-routes.constants';
 import { OWN_PROOF_VALUE } from '../../auth/own-proof/kc-own-proof.constants';
 import { errorKeyFor, HttpStatus, problemTitle, statusOf } from '../../core';
-import { ACCESS_DATA_MOVED_CODE, APP_LINK_ACCESS_DATA_MOVED_KEY, APP_LINK_TITLE_KEYS } from './app-link-error-keys.constants';
+import { accessDataMoved } from '../../core/access-data-moved.helper';
+import { APP_LINK_ACCESS_DATA_MOVED_KEY, APP_LINK_TITLE_KEYS } from './app-link-error-keys.constants';
 
 export function appLinkErrorKey(error: unknown): string | null {
   const status = statusOf(error);
@@ -30,7 +31,6 @@ export function appLinkErrorKey(error: unknown): string | null {
   }
   const title = problemTitle(response?.error);
   if (title !== null && Object.hasOwn(APP_LINK_TITLE_KEYS, title)) return APP_LINK_TITLE_KEYS[title];
-  const body = response?.error as { readonly code?: unknown } | null | undefined;
-  if (status === HttpStatus.CONFLICT && body?.code === ACCESS_DATA_MOVED_CODE) return APP_LINK_ACCESS_DATA_MOVED_KEY;
+  if (accessDataMoved(status, response?.error)) return APP_LINK_ACCESS_DATA_MOVED_KEY;
   return errorKeyFor(status, {});
 }

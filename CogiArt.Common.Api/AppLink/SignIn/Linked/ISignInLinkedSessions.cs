@@ -30,6 +30,22 @@ public interface ISignInLinkedSessions
     /// <param name="signalUtc">When the owner signed out everywhere at the source; null when the answer names no such moment</param>
     Task SignedOutEverywhereAsync(Guid linkId, DateTime? signalUtc);
 
+    /// <summary>False when the number of the owner's credentials at the source is not asked for.</summary>
+    bool FollowsCredentials { get; }
+
+    /// <returns>The last number stored for this link; null before the first one</returns>
+    Task<long?> CredentialVersionAsync(Guid linkId);
+
+    /// <summary>The source named its number. Another one than before ends the derived sessions, and the app may tell its owner.</summary>
+    /// <param name="link">The link the answer came over</param>
+    /// <param name="known">The number stored when the question was sent; the answer counts only while that is still so</param>
+    /// <param name="version">The number in the answer</param>
+    /// <returns>True when it dropped the open attempts, once</returns>
+    Task<bool> FollowCredentialsAsync(SignInActiveLink link, long? known, long version);
+
+    /// <summary>True when the owner is told that a link was ended at the source.</summary>
+    bool ReportsLinkEnd { get; }
+
     /// <returns>A value that changes with the owner's credential; null without an owner</returns>
     Task<string?> OwnerStampAsync(CancellationToken cancellationToken);
 

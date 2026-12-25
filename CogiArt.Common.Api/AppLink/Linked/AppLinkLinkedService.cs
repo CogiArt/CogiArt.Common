@@ -106,11 +106,30 @@ public sealed class AppLinkLinkedService(
     public async Task<byte[]?> PictureAsync(CancellationToken cancellationToken) =>
         (await ReadProfileAsync(cancellationToken))?.Picture;
 
+    /// <remarks>It does not look at any session. The library's route does so for sessions of the library's Auth area, in the transaction
+    /// that stores the link; an app with sessions of its own has to close that window itself.</remarks>
     public async Task<AppLinkOutcome> ConnectAsync(string codeText, CancellationToken cancellationToken) =>
         (await ConnectAsync(codeText, replace: false, cancellationToken)).Outcome;
 
     /// <param name="replace">Pair again: a working link is replaced, and only once the new code was accepted</param>
-    internal async Task<AppLinkConnectResult> ConnectAsync(string codeText, bool replace, CancellationToken cancellationToken)
+    internal async Task<AppLinkConnectResult> ConnectAsync(string codeText, bool replace, CancellationToken cancellationToken) =>
+        (await ConnectWhileAsync(
+            codeText, replace,
+            async store =>
+            {
+                await store();
+                return true;
+            },
+            cancellationToken))!;
+
+    /// <summary>As <see cref="ConnectAsync(string, bool, CancellationToken)"/>, with a condition on the write.</summary>
+    /// <param name="codeText">The code of the source</param>
+    /// <param name="replace">Pair again, by root</param>
+    /// <param name="guard">Runs the write it is given, or refuses with false and stores nothing</param>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>Null when the guard refused; the source is told, because the code is used up and it lists this app</returns>
+    internal async Task<AppLinkConnectResult?> ConnectWhileAsync(
+        string codeText, bool replace, Func<Func<Task>, Task<bool>> guard, CancellationToken cancellationToken)
     {
         var code = AppLinkCodeExchange.Read(codeText, options.Value.Hosting.IsServer);
         if (code is null)
@@ -133,16 +152,30 @@ public sealed class AppLinkLinkedService(
         }
 
         var source = existing ?? new AppLinkSource { Id = AppLinkSource.SingleId };
-        AppLinkSourceRow.Fill(source, grant, code, protector, Now(), pairedByRoot: replace);
-        await shared.ClearAsync(cancellationToken);
-        if (existing is null)
-        {
-            store.Add(source);
-        }
-
         try
         {
-            await store.SaveAsync(cancellationToken);
+            var stored = await guard(async () =>
+            {
+                AppLinkSourceRow.Fill(source, grant, code, protector, Now(), pairedByRoot: replace);
+                await shared.ClearAsync(cancellationToken);
+                if (existing is null)
+                {
+                    store.Add(source);
+                }
+
+                await store.SaveAsync(cancellationToken);
+            });
+            if (!stored)
+            {
+                if (!await client.SignOffAsync(code.Address, grant.Token, thisMachineOnly: replace))
+                {
+                    logger.LogWarning(
+                        "The refused link {LinkId} was not stored, and the source did not confirm its sign-off; it may still list this app",
+                        grant.LinkId);
+                }
+
+                return null;
+            }
         }
         catch (DbUpdateException exception) when (AppLinkRowConflict.Is(exception))
         {
@@ -690,19 +723,19 @@ public sealed class AppLinkLinkedService(
     // Written without a request: the change comes from the house, not from a device.
     private async Task TellMovedAddressesAsync(IReadOnlyList<string> providers)
     {
-        foreach (var provider in providers)
+        if (recorder is not null)
         {
-            if (recorder is not null)
+            foreach (var _ in providers)
             {
                 await recorder.RecordAsync(
                     SignInEventKind.AiAddressChanged, SignInEventOutcome.Succeeded, null,
                     new SignInDevice(default, default, null), null);
             }
+        }
 
-            if (notifier is not null)
-            {
-                await notifier.TellAsync(Guid.NewGuid(), OwnerSecurityNoticeKind.AiAddressChanged, provider);
-            }
+        if (notifier is not null)
+        {
+            await notifier.TellEachAsync(OwnerSecurityNoticeKind.AiAddressChanged, providers);
         }
     }
 

@@ -57,6 +57,9 @@ public sealed class McpTokenService(
     /// <param name="scope">One of the declared scopes; null takes the default</param>
     /// <param name="confirmed">The owner confirmed a scope of <see cref="KcMcpOptions.ConfirmScopes"/> explicitly</param>
     /// <param name="cancellationToken">Ends the write early</param>
+    /// <remarks>It does not look at any session. The library's route does so for sessions of the library's Auth area, in the transaction
+    /// that stores the token. An app with sessions of its own has to check its session again in that transaction itself, or a request
+    /// already under way leaves a token behind that was created after the session ended.</remarks>
     public async Task<McpTokenCreateResult> CreateAsync(string? label, string? scope, bool confirmed, CancellationToken cancellationToken)
     {
         var mcp = options.Value.Mcp;

@@ -52,6 +52,13 @@ describe('KcOwnProofDialogComponent', () => {
   const password = () => field<HTMLInputElement>('kc-own-proof-password');
   const submit = () => host.querySelector('form')!.dispatchEvent(new Event('submit'));
 
+  it('says what a yes to another app opens, not that it counts for one action only', async () => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.appFresh } });
+
+    expect(host.textContent).not.toContain('one action');
+    expect(host.querySelector('#kc-own-proof-action')?.textContent).toContain('15 minutes');
+  });
+
   it('focuses the password and closes with both on Enter, keeping neither', async () => {
     await create();
     expect(document.activeElement).toBe(password());

@@ -30,9 +30,18 @@ load_config "$config"
 require_setup
 recipient="$CONF_DIR/backup-recipient.txt"
 [[ -s "$recipient" ]] || die "The recipient file $recipient is missing or empty."
+# A restore that is not finished may have left database and files apart: such a state is no backup, and no good one is deleted for it.
+# The release switch (--keep-plain) still takes its dump, to go back to what was there.
+require_whole() {
+  [[ -n "$keep_plain" || ! -e "$CLOSED_MARK" ]] \
+    || die "A restore of $APP is unfinished; no backup was made and none was deleted. First: $APP-restore --finish"
+}
+require_whole
 change "back up the database $APP and $DATA into $BACKUPS, delete this app's backups older than $RETENTION_DAYS days" || exit 0
 
 lock_app 3600
+# A restore may have run while this waited.
+require_whole
 install -d -m 0700 "$BACKUPS"
 require_space
 now="$(stamp)"
@@ -70,7 +79,7 @@ age --encrypt --recipients-file "$recipient" --output "$base.files.tar.gz.age" "
 (cd "$BACKUPS" && sha256sum "${base##*/}.dump.age" "${base##*/}.files.tar.gz.age" > "${base##*/}.sha256")
 [[ -z "$keep_plain" ]] || install -m 0600 "$work/dump" "$keep_plain/dump"
 
-find "$BACKUPS" -maxdepth 1 -type f -mtime "+$((RETENTION_DAYS - 1))" -regextype posix-extended \
+[[ -e "$CLOSED_MARK" ]] || find "$BACKUPS" -maxdepth 1 -type f -mtime "+$((RETENTION_DAYS - 1))" -regextype posix-extended \
   -regex ".*/$APP-(nightly|pre-deploy)-[0-9]{8}T[0-9]{6}Z\.(dump\.age|files\.tar\.gz\.age|sha256)" -delete
 
 echo "Backup written: $base.dump.age and $base.files.tar.gz.age" || true

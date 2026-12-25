@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Accounts;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace CogiArt.Common.Api.Auth.Sessions;
 
@@ -14,10 +16,13 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
 /// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
 /// recovery way never ends the owner's own sessions. An unrestricted sign-in also ends the session of an emergency link and invalidates
-/// the open ones.
+/// the open ones. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the waiting link codes of a source too; a sign-in
+/// that replaces or pushes out a session leaves them.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
-public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerSessionRepository
+/// <param name="logger">Told when a sign-out had to leave the waiting link codes</param>
+public sealed class OwnerSessionRepository<TContext>(TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null)
+    : IOwnerSessionRepository
     where TContext : DbContext
 {
     private DbSet<OwnerSession> Sessions => context.Set<OwnerSession>();
@@ -100,9 +105,27 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
             .Where(session => session.Id == id && session.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthenticatedUtc, authenticatedUtc), CancellationToken.None) == 1;
 
-    public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc) =>
-        await Sessions.Where(OwnerSession.ActiveAt(revokedUtc)).Where(session => session.Id == id)
+    public async Task<bool> RevokeAsync(Guid id, DateTime revokedUtc)
+    {
+        var inCallersTransaction = context.Database.CurrentTransaction is not null;
+        if (inCallersTransaction && AppLinkLifecycle.IsSource(context))
+        {
+            await EmergencyLinkLifecycle.LockOwnerAsync(context);
+        }
+
+        var revoked = await Sessions.Where(OwnerSession.ActiveAt(revokedUtc)).Where(session => session.Id == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, revokedUtc), CancellationToken.None) == 1;
+        if (revoked && inCallersTransaction)
+        {
+            await AppLinkLifecycle.EndWaitingCodesAsync(context);
+        }
+        else if (revoked && AppLinkLifecycle.IsSource(context))
+        {
+            await TryEndWaitingCodesAsync();
+        }
+
+        return revoked;
+    }
 
     public async Task<int> RevokeOthersAsync(Guid? keptSessionId, DateTime revokedUtc)
     {
@@ -119,6 +142,26 @@ public sealed class OwnerSessionRepository<TContext>(TContext context) : IOwnerS
         }
 
         return revoked;
+    }
+
+    // The session has ended before the lock is asked for: a code stored from now on is refused, and one being stored holds the lock, so
+    // this waits for it and finds it. Whatever goes wrong here, the sign-out stands.
+    private async Task TryEndWaitingCodesAsync()
+    {
+        try
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync(CancellationToken.None);
+            await context.Database.ExecuteSqlRawAsync(AuthTables.ShortLockWaitSql, CancellationToken.None);
+            await EmergencyLinkLifecycle.LockOwnerAsync(context);
+            await AppLinkLifecycle.EndWaitingCodesAsync(context);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(
+                "A session ended, but the waiting link codes could not be deleted ({ExceptionType}); they end by themselves",
+                exception.GetType().Name);
+        }
     }
 
     public Task<int> DeleteEndedBeforeAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>

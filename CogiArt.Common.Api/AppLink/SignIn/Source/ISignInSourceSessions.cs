@@ -26,6 +26,12 @@ public interface ISignInSourceSessions
     // A source that cannot tell ends a restricted yes at once.
     Task<bool> SignedInNormallySinceAsync(DateTime sinceUtc, CancellationToken cancellationToken) => Task.FromResult(true);
 
+    /// <summary>
+    /// A number that changes whenever the owner's password, authenticator or recovery codes change, or the owner signs out everywhere.
+    /// </summary>
+    /// <returns>Null at a source that keeps no such number: a linked app is then told of no change</returns>
+    Task<long?> CredentialVersionAsync(CancellationToken cancellationToken) => Task.FromResult<long?>(null);
+
     /// <summary>When the owner last signed out everywhere; null when that never happened.</summary>
     Task<DateTime?> LastSignedOutEverywhereAsync(CancellationToken cancellationToken);
 

@@ -93,12 +93,14 @@ internal sealed class SignInTestLink
     }
 
     internal async Task<SignInResult> StatusAsync(
-        Guid attempt, string? reference = null, bool used = false, SignInKind kind = SignInKind.Open, string? verifierHash = null)
+        Guid attempt, string? reference = null, bool used = false, SignInKind kind = SignInKind.Open, string? verifierHash = null,
+        bool wantsCredentialVersion = false)
     {
         var number = Number();
         var body = new SignInStatusRequest
         {
             AttemptId = attempt, Kind = SignInKinds.Text(kind), SessionReference = reference, Used = used, VerifierHash = verifierHash,
+            WantsCredentialVersion = wantsCredentialVersion,
         };
         var response = await PostAsync(SignInRoutes.Status, body, number);
         return await ReadAsync(response, SignInAnswerPurpose.Status, attempt, reference, number, kind);

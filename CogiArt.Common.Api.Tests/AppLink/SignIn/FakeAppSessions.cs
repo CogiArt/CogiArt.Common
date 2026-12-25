@@ -48,6 +48,20 @@ internal sealed class FakeAppSessions : ISignInAppSessions, ISignInAppSessionsHa
 
     public bool AcceptsRestricted { get; set; }
 
+    internal bool Reports { get; set; }
+
+    /// <summary>How often the library asked whether this app reports: once per background round.</summary>
+    internal int ReportsAsked { get; private set; }
+
+    public bool ReportsHouseChanges
+    {
+        get
+        {
+            ReportsAsked++;
+            return Reports;
+        }
+    }
+
     public bool HasOwnDoor { get; set; } = true;
 
     internal Dictionary<SignInOwnWay, SignInOwnWayState> Ways { get; } = [];

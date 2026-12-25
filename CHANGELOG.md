@@ -10,11 +10,55 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
   link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`. See `README.md`,
   "A lost key ring certificate".
+- **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
+  `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
+  latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.
+- **Wording of the sign-in and the proof at the house.** The dialog for a yes to another app says what it opens (15 minutes of sensitive
+  changes) instead of "this one action only"; the sign-in card says that one click leads to the house; the card of a proof at the
+  house has new words for its sentence and both buttons ("Sign in at ...", "Already confirmed"). Specs of an app that look for the old
+  words need the new ones. Nothing else to do for apps.
+- **The proof step says what happens after it.** Every card that sends a change by itself names it, drops the waiting change after
+  five minutes and says that nothing was changed. While the model list is updated, the models card offers no other change, and the
+  other way round. Nothing to do for apps.
+- **An access that outlives the session is stored only while the session holds (security).** A request already under way could still store
+  an access token, a tool connection or a link to a source after an owner reset or a sign-out everywhere. With the library's sessions
+  `POST api/mcp/tokens`, `POST api/mcp-client/connections`, `PUT` of a connection's address or token and `POST api/app-link/source` now
+  check the session and the credential number again in the transaction that stores: 401 when the session ended meanwhile, 409 with
+  `code: "access-data-moved"` when only the number moved. A source whose code was used up by a refused link is told, as well as it can be.
+  If the source does not confirm that, a warning with the id of the link is logged. Giving a connected app the sign-in right
+  (`PUT api/app-link/clients/{id}/sign-in`) follows the same check and answers. The card of the tool connections has its own text for that
+  code. With the Auth area on, `MapCogiArtCommonMcp` and `MapCogiArtCommonAppLinkLinked` with another scheme than `Auth.SchemeName` now
+  log a warning at start, as the source already does.
+  Signing out keeps what is already stored, as before. **An app with sessions of its own has to close this window itself**, and an app
+  that implements `IMcpTokenRepository` or `IMcpClientRepository` itself has to join the open transaction of its database context when it
+  adds a row. No migration.
+- **An app with sessions of its own learns that the access at the house changed.** The house names the number of the owner's credentials
+  (`OwnerAccount.CredentialVersion`) in its sealed status answer, to an app that asks for it, also with "ended" and "revoked". Another
+  number than the last one of this link ends the derived sessions of the app, never an own one, and voids the sign-ins begun before it;
+  the first number of a link ends nothing.
+  With `ISignInAppSessions.ReportsHouseChanges` (new, default false; needs `IOwnerSecurityNotices`, else the start fails) the app also asks
+  in the background, at the start and every five minutes, without naming a session, and its owner is told: `HouseCredentialsChanged`
+  (password, authenticator or recovery codes changed, or signed out everywhere; it is not known which: name all four),
+  at most once an hour, further changes make one notice after it; `HouseLinkEnded` (6: the connection was ended at the house, not in the
+  app); `HouseUnreachable` (no answer for about an hour); `HouseCredentialsNotNamed` (7: the house answers but no longer names the number
+  it named before; no session ends) and `HouseReachableAgain`. An app that shows notices needs a text for each kind. A notice counts as taken when `NoticeAsync` returned;
+  after a failure or 5 seconds it comes again with the next question and the same id. An older house names no number and an older app does
+  not ask for it: nothing changes for them. **Apps with `AppLink.SignInOnlyEnabled`: add a migration** (13 nullable columns in
+  `app_sign_in_own_sign_out`: `credential_version`, `change_notice_id`, `change_notice_utc`, `change_house_name`, `change_tried_utc`,
+  `ended_notice_id`, `ended_notice_utc`, `ended_house_name`, `silent_utc`, `silent_kind`, `silent_house_name`, `silent_notice_id`,
+  `back_notice_id`). No migration for the others. A source with sessions of its own can name a number with
+  `ISignInSourceSessions.CredentialVersionAsync`. Breaking for an app that implements `ISignInLinkedSessions`,
+  `ISignInLinkedRepository` or `ISignInOwnSignOutRepository` itself (new members).
+- **Security notices: several moved AI addresses share one time limit.** They are handed over one after the other within 5 seconds in
+  all, so a slow app does not hold up a disconnection. `OwnerSecurityNotifier.TellAsync` returns whether the app took the notice.
 - **AppLink source: a waiting link code ends with the sign-in it came from (behaviour change).** Every step that raises
   `OwnerAccount.CredentialVersion` (signing out everywhere, ending the other sessions, a new password, setting up or removing the
   authenticator, new recovery codes) now deletes all waiting link codes in the same transaction, also one offered by root with
-  `--pair-offer`: offer again after such a step. Connected apps stay. With the library's sessions `POST api/app-link/codes` stores the
-  code only while the session is active and the number unchanged: 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` in the
+  `--pair-offer`: offer again after such a step. Ending one session (signing out, a sign-off
+  from a linked app) deletes them too, without raising the number; a sign-in that replaces or pushes out a session leaves them. A sign-out never fails
+  over it: if the lock is not free within three seconds the session has ended all the same, a warning is logged and the code runs out by
+  itself (10 minutes at most). Connected apps stay. A source with the Auth area on that maps its link routes with another scheme than
+  `Auth.SchemeName` now logs a warning at start. With the library's sessions `POST api/app-link/codes` stores the code only while the session is active and the number unchanged: 401 when the session ended meanwhile, 409 with `code: "access-data-moved"` in the
   problem details when only the number moved; the card has its own text for that code, also when an app sends it from its own route. **An app with sessions of its own has to do both itself**, see the documentation of `AppLinkSourceService.CreateCodeAsync`.
   No migration.
 - **Auth: setting up the authenticator answers 409 when only the credential number moved.** While the session is still active
@@ -52,11 +96,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   show the step when the answer asks for it and then send the same change again, as do the access tokens, the pairing code and
   the other writes of the tool connections (`kc-step-up-again`). New texts `auth.house.proof.*`, `auth.house.no-proof`, `auth.error.house-unreachable`.
 - **Security notices to the owner.** An app that registers `IOwnerSecurityNotices` is told when an app connected to it, when root connected
-  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. These three events
-  and no other change of the access. The name can come from the app that connects and may be an address: show it in quotation marks and
+  it with a source, and when the source moved an AI service to another address: an id, the kind, the name and the time. At first only these three
+  events; the ones of the house are named above. The name can come from the app that connects and may be an address: show it in quotation marks and
   never as a link. The library calls it once the change is stored, in a scope of its own; a failure, or an app that takes longer than 5
   seconds, is logged and changes nothing. Without an
-  implementation nothing happens and the sign-in log says it as before. No migration in the library; the app keeps its open notices.
+  implementation nothing is told: the sign-in log names a connected app and a moved address as before, but not the connection root made. No migration in the library; the app keeps its open notices.
 - **Apps with the library's sessions take the owner's proof from the house.** While the owner signs in at the house, `sign-in/fresh/start` and
   finish make the asking session fresh for 15 minutes, and the steps that need a fresh sign-in open with it: AI providers, the link to
   the source including its removal, access tokens, tool connections, pairing a device. Before such a step the app asks the house about the session at

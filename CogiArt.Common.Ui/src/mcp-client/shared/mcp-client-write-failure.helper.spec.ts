@@ -38,6 +38,12 @@ describe('mcpClientWriteFailure', () => {
     expect(mcpClientWriteFailure(HttpStatus.CONFLICT, null).errorKey).toBe(GENERIC_ERROR_KEY);
   });
 
+  it('says that the access data changed for a 409 with that code only', () => {
+    const body = { title: 'Conflict', status: 409, code: 'access-data-moved' };
+    expect(mcpClientWriteFailure(HttpStatus.CONFLICT, body)).toEqual({ ...MCP_CLIENT_WRITE_OK, errorKey: 'mcp-client.error.access-data-moved' });
+    expect(mcpClientWriteFailure(HttpStatus.CONFLICT, { ...body, code: 'other' }).errorKey).toBe(GENERIC_ERROR_KEY);
+  });
+
   it('gives the texts for 404, an unreachable app and the recovery restriction', () => {
     expect(mcpClientWriteFailure(HttpStatus.NOT_FOUND, null).errorKey).toBe(McpClientErrorKeys.GONE);
     expect(mcpClientWriteFailure(HttpStatus.UNREACHABLE, null).errorKey).toBe(UNREACHABLE_ERROR_KEY);

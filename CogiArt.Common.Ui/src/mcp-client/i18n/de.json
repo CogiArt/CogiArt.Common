@@ -99,6 +99,7 @@
   "mcp-client.delete-title": "Verbindung löschen?",
   "mcp-client.deleted": "Verbindung gelöscht.",
   "mcp-client.empty": "Noch keine App verbunden.",
+  "mcp-client.error.access-data-moved": "Deine Zugangsdaten wurden gerade geändert. Bitte versuche es noch einmal.",
   "mcp-client.error.base-url": "Die Adresse wird nicht angenommen. Verwende http nur für eine Adresse auf dem Computer, auf dem {{appName}} läuft, https nur für einen Host, den {{appName}} erlaubt, und nicht die Adresse von {{appName}} selbst.",
   "mcp-client.error.base-url-server": "Die Adresse wird nicht angenommen. Auf einem Server muss sie mit https beginnen und zu einem Host führen, den {{appName}} erlaubt, und sie darf nicht die Adresse von {{appName}} selbst sein.",
   "mcp-client.error.fresh-sign-in": "Bestätige zuerst noch einmal, dass du es bist (neu anmelden), dann versuche es erneut.",
