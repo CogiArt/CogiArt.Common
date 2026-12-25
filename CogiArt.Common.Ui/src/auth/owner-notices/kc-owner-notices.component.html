@@ -1,0 +1,28 @@
+@if (open(); as current) {
+  @if (current.notices.length > 0) {
+    <section class="alert alert-warning notices" aria-labelledby="kc-owner-notices-title">
+      <h2 class="title" id="kc-owner-notices-title">{{ 'auth.notices.title' | translate }}</h2>
+      <ul class="list">
+        @for (notice of current.notices; track notice.id) {
+          <li class="notice">
+            <strong>{{ keys(notice.kind).what | translate: { name: notice.name } }}</strong>
+            <span class="when">{{ notice.occurredUtc | kcTimestamp: language() }}</span>
+            <span>{{ keys(notice.kind).act | translate }}</span>
+          </li>
+        }
+      </ul>
+      @if (current.further > 0) {
+        <p class="further">
+          {{ 'auth.notices.further' | translate: { count: current.further, time: (current.oldestUtc | kcTimestamp: language()) } }}
+        </p>
+      }
+      @if (!restricted()) {
+        <button type="button" class="btn btn-secondary btn-sm" id="kc-owner-notices-seen" [disabled]="busy()" (click)="seen(current)">
+          {{ 'auth.notices.seen' | translate }}
+        </button>
+      }
+    </section>
+  }
+} @else if (errorKey()) {
+  <p class="alert alert-warning" id="kc-owner-notices-error" role="alert">{{ 'auth.notices.load-failed' | translate }}</p>
+}

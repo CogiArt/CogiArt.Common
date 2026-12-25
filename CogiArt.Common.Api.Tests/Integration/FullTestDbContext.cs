@@ -17,5 +17,5 @@ public sealed class FullTestDbContext(DbContextOptions<FullTestDbContext> option
             CogiArtCommonAreas.Llm | CogiArtCommonAreas.Mcp | CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices | CogiArtCommonAreas.McpClient
             | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.AppLinkLinked
             | CogiArtCommonAreas.SignInSource | CogiArtCommonAreas.SignInLinked | CogiArtCommonAreas.Profile
-            | CogiArtCommonAreas.SignInOnly);
+            | CogiArtCommonAreas.SignInOnly | CogiArtCommonAreas.OwnerNotices);
 }

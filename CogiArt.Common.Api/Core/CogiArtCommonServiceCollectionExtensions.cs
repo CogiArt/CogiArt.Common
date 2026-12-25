@@ -17,6 +17,7 @@ using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
+using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
@@ -76,6 +77,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var appLinkLinkedEnabled = probe.AppLink.LinkedEnabled;
         var signInOnlyEnabled = probe.AppLink.SignInOnlyEnabled;
         var profileEnabled = probe.Profile.Enabled;
+        var ownerNoticesEnabled = probe.OwnerNotices.Enabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
         if (configure is not null)
@@ -91,6 +93,11 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcSpeechOptions.InvalidAdditionalModelIdMessage)
             .Validate(value => value.Speech.SettingsOnly == speechSettingsOnly, KcSpeechOptions.SettingsOnlyOutsideCallbackMessage)
             .Validate(value => value.Profile.Enabled == profileEnabled, KcProfileOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => value.OwnerNotices.Enabled == ownerNoticesEnabled, KcOwnerNoticesOptions.EnabledOutsideCallbackMessage)
+            .Validate(
+                value => !value.OwnerNotices.Enabled
+                    || services.Count(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IOwnerSecurityNotices)) == 1,
+                KcOwnerNoticesOptions.OwnImplementationMessage)
             .Validate(value => !value.Auth.OwnProofPerAction || value.Auth.Enabled, KcAuthOptions.OwnProofWithoutAuthMessage)
             .Validate(value => !value.Auth.SignInAtHouse || value.Auth.Enabled, KcAuthOptions.HouseWithoutAuthMessage)
             .Validate(value => !value.Auth.SignInAtHouse || value.AppLink.LinkedEnabled, KcAuthOptions.HouseWithoutLinkedMessage)
@@ -219,6 +226,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         {
             services.AddScoped<IOwnerProfileStore, OwnerProfileStore<TContext>>();
             services.TryAddScoped<ISharedProfileReader, OwnerProfileStore<TContext>>();
+        }
+
+        if (ownerNoticesEnabled)
+        {
+            services.AddScoped<IOwnerNoticeStore, OwnerNoticeStore<TContext>>();
+            services.AddScoped<IOwnerSecurityNotices, OwnerNoticeStore<TContext>>();
         }
 
         if (mcpEnabled)

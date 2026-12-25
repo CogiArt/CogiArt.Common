@@ -4,6 +4,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Security notices kept by the library (optional, off by default).** `options.OwnerNotices.Enabled`, `CogiArtCommonAreas.OwnerNotices`,
+  `MapCogiArtCommonOwnerNotices` and `<kc-owner-notices />` keep the notices of `IOwnerSecurityNotices` in a table and show them until the
+  owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
+  `IOwnerSecurityNotices` leaves it off and changes nothing; with both the start fails.
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
   `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
   latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.
