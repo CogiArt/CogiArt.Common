@@ -699,6 +699,9 @@ before="$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)"
 move --check || { cat "$out/move.log" >&2; fail "the dry run of the move"; }
 grep -q '^Ready: ' "$out/move.log" || fail "the dry run does not say ready"
 ! grep -q '^change: ' "$out/move.log" || fail "the dry run changed something"
+grep -q 'signed in to kcbeta is signed out once' "$out/move.log" || fail "the dry run does not say that everyone is signed out"
+grep -q 'password.*then count at kcalpha, no longer in kcbeta' "$out/move.log" || fail "the dry run does not say where the password counts"
+grep -q 'Passkeys stay in kcbeta' "$out/move.log" || fail "the dry run does not say where passkeys stay"
 expect "$(kept kcbeta) $(kept kcalpha) $(starts kcbeta) $(starts kcalpha)" "$before" "backups and services after the dry run"
 not_begun "after the dry run"
 
@@ -786,6 +789,8 @@ cat "$out/move.log" >> "$out/move-all.log"
 [[ -s "$out/watched" ]] || fail "the processes were not watched during the pipe"
 [[ ! -s "$out/seen" ]] || fail "the message was in an argument or the environment of a process"
 moved "after the move"
+grep -q 'owner of kcbeta now signs in at kcalpha' "$out/move.log" || fail "root is not told where the owner signs in"
+grep -q 'kcbeta-owner --emergency-link' "$out/move.log" || fail "root is not told the way in for an emergency"
 expect "$(stat -c '%U:%G %a' "$root_file")" "root:root 644" "the file of root"
 # The app's service starts only when its user reads the file, through the folder as well.
 expect "$(cd / && runuser -u kcbeta -- cat "$root_file")" "$(cat "$root_file")" "the file of root read by the service's user"
@@ -794,13 +799,20 @@ expect "$(cat "$root_file")" "$(sql kcalpha "SELECT number FROM house_account")"
 
 step "a second call after the move only backs up the house"
 giver_kept="$(kept kcbeta)"
+giver_conf="$(readlink -f /opt/kcbeta/current)/deploy/app.conf"
+cp "$giver_conf" "$out/app.conf.aside"
+sed -i 's/ emergency-link//' "$giver_conf"
 sleep 1
 move || { cat "$out/move.log" >&2; fail "the second call"; }
+cp "$out/app.conf.aside" "$giver_conf"
+grep -q 'owner of kcbeta now signs in at kcalpha' "$out/move.log" || fail "the second call does not say where the owner signs in"
+! grep -q 'emergency-link' "$out/move.log" || fail "a link is promised for a release that does not list it"
 expect "$(kept kcbeta)" "$giver_kept" "no backup of the app that moved"
 grep -q 'back up kcalpha' "$out/move.log" || fail "the house was not backed up"
 ! grep -q 'begin the move' "$out/move.log" || fail "a second move began"
 move --check || fail "the dry run after the move"
 grep -q 'Moved already' "$out/move.log" || fail "the dry run does not say moved"
+! grep -q 'signed out once' "$out/move.log" || fail "the dry run after the move announces it again"
 moved "after the second call"
 
 step "a database from before the move, with root's file there: nothing changes until the app has started"
@@ -1027,11 +1039,14 @@ printf '#!/bin/sh\n[ ! -e %s ] || exit 1\nexec /usr/local/sbin/kcalpha-backup.re
 chmod 0755 /usr/local/sbin/kcalpha-backup
 ! move || fail "a failed backup after the move was reported as done"
 grep -q 'The move is done and stays' "$out/move.log" || fail "root is not told that the move stays"
+! grep -q 'emergency-link' "$out/move.log" || fail "the last words of a finished run although the backup failed"
 uncut kcalpha-backup
 moved "after the failed backup"
 move || fail "the run that makes the backup"
 
 ! grep -q 'kcsecret-' "$out/move-all.log" || fail "the message was printed"
+# Once the file is there the move is decided: no message of any run above may tell root to take it away.
+! grep -iE '(remove|delete|rm)\b.*sign-in-at-house|sign-in-at-house.*\b(remove|delete|rm)\b' "$out/move-all.log" || fail "root is told to remove the file"
 journalctl --no-pager > "$out/move-journal.log"
 ! grep -qF -f "$out/marker" "$out/move-journal.log" || fail "the message reached the journal"
 start_afresh
