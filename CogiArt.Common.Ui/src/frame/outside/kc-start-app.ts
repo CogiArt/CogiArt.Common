@@ -4,13 +4,13 @@ import { APP_BASE_HREF, LocationChangeListener, LocationStrategy, PathLocationSt
 import { HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { APP_ID, ApplicationConfig, ApplicationRef, CSP_NONCE, Injectable, reflectComponentType, Type } from '@angular/core';
 import { Router } from '@angular/router';
-import { bootstrapApplication, createApplication, EVENT_MANAGER_PLUGINS, Title } from '@angular/platform-browser';
+import { bootstrapApplication, createApplication, EventManager, Title } from '@angular/platform-browser';
 import { NgbModal, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
 import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
 import { KC_FRAME_CONTRACT_VERSION, KC_FRAME_HOST_PROPERTY, KcFrameAction, KcFrameHandle, KcFrameHost, KcFrameStart } from './kc-frame-contract';
 import { KC_FRAME_OUTSIDE, KcFrameOutside } from './kc-frame-outside.token';
-import { KcFrontEventsPlugin } from './kc-front-events.plugin';
+import { KcFrontEventManager } from './kc-front-event-manager';
 import { KcFrontTitle } from './kc-front-title';
 import { KcFrontService } from './kc-front.service';
 
@@ -68,7 +68,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       { provide: APP_BASE_HREF, useValue: start.base },
       { provide: LocationStrategy, useClass: OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
-      { provide: EVENT_MANAGER_PLUGINS, useClass: KcFrontEventsPlugin, multi: true },
+      { provide: EventManager, useClass: KcFrontEventManager },
       { provide: Title, useClass: KcFrontTitle },
       provideHttpClient(withInterceptors([prefixed])),
     ],

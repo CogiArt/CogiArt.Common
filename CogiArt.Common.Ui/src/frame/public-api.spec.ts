@@ -43,6 +43,8 @@ const INTENDED_RUNTIME_EXPORTS = [
   'kcFrameUrl',
   'KcOuterFrameComponent',
   'KcFrameFrontService',
+  'KcAppLoaderService',
+  'KC_FRAME_IMPORT',
 ];
 
 describe('public API of @cogiart/common/frame', () => {

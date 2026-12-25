@@ -2,11 +2,21 @@
 
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { EVENT_MANAGER_PLUGINS, Title } from '@angular/platform-browser';
-import { KcFrontEventsPlugin } from './kc-front-events.plugin';
+import { EventManager, Title } from '@angular/platform-browser';
+import { KcFrontEventManager } from './kc-front-event-manager';
 import { KcFrontTitle } from './kc-front-title';
 import { KcFrontService } from './kc-front.service';
 import { kcFrameUrl } from './kc-start-app';
+
+@Component({
+  selector: 'kc-named-keys-stub',
+  template: '',
+  host: { '(document:keydown.space)': 'space = space + 1', '(document:keydown.escape)': 'escape = escape + 1' },
+})
+class NamedKeysComponent {
+  space = 0;
+  escape = 0;
+}
 
 @Component({ selector: 'kc-keys-stub', template: '', host: { '(document:keydown)': 'downs = downs + 1', '(document:keyup)': 'ups = ups + 1' } })
 class KeysComponent {
@@ -18,7 +28,7 @@ describe('an app in a frame', () => {
   beforeEach(() =>
     TestBed.configureTestingModule({
       providers: [
-        { provide: EVENT_MANAGER_PLUGINS, useClass: KcFrontEventsPlugin, multi: true },
+        { provide: EventManager, useClass: KcFrontEventManager },
         { provide: Title, useClass: KcFrontTitle },
       ],
     }),
@@ -34,6 +44,18 @@ describe('an app in a frame', () => {
     TestBed.inject(KcFrontService).set(false);
     press();
     expect([fixture.componentInstance.downs, fixture.componentInstance.ups]).toEqual([1, 2]);
+  });
+
+  it('keeps shortcuts bound with a key name quiet while it is hidden', () => {
+    const fixture = TestBed.createComponent(NamedKeysComponent);
+    const press = (): void => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    };
+    press();
+    TestBed.inject(KcFrontService).set(false);
+    press();
+    expect([fixture.componentInstance.space, fixture.componentInstance.escape]).toEqual([1, 1]);
   });
 
   it('sets the window title only while it is in front, and again on its return', () => {

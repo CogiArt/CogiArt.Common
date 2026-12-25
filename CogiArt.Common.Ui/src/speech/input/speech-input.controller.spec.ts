@@ -19,6 +19,7 @@ import { LanguageService } from '../../language';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputController } from './speech-input.controller';
+import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
 const RECORDING: AudioRecording = { samples: new Float32Array(1600).fill(0.1), sampleRate: 16000, quiet: false };
@@ -228,6 +229,32 @@ describe('SpeechInputController', () => {
       transcription.next({ text: 'kept', correction: 'Skipped' } as unknown as TranscriptionResult);
 
       expect(heard).toEqual(['kept']);
+    });
+  });
+
+  describe('when a frame hides the app', () => {
+    const hide = (): void => {
+      TestBed.inject(KcFrontService).set(false);
+      TestBed.tick();
+    };
+
+    it('ends the recording, so the recognised text still reaches the field', async () => {
+      await record();
+
+      hide();
+
+      expect(microphone.phase()).toBe('sending');
+      expect(capture.stop).toHaveBeenCalledTimes(1);
+      transcription.next({ text: 'Guten Tag', correction: 'skipped' });
+      expect(heard).toEqual(['Guten Tag']);
+    });
+
+    it('starts no recording while it is hidden', async () => {
+      hide();
+
+      await record();
+
+      expect(capture.start).not.toHaveBeenCalled();
     });
   });
 

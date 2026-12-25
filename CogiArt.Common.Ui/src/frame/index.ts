@@ -40,3 +40,7 @@ export * from './outside';
 export * from './outer/kc-outer-frame.component';
 export * from './outer/kc-outer-app.interface';
 export * from './outer/kc-frame-front.service';
+export * from './outer/kc-app-loader.service';
+export * from './outer/kc-frame-app-source.interface';
+export * from './outer/kc-loaded-app.interface';
+export * from './outer/kc-frame-import.token';
