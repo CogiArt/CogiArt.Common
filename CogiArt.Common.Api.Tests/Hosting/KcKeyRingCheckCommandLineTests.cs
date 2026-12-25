@@ -150,6 +150,43 @@ public class KcKeyRingCheckCommandLineTests
         await ShouldAnswerAsync("yes", 0, WithPurposes(database.ConnectionString));
     }
 
+    [TestCase("Revoked", "yes", 0)]
+    [TestCase("Active", "no", 1)]
+    public async Task Only_a_link_that_is_not_ended_has_to_open(string state, string word, int code)
+    {
+        WriteKey();
+        await using var database = await ThrowawayDatabase.CreateAsync(
+            "CREATE TABLE app_link_client (state text, protected_link_key text)", $"INSERT INTO app_link_client VALUES ('{state}', 'lost')");
+
+        await ShouldAnswerAsync(word, code, WithPurposes(database.ConnectionString));
+    }
+
+    [Test]
+    public async Task A_link_in_a_table_without_a_state_has_to_open()
+    {
+        WriteKey();
+        await using var database = await ThrowawayDatabase.CreateAsync(
+            "CREATE TABLE app_link_client (protected_link_key text)", "INSERT INTO app_link_client VALUES ('lost')");
+
+        await ShouldAnswerAsync("no", 1, WithPurposes(database.ConnectionString));
+    }
+
+    [TestCase(true, "yes", 0)]
+    [TestCase(false, "no", 1)]
+    public async Task An_authenticator_of_its_own_counts_only_while_the_app_signs_in_itself(bool atHouse, string word, int code)
+    {
+        WriteKey();
+        await using var database = await ThrowawayDatabase.CreateAsync(
+            "CREATE TABLE owner_account (protected_totp_secret text)", "INSERT INTO owner_account VALUES ('lost')");
+
+        await ShouldAnswerAsync(word, code,
+        [
+            .. WithPurposes(database.ConnectionString),
+            Argument(KeyRingCheckApp.AuthPurposeKey, "KeyRingCheckApp.Auth"),
+            Argument(KeyRingCheckApp.SignInAtHouseKey, atHouse.ToString()),
+        ]);
+    }
+
     [TestCase]
     [TestCase("CREATE TABLE llm_provider_setting (id int)", "INSERT INTO llm_provider_setting VALUES (1)")]
     [TestCase(ProviderTable, "INSERT INTO llm_provider_setting VALUES (NULL), ('')")]

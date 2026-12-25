@@ -1739,7 +1739,8 @@ public static void Configure(WebApplicationBuilder builder, KcKeyRingCheckSetup 
 A changed purpose or application name leaves every key readable and still opens nothing that is stored. So the check also opens the
 secrets of the areas whose `SecretPurpose` stands in `check.Common` (AI provider keys, authenticator, tokens of connected apps, app
 links): one that opens is enough per purpose, so a secret lost earlier does not stop an update, none stored is fine, and a table or
-column an older database does not have yet holds nothing. An area whose settings are not applied here is not looked at. After a lost key
+column an older database does not have yet holds nothing. Ended app links do not count, nor does an own authenticator while
+`Auth.SignInAtHouse` is on, so set that as for a start. An area whose settings are not applied here is not looked at. After a lost key
 ring the answer stays `no` while a purpose has only secrets of the old keys; enter them again or remove them.
 
 A setup that throws counts as `no`, so read the connection string without a check that throws. An app lists `key-ring-check` in

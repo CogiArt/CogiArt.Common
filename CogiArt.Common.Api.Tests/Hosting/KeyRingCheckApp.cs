@@ -23,6 +23,8 @@ internal static class KeyRingCheckApp
     internal const string OwnProblemKey = "App:OwnProblem";
     internal const string BrokenSetupKey = "App:BrokenSetup";
     internal const string LlmPurposeKey = "App:LlmPurpose";
+    internal const string AuthPurposeKey = "App:AuthPurpose";
+    internal const string SignInAtHouseKey = "App:SignInAtHouse";
     internal const string AppLinkPurposeKey = "App:AppLinkPurpose";
     internal const string ApplicationName = "KeyRingCheckApp";
 
@@ -35,6 +37,8 @@ internal static class KeyRingCheckApp
         check.Hosting.KeyRingPath = settings[KeyRingKey];
         check.ConnectionString = settings[DatabaseKey];
         check.Common.Llm.SecretPurpose = settings[LlmPurposeKey] ?? string.Empty;
+        check.Common.Auth.SecretPurpose = settings[AuthPurposeKey] ?? string.Empty;
+        check.Common.Auth.SignInAtHouse = settings.GetValue<bool>(SignInAtHouseKey);
         check.Common.AppLink.SecretPurpose = settings[AppLinkPurposeKey] ?? string.Empty;
         check.FindOwnProblems = _ => settings.GetValue<bool>(OwnProblemKey) ? ["a problem of the app"] : [];
         if (settings.GetValue<bool>(BrokenSetupKey))

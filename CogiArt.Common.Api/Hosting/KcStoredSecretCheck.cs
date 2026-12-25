@@ -2,6 +2,7 @@
 
 using System.Security.Cryptography;
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Llm;
@@ -10,13 +11,15 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using NpgsqlTypes;
 
 namespace CogiArt.Common.Api.Hosting;
 
 /// <summary>
 /// Whether this program opens the secrets the library's areas stored: a changed purpose or application name leaves every key of the ring
 /// readable and still opens none of them. Each purpose is looked at on its own and one secret that opens is enough, so one that was lost
-/// earlier does not stop a new release. The database may be one an older release left: a missing table or column holds nothing. Everything
+/// earlier does not stop a new release. An ended link and, while the house signs the owner in, an own authenticator are not used and do
+/// not count. The database may be one an older release left: a missing table or column holds nothing. Everything
 /// is read on a connection of its own that cannot write; no secret leaves this class.
 /// </summary>
 internal static class KcStoredSecretCheck
@@ -28,11 +31,11 @@ internal static class KcStoredSecretCheck
     internal static readonly IReadOnlyList<KcStoredSecretColumn> Columns =
     [
         new(LlmTables.ProviderSetting, "protected_api_key", options => options.Llm.SecretPurpose),
-        new(AuthTables.OwnerAccount, "protected_totp_secret", options => options.Auth.SecretPurpose),
+        new(AuthTables.OwnerAccount, "protected_totp_secret", options => options.Auth.SignInAtHouse ? string.Empty : options.Auth.SecretPurpose),
         new(McpClientTables.Connection, "token_protected", options => options.McpClient.SecretPurpose),
         new(AppLinkTables.Source, "protected_token", options => options.AppLink.SecretPurpose),
         new(AppLinkTables.Source, "protected_link_key", options => options.AppLink.SecretPurpose),
-        new(AppLinkTables.Client, "protected_link_key", options => options.AppLink.SecretPurpose),
+        new(AppLinkTables.Client, "protected_link_key", options => options.AppLink.SecretPurpose, nameof(AppLinkClientState.Revoked)),
     ];
 
     /// <param name="services">The app's services (Data Protection)</param>
@@ -108,7 +111,11 @@ internal static class KcStoredSecretCheck
         var secrets = new List<string>();
         try
         {
-            await using var command = new NpgsqlCommand($"SELECT {column.Name} FROM {column.Table} WHERE {column.Name} <> ''", connection);
+            // Through the row as JSON a missing column "state" reads as null, so its row counts instead of the whole table being passed over.
+            await using var command = new NpgsqlCommand(
+                $"SELECT {column.Name} FROM {column.Table} t WHERE {column.Name} <> '' AND ($1 IS NULL OR to_jsonb(t) ->> 'state' IS DISTINCT FROM $1)",
+                connection);
+            command.Parameters.Add(new NpgsqlParameter<string?> { TypedValue = column.EndedState, NpgsqlDbType = NpgsqlDbType.Text });
             await using var reader = await command.ExecuteReaderAsync();
             while (await reader.ReadAsync())
             {
