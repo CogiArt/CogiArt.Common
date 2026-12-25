@@ -12,9 +12,10 @@
  * and show the tools (kc-mcp-client-tools-panel) as icon buttons, and in the actions menu (kc-mcp-client-actions-menu) refresh the
  * tools, switch on or off, rename inline (the field takes the focus; Enter or the check saves, Escape or the cross cancels), replace
  * the token, change the address (with a new token) and delete after a question (KC_DIALOG_OPENER). "Add a connection" opens
- * kc-mcp-client-add-panel. A refusal is
+ * kc-mcp-client-add-panel; after a successful add the tools of that connection are opened so the owner chooses what may be done. A refusal is
  * shown above the list; after a refusal of the recovery restriction every write is disabled. The card provides the page service.
  * @param adding - True while the add panel is open
+ * @param justAddedId - The connection just added, whose tools panel asks the owner to choose; null otherwise
  * @param editingId - The connection whose name is being edited; null when none
  * @param editName - The text of the inline name field
  * @param credentials - The open credentials form (connection and mode); null when none
@@ -129,6 +130,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
+  protected readonly justAddedId = signal<string | null>(null);
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.renameChanged() });
@@ -223,9 +225,11 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.adding.set(true);
   }
 
-  protected onAdded(): void {
+  protected onAdded(connectionId: string | null): void {
     this.closeAdd();
     this.notifier.success?.(ADDED_KEY);
+    this.justAddedId.set(connectionId);
+    if (connectionId !== null) this.page.openTools(connectionId);
   }
 
   protected closeAdd(): void {
@@ -254,6 +258,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   }
 
   protected toggleTools(connection: McpClientConnection): void {
+    this.justAddedId.set(null);
     this.page.openTools(this.page.toolsFor() === connection.id ? null : connection.id);
   }
 

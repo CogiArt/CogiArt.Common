@@ -311,13 +311,13 @@ describe('SpeechSettingsCardComponent', () => {
 
   describe('the state of Klacks.Stt', () => {
     it.each([
-      [{ engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' }, 'Klacks.Stt answers.'],
+      [{ engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' }, 'The speech service answers.'],
       [{ engine: 'None', ready: false, reason: 'NotConfigured', chosenModel: 'Ready' }, 'Speech recognition is switched off.'],
       [
         { engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' },
         'Speech recognition on this computer is not running. Start TestApp with its start script, which starts it too.',
       ],
-      [{ engine: 'LocalStt', ready: false, reason: 'Refused', chosenModel: 'Ready' }, 'Klacks.Stt refused the request.'],
+      [{ engine: 'LocalStt', ready: false, reason: 'Refused', chosenModel: 'Ready' }, 'The speech service refused the request.'],
     ])('shows an icon and the text for the status %j', async (status, text) => {
       await create(LOCAL, status as SpeechStatus);
 

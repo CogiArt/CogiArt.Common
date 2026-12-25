@@ -84,6 +84,11 @@
   display: inline-flex;
 }
 
+.kc-bar-speech-message-below {
+  display: block;
+  padding: var(--spaceXs) var(--spaceLg) 0;
+}
+
 .kc-bar-speech-hint {
   display: none;
   position: absolute;

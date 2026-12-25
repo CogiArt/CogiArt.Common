@@ -141,7 +141,7 @@ describe('SpeechVoiceCardComponent', () => {
       ],
       [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Switch «Speech» on under speech recognition.', true],
       [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output on this computer is not running. Start TestApp with its start script, which starts it too.', true],
-      [{ ...READY, ready: false, reason: 'Refused' }, 'Klacks.Stt refused.', true],
+      [{ ...READY, ready: false, reason: 'Refused' }, 'The speech service refused.', true],
     ])('shows %j as "%s" and the sample icon is off: %s', async (voice, text, off) => {
       await create(STORED, voice);
 

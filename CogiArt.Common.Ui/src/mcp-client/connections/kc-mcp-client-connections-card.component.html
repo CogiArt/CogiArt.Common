@@ -46,7 +46,7 @@
         </p>
       </div>
       @if (adding()) {
-        <kc-mcp-client-add-panel (added)="onAdded()" (closed)="closeAdd()" />
+        <kc-mcp-client-add-panel (added)="onAdded($event)" (closed)="closeAdd()" />
       } @else {
         <button
           type="button"
@@ -279,7 +279,7 @@
               }
 
               @if (page.toolsFor() === connection.id) {
-                <kc-mcp-client-tools-panel [connection]="connection" />
+                <kc-mcp-client-tools-panel [connection]="connection" [justAdded]="justAddedId() === connection.id" />
               }
             </li>
           }

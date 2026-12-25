@@ -298,14 +298,14 @@ describe('SpeechMicrophoneTestCardComponent', () => {
 
       await click('kc-microphone-test-check-run');
       http.expectOne(STATUS_URL).flush(READY);
-      await until(() => expect(textOf(el('kc-microphone-test-check-speech'))).toContain('Klacks.Stt answers.'));
+      await until(() => expect(textOf(el('kc-microphone-test-check-speech'))).toContain('The speech service answers.'));
       await settleTile();
 
       expect(Array.from(host.querySelectorAll('#kc-microphone-test-checks li')).map((line) => [line.getAttribute('data-state'), textOf(line)])).toEqual([
         ['ok', 'Secure connection The page runs on https or on localhost.'],
         ['ok', 'Microphone access in the browser The browser offers access to the microphone.'],
         ['ok', 'Microphone The microphone was released.'],
-        ['ok', 'Speech recognition Klacks.Stt answers.'],
+        ['ok', 'Speech recognition The speech service answers.'],
       ]);
       const icons = Array.from(host.querySelectorAll('#kc-microphone-test-checks li fa-icon svg')).map((icon) => icon.getAttribute('data-icon'));
       expect(new Set(icons)).toEqual(new Set(['circle-check']));
@@ -355,7 +355,7 @@ describe('SpeechMicrophoneTestCardComponent', () => {
     it.each([
       [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is switched off (card «Speech recognition»)'],
       [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Speech recognition on this computer is not running. Start TestApp with its start script, which starts it too.'],
-      [{ engine: 'LocalStt', ready: false, reason: 'Refused' }, 'Klacks.Stt refused the request.'],
+      [{ engine: 'LocalStt', ready: false, reason: 'Refused' }, 'The speech service refused the request.'],
     ])('names the speech line for the status %j', async (status, text) => {
       await create(READY);
 
@@ -487,9 +487,9 @@ describe('SpeechMicrophoneTestCardComponent', () => {
     it.each([
       [409, { kind: 'NotConfigured' }, 'Speech recognition is switched off. Switch it on in the settings, section «Speech».'],
       [429, { kind: 'Busy' }, 'Speech recognition is busy right now. Try again in a moment.'],
-      [502, { kind: 'Unreachable' }, 'Klacks.Stt did not answer in time, or not at all.'],
-      [502, { kind: 'Refused' }, 'Klacks.Stt refused or did not carry out the request (for example a model that is not installed).'],
-      [502, { kind: 'BadAnswer' }, 'Klacks.Stt gave an unreadable answer.'],
+      [502, { kind: 'Unreachable' }, 'Speech recognition is not running right now.'],
+      [502, { kind: 'Refused' }, 'The speech service refused or did not carry out the request (for example a model that is not installed).'],
+      [502, { kind: 'BadAnswer' }, 'The speech service gave an unreadable answer.'],
       [413, null, 'The recording is too large.'],
       [415, null, 'The recording was not accepted.'],
       [400, null, 'The recording was not accepted.'],

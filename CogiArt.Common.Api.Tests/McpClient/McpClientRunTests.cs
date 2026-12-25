@@ -115,7 +115,8 @@ public class McpClientRunTests
 
         waiting.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
         waiting.Pending!.Arguments["text"]!.GetValue<string>().ShouldBe("draft");
-        _peer.Requests.ShouldBe(before);
+        _peer.Requests.ShouldBeGreaterThan(before);
+        _peer.CallArguments.ShouldBeEmpty();
         waiting.Pending.Arguments["text"] = "changed by the app";
 
         var found = Service.FindRun(run.Id)!;
@@ -124,6 +125,21 @@ public class McpClientRunTests
         (await found.ConfirmAsync(waiting.Pending.Id, CancellationToken.None)).Outcome.ShouldBe(McpClientCallOutcome.PendingNotFound);
         (await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None)).Outcome
             .ShouldBe(McpClientCallOutcome.RepeatedWriteRefused);
+    }
+
+    [Test]
+    public async Task A_call_to_an_app_that_does_not_answer_is_not_put_to_the_owner()
+    {
+        var run = Service.BeginRun(false);
+        await _peer.DisposeAsync();
+
+        var result = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Unreachable);
+        result.Pending.ShouldBeNull();
+        var audit = await LastAuditAsync();
+        audit.Outcome.ShouldBe((short)McpClientCallOutcome.Unreachable);
+        _peer = await McpPeerHost.StartAsync(Token);
     }
 
     [Test]

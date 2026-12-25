@@ -345,6 +345,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       post.flush({ ...CONNECTION, id: 'new' }, { status: 201, statusText: 'Created' });
       await settle(fixture);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(`${CONNECTIONS_URL}/new/tools`).flush([]);
       await settle(fixture);
 
       expect(field('kc-mcp-client-add-panel')).toBeNull();
@@ -366,6 +367,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       post.flush({ ...CONNECTION, id: 'new' }, { status: 201, statusText: 'Created' });
       await settle(fixture);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(`${CONNECTIONS_URL}/new/tools`).flush([]);
     });
 
     it('lets the owner change the suggested key and shows the refused fields of a 400', async () => {
@@ -1061,9 +1063,61 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await click(field('kc-mcp-client-add-submit'));
       http.expectOne((request) => request.method === 'POST').flush(CONNECTION);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(TOOLS_URL).flush([]);
       await settle(fixture);
 
       expect(document.activeElement).toBe(field('kc-mcp-client-add'));
+    });
+  });
+
+  describe('choosing after connecting', () => {
+    const listed: McpClientTool = { ...TOOL, id: 't-listed', name: 'list_drafts', onReadingList: true, seenFingerprint: 'fp-listed' };
+    const second: McpClientTool = { ...listed, id: 't-second', name: 'get_draft', seenFingerprint: 'fp-second' };
+    const hintOnly: McpClientTool = { ...TOOL, id: 't-hint', name: 'read_other', onReadingList: false };
+
+    const connect = async (tools: readonly McpClientTool[]): Promise<void> => {
+      await create([]);
+      await click(field('kc-mcp-client-add'));
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-name'), CONNECTION.name);
+      typeInto(field<HTMLInputElement>('kc-mcp-client-add-address'), CONNECTION.baseUrl);
+      field<HTMLInputElement>('kc-mcp-client-add-token').value = SECRET;
+      await click(field('kc-mcp-client-add-submit'));
+      http.expectOne((request) => request.method === 'POST').flush(CONNECTION);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(TOOLS_URL).flush(tools);
+      await settle(fixture);
+    };
+
+    const button = (): HTMLButtonElement | null => host.querySelector('.tool-allow-reading');
+
+    it('opens the tools of the new connection and asks what may be done', async () => {
+      await connect([listed]);
+
+      expect(textOf(host.querySelector('.tools-title')!)).toContain('Choose what');
+      expect(button()).not.toBeNull();
+    });
+
+    it('allows only the listed reading tools, one call each', async () => {
+      await connect([listed, hintOnly, second, WRITE_TOOL]);
+
+      await click(button()!);
+      for (const tool of [listed, second]) {
+        const request = http.expectOne(`/api/mcp-client/tools/${tool.id}/policy`);
+        expect(request.request.body).toEqual({ policy: 'Allowed', fingerprint: tool.seenFingerprint });
+        request.flush(null);
+        http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+        http.expectOne(TOOLS_URL).flush([listed, hintOnly, second, WRITE_TOOL]);
+        await settle(fixture);
+      }
+
+      http.expectNone((request) => request.url.endsWith('/policy'));
+      expect(notifier.success).toHaveBeenLastCalledWith('common.saved');
+    });
+
+    it('offers no button for an app whose tools are not on a list', async () => {
+      await connect([hintOnly]);
+
+      expect(button()).toBeNull();
     });
   });
 

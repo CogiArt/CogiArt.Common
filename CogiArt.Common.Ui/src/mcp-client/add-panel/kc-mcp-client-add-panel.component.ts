@@ -46,7 +46,7 @@ const [CONNECTION_HINT_KEY] = MCP_CLIENT_OPTIONAL_APP_KEYS;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcMcpClientAddPanelComponent {
-  readonly added = output<void>();
+  readonly added = output<string | null>();
   readonly closed = output<void>();
 
   protected readonly page = inject(McpClientPageService);
@@ -116,7 +116,7 @@ export class KcMcpClientAddPanelComponent {
           this.result.set(null);
           this.kept.keep(() => this.send(name, write), { key: 'auth.step-up.after.connection-add', params: { name } });
         }
-        if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.added.emit();
+        if (result.errorKey === null && Object.keys(result.fieldErrorKeys).length === 0) this.added.emit(result.connectionId ?? null);
       });
   }
 
