@@ -141,12 +141,12 @@
     <div class="kc-frame-nav-foot">
       @if (showProfile() && inHouse()) {
         <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.PROFILE.id" [attr.aria-label]="'frame.profile' | translate" [ngbTooltip]="'frame.profile' | translate" container="body" placement="end bottom" (click)="openHouse('profile')">
-          @if (picture(); as url) {
-            <img class="kc-frame-nav-picture" [src]="url" alt="" (error)="failedPicture.set(url)" />
-          } @else {
-            <kc-icon-user />
-          }
+          <ng-container [ngTemplateOutlet]="ownPicture" />
         </button>
+      } @else if (showProfile() && houseHref('profile'); as address) {
+        <a class="kc-frame-nav-link" [class.kc-frame-nav-active]="atProfile()" [attr.aria-current]="atProfile() ? 'page' : null" [id]="'kc-frame-nav-' + fixed.PROFILE.id" [href]="address" [attr.aria-label]="'frame.profile' | translate" [ngbTooltip]="'frame.profile' | translate" container="body" placement="end bottom" (click)="switcher.open($event, address)">
+          <ng-container [ngTemplateOutlet]="ownPicture" />
+        </a>
       } @else if (showProfile()) {
         <a
           class="kc-frame-nav-link"
@@ -159,17 +159,17 @@
           container="body"
           placement="end bottom"
         >
-          @if (picture(); as url) {
-            <img class="kc-frame-nav-picture" [src]="url" alt="" (error)="failedPicture.set(url)" />
-          } @else {
-            <kc-icon-user />
-          }
+          <ng-container [ngTemplateOutlet]="ownPicture" />
         </a>
       }
       @if (inHouse()) {
         <button type="button" class="kc-frame-nav-link" [class.kc-frame-nav-active]="atSettings()" [attr.aria-current]="atSettings() ? 'page' : null" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" [attr.aria-label]="'frame.settings' | translate" [ngbTooltip]="'frame.settings' | translate" container="body" placement="end bottom" (click)="openHouse('settings')">
           <kc-icon-setting />
         </button>
+      } @else if (houseHref('settings'); as address) {
+        <a class="kc-frame-nav-link" [class.kc-frame-nav-active]="inSettings()" [attr.aria-current]="inSettings() ? 'page' : null" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" [href]="address" [attr.aria-label]="'frame.settings' | translate" [ngbTooltip]="'frame.settings' | translate" container="body" placement="end bottom" (click)="switcher.open($event, address)">
+          <kc-icon-setting />
+        </a>
       } @else {
       <a
         class="kc-frame-nav-link"
@@ -192,9 +192,6 @@
     @if (restriction.restricted()) {
       <p class="kc-frame-restricted alert alert-warning" role="status">{{ restrictedKey() | translate }}</p>
     }
-    @if (outline(); as points) {
-      <kc-settings-outline [common]="points.common" [appName]="points.appName" [sections]="points.sections" (commonSelected)="selectCommon($event)" (sectionSelected)="selectSection($event)" />
-    }
     <ng-content />
   </main>
 
@@ -211,3 +208,11 @@
     }
   </footer>
 </div>
+
+<ng-template #ownPicture>
+  @if (picture(); as url) {
+    <img class="kc-frame-nav-picture" [src]="url" alt="" (error)="failedPicture.set(url)" />
+  } @else {
+    <kc-icon-user />
+  }
+</ng-template>

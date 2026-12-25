@@ -9,11 +9,11 @@
  * supplies every name, label, page, option and count.
  * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
  * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol and its settings
- * sections, opens them when the shell asks, and leads its settings and profile to the house. In the app, the pages of its own
- * sections have an outline with two groups, the points of all apps and the app's sections; the house shows no outline, its pages
+ * sections, opens them when the shell asks, and leads its settings and profile to the house, whose pages
  * list the sections of the app in front themselves. A section on the app's profile path is reported with the user symbol.
  * In a plain browser with a full session of the shared sign-in the head shows the other apps next to the logo (app-switcher); the frame
- * asks the app's server for them itself, the app passes in nothing for it.
+ * asks the app's server for them itself, the app passes in nothing for it. The gear and the picture of an app that says sharedInHouse
+ * lead to the house there too, once the server named it; until then, and without it, to the app's own pages.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon. None (the house) keeps the frame neutral
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon
@@ -103,7 +103,6 @@ import { KcIconSignOutComponent } from './icons/kc-icon-sign-out.component';
 import { KcIconUserComponent } from './icons/kc-icon-user.component';
 import { KcHouseNavService } from './house/kc-house-nav.service';
 import { KC_NAV_GENERAL_SYMBOL, KC_NAV_SYMBOLS } from './house/kc-nav-symbols.constants';
-import { KcSettingsOutlineComponent } from './house/kc-settings-outline.component';
 import { KcFrameBackLink } from './kc-frame-back-link.interface';
 import { KcFrameSettingsSection } from './kc-frame-settings-section.interface';
 import { KcFrameFilterOption } from './kc-frame-filter-option.interface';
@@ -140,7 +139,6 @@ const PROFILE_SECTION_SYMBOL = 'user';
     KcIconSettingComponent,
     KcIconSignOutComponent,
     KcIconUserComponent,
-    KcSettingsOutlineComponent,
   ],
   templateUrl: './kc-app-frame.component.html',
   styleUrl: './kc-app-frame.component.scss',
@@ -206,25 +204,15 @@ export class KcAppFrameComponent {
   protected readonly inHouse = computed(() => this.house && this.sharedInHouse());
   private readonly path = computed(() => this.url().split(QUERY_OR_FRAGMENT)[0]);
   protected readonly plainHead = computed(
-    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.outline() !== null,
+    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.atSettings(),
   );
   protected readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
   private readonly document = inject(DOCUMENT);
   protected readonly switcher = inject(KcAppSwitcherService);
   protected readonly inSettings = computed(() => this.path() === this.settingsPath() || this.path().startsWith(this.settingsPath() + ROOT_PATH));
-  /** The app's sections under the points of all apps; null where the frame shows no outline, as always in the house. */
-  protected readonly outline = computed(() => {
-    if (!this.house || this.plain() || !this.inHouse()) return null;
-    const url = this.url();
-    const [page, fragment] = [this.path(), url.split('#')[1]];
-    const sections = this.settingsSections().map((section) => ({
-      id: section.id,
-      label: section.label,
-      active: section.path === page && (section.fragment === undefined || section.fragment === fragment),
-    }));
-    if (!this.settingsSections().some((section) => section.path === page)) return null;
-    return { common: this.commonEntries(), appName: this.appName, sections };
-  });
+  /** With a house: a page of the app that holds settings of its own. The gear is the current point there. */
+  protected readonly atSettings = computed(() => this.inHouse() && !this.plain() && this.settingsSections().some((section) => section.path === this.path()));
+  protected readonly atProfile = computed(() => this.path() === this.profilePath());
   private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
   private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
 
@@ -257,14 +245,6 @@ export class KcAppFrameComponent {
     return Object.hasOwn(KC_NAV_SYMBOLS, name) ? KC_NAV_SYMBOLS[name] : KC_NAV_GENERAL_SYMBOL;
   }
 
-  protected selectCommon(id: string): void {
-    this.houseNav.openHouse(id === KC_FRAME_FIXED_PAGE.PROFILE.id ? 'profile' : 'settings');
-  }
-
-  protected selectSection(id: string): void {
-    this.openSection(id);
-  }
-
   private openSection(id: string): boolean {
     const section = this.settingsSections().find((entry) => entry.id === id);
     if (section === undefined) return false;
@@ -275,15 +255,11 @@ export class KcAppFrameComponent {
     return true;
   }
 
-  private commonEntries() {
-    return [
-      { id: KC_FRAME_FIXED_PAGE.SETTINGS.id, label: 'frame.settings', active: false },
-      { id: KC_FRAME_FIXED_PAGE.PROFILE.id, label: 'frame.profile', active: false },
-    ];
+  /** In a plain browser: the page of the house, for an app whose shared pages are there; null keeps the app's own page. */
+  protected houseHref(page: 'settings' | 'profile'): string | null {
+    const origin = this.sharedInHouse() && !this.plain() ? this.switcher.houseOrigin() : null;
+    return origin === null ? null : `${origin}/${page}`;
   }
-
-  /** In the app the settings page is this outline, so the gear is the current point while it shows. */
-  protected readonly atSettings = computed(() => this.outline() !== null);
 
   protected openHouse(page: 'settings' | 'profile'): void {
     this.houseNav.openHouse(page);

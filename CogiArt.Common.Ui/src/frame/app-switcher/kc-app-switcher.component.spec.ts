@@ -284,6 +284,78 @@ describe('the switcher in the app frame', () => {
     expect(prevented).toBe(false);
     expect(shell.navigations).toEqual([]);
   });
+
+  describe('gear and picture of an app whose shared pages are in the house', () => {
+    const foot = (id: string): HTMLAnchorElement => host.querySelector<HTMLAnchorElement>(`#kc-frame-nav-${id}`)!;
+    const hrefs = (): (string | null)[] => ['profile', 'settings'].map((id) => foot(id).getAttribute('href'));
+    const OWN = ['/profile', '/settings'];
+    const share = async (sharedInHouse = true): Promise<void> => {
+      fixture.componentRef.setInput('sharedInHouse', sharedInHouse);
+      await settle();
+    };
+
+    it('lead to the house, also with one app only, and ask about unsaved input first', async () => {
+      await setup();
+      await share();
+      expect(hrefs()).toEqual(OWN);
+      await answer([HOUSE]);
+
+      expect(hrefs()).toEqual(['https://house.example.com/profile', 'https://house.example.com/settings']);
+      unsaved = true;
+      foot('settings').click();
+      await press('.cancel-btn');
+      expect(shell.navigations).toEqual([]);
+      unsaved = false;
+      foot('settings').click();
+      await settle();
+      foot('profile').click();
+      await settle();
+      expect(shell.navigations).toEqual(['https://house.example.com/settings', 'https://house.example.com/profile']);
+    });
+
+    it('mark the own page the browser shows', async () => {
+      await setup();
+      await share();
+      await answer([HOUSE]);
+      await TestBed.inject(Router).navigateByUrl('/settings#speech');
+      await settle();
+
+      expect(['profile', 'settings'].map((id) => foot(id).getAttribute('aria-current'))).toEqual([null, 'page']);
+    });
+
+    it.each([
+      ['no house is named', true, [LISTENER]],
+      ['the house is on http of another computer', true, [LISTENER, { ...HOUSE, origin: 'http://house.example.com' }]],
+      ['the app keeps its own pages', false, [LISTENER, HOUSE]],
+    ])('stay at the own pages when %s', async (_name, shared, apps) => {
+      await setup();
+      await share(shared);
+      await answer(apps);
+
+      expect(hrefs()).toEqual(OWN);
+    });
+
+    it('go back to the own pages when the session becomes restricted', async () => {
+      await setup();
+      await share();
+      await answer([HOUSE]);
+      TestBed.inject(KcSessionRestrictionService).set(true);
+      await settle();
+
+      expect(hrefs()).toEqual(OWN);
+    });
+
+    it.each([
+      ['an own sign-in', { kind: KcSessionKindValue.OWN }],
+      ['an emergency link', { kind: KcSessionKindValue.EMERGENCY_LINK, restricted: true }],
+    ])('stay at the own pages in a session of %s', async (_name, session) => {
+      await setup(session);
+      await share();
+
+      http.expectNone(ROUTE);
+      expect(hrefs()).toEqual(OWN);
+    });
+  });
 });
 
 describe('parseKcAppEntries', () => {

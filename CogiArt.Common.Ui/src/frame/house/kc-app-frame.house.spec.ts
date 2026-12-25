@@ -178,7 +178,6 @@ describe('the frame with a house', () => {
       { id: 'dictation', path: '/settings', fragment: 'dictation', label: 'Dictation' },
       { id: 'style', path: '/settings', fragment: 'style', label: 'Style', symbol: 'notes' },
     ];
-    const entry = (id: string): HTMLButtonElement | null => host.querySelector(`#kc-outline-${id}`);
 
     it('reports the sections of the app as data beside its pages', async () => {
       await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
@@ -194,25 +193,18 @@ describe('the frame with a house', () => {
       ]);
     });
 
-    it('opens the section the shell names, under the same outline', async () => {
+    it('opens the section the shell names, with nothing of the house above the page', async () => {
       await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
       await go('/letters');
-      expect(host.querySelector('kc-settings-outline')).toBeNull();
 
       shell.post({ kc: 2, type: 'nav-open', id: 'style' });
       await settle();
 
       expect(TestBed.inject(Router).url).toBe('/settings#style');
-      expect(entry('app-style')?.getAttribute('aria-current')).toBe('page');
-      expect(entry('app-dictation')?.getAttribute('aria-current')).toBeNull();
-      entry('common-profile')?.click();
-      expect(shell.navigations).toContain('/__shell/open?role=home&page=profile&top=0');
-      entry('app-dictation')?.click();
-      await settle();
-      expect(TestBed.inject(Router).url).toBe('/settings#dictation');
+      expect(host.querySelector('main')?.childElementCount).toBe(0);
     });
 
-    it('scrolls to the section again on a second click', async () => {
+    it('scrolls to the section again when the shell names it twice', async () => {
       await setup(withHouse(), { sharedInHouse: true, settingsSections: SECTIONS });
       await go('/settings');
       const block = document.createElement('div');
@@ -220,10 +212,10 @@ describe('the frame with a house', () => {
       block.scrollIntoView = vi.fn();
       document.body.append(block);
 
-      entry('app-style')?.click();
+      shell.post({ kc: 2, type: 'nav-open', id: 'style' });
       await settle();
       expect(block.scrollIntoView).not.toHaveBeenCalled();
-      entry('app-style')?.click();
+      shell.post({ kc: 2, type: 'nav-open', id: 'style' });
       await settle();
 
       expect(block.scrollIntoView).toHaveBeenCalledTimes(1);
@@ -235,16 +227,8 @@ describe('the frame with a house', () => {
       expect(head()).toBe(true);
       await go('/letters');
 
-      expect(entry('app-style')).not.toBeNull();
       expect(head()).toBe(false);
       expect(foot('settings').getAttribute('aria-current')).toBe('page');
-    });
-
-    it('is as before without a house', async () => {
-      await setup(fakeShell(), { sharedInHouse: true, settingsSections: SECTIONS });
-      await go('/settings');
-
-      expect(host.querySelector('kc-settings-outline')).toBeNull();
     });
 
     it('names a section on the profile path with the user symbol, so the house can list it on its profile', async () => {
@@ -260,7 +244,7 @@ describe('the frame with a house', () => {
       ]);
     });
 
-    it('shows no outline in the house: its pages list the sections of the front app themselves', async () => {
+    it('leaves it to the pages of the house to list the sections of the front app', async () => {
       await setup(withHouse(), { plain: true, pages: [] });
       await go('/settings');
       shell.post({
@@ -278,9 +262,7 @@ describe('the frame with a house', () => {
       const front = TestBed.inject(KcHouseNavService).front();
       expect(front?.items.map((item) => item.id)).toEqual(['letters']);
       expect(front?.sections.map((item) => item.id)).toEqual(['dictation']);
-      expect(host.querySelector('kc-settings-outline')).toBeNull();
-      await go('/profile');
-      expect(host.querySelector('kc-settings-outline')).toBeNull();
+      expect(host.querySelector('main')?.childElementCount).toBe(0);
     });
   });
 });

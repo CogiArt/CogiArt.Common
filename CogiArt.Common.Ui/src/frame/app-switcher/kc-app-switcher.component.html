@@ -8,7 +8,7 @@
             <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
           </span>
         } @else {
-          <a class="kc-app-switcher-sign" [href]="item.href" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom" (click)="open($event, item.href)">
+          <a class="kc-app-switcher-sign" [href]="item.href" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom" (click)="switcher.open($event, item.href)">
             <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
           </a>
         }

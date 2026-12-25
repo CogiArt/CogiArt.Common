@@ -12,6 +12,15 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   when the app names it. The small figure cards are also higher on wide screens (room for a ring gauge).
 - A card heading (`headingQuery`) and a list row (`query`) can lead to an address with query parameters.
 
+## Unreleased (settings and profile only in the house)
+
+- **The row with "For all apps" and the sections of the app above an app's own pages is gone** (`kc-settings-outline`, inside the client). The
+  way to the shared pages is the gear and the picture; the sections of the app are in the list of the house.
+- **In a plain browser the gear and the picture lead to the house as well**, for an app that sets `sharedInHouse`, once its server named the
+  house (`GET api/app-link/sign-in/apps`) and the session is a full one of the shared sign-in. Otherwise they lead to the app's own pages.
+  The question about unsaved input comes first. A house that is out of reach is noticed only when the page is loaded again, up to a
+  minute later. **The house needs a way to the own settings of every app** (`<origin>/settings`), or they can only be reached by their address.
+
 ## Unreleased (after R3)
 
 - **New entry `@cogiart/common/markdown`: every app shows an assistant answer the same way.** `<kc-markdown [text]="answer" />` shows
