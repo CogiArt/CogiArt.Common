@@ -3,31 +3,45 @@
 }
 
 .notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
   overflow-wrap: anywhere;
-}
-
-.title {
-  margin: 0 0 var(--spaceSm);
-  font-size: var(--fontSizeBase);
 }
 
 .list {
   display: grid;
-  gap: var(--spaceMd);
-  margin: 0 0 var(--spaceMd);
+  flex: 1 1 20rem;
+  gap: var(--spaceSm);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .notice {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceMd);
 }
 
-.when {
-  font-size: var(--fontSizeLabel);
+.text {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceSm);
+}
+
+.actions:empty {
+  display: none;
 }
 
 .further {
-  margin: 0 0 var(--spaceMd);
+  flex-basis: 100%;
+  margin: 0;
 }

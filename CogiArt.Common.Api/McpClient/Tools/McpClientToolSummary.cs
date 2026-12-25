@@ -13,7 +13,8 @@ namespace CogiArt.Common.Api.McpClient.Tools;
 /// characters were taken out of title or description. <c>OnReadingList</c> says that the program's own list of reading tools of this known
 /// app (<see cref="KcMcpClientAppPartner.AllowedTools"/>) names the tool. The app is known when the server gives the partner's name and the
 /// connection was made by pairing under the partner's key or leads to this computer; what the server says about the tool never puts it on
-/// that list.
+/// that list. <c>KnownApp</c> says by the same rule that the tool belongs to a known app, on the list or not: only then may the UI show
+/// its own name for the tool.
 /// </summary>
 public sealed record McpClientToolSummary(
     Guid Id, string Name, string? Title, string Description, JsonElement InputSchema, McpClientToolHints Hints, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolState>))] McpClientToolState State,
@@ -21,4 +22,4 @@ public sealed record McpClientToolSummary(
     [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolPolicy>))] McpClientToolPolicy SuggestedPolicy, bool MayBeAllowed,
     string SeenFingerprint, McpClientAcceptedTool? Accepted, [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientToolUnusableReason>))] McpClientToolUnusableReason? UnusableReason, DateTime FirstSeenUtc,
     DateTime LastSeenUtc, DateTime? AcceptedUtc, DateTime? GoneUtc, [property: JsonIgnore] bool HadHiddenCharacters = false,
-    bool OnReadingList = false);
+    bool OnReadingList = false, bool KnownApp = false);

@@ -23,7 +23,8 @@
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
  * answering or refusing, no local speech service), the answer stays text and the failure text is a quiet hint naming the reason,
- * once per session (the life of the app), never on every question; a state that could not be read gives no hint. setMuted switches the stored spoken
+ * once per session (the life of the app), never on every question and gone with the next one, and only to a person who works with
+ * speech in this session: used the microphone, switched spoken replies on themselves (SpeechUseService) or had a voice that was ready; a state that could not be read gives no hint. setMuted switches the stored spoken
  * replies (the same switch as the voice card; it belongs to this device, also while the other settings come from a linked app), stops the voice at once when it
  * mutes, then asks the voice state again and tells the speech cards (SpeechSettingsRevisionService); it returns whether it worked,
  * the i18n key of the refusal, or that the session ended. refreshQuietly asks the voice state again without the loading state and keeps
@@ -61,6 +62,7 @@ import {
   UiLanguage,
   WriteResult,
 } from '../../core';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { LanguageService } from '../../language';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -88,6 +90,7 @@ export class SpeechOutputController {
   private readonly handledByApp = injectErrorHandledByApp();
   private readonly document = inject(DOCUMENT);
   private readonly shellHost = inject(KcShellHostService);
+  private readonly speechUse = inject(SpeechUseService);
 
   private readonly statusValue = signal<VoiceStatus | null>(null);
   private readonly failure = signal<string | null>(null);
@@ -150,6 +153,7 @@ export class SpeechOutputController {
     this.statusRequest = this.api.voiceStatus().subscribe({
       next: (status) => {
         this.statusValue.set(status);
+        this.noteStatus(status);
         this.refreshingValue.set(false);
       },
       error: () => {
@@ -162,7 +166,10 @@ export class SpeechOutputController {
   refreshQuietly(): void {
     this.statusRequest?.unsubscribe();
     this.statusRequest = this.api.voiceStatus(true).subscribe({
-      next: (status) => this.statusValue.set(status),
+      next: (status) => {
+        this.statusValue.set(status);
+        this.noteStatus(status);
+      },
       error: () => undefined,
     });
   }
@@ -222,7 +229,7 @@ export class SpeechOutputController {
       this.refresh();
       return;
     }
-    this.giveUnavailableHintOnce(status.reason);
+    if (this.speechUse.used) this.giveUnavailableHintOnce(status.reason);
   }
 
   answer(event: SpeechAnswerEvent): void {
@@ -249,6 +256,7 @@ export class SpeechOutputController {
     if (muted) this.stop();
     return this.api.setSpokenReplies(!muted).pipe(
       tap(() => {
+        if (!muted) this.speechUse.note();
         this.refresh();
         this.revision.changed();
       }),
@@ -278,6 +286,10 @@ export class SpeechOutputController {
     this.reading.set(null);
     this.readOptions = null;
     this.queue.stop();
+  }
+
+  private noteStatus(status: VoiceStatus): void {
+    if (status.ready) this.speechUse.note();
   }
 
   private giveUnavailableHintOnce(reason: string | null): void {

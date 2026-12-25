@@ -5,6 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject, throwError } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { KC_ERROR_HANDLED_BY_APP, KC_SPOKEN_TOKEN_PREFIXES, KcShellBridgeService, KcShellHostService, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -184,7 +185,8 @@ describe('SpeechOutputController', () => {
       ['VoiceNotInstalled', 'speech.voice-error.voice-not-installed'],
       ['NoLocalService', 'speech.voice-error.no-local-service'],
       ['Unreachable', 'speech.voice-error.unreachable'],
-    ])('gives the quiet hint for %s once per session, not on every question', async (reason, key) => {
+    ])('gives the quiet hint for %s once per session, and it goes away with the next question', async (reason, key) => {
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason });
       speech.prepare();
       await say(SENTENCE_ONE + 'Rest');
@@ -200,6 +202,39 @@ describe('SpeechOutputController', () => {
       expect(synthesize).not.toHaveBeenCalled();
     });
 
+    it('stays silent when the person has neither used the microphone nor the switch and the voice was never ready', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBeNull();
+    });
+
+    it('gives the hint after the microphone was used, which an earlier silent question did not use up', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+      TestBed.inject(SpeechUseService).note();
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
+    });
+
+    it('gives the hint to a person who switched spoken replies on themselves', () => {
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.setMuted(false).subscribe();
+      updateAnswer.next();
+      statusAnswer.next({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
+    });
+
+    it('gives the hint when the voice was ready once in this session', () => {
+      enable(READY);
+      enable({ ...READY, ready: false, reason: 'Unreachable' });
+      speech.prepare();
+
+      expect(speech.failureKey()).toBe('speech.voice-error.unreachable');
+    });
     it('gives no hint when speech itself is switched off, where spoken replies may still be on by default', () => {
       enable({ ...READY, ready: false, reason: 'NotConfigured' });
       speech.prepare();
@@ -208,6 +243,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('gives the quiet hint only once even when the reason changes in the same session', () => {
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason: 'Unreachable' });
       speech.prepare();
       enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
@@ -228,6 +264,7 @@ describe('SpeechOutputController', () => {
     });
 
     it('still gives the quiet hint once after the calm install hint was shown', () => {
+      TestBed.inject(SpeechUseService).note();
       enable({ ...READY, ready: false, reason: 'ModelsInstalling' });
       speech.prepare();
       expect(speech.failureKey()).toBe('speech.models.installing');

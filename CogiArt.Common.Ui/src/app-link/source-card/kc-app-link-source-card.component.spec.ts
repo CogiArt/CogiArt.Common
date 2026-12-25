@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component, Provider } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Provider, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -21,6 +21,7 @@ import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.to
 import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
 import { KcUnsavedInputService } from '../../core';
+import { SessionStateService } from '../../auth/shared/session-state.service';
 
 const SOURCE_URL = '/api/app-link/source';
 const PREVIEW_URL = SOURCE_URL + '/preview';
@@ -111,6 +112,18 @@ describe('KcAppLinkSourceCardComponent', () => {
     });
   });
 
+  it.each([
+    [true, 'Shared sign-in and settings'],
+    [false, 'Settings from another app'],
+    [undefined, 'Settings from another app'],
+  ])('with signInAtHouse %s is titled %s, also where the AI page names it', async (signInAtHouse, title) => {
+    await create(ACTIVE, [{ provide: SessionStateService, useValue: { state: signal({ signInAtHouse }) } }]);
+    http.expectOne({ method: 'POST', url: REFRESH_URL }).flush(ACTIVE);
+    await settle(fixture);
+
+    expect(textOf(byId('kc-app-link-source-title'))).toBe(title);
+    expect(textOf(host)).not.toContain('app-link.source.title');
+  });
   it('keeps the step-up form when confirming an address needs a fresh sign-in, and confirms on the next click', async () => {
     await create({ ...NONE, resting: [{ providerId: 'openai', name: 'OpenAI', host: 'https://moved.example.com' }] });
     await click(byId('kc-app-link-confirm-openai'));

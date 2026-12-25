@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { TalkKey } from '../shared/speech-input.constants';
 import { KC_ERROR_HANDLED_BY_APP, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, PreferenceStorageService, UiLanguage } from '../../core';
@@ -1214,6 +1215,15 @@ describe('SpeechInputController', () => {
     expect(bare.phase()).toBe('recording');
     expect(hooks.beforeRecording).toHaveBeenCalledTimes(1);
   });
+  it('tells the voice of the app that the person works with speech once the microphone is used', async () => {
+    ready();
+    expect(TestBed.inject(SpeechUseService).used).toBe(false);
+
+    await record();
+
+    expect(TestBed.inject(SpeechUseService).used).toBe(true);
+  });
+
   it('controller_stops_the_voice_before_a_recording_without_any_app_hook', async () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({

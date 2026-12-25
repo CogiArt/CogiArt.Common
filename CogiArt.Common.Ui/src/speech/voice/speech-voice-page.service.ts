@@ -22,6 +22,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, effect, inject, Injectable, untracked } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, distinctUntilChanged, EMPTY, map, Observable, of, repeat, switchMap, tap } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { GENERIC_ERROR_KEY, HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechSettingsRevisionService } from '../settings/speech-settings-revision.service';
@@ -36,6 +37,7 @@ import { VoiceSettingsUpdate } from '../shared/voice-settings-update.interface';
 export class SpeechVoicePageService {
   private readonly api = inject(DataSpeechService);
   private readonly speech = inject(SpeechOutputController);
+  private readonly speechUse = inject(SpeechUseService);
   private readonly revision = inject(SpeechSettingsRevisionService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly handledByApp = injectErrorHandledByApp();
@@ -80,7 +82,10 @@ export class SpeechVoicePageService {
         ? this.api.updateSettings({ engine: stored.engine, ...update })
         : this.api.setSpokenReplies(update.spokenReplies);
     return save.pipe(
-      tap(() => this.revision.changed()),
+      tap(() => {
+        if (update.spokenReplies === true) this.speechUse.note();
+        this.revision.changed();
+      }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
       catchError((error: unknown) => {
         if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });

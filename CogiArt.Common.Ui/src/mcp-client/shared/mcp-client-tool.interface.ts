@@ -4,7 +4,7 @@
  * A tool of a connection as the API lists it: what the server lists now, its state, the stored, effective and suggested policy, whether
  * Allowed is possible, the fingerprint of what is shown (sent back with a policy so the owner accepts exactly what was seen), the
  * accepted snapshot (null before the first acceptance), why it is unusable, the times and whether the program's own list of reading tools of
- * this known app names it. Title, description and schema come from the
+ * this known app names it and whether it belongs to a known app at all (same rule). Title, description and schema come from the
  * other app and are shown as plain text only.
  */
 import { McpClientAcceptedTool } from './mcp-client-accepted-tool.interface';
@@ -33,4 +33,5 @@ export interface McpClientTool {
   readonly acceptedUtc: string | null;
   readonly goneUtc: string | null;
   readonly onReadingList?: boolean;
+  readonly knownApp?: boolean;
 }

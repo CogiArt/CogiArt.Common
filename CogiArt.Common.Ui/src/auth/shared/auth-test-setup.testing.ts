@@ -6,7 +6,7 @@
  */
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Type } from '@angular/core';
+import { EnvironmentProviders, Provider, Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
@@ -30,11 +30,11 @@ export interface AuthTestContext {
   readonly notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
 }
 
-export function configureAuthTest(component: Type<unknown>): AuthTestContext {
+export function configureAuthTest(component: Type<unknown>, extra: (Provider | EnvironmentProviders)[] = []): AuthTestContext {
   const notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
   TestBed.configureTestingModule({
     imports: [component],
-    providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier }), kcTestTranslation()],
+    providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({ notifier }), kcTestTranslation(), ...extra],
   });
   useEnglish();
   return { http: TestBed.inject(HttpTestingController), notifier };

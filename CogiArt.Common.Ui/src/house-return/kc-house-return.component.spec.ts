@@ -390,8 +390,12 @@ describe('KcHouseReturnComponent', () => {
       expect(context.went).toEqual([]);
     });
 
-    it('moves to the host name the house knows before it starts there', async () => {
-      globalThis.sessionStorage.setItem('kc-house-wanted', '/notes');
+    it.each<[string | null, string]>([
+      ['/notes', '/notes'],
+      ['/notes?open=1#last', '/notes?open=1#last'],
+      [null, '/'],
+    ])('moves to the wanted page under the host name the house knows: %s', async (kept, target) => {
+      if (kept !== null) globalThis.sessionStorage.setItem('kc-house-wanted', kept);
       context = configureHouseReturn({});
       fixture = TestBed.createComponent(KcHouseReturnComponent);
       fixture.detectChanges();
@@ -402,7 +406,7 @@ describe('KcHouseReturnComponent', () => {
       await answerSession('SignedOut');
 
       context.http.expectNone(START);
-      expect(context.went).toEqual(['replace http://localhost:5100/?returnUrl=%2Fnotes']);
+      expect(context.went).toEqual([`replace http://localhost:5100${target}`]);
     });
 
     it('offers no button inside the client shell', async () => {

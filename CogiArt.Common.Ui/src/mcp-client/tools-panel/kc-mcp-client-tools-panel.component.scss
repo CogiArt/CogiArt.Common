@@ -69,6 +69,14 @@
   gap: var(--spaceSm);
 }
 
+.tool-label {
+  font-weight: 600;
+}
+
+.tool-name-technical {
+  font-size: var(--fontSizeLabel);
+}
+
 .tool-meta {
   margin: 0;
   font-size: var(--fontSizeLabel);

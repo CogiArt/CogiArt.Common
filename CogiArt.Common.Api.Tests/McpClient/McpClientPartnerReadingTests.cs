@@ -82,6 +82,22 @@ public class McpClientPartnerReadingTests
         (await OnListAsync(services, connectionId)).ShouldBeFalse();
     }
 
+    /// <summary>Every tool of a known app says so, also one that is on no reading list; the same rule decides both.</summary>
+    [TestCase("http://127.0.0.1:5999/mcp", true)]
+    [TestCase("https://elsewhere.example/mcp", false)]
+    public async Task Every_tool_of_a_known_app_says_so_by_the_rule_of_the_reading_list(string address, bool known)
+    {
+        await using var services = Services(Both, [McpPeerHost.ReadToolName]);
+        var connectionId = await AddByHandAsync(services);
+        await MoveAsync(address, paired: false);
+        await using var scope = services.CreateAsyncScope();
+
+        var tools = (await scope.ServiceProvider.GetRequiredService<McpClientToolService>().ToolsAsync(connectionId, CancellationToken.None))!;
+
+        tools.ShouldAllBe(tool => tool.KnownApp == known);
+        tools.Count.ShouldBeGreaterThan(1);
+    }
+
     [TestCase("http://127.0.0.1:5999/mcp", true)]
     [TestCase("http://127.9.8.7:5999/mcp", true)]
     [TestCase("http://[::1]:5999/mcp", true)]

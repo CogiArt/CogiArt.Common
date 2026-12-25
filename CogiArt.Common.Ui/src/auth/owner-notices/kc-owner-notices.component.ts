@@ -2,22 +2,27 @@
 
 /**
  * The open security notices of the owner, for the top of the page after the sign-in: what happened, the name in quotation marks and as
- * plain text (it comes from outside and is not proven), when, and what to do when it was not the owner. One button marks exactly the
- * notices on screen as seen; older ones follow. A restricted session (recovery code) has no button. Without an open notice nothing
- * is shown.
+ * plain text (it comes from outside and is not proven), when (today as "today" with the time) and what to do when it was not the
+ * owner, as one short paragraph, with a way straight to the card that deals with it where the app names it (KC_OWNER_NOTICE_PLACES).
+ * A notice never goes by itself: one button marks exactly the notices on screen as seen; older ones follow. A restricted session
+ * (recovery code) has no such button. Without an open notice nothing is shown.
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { errorKeyOfLoad, injectErrorHandledByApp, KC_NOTIFIER, KcSessionRestrictionService, KcTimestampPipe, LoadedResource, toLoadAnswer } from '../../core';
 import { LanguageService } from '../../language';
 import { DataAuthService } from '../shared/data-auth.service';
+import { KcOwnerNoticePlace } from '../shared/kc-owner-notice-place.interface';
+import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
 import { OWNER_NOTICE_KEYS, OWNER_NOTICE_OTHER_KEYS } from '../shared/owner-notice-keys.constants';
+import { OwnerNoticeKeys } from '../shared/owner-notice-keys.interface';
 import { OwnerNotices } from '../shared/owner-notices.interface';
 
 @Component({
   selector: 'kc-owner-notices',
-  imports: [TranslateModule, KcTimestampPipe],
+  imports: [TranslateModule, KcTimestampPipe, RouterLink],
   templateUrl: './kc-owner-notices.component.html',
   styleUrl: './kc-owner-notices.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,13 +38,27 @@ export class KcOwnerNoticesComponent implements OnInit {
   protected readonly restricted = inject(KcSessionRestrictionService).restricted;
   protected readonly language = inject(LanguageService).language;
   protected readonly busy = signal(false);
+  private readonly places = inject(KC_OWNER_NOTICE_PLACES, { optional: true });
 
   ngOnInit(): void {
     this.resource.load();
   }
 
-  protected keys(kind: string): { readonly what: string; readonly act: string } {
+  protected keys(kind: string): OwnerNoticeKeys {
     return Object.hasOwn(OWNER_NOTICE_KEYS, kind) ? OWNER_NOTICE_KEYS[kind] : OWNER_NOTICE_OTHER_KEYS;
+  }
+
+  protected placeOf(kind: string): KcOwnerNoticePlace | null {
+    const place = this.keys(kind).place;
+    return place === undefined ? null : (this.places?.[place] ?? null);
+  }
+
+  protected isToday(utc: string): boolean {
+    return new Date(utc).toDateString() === new Date().toDateString();
+  }
+
+  protected clock(utc: string): string {
+    return new Intl.DateTimeFormat(this.language(), { timeStyle: 'short' }).format(new Date(utc));
   }
 
   protected seen(shown: OwnerNotices): void {

@@ -1,8 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Tools panel of one connection: every tool the other app lists, with its name, title, the server's hints as badges, its state, the
- * description and input schema (collapsed; for a changed tool the accepted and the seen version side by side) and a three-way choice
+ * Tools panel of one connection: every tool the other app lists, with its name (for a tool of a known app the app's own words of
+ * KC_MCP_TOOL_NAME_KEYS, the technical name small beside it; else its own name in quotation marks), its state, the server's hints the
+ * owner decides on as badges, the description (collapsed), under "Details" its title, the remaining hints and the input schema (for a
+ * changed tool the accepted and the seen version side by side) and a three-way choice
  * Off / Confirm / Allowed. The choice always shows the effective policy, so a new or changed tool shows Off; the server's suggestion
  * stands beside it as a label, and accepting needs the owner's own pick. An accepted tool that is off for now (connection off or
  * another server answers) shows its saved setting beside the choice and can be accepted again after a server change. Allowed is
@@ -26,6 +28,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { KC_NOTIFIER, KcTimestampPipe, COMMON_SAVED_KEY } from '../../core';
 import { LanguageService } from '../../language';
 import { McpClientPageService } from '../connections/mcp-client-page.service';
+import { KC_MCP_TOOL_NAME_KEYS } from '../shared/kc-mcp-tool-name-keys.token';
 import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import {
   MCP_CLIENT_HINT_KEYS,
@@ -53,6 +56,7 @@ const CHANGED: McpClientToolState = 'Changed';
 const SAVE_KEY = 'common.save';
 const JSON_INDENT = 2;
 const MOST_NAMES_SHOWN_OPEN = 5;
+const FOLDED_HINTS: readonly (keyof McpClientToolHints)[] = ['idempotent'];
 
 @Component({
   selector: 'kc-mcp-client-tools-panel',
@@ -72,6 +76,7 @@ export class KcMcpClientToolsPanelComponent {
   protected readonly policyKeys = MCP_CLIENT_POLICY_KEYS;
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toolNames = inject(KC_MCP_TOOL_NAME_KEYS, { optional: true });
 
   protected readonly choices = signal<ReadonlyMap<string, McpClientToolPolicy>>(new Map());
   protected readonly savingId = signal<string | null>(null);
@@ -101,10 +106,15 @@ export class KcMcpClientToolsPanelComponent {
     return MCP_CLIENT_TOOL_STATE_KEYS[tool.state] ?? tool.state;
   }
 
-  protected hintKeys(tool: McpClientTool): string[] {
+  protected hintKeys(tool: McpClientTool, folded: boolean): string[] {
     return (Object.keys(MCP_CLIENT_HINT_KEYS) as (keyof McpClientToolHints)[])
-      .filter((hint) => tool.hints[hint] === true)
+      .filter((hint) => tool.hints[hint] === true && FOLDED_HINTS.includes(hint) === folded)
       .map((hint) => MCP_CLIENT_HINT_KEYS[hint]);
+  }
+
+  protected knownNameKey(tool: McpClientTool): string | null {
+    if (tool.knownApp !== true || !this.toolNames || !Object.hasOwn(this.toolNames, tool.name)) return null;
+    return this.toolNames[tool.name];
   }
 
   protected unusableKey(tool: McpClientTool): string | null {
@@ -171,16 +181,30 @@ export class KcMcpClientToolsPanelComponent {
     // Only what was named at the click, and of that only what still qualifies: the owner may choose something while a sign-in is asked.
     const stillQualifies = (tool: McpClientTool): boolean =>
       this.readingToAllow().some((current) => current.id === tool.id && current.seenFingerprint === tool.seenFingerprint);
+    let saved = false;
     const next = (): void => {
-      let tool = waiting.shift();
-      while (tool !== undefined && !stillQualifies(tool)) tool = waiting.shift();
-      if (tool === undefined) this.notifier.success?.(COMMON_SAVED_KEY);
-      else this.savePolicy(tool, ALLOWED, next);
+      const tool = waiting.shift();
+      if (tool !== undefined) allow(tool);
+      else if (saved) this.notifier.success?.(COMMON_SAVED_KEY);
+    };
+    // Also the way back after a proof: the tool the server refused is looked at again.
+    const allow = (tool: McpClientTool): void => {
+      if (!stillQualifies(tool)) return next();
+      const done = (): void => {
+        saved = true;
+        next();
+      };
+      this.savePolicy(tool, ALLOWED, done, () => allow(tool));
     };
     next();
   }
 
-  private savePolicy(tool: McpClientTool, policy: McpClientToolPolicy, then?: () => void): void {
+  private savePolicy(
+    tool: McpClientTool,
+    policy: McpClientToolPolicy,
+    then?: () => void,
+    afterProof: () => void = () => this.savePolicy(tool, policy, then),
+  ): void {
     if (this.savingId() !== null) return;
     this.savingId.set(tool.id);
     this.errorKey.set(null);
@@ -195,7 +219,7 @@ export class KcMcpClientToolsPanelComponent {
         this.errorKey.set(key);
         if (key === McpClientErrorKeys.FRESH_SIGN_IN) {
           this.errorKey.set(null);
-          this.kept.keep(() => this.savePolicy(tool, policy, then), {
+          this.kept.keep(afterProof, {
             key: policy === 'Allowed' ? 'auth.step-up.after.tool-allow' : 'auth.step-up.after.tool-confirm',
             params: { name: tool.name },
           });

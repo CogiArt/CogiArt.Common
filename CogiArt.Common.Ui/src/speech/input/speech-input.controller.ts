@@ -56,6 +56,7 @@ import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Subject, Subscription } from 'rxjs';
+import { SpeechUseService } from '../shared/speech-use.service';
 import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, KcShellMessageType, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
 import { AudioCaptureService } from '../media/audio-capture.service';
@@ -105,6 +106,7 @@ export class SpeechInputController {
   private readonly language = inject(LanguageService).language;
   private readonly hooks = inject(KC_SPEECH_INPUT_HOOKS, { optional: true });
   private readonly output = inject(SpeechOutputController);
+  private readonly speechUse = inject(SpeechUseService);
   private readonly preferences = inject(SpeechInputPreferencesService);
   private readonly handledByApp = injectErrorHandledByApp();
 
@@ -315,6 +317,7 @@ export class SpeechInputController {
       return;
     }
     this.stopListening();
+    this.speechUse.note();
     this.output.stop();
     this.hooks?.beforeRecording();
     this.voice = RECORDING_VOICE_START;

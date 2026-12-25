@@ -1,18 +1,33 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The texts of a notice by the kind the API names: what happened and what to do when it was not the owner. A kind that is missing
- * here (an API newer than the page) gets OWNER_NOTICE_OTHER_KEYS.
+ * The texts of a notice by the kind the API names: what happened and what to do when it was not the owner, and, where an app can do
+ * it, the place that leads there with the label of the way. A kind that is missing here (an API newer than the page) gets
+ * OWNER_NOTICE_OTHER_KEYS.
  */
-export const OWNER_NOTICE_KEYS: Readonly<Record<string, { readonly what: string; readonly act: string }>> = {
-  AppConnected: { what: 'auth.notices.app-connected', act: 'auth.notices.app-connected-act' },
-  ConnectedToHouse: { what: 'auth.notices.connected-to-house', act: 'auth.notices.connected-to-house-act' },
-  AiAddressChanged: { what: 'auth.notices.ai-address-changed', act: 'auth.notices.ai-address-changed-act' },
-  HouseCredentialsChanged: { what: 'auth.notices.house-credentials-changed', act: 'auth.notices.house-credentials-changed-act' },
+import { OwnerNoticeKeys } from './owner-notice-keys.interface';
+
+const TO_CONNECTION = 'auth.notices.to-connection';
+
+export const OWNER_NOTICE_KEYS: Readonly<Record<string, OwnerNoticeKeys>> = {
+  AppConnected: { what: 'auth.notices.app-connected', act: 'auth.notices.app-connected-act', place: 'linkClients', way: TO_CONNECTION },
+  ConnectedToHouse: { what: 'auth.notices.connected-to-house', act: 'auth.notices.connected-to-house-act', place: 'linkSource', way: TO_CONNECTION },
+  AiAddressChanged: {
+    what: 'auth.notices.ai-address-changed',
+    act: 'auth.notices.ai-address-changed-act',
+    place: 'linkSource',
+    way: 'auth.notices.to-ai',
+  },
+  HouseCredentialsChanged: {
+    what: 'auth.notices.house-credentials-changed',
+    act: 'auth.notices.house-credentials-changed-act',
+    place: 'linkSource',
+    way: TO_CONNECTION,
+  },
   HouseUnreachable: { what: 'auth.notices.house-unreachable', act: 'auth.notices.house-unreachable-act' },
   HouseReachableAgain: { what: 'auth.notices.house-reachable-again', act: 'auth.notices.house-reachable-again-act' },
   HouseLinkEnded: { what: 'auth.notices.house-link-ended', act: 'auth.notices.house-link-ended-act' },
   HouseCredentialsNotNamed: { what: 'auth.notices.house-credentials-not-named', act: 'auth.notices.house-credentials-not-named-act' },
 };
 
-export const OWNER_NOTICE_OTHER_KEYS = { what: 'auth.notices.other', act: 'auth.notices.other-act' } as const;
+export const OWNER_NOTICE_OTHER_KEYS: OwnerNoticeKeys = { what: 'auth.notices.other', act: 'auth.notices.other-act' };
