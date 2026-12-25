@@ -3,7 +3,8 @@
 /**
  * The frame drawn once around several apps: header with the app switcher, the pages of the app in front, profile, settings and
  * footer. What it shows comes as plain data from the app in front (KcFrameShell); what the person does goes back as a
- * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path.
+ * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
+ * the frame's own legal links, then the app's link to its source code.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
@@ -67,6 +68,8 @@ export class KcOuterFrameComponent {
   readonly apps = input.required<readonly KcOuterApp[]>();
   readonly front = input.required<string>();
   readonly shell = input<KcFrameShell | null>(null);
+  /** Links every footer starts with, the same for every app; of the app only its links to other sites (the source code) follow. */
+  readonly legalLinks = input<readonly KcFrameLink[]>([]);
   readonly appSelected = output<string>();
   readonly action = output<KcFrameAction>();
 
@@ -85,9 +88,10 @@ export class KcOuterFrameComponent {
     const start = this.shell()?.startPath;
     return start ? this.address(start) : (this.pages()[0]?.path ?? `/${this.front()}`);
   });
-  protected readonly footer = computed<readonly KcFrameLink[]>(() =>
-    (this.shell()?.footer ?? []).map(({ id, label, path, href }) => (path === undefined ? { id, label, href } : { id, label, path: this.address(path) })),
-  );
+  protected readonly footer = computed<readonly KcFrameLink[]>(() => [
+    ...this.legalLinks(),
+    ...(this.shell()?.footer ?? []).flatMap(({ id, label, path, href }) => (path === undefined && href !== undefined ? [{ id, label, href }] : [])),
+  ]);
 
   constructor() {
     effect(() => {

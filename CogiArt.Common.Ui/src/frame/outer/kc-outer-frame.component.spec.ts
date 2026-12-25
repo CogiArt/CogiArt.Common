@@ -40,7 +40,23 @@ describe('KcOuterFrameComponent', () => {
     expect([host.querySelectorAll('header').length, host.querySelectorAll('.kc-frame-nav').length, host.querySelectorAll('footer').length]).toEqual([1, 1, 1]);
     expect(hrefs(host, '.kc-frame-logo')).toEqual(['/notes/start']);
     expect(hrefs(host, '.kc-frame-nav-link')).toEqual(['/notes/drafts', '/notes/profile', '/notes/settings']);
-    expect(hrefs(host, 'footer a')).toEqual(['/notes/imprint']);
+    expect(hrefs(host, 'footer a')).toEqual([]);
+  });
+
+  it('starts every footer with the legal links of the frame and takes only the source link of the app', async () => {
+    const { fixture, host } = await create(1);
+    fixture.componentRef.setInput('legalLinks', [
+      { id: 'imprint', label: 'Imprint', href: 'http://localhost:1/imprint' },
+      { id: 'privacy', label: 'Privacy', href: 'http://localhost:1/privacy' },
+    ]);
+    const footer = () => hrefs(host, 'footer a');
+    fixture.componentRef.setInput('shell', { ...SHELL, footer: [...SHELL.footer, { id: 'source', label: 'Source', href: 'https://example.org/notes' }] });
+    await settle(fixture);
+    expect(footer()).toEqual(['http://localhost:1/imprint', 'http://localhost:1/privacy', 'https://example.org/notes']);
+
+    fixture.componentRef.setInput('shell', null);
+    await settle(fixture);
+    expect(footer()).toEqual(['http://localhost:1/imprint', 'http://localhost:1/privacy']);
   });
 
   it('offers a switch only with more than one app', async () => {
