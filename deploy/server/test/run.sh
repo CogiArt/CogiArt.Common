@@ -1019,6 +1019,9 @@ journalctl --no-pager > "$out/move-journal.log"
 ! grep -qF -f "$out/marker" "$out/move-journal.log" || fail "the message reached the journal"
 start_afresh
 sql kcbeta "DELETE FROM house_link; DELETE FROM app_owner"
+systemctl start kcbeta-backup.service
+echo "PROOF: the backup service of the timer ran; link: '$(attested)'"
+ls -1 /var/backups/kc/kcbeta
 sql kcalpha "DELETE FROM app_link"
 
 step "an interrupted install and an interrupted way back leave no command running"
