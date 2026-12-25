@@ -93,6 +93,8 @@ public sealed class SignInAppsTests
         await AddAsync("Writer", "https://writer.example.com");
         using var filled = await GetAsync(_session);
         filled.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _time.Advance(SignInAppsCache.Lifetime);
+        _app.Now = _time.GetUtcNow().UtcDateTime;
         var calls = 0;
         _wire.Before = _ => Task.FromResult(++calls);
 
@@ -197,6 +199,23 @@ public sealed class SignInAppsTests
             .ExecuteUpdateAsync(set => set.SetProperty(row => row.State, AppLinkClientState.Revoked)));
         var ended = await SourceAnswerAsync();
         (ended.State, ended.Content).ShouldBe((AppLinkAnswerStates.Revoked, null));
+    }
+
+    [TestCase(null, false)]
+    [TestCase(null, true)]
+    [TestCase("http://127.0.0.1:5200", false)]
+    [TestCase("http://127.0.0.1:5200", true)]
+    [TestCase("https://asking.example.com/path", false)]
+    public async Task A_link_that_would_not_be_listed_itself_is_told_nothing(string? origin, bool pairedByRoot)
+    {
+        await AddAsync("Writer", "https://writer.example.com");
+        await _house.UseAsync((context, _) => context.Set<AppLinkClient>().Where(row => row.Id == _link.Id).ExecuteUpdateAsync(
+            set => set.SetProperty(row => row.ReturnOrigin, origin).SetProperty(row => row.PairedByRoot, pairedByRoot)));
+
+        var answer = await SourceAnswerAsync();
+
+        (answer.State, answer.Content).ShouldBe((AppLinkAnswerStates.NotGranted, null));
+        (await TextAsync()).ShouldBe(Empty);
     }
 
     [Test]
@@ -307,6 +326,28 @@ public sealed class SignInAppsTests
         _app.Now = _time.GetUtcNow().UtcDateTime;
 
         (await TextAsync()).ShouldContain("Writer");
+    }
+
+    [Test]
+    public async Task A_link_that_ended_here_shows_nothing_at_once_and_a_new_one_asks_again()
+    {
+        await AddAsync("Writer", "https://writer.example.com");
+        (await TextAsync()).ShouldContain("Writer");
+        await using (var scope = _linked.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<SignInOnlyTestDbContext>().Set<AppLinkSource>().ExecuteDeleteAsync();
+        }
+
+        (await TextAsync()).ShouldBe(Empty);
+
+        _link = await SignInTestLink.CreateAsync(_house.Host.App);
+        await ChangeAsync(_link.Id, "Asking app", "https://asking.example.com");
+        await AddAsync("Reader", "https://reader.example.com");
+        await ConnectAsync();
+        await _house.UseAsync((context, _) => context.Set<AppLinkClient>().Where(row => row.Label == "Writer").ExecuteDeleteAsync());
+        var again = await TextAsync();
+        again.ShouldContain("Reader");
+        again.ShouldNotContain("Writer");
     }
 
     [Test]

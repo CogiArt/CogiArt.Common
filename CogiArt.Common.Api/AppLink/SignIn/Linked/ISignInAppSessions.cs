@@ -41,9 +41,10 @@ public interface ISignInAppSessions
 
     /// <summary>
     /// The valid session of this request, derived or own, after the checks every other request of the app makes. An app that takes the
-    /// owner's proof from the source implements it together with <see cref="ConfirmAtSourceAsync"/>.
+    /// owner's proof from the source implements it together with <see cref="ConfirmAtSourceAsync"/>. The list of the other apps
+    /// (<see cref="SignInRoutes.Apps"/>) goes to every session it returns that is not restricted, an own one included.
     /// </summary>
-    /// <returns>Null without a session, and in an app that takes no such proof</returns>
+    /// <returns>Null without a session, and in an app that takes no such proof; such an app also shows no other apps</returns>
     Task<SignInAppSession?> CurrentSessionAsync(HttpContext http, CancellationToken cancellationToken) =>
         Task.FromResult<SignInAppSession?>(null);
 

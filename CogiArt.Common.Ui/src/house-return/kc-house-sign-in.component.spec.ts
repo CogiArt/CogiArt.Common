@@ -35,6 +35,7 @@ describe('KcHouseSignInComponent', () => {
   it('says where it leads, and on a click goes to the house with the request', async () => {
     await create();
     expect(text()).toContain('You sign in for your connected apps in one place: at “Our house”. One click takes you there.');
+    expect(text()).toContain('If you are already signed in there, you do not need a password.');
     expect(context.went).toEqual([]);
 
     await click();

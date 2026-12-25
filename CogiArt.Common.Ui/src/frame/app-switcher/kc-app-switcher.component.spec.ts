@@ -16,6 +16,7 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { KcAppFrameComponent } from '../kc-app-frame.component';
 import { KcIconNotesComponent } from '../icons/kc-icon-notes.component';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
+import { KC_HELD_ON_APP_SWITCH } from './kc-held-on-app-switch.token';
 import { kcAppSwitcherItems } from './kc-app-switcher-items.helper';
 import { parseKcAppEntries } from './parse-kc-app-entries.helper';
 
@@ -31,6 +32,7 @@ describe('the switcher in the app frame', () => {
   let fixture: ComponentFixture<KcAppFrameComponent>;
   let host: HTMLElement;
   let unsaved = false;
+  let held = false;
 
   const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => setTimeout(resolve, 20));
@@ -48,6 +50,7 @@ describe('the switcher in the app frame', () => {
         kcTestTranslation(),
         { provide: DOCUMENT, useValue: documentWithShell(shell) },
         { provide: KC_SECTIONS_CONFIG, useValue: { hasUnsavedInput: () => unsaved } },
+        { provide: KC_HELD_ON_APP_SWITCH, useValue: () => held },
       ],
     });
     useEnglish();
@@ -86,7 +89,7 @@ describe('the switcher in the app frame', () => {
     await settle();
   };
 
-  beforeEach(() => (unsaved = false));
+  beforeEach(() => (unsaved = held = false));
   afterEach(async () => {
     TestBed.inject(NgbModal).dismissAll();
     await settle();
@@ -239,6 +242,20 @@ describe('the switcher in the app frame', () => {
 
     expect(shell.navigations).toEqual(['https://listener.example.com/']);
     expect(shell.asked).toEqual([]);
+  });
+
+  it('asks about what the app holds beyond its pages', async () => {
+    await setup();
+    await answer([LISTENER]);
+    held = true;
+    link('Listener').click();
+    await press('.cancel-btn');
+    expect(shell.navigations).toEqual([]);
+
+    held = false;
+    link('Listener').click();
+    await settle();
+    expect(shell.navigations).toEqual(['https://listener.example.com/']);
   });
 
   it('says that a value shown once would be gone', async () => {

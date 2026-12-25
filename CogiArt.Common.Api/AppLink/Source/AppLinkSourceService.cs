@@ -316,7 +316,8 @@ public sealed class AppLinkSourceService(
 
     /// <summary>
     /// The sealed list of the other apps the owner can open with the same sign-in: name, role for the icon and origin, nothing else.
-    /// Only a living link with the sign-in right gets it, and only such links are in it.
+    /// Only a link that would be in the list itself gets it: living, with the sign-in right and an origin a browser can come back to. A
+    /// pairing root did always stored one; it counts by the same rule.
     /// </summary>
     /// <param name="linkId">The link of the presented token; it is not in the list</param>
     /// <param name="requestNumber">The fresh number of this request</param>
@@ -324,7 +325,7 @@ public sealed class AppLinkSourceService(
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
     public async Task<AppLinkSealedResponse?> FetchAppsAsync(Guid linkId, byte[] requestNumber, CancellationToken cancellationToken)
     {
-        var granted = signInRight is not null && await signInRight.IsGrantedAsync(linkId, cancellationToken);
+        var granted = await repository.FindAsync(linkId, cancellationToken) is { } asking && await EntryOfAsync(asking, cancellationToken) is not null;
         return await AnswerAsync(
             linkId, AppLinkProtocol.AppsSection, requestNumber,
             async _ => new AppLinkSharedAnswer
@@ -348,23 +349,30 @@ public sealed class AppLinkSourceService(
     private async Task<SignInAppList> OtherAppsAsync(Guid? linkId, CancellationToken cancellationToken)
     {
         var apps = new List<SignInAppEntry>();
-        var loopbackHttp = !options.Value.Hosting.IsServer && SignInAppRules.AllowsLoopbackHttp(options.Value.AppLink.SourceAddress);
         foreach (var client in await repository.ListAsync(cancellationToken))
         {
-            if (client.Id == linkId || client.State != AppLinkClientState.Active)
-            {
-                continue;
-            }
-
-            var name = client.PairingAppName ?? client.Label;
-            var role = options.Value.AppLink.AppRoles.TryGetValue(name, out var known) ? known : null;
-            if (SignInAppRules.Clean(name, role, client.ReturnOrigin, loopbackHttp) is { } app && await signInRight!.IsGrantedAsync(client.Id, cancellationToken))
+            if (client.Id != linkId && await EntryOfAsync(client, cancellationToken) is { } app)
             {
                 apps.Add(app);
             }
         }
 
         return new SignInAppList(apps.OrderBy(app => app.Name, StringComparer.Ordinal).Take(SignInAppRules.MaxApps).ToList());
+    }
+
+    /// <returns>The link as it is listed; null when it is not living, may not use the sign-in or has no clean origin</returns>
+    private async Task<SignInAppEntry?> EntryOfAsync(AppLinkClient client, CancellationToken cancellationToken)
+    {
+        if (client.State != AppLinkClientState.Active || signInRight is null)
+        {
+            return null;
+        }
+
+        var loopbackHttp = !options.Value.Hosting.IsServer && SignInAppRules.AllowsLoopbackHttp(options.Value.AppLink.SourceAddress);
+        var name = client.PairingAppName ?? client.Label;
+        var role = options.Value.AppLink.AppRoles.TryGetValue(name, out var known) ? known : null;
+        return SignInAppRules.Clean(name, role, client.ReturnOrigin, loopbackHttp) is { } app
+            && await signInRight.IsGrantedAsync(client.Id, cancellationToken) ? app : null;
     }
 
     private async Task<AppLinkSealedResponse?> AnswerAsync<TAnswer>(

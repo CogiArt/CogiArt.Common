@@ -26,6 +26,7 @@ import { forgetKcHouseWanted, keepKcHouseWanted, kcHouseReturnQuery, kcHouseRetu
   template: `
     @let house = source()?.name ?? ('auth.house.name' | translate);
     <p>{{ textKey('auth.house.going', source()?.name) | translate: { name: house } }}</p>
+    <p>{{ 'auth.house.already' | translate }}</p>
     <div role="alert">
       @if (problem(); as key) {
         <p>{{ textKey(key, source()?.name) | translate: { name: house } }}</p>

@@ -2,7 +2,7 @@
 
 /**
  * The switcher in the head of a page in a plain browser: one sign per app of the shared sign-in, the own one in its colour, the house
- * last. A click asks about unsaved input as leaving a page does and then opens the other app in the same tab; with a modifier key the
+ * last. A click asks about unsaved input as leaving a page does, and about what the app holds beyond its pages (KC_HELD_ON_APP_SWITCH), and then opens the other app in the same tab; with a modifier key the
  * browser opens its link in a tab of its own and this page stays.
  * @param entries - The other apps and the house
  * @param ownName - The name of this app
@@ -18,6 +18,7 @@ import { injectKcUnsavedState } from '../leave-guard/kc-inject-unsaved-state.hel
 import { KcLeaveQuestionService } from '../leave-guard/kc-leave-question.service';
 import { KcAppEntry } from './kc-app-entry.interface';
 import { kcAppSwitcherItems } from './kc-app-switcher-items.helper';
+import { KC_HELD_ON_APP_SWITCH } from './kc-held-on-app-switch.token';
 
 @Component({
   selector: 'kc-app-switcher',
@@ -36,6 +37,7 @@ export class KcAppSwitcherComponent {
   private readonly keptPage = inject(KcKeepPageService);
   private readonly question = inject(KcLeaveQuestionService);
   private readonly unsaved = injectKcUnsavedState();
+  private readonly held = inject(KC_HELD_ON_APP_SWITCH);
 
   protected readonly items = computed(() =>
     kcAppSwitcherItems({ name: this.ownName(), role: this.ownRole() }, this.entries(), this.inSettings()),
@@ -44,7 +46,7 @@ export class KcAppSwitcherComponent {
   protected async open(event: MouseEvent, address: string): Promise<void> {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    const state = this.unsaved();
+    const state = this.unsaved() ?? (this.held() ? 'input' : null);
     if (state !== null && !(await this.question.ask(state === 'once'))) return;
     this.keptPage.run(() => this.view?.location.assign(address));
   }
