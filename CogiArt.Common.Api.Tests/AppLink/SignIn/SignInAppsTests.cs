@@ -211,6 +211,40 @@ public sealed class SignInAppsTests
         owner.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
+    [Test]
+    public async Task The_source_shows_its_own_owner_every_connected_app()
+    {
+        await AddAsync("Writer", "https://writer.example.com");
+        await AddAsync("Ended", "https://ended.example.com", state: AppLinkClientState.Revoked);
+        await AddAsync("No sign-in", "https://settings.example.com", "ai-providers,profile");
+        await AddAsync("On http", "http://127.0.0.1:5100");
+        Roles["Writer"] = "write";
+
+        using var response = await OwnerAnswerAsync(_house.Cookie);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync()).ShouldBe(
+            "{\"apps\":[{\"name\":\"Asking app\",\"role\":null,\"origin\":\"https://asking.example.com\"},"
+            + "{\"name\":\"Writer\",\"role\":\"write\",\"origin\":\"https://writer.example.com\"}]}");
+    }
+
+    [Test]
+    public async Task The_source_shows_them_to_a_full_session_only()
+    {
+        using var anonymous = await OwnerAnswerAsync(null);
+        using var link = new HttpRequestMessage(HttpMethod.Get, AppLinkRoutes.ClientApps);
+        link.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _link.Token);
+        using var token = await _house.Host.Client.SendAsync(link);
+        await _house.RestrictSessionsAsync();
+        using var restricted = await OwnerAnswerAsync(_house.Cookie);
+
+        anonymous.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        token.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        restricted.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await restricted.Content.ReadAsStringAsync()).ShouldNotContain("example.com");
+    }
+
     [TestCase(HttpStatusCode.NotFound)]
     [TestCase(HttpStatusCode.InternalServerError)]
     [TestCase(HttpStatusCode.OK)]
@@ -323,6 +357,9 @@ public sealed class SignInAppsTests
 
         SecretLeakScan.FindLeak([], [("origin", "writer.example.com")], [], _logs.Entries).ShouldBeNull();
     }
+
+    private Task<HttpResponseMessage> OwnerAnswerAsync(string? cookie) =>
+        _house.Host.GetAsync("/" + AppLinkRoutes.ClientApps, cookie);
 
     private CogiArtCommonOptions SourceOptions => _house.Host.App.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
 

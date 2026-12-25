@@ -339,7 +339,13 @@ public sealed class AppLinkSourceService(
             cancellationToken);
     }
 
-    private async Task<SignInAppList> OtherAppsAsync(Guid linkId, CancellationToken cancellationToken)
+    /// <summary>The same list for the source's own pages: every living link with the sign-in right and a clean origin.</summary>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>An empty list when this app does not offer the sign-in</returns>
+    public Task<SignInAppList> ListAppsAsync(CancellationToken cancellationToken) =>
+        signInRight is null ? Task.FromResult(SignInAppList.Empty) : OtherAppsAsync(linkId: null, cancellationToken);
+
+    private async Task<SignInAppList> OtherAppsAsync(Guid? linkId, CancellationToken cancellationToken)
     {
         var apps = new List<SignInAppEntry>();
         var loopbackHttp = !options.Value.Hosting.IsServer && SignInAppRules.AllowsLoopbackHttp(options.Value.AppLink.SourceAddress);

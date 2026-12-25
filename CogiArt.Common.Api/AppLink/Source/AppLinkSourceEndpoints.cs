@@ -54,6 +54,11 @@ public static class AppLinkSourceEndpoints
         Owner(
             endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
+        Owner(
+            endpoints.MapGet(
+                AppLinkRoutes.ClientApps,
+                (AppLinkSourceService service, CancellationToken cancellationToken) => service.ListAppsAsync(cancellationToken)),
+            ownerScheme, KcEndpointKind.Read, configure);
         var librarySessions = OwnerSessionHold.AppliesToOrWarn(
             endpoints.ServiceProvider, options.Auth, ownerScheme, typeof(AppLinkSourceEndpoints), "the source's link routes");
         var create = endpoints.MapPost(

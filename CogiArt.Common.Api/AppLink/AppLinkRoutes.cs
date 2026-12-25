@@ -24,6 +24,10 @@ public static class AppLinkRoutes
     public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";
+
+    /// <summary>For the source's own pages: the connected apps the owner can open with the same sign-in.</summary>
+    public const string ClientApps = "api/app-link/clients/apps";
+
     public const string ClientSharedSettings = "api/app-link/clients/{clientId:guid}/shared-settings";
     public const string Codes = "api/app-link/codes";
     public const string Source = "api/app-link/source";

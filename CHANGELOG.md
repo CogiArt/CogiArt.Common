@@ -17,6 +17,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
     *other* living links that have that right and a clean origin: name, role, origin, nothing else. An app that is a source adds
     the route to its inventory and may set `o.AppLink.AppRoles["<app name>"] = "listen" | "write" | "conduct" | "research"`; a role only
     picks the sign that is drawn. An app without a known role shows its first letter.
+  - **Source, for its own pages:** new route `GET api/app-link/clients/apps`, kind `Read`, owner session, refused to a restricted one. It
+    answers the same three values for every such link; the source itself is not in it. A source adds the route to its inventory.
   - Only https origins count. While the source itself runs on http on this computer (`AppLink.SourceAddress`, not in the server mode),
     `http` to this computer counts too. The answer is kept for 60 seconds. An older source, an error or a source
     out of reach means no signs and no message: update the source first, then the apps. No migration.
