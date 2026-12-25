@@ -17,6 +17,7 @@ export const KC_SHELL_MICROPHONE_PATH = '/__shell/microphone';
 export const KC_SHELL_STATE_PARAM = 'state';
 export const KC_SHELL_STATE_ON = 'on';
 export const KC_SHELL_STATE_OFF = 'off';
+export const KC_SHELL_STATE_NONE = 'none';
 export const KC_SHELL_MODE_PARAM = 'mode';
 export const KC_SHELL_REF_PARAM = 'ref';
 export const KC_SHELL_STATUS_PARAM = 'status';

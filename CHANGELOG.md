@@ -16,9 +16,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **The microphone follows a switch between the apps in the client.** `kc-bar` does it itself; an app that already hands it a
   `SpeechInputController` needs no code. In the bar page `/bar` of a client that announces `followsMicrophone` the bar reports
-  whether the talk mode is on, and the bar switched to turns its talk mode on as a click would (the app's `microphonePressed`
-  is emitted) unless it is locked, awaits an answer or has no speech recognition. The talk mode stays on in that app afterwards.
-  Nothing is ever switched off. An older client changes nothing.
+  whether the talk mode is on or off, and the bar switched to takes that state as a click would (the app's `microphonePressed`
+  is emitted). Nothing happens without speech recognition or during a recording, and nothing is switched on while the bar is
+  locked or awaits an answer. An older client changes nothing.
   - New: `SpeechInputController.follow()`, `KcShellBridgeService.followsMicrophone()`, `isBar()`, `reportMicrophone()`, the message
     `microphone`. A spec that stands in for the controller in a bar with such a client needs `follow`.
 

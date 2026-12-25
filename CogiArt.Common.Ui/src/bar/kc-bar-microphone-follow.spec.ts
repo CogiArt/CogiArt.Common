@@ -17,7 +17,9 @@ import { KcBarComponent } from './kc-bar.component';
 const WITHIN_MS = 4000;
 const ON = '/__shell/microphone?state=on';
 const OFF = '/__shell/microphone?state=off';
-const REQUEST = { kc: 2, type: 'microphone', withinMs: WITHIN_MS };
+const NONE = '/__shell/microphone?state=none';
+const REQUEST = { kc: 2, type: 'microphone', on: true, withinMs: WITHIN_MS };
+const REQUEST_OFF = { ...REQUEST, on: false };
 
 function fakeSpeech() {
   const talkMode = signal(false);
@@ -37,8 +39,8 @@ function fakeSpeech() {
     transcripts: new Subject<RecognisedSpeech>(),
     lockMicrophone: vi.fn(),
     press: vi.fn(),
-    follow: vi.fn(() => {
-      talkMode.set(true);
+    follow: vi.fn((on: boolean) => {
+      talkMode.set(on);
       return true;
     }),
     talk: vi.fn(),
@@ -64,7 +66,7 @@ describe('KcBarComponent microphone that follows a switch', () => {
   let shell: FakeShell;
   let visibility: DocumentVisibilityState;
 
-  const setup = (announced = true, path = '/bar') => {
+  const setup = (announced = true, path = '/bar', available = true) => {
     shell = fakeShell(2, true, true, undefined, undefined, undefined, undefined, undefined, announced ? true : undefined);
     (shell.view['location'] as { pathname: string }).pathname = path;
     const document = documentWithShell(shell);
@@ -77,6 +79,7 @@ describe('KcBarComponent microphone that follows a switch', () => {
       vi.advanceTimersByTime(ms);
       fixture.detectChanges();
     };
+    fixture.componentInstance.fake.available.set(available);
     bridge.start();
     settle(3 * KC_SHELL_LISTEN_DELAY_MS);
     const host = fixture.componentInstance;
@@ -101,35 +104,42 @@ describe('KcBarComponent microphone that follows a switch', () => {
   });
 
   describe('telling the shell', () => {
-    it('says nothing while the microphone is off and says on and off when that changes', () => {
+    it('says its first state and every change', () => {
       const { fake, settle } = setup();
-      expect(reports()).toEqual([]);
-
+      settle(KC_SHELL_LISTEN_DELAY_MS);
       fake.talkMode.set(true);
       settle(KC_SHELL_LISTEN_DELAY_MS);
       fake.talkMode.set(false);
       settle(KC_SHELL_LISTEN_DELAY_MS);
 
-      expect(reports()).toEqual([ON, OFF]);
+      expect(reports()).toEqual([OFF, ON, OFF]);
     });
 
     it('sends in a task of its own and drops a change that was taken back before', () => {
       const { fake, settle, fixture } = setup();
+      settle(KC_SHELL_LISTEN_DELAY_MS);
       fake.talkMode.set(true);
       fixture.detectChanges();
-      expect(reports()).toEqual([]);
+      expect(reports()).toEqual([OFF]);
 
       fake.talkMode.set(false);
       settle(KC_SHELL_LISTEN_DELAY_MS);
 
-      expect(reports()).toEqual([]);
+      expect(reports()).toEqual([OFF]);
     });
 
-    it('counts a talk mode without recognition as off', () => {
+    it('takes its state back when it offers no microphone any more', () => {
       const { fake, settle } = setup();
-      fake.available.set(false);
       fake.talkMode.set(true);
       settle(KC_SHELL_LISTEN_DELAY_MS);
+      fake.available.set(false);
+      settle(KC_SHELL_LISTEN_DELAY_MS);
+
+      expect(reports()).toEqual([OFF, ON, NONE]);
+    });
+
+    it('says nothing while it never offered one', () => {
+      setup(true, '/bar', false);
 
       expect(reports()).toEqual([]);
     });
@@ -160,6 +170,29 @@ describe('KcBarComponent microphone that follows a switch', () => {
       expect(fake.follow).toHaveBeenCalledTimes(1);
       expect(host.pressed).toHaveBeenCalledTimes(1);
       expect(fake.press).not.toHaveBeenCalled();
+    });
+
+    it('switches off as well, also while the bar is locked', () => {
+      const { fake, host, settle } = setup();
+      fake.talkMode.set(true);
+      host.locked.set(true);
+      shell.post(REQUEST_OFF);
+      settle();
+
+      expect(fake.follow).toHaveBeenCalledExactlyOnceWith(false);
+    });
+
+    it.each([REQUEST, REQUEST_OFF])('never interrupts a recording and applies only after it, within the time (%o)', (request) => {
+      const { fake, settle } = setup();
+      fake.phase.set('recording');
+      shell.post(request);
+      settle();
+      expect(fake.follow).not.toHaveBeenCalled();
+
+      fake.phase.set('idle');
+      settle();
+
+      expect(fake.follow).toHaveBeenCalledExactlyOnceWith(request.on);
     });
 
     it('waits for the recognition to become ready within the time', () => {

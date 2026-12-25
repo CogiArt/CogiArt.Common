@@ -29,6 +29,7 @@ import {
   KC_SHELL_MESSAGE_EVENT,
   KC_SHELL_MICROPHONE_PATH,
   KC_SHELL_ROLES_PATH,
+  KC_SHELL_STATE_NONE,
   KC_SHELL_STATE_OFF,
   KC_SHELL_STATE_ON,
   KC_SHELL_STATE_PARAM,
@@ -111,8 +112,9 @@ export class KcShellBridgeService {
     return this.view?.location?.pathname === KC_SHELL_BAR_PATH;
   }
 
-  reportMicrophone(on: boolean): void {
-    this.navigate(`${KC_SHELL_MICROPHONE_PATH}?${KC_SHELL_STATE_PARAM}=${on ? KC_SHELL_STATE_ON : KC_SHELL_STATE_OFF}`);
+  reportMicrophone(on: boolean | null): void {
+    const state = on === null ? KC_SHELL_STATE_NONE : on ? KC_SHELL_STATE_ON : KC_SHELL_STATE_OFF;
+    this.navigate(`${KC_SHELL_MICROPHONE_PATH}?${KC_SHELL_STATE_PARAM}=${state}`);
   }
 
   switchesRole(): boolean {
