@@ -87,6 +87,8 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       if (status === KcShellSignInStatus.SIGNED_OUT || status === KcShellSignInStatus.REFUSED) return { type, status };
       return status === KcShellSignInStatus.FAILED ? { type, status, reason: textOrNull(data['reason']) } : null;
     }
+    case KcShellMessageType.CONFIRM_RESULT:
+      return isId(id) && typeof status === 'string' ? { type, id, status } : null;
     case KcShellMessageType.SIGNED_OUT:
       return isSignInRef(data['ref']) ? { type, ref: data['ref'] } : null;
     case KcShellMessageType.HANDOVER: {

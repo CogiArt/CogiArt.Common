@@ -20,6 +20,7 @@ export const KcShellMessageType = {
   NAV: 'nav',
   NAV_OPEN: 'nav-open',
   FRONT: 'front',
+  CONFIRM_RESULT: 'confirm-result',
 } as const;
 
 export const KcShellRoleNames = { LISTEN: 'listen', WRITE: 'write', CONDUCT: 'conduct', RESEARCH: 'research' } as const;

@@ -28,6 +28,7 @@ export type KcShellMessage =
   | { readonly type: 'sign-in-result'; readonly status: 'signed-out' | 'refused' }
   | { readonly type: 'sign-in-result'; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'signed-out'; readonly ref: string }
+  | { readonly type: 'confirm-result'; readonly id: string; readonly status: string }
   | { readonly type: 'nav'; readonly role: KcShellRoleName | (string & {}) | null; readonly page: 'settings' | 'profile'; readonly items: readonly KcShellNavItem[] }
   | { readonly type: 'nav-open'; readonly id: string }
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }

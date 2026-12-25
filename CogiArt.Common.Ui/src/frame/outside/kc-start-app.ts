@@ -46,6 +46,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       return () => actions.delete(handler);
     },
     othersUnsaved: () => start.othersUnsaved(),
+    confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
   const prefixed: HttpInterceptorFn = (request, next) => {
     const url = kcFrameUrl(request.url, start);

@@ -6,6 +6,7 @@
  */
 import type { KcFrameHandle } from './kc-frame-handle.interface';
 import type { KcFrameStart } from './kc-frame-start.interface';
+export type { KcFrameConfirm } from './kc-frame-confirm.interface';
 export type { KcFrameShellItem } from './kc-frame-shell-item.interface';
 export type { KcFrameHandle } from './kc-frame-handle.interface';
 export type { KcFrameStart } from './kc-frame-start.interface';

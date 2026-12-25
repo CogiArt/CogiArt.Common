@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KcFrameConfirm } from './kc-frame-confirm.interface';
 import { KcFrameReport } from './kc-frame-report.interface';
 import { KC_FRAME_CONTRACT_VERSION } from './kc-frame-contract';
 
@@ -17,4 +18,6 @@ export interface KcFrameStart {
   readonly report: (report: KcFrameReport) => void;
   /** Whether another app of the frame holds something a reload of the page would lose. */
   readonly othersUnsaved: () => boolean;
+  /** Ends when the window is gone or the person came back; what changed is read from the server again. */
+  readonly confirm?: (request: KcFrameConfirm) => Promise<void>;
 }
