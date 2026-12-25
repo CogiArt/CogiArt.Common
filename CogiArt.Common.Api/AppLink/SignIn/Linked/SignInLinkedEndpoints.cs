@@ -21,6 +21,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Linked;
 /// it asks for the owner's proof at the source. All are anonymous for the framework (there is no session yet) behind a flood limit; the
 /// app's callback attaches its write guard to the writing ones. The name route answers <c>{"name": …, "returnOrigin": …}</c>: the name
 /// is null without a usable link, the origin is this app's own setting, and nothing else is said about the link; it counts on a flood limit of its own, so loading the sign-in page uses up no attempt.
+/// <see cref="SignInRoutes.Apps"/> answers the other apps to a full session only: 401 without one, 403 to a restricted one.
 /// Both ways also map the routes of the emergency link (<see cref="EmergencyLinkEndpoints"/>).
 /// </summary>
 public static class SignInLinkedEndpoints
@@ -81,6 +82,11 @@ public static class SignInLinkedEndpoints
         var name = endpoints.MapGet(SignInRoutes.SourceName, SourceNameAsync);
         name.AllowAnonymous().AddEndpointFilter(nameFlood.FilterAsync);
         configure(name, KcEndpointKind.Read);
+        // A flood limit of its own: every page load asks, and that must use up no attempt.
+        var appsFlood = new SignInFloodGate();
+        var apps = endpoints.MapGet(SignInRoutes.Apps, AppsAsync);
+        apps.AllowAnonymous().AddEndpointFilter(appsFlood.FilterAsync);
+        configure(apps, KcEndpointKind.Read);
         return endpoints;
     }
 
@@ -144,6 +150,26 @@ public static class SignInLinkedEndpoints
             ? source!.SourceName
             : null;
         return Results.Json(new SignInSourceName(name, options.Value.AppLink.ReturnOriginFor(options.Value.Hosting)), json.Value.SerializerOptions);
+    }
+
+    // The route is anonymous for the framework, as StartFreshAsync: the session is asked here, before anything is read or asked.
+    private static async Task<IResult> AppsAsync(
+        HttpContext context, ISignInLinkedSessions sessions, SignInAppsService apps, IOptions<JsonOptions> json,
+        CancellationToken cancellationToken)
+    {
+        context.Response.Headers.CacheControl = KcAppLinkAuthentication.NoStore;
+        if (await sessions.CurrentSessionAsync(context, cancellationToken) is not { } session)
+        {
+            // Signed in, but the owner does not sign in at the source: there is nothing to switch to, and it is no signed-out state.
+            return await sessions.HasSessionAsync(context)
+                ? Results.Json(SignInAppList.Empty, json.Value.SerializerOptions)
+                : Results.StatusCode(StatusCodes.Status401Unauthorized);
+        }
+
+        return session.Restricted
+            ? Results.Json(
+                new SignInRefusal(SignInStartReasons.Restricted), json.Value.SerializerOptions, statusCode: StatusCodes.Status403Forbidden)
+            : Results.Json(await apps.ReadAsync(cancellationToken), json.Value.SerializerOptions);
     }
 
     // The sign-in dials this computer only, so it is offered for a source that can be there: one root attested, or in the local mode one

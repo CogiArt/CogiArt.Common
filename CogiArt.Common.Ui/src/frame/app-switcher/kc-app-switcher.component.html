@@ -1,0 +1,26 @@
+<nav class="kc-app-switcher" [attr.aria-label]="'frame.apps' | translate">
+  <ul class="kc-app-switcher-list">
+    @for (item of items(); track item.id) {
+      @let label = (item.current ? 'frame.apps-current' : item.house ? 'frame.apps-house' : 'frame.apps-open') | translate: { name: item.name };
+      <li class="kc-app-switcher-entry">
+        @if (item.current) {
+          <span class="kc-app-switcher-sign kc-app-switcher-current" [class]="item.styleClass" role="img" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom">
+            <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
+          </span>
+        } @else {
+          <a class="kc-app-switcher-sign" [href]="item.href" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom" (click)="open($event, item.href)">
+            <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
+          </a>
+        }
+      </li>
+    }
+  </ul>
+</nav>
+
+<ng-template #sign let-item>
+  @if (item.icon) {
+    <ng-container *ngComponentOutlet="item.icon" />
+  } @else {
+    <span class="kc-app-switcher-letter" aria-hidden="true">{{ item.letter }}</span>
+  }
+</ng-template>

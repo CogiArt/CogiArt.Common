@@ -1,4 +1,8 @@
 {
+  "frame.apps": "Apps",
+  "frame.apps-current": "{{name}}, this app",
+  "frame.apps-house": "Shared settings ({{name}})",
+  "frame.apps-open": "Open {{name}}",
   "frame.discard-confirm": "Discard",
   "frame.discard-message": "The unsaved input on this page is lost.",
   "frame.discard-once-message": "Something on this page is shown only once. If you leave, it cannot be shown again.",

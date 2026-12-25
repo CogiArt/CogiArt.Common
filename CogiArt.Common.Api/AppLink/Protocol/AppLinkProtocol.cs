@@ -26,4 +26,7 @@ public static class AppLinkProtocol
     public const string ProfileSection = "profile";
     public const string SpeechSection = "speech";
     public const string SpeechGlossarySection = "speech-glossary";
+
+    /// <summary>Only a label of the seal and the route: no link stores it, the sign-in right decides.</summary>
+    public const string AppsSection = "apps";
 }

@@ -16,6 +16,7 @@
   "auth.error.wrong": "L'accesso non è riuscito. Controlla password e codice.",
   "auth.error.wrong-password": "L'accesso non è riuscito. Controlla la password.",
   "auth.house.again": "Accedi di nuovo",
+  "auth.house.already": "Se lì hai già effettuato l’accesso, non serve una password.",
   "auth.house.back": "Torna all’app",
   "auth.house.continue": "Continua verso «{{name}}»",
   "auth.house.done": "Fatto. Puoi chiudere questa finestra.",

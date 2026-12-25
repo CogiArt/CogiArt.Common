@@ -54,6 +54,11 @@ public static class AppLinkSourceEndpoints
         Owner(
             endpoints.MapGet(AppLinkRoutes.Clients, ListAsync).AllowRecoveryRestrictedSession(),
             ownerScheme, KcEndpointKind.Read, configure);
+        Owner(
+            endpoints.MapGet(
+                AppLinkRoutes.ClientApps,
+                (AppLinkSourceService service, CancellationToken cancellationToken) => service.ListAppsAsync(cancellationToken)),
+            ownerScheme, KcEndpointKind.Read, configure);
         var librarySessions = OwnerSessionHold.AppliesToOrWarn(
             endpoints.ServiceProvider, options.Auth, ownerScheme, typeof(AppLinkSourceEndpoints), "the source's link routes");
         var create = endpoints.MapPost(
@@ -75,6 +80,7 @@ public static class AppLinkSourceEndpoints
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
         Shared(endpoints, AppLinkRoutes.SpeechSection, AppLinkProtocol.SpeechSection);
         Shared(endpoints, AppLinkRoutes.SpeechGlossarySection, AppLinkProtocol.SpeechGlossarySection);
+        LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AppsSection, AppsAsync));
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
         return endpoints;
     }
@@ -249,6 +255,10 @@ public static class AppLinkSourceEndpoints
             context, json,
             (linkId, number, tag) => service.FetchAiProvidersAsync(linkId, number, tag, sameMachineId, cancellationToken));
     }
+
+    private static Task<IResult> AppsAsync(
+        HttpContext context, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
+        SectionAsync(context, json, (linkId, number, _) => service.FetchAppsAsync(linkId, number, cancellationToken));
 
     private static async Task<IResult> SectionAsync(
         HttpContext context, IOptions<JsonOptions> json, Func<Guid, byte[], string?, Task<AppLinkSealedResponse?>> fetch)

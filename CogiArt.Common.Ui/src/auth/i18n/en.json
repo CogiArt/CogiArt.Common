@@ -16,6 +16,7 @@
   "auth.error.wrong": "The sign-in did not work. Check the password and the code.",
   "auth.error.wrong-password": "The sign-in did not work. Check your password.",
   "auth.house.again": "Sign in again",
+  "auth.house.already": "If you are already signed in there, you do not need a password.",
   "auth.house.back": "Back to the app",
   "auth.house.continue": "Continue to “{{name}}”",
   "auth.house.done": "Done. You can close this window.",

@@ -16,6 +16,7 @@
   "auth.error.wrong": "Die Anmeldung hat nicht geklappt. Prüfe Passwort und Code.",
   "auth.error.wrong-password": "Die Anmeldung hat nicht geklappt. Prüfe dein Passwort.",
   "auth.house.again": "Neu anmelden",
+  "auth.house.already": "Bist du dort schon angemeldet, brauchst du kein Passwort.",
   "auth.house.back": "Zurück zur App",
   "auth.house.continue": "Weiter zu «{{name}}»",
   "auth.house.done": "Fertig. Du kannst dieses Fenster schliessen.",

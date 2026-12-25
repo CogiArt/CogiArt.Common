@@ -17,6 +17,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,7 +48,12 @@ internal sealed class SignInProofHouse : IAsyncDisposable
 
     internal string Cookie { get; private set; } = string.Empty;
 
-    internal static async Task<SignInProofHouse> StartAsync(ManualTimeProvider time, LogCapture? logs = null, bool offered = true)
+    /// <param name="time">The clock</param>
+    /// <param name="logs">Receives the log</param>
+    /// <param name="offered">Whether the fresh proof is offered</param>
+    /// <param name="fromThisServer">Every request comes from this computer: a link paired by root answers no other</param>
+    internal static async Task<SignInProofHouse> StartAsync(
+        ManualTimeProvider time, LogCapture? logs = null, bool offered = true, bool fromThisServer = false)
     {
         var host = await AuthTestHost.StartAsync<SignInAuthSourceTestDbContext>(
             auth => auth.OwnProofPerAction = true,
@@ -65,6 +71,10 @@ internal sealed class SignInProofHouse : IAsyncDisposable
                 services.AddScoped(provider =>
                     new SignInSourceTestDbContextAccessor(provider.GetRequiredService<SignInAuthSourceTestDbContext>()));
                 services.AddCogiArtCommonSignInSource<SignInAuthSourceTestDbContext>();
+                if (fromThisServer)
+                {
+                    services.AddSingleton<IStartupFilter, LoopbackConnectionFilter>();
+                }
             },
             map: app =>
             {

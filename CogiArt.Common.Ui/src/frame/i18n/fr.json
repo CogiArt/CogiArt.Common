@@ -1,4 +1,8 @@
 {
+  "frame.apps": "Applications",
+  "frame.apps-current": "{{name}}, cette application",
+  "frame.apps-house": "Réglages communs ({{name}})",
+  "frame.apps-open": "Ouvrir {{name}}",
   "frame.discard-confirm": "Abandonner",
   "frame.discard-message": "La saisie non enregistrée de cette page sera perdue.",
   "frame.discard-once-message": "Cette page affiche quelque chose qui n’est montré qu’une seule fois. Si vous la quittez, cela ne pourra plus être affiché.",

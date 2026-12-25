@@ -1,4 +1,8 @@
 {
+  "frame.apps": "Apps",
+  "frame.apps-current": "{{name}}, diese App",
+  "frame.apps-house": "Gemeinsame Einstellungen ({{name}})",
+  "frame.apps-open": "{{name}} öffnen",
   "frame.discard-confirm": "Verwerfen",
   "frame.discard-message": "Die nicht gespeicherten Eingaben auf dieser Seite gehen verloren.",
   "frame.discard-once-message": "Hier steht etwas, das nur einmal angezeigt wird. Wenn du die Seite verlässt, kann es nicht noch einmal angezeigt werden.",

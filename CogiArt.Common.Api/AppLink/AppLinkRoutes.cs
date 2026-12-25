@@ -15,12 +15,19 @@ public static class AppLinkRoutes
     public const string SpeechSection = "api/app-link/sections/speech";
     public const string SpeechGlossarySection = "api/app-link/sections/speech-glossary";
 
+    /// <summary>The other apps a linked app can lead to; the sign-in right opens it, no section of its own.</summary>
+    public const string AppsSection = "api/app-link/sections/apps";
+
     private const string SectionPrefix = "api/app-link/sections/";
 
     public static string SectionOf(string section) => SectionPrefix + section;
     public const string Link = "api/app-link/link";
     public const string Clients = "api/app-link/clients";
     public const string Client = "api/app-link/clients/{clientId:guid}";
+
+    /// <summary>For the source's own pages: the connected apps the owner can open with the same sign-in.</summary>
+    public const string ClientApps = "api/app-link/clients/apps";
+
     public const string ClientSharedSettings = "api/app-link/clients/{clientId:guid}/shared-settings";
     public const string Codes = "api/app-link/codes";
     public const string Source = "api/app-link/source";

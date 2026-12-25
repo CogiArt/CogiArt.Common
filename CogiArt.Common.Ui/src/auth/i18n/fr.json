@@ -16,6 +16,7 @@
   "auth.error.wrong": "La connexion n'a pas abouti. Vérifiez le mot de passe et le code.",
   "auth.error.wrong-password": "La connexion n'a pas abouti. Vérifiez votre mot de passe.",
   "auth.house.again": "Se reconnecter",
+  "auth.house.already": "Si vous y êtes déjà connecté, aucun mot de passe n’est nécessaire.",
   "auth.house.back": "Retour à l’application",
   "auth.house.continue": "Continuer vers « {{name}} »",
   "auth.house.done": "Terminé. Vous pouvez fermer cette fenêtre.",

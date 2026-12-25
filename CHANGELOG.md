@@ -19,6 +19,30 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   into the page by interpolation only: no HTML, links or images. Styles come from the standard tokens; no translation keys. A table
   wider than its place scrolls on its own. The flex or grid boxes around it need `min-width: 0`. An app with a renderer of its own
   changes nothing.
+- **The frame switches between the apps of the shared sign-in.** In a plain browser `kc-app-frame` shows, right after the logo, one sign
+  per connected app, the own one marked and the house last; a click asks about unsaved input and opens the other app in the same tab, from
+  the settings at its settings. The house always opens at its settings. An app passes in nothing new: name and role come from the inputs
+  `logoLabel` (or `KC_APP_NAME`) and `role`. Nothing shows in the client shell, in a session that is restricted or not signed in at the
+  house, and below two apps (the house does not count). Header, rail and footer keep their sizes.
+  - **Linked app:** new route `GET api/app-link/sign-in/apps`, `AllowAnonymous` for the framework: it answers 401 without a session and
+    403 to a restricted one. An app with route inventories (guard tests) adds it. Every full session of the
+    app gets the list, also one the app opened at a door of its own (`ISignInAppSessions.CurrentSessionAsync`, which such an app
+    implements; without it the list is empty). A page that reads the session itself calls `setKind`; the frame shows the signs while the
+    kind is the shared sign-in.
+  - An app that keeps work across its own pages, which its leave guard therefore does not ask about (a draft in a page that stays mounted),
+    provides `KC_HELD_ON_APP_SWITCH`, a function that answers true while such work would be lost. Without it that work is lost unasked.
+  - **Source:** new route `GET api/app-link/sections/apps`, link token only, asked for with the existing right `sign-in`
+    by a link that would be in the list itself, else the answer is `NotGranted`. It names the *other*
+    living links that have that right and a clean origin: name, role, origin, nothing else. An app that is a source adds
+    the route to its inventory and may set `o.AppLink.AppRoles["<app name>"] = "listen" | "write" | "conduct" | "research"`; a role only
+    picks the sign that is drawn. An app without a known role shows its first letter.
+  - **Source, for its own pages:** new route `GET api/app-link/clients/apps`, kind `Read`, owner session, refused to a restricted one. It
+    answers the same three values for every such link; the source itself is not in it. A source adds the route to its inventory.
+  - Only https origins count. While the source itself runs on http on this computer (`AppLink.SourceAddress`, not in the server mode),
+    `http` to this computer counts too. The answer is kept for 60 seconds. An older source, an error or a source
+    out of reach means no signs and no message: update the source first, then the apps. No migration.
+- **The page before the shared sign-in says when no password is needed** (`kc-house-sign-in`, new text `auth.house.already`): only if the
+  owner is already signed in there.
 
 - **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds
   `<app>-speech` (`--check`, `--remove`). It gives the app a client key of its own (`Speech__ApiKey`, `Speech__LocalSttUrl` in its settings

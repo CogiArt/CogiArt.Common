@@ -124,6 +124,12 @@ public sealed class KcAppLinkOptions
     /// <summary>Source: the name a linked app shows ("managed in …").</summary>
     public string SourceName { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Source: the role of each connected app by its name (upper and lower case count as the same), for the icon the switcher of the
+    /// other apps shows. It is display only and grants nothing; an app that is not named here gets a neutral sign.
+    /// </summary>
+    public IDictionary<string, string> AppRoles { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Linked side: the name this app gives at the source.</summary>
     public string AppName { get; set; } = string.Empty;
 

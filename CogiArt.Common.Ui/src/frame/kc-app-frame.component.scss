@@ -10,6 +10,8 @@ $nav-link-size: 40px;
 $picture-size: 40px;
 $panel-width: 320px;
 $search-min-width: 150px;
+$search-beside-switcher: 96px;
+$switcher-neighbours: $logo-ring + $bell-size + $sign-out-size + $search-beside-switcher;
 $panel-z-index: 1050;
 $compact-breakpoint: 479px;
 
@@ -158,6 +160,7 @@ a.kc-frame-logo {
 }
 
 .kc-frame-logo + .kc-frame-actions,
+.kc-frame-switcher + .kc-frame-actions,
 .kc-frame-search + .kc-frame-actions {
   margin-inline-start: auto;
 }
@@ -395,6 +398,15 @@ a.kc-frame-logo {
     order: 2;
     flex: 1 1 $search-min-width;
     min-width: $search-min-width;
+  }
+
+  .kc-frame-header:has(.kc-frame-switcher) .kc-frame-search {
+    flex-basis: $search-beside-switcher;
+    min-width: $search-beside-switcher;
+  }
+
+  .kc-frame-switcher {
+    max-width: calc(100vw - #{$switcher-neighbours} - 2 * var(--spaceLg) - 4 * var(--spaceSm));
   }
 
   .kc-frame-slot,
