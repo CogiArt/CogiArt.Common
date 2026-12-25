@@ -1706,6 +1706,10 @@ ways are gone, everything the old keys protected is lost; then:
 6. Enter again what the old keys protected: the API keys of the AI providers, the connections to and from other apps, and whatever the
    app protects itself. The keys of the audit trails are replaced by themselves; new entries do not compare with older ones.
 
+**Ending an access while the ring cannot be read.** In the server mode `--app-token revoke-all` and `deny`, `--app-connection
+separate-all` and `--disconnect-all-apps` do not run then. If the service still runs, no command ends what it grants: stop the service.
+Stopping ends nothing for good, so once the ring can be used again run these commands before the service starts.
+
 **Key ring check of a new release (`--check-key-ring`).** `KcKeyRingCheckCommandLine` tells before a switch whether this program can
 work with the key ring and the database that are there. It prints exactly one word: `yes` (exit 0, the ring fits the rules and holds
 keys this program can read, and the secrets stored in the database open), `no` (1, a rule is broken, a key cannot be read, stored secrets
@@ -1713,6 +1717,9 @@ do not open or the app's setup failed), and without any key what the database sa
 keys are gone) or `unknown` (4, it could not be asked: no connection, a missing right; never read it as `empty`; also with a readable ring). Outside the server
 mode it is `yes`. It writes nothing, migrates nothing and opens no port. The app calls it as the **first lines of its `Program.cs`**,
 before its own builder and any migration:
+
+`yes` does not say that every stored value can be opened. It is still `yes`, for example, when an expired or revoked key that cannot be
+read lies beside readable ones, or when one key file is missing beside others, as long as one stored secret of each purpose opens.
 
 ```csharp
 if (KcKeyRingCheckCommandLine.IsRequested(args)) return await KcKeyRingCheckCommandLine.RunAsync(args, MyKeyRing.Configure, Console.Out);
