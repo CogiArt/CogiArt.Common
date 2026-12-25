@@ -2,9 +2,9 @@
 
 import { DOCUMENT } from '@angular/common';
 import { HttpBackend, HttpClient, HttpResponse, provideHttpClient } from '@angular/common/http';
-import { ApplicationRef, NgZone, provideZoneChangeDetection } from '@angular/core';
+import { NgZone, provideZoneChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Subject, take } from 'rxjs';
+import { Subject } from 'rxjs';
 import { fakeShell, FakeShell } from '../../testing/fake-shell.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { KcShellBridgeService } from '../shell/kc-shell-bridge.service';
@@ -176,28 +176,30 @@ describe('KcPageUpdateService', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('waits while a request is pending, and a scheduled interval of the zone is none', async () => {
+  it('waits while a request is pending, also in an app that keeps a timer running', async () => {
     setup();
-    const stable = (): boolean => {
-      let now = false;
-      TestBed.inject(ApplicationRef).isStable.pipe(take(1)).subscribe((value) => (now = value));
-      return now;
-    };
     const timer = TestBed.inject(NgZone).run(() => setInterval(() => undefined, 1000));
-    await settle();
-    expect(stable()).toBe(true);
 
     TestBed.inject(HttpClient).get('/api/slow').subscribe();
     await focus();
-    expect(stable()).toBe(false);
     expect(reload).not.toHaveBeenCalled();
 
     backend.next(new HttpResponse({ body: {} }));
     backend.complete();
-    await settle();
     await focus();
     expect(reload).toHaveBeenCalledTimes(1);
     clearInterval(timer);
+  });
+
+  it('does not stay held after a request that failed or was given up', async () => {
+    setup();
+    const http = TestBed.inject(HttpClient);
+    http.get('/api/given-up').subscribe().unsubscribe();
+    http.get('/api/failing').subscribe({ error: () => undefined });
+    backend.error(new Error('refused'));
+    await focus();
+
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('waits a moment after a message of the client shell', async () => {

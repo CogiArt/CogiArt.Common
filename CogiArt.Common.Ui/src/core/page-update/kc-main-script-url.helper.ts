@@ -8,6 +8,9 @@
 import { KC_MAIN_SCRIPT_PATTERN, KC_SCRIPT_SELECTOR } from './kc-page-update.constants';
 
 export function kcMainScriptUrl(source: Document, base: string): URL | null {
-  const addresses = Array.from(source.querySelectorAll?.(KC_SCRIPT_SELECTOR) ?? [], (script) => new URL(script.getAttribute('src')!, base));
+  const addresses = Array.from(source.querySelectorAll?.(KC_SCRIPT_SELECTOR) ?? []).flatMap((script) => {
+    const address = script.getAttribute('src')!;
+    return URL.canParse(address, base) ? [new URL(address, base)] : [];
+  });
   return addresses.find((address) => KC_MAIN_SCRIPT_PATTERN.test(address.pathname)) ?? null;
 }

@@ -5,13 +5,12 @@
  * or gets the focus, and every five minutes while shown, it reads its own index document past the cache and compares the name of
  * the main script with the one it runs. It loads the same address again only when that name is another one, the new script
  * answers and nothing would be lost: no changed field or editable text, no open dialog, nothing held in KcPageHoldService or
- * KcUnsavedInputService, no pending request and no message of the client shell a moment ago. Otherwise it waits for the next
+ * KcUnsavedInputService (a pending request of HttpClient is held by kcPageHoldInterceptor) and no message of the client shell a moment ago. Otherwise it waits for the next
  * occasion. A found name is loaded once by itself in a window, so a server that keeps answering with it never makes a loop.
  * A check that fails says nothing. start does nothing in a document without a main script.
  */
 import { DOCUMENT } from '@angular/common';
-import { ApplicationRef, DestroyRef, inject, Injectable, NgZone } from '@angular/core';
-import { take } from 'rxjs';
+import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
 import { KcKeepPageService } from '../shell/kc-keep-page.service';
 import { KcShellBridgeService } from '../shell/kc-shell-bridge.service';
 import { KcShellMessageType } from '../shell/kc-shell-message.constants';
@@ -30,7 +29,6 @@ const SETTLED_MESSAGES: ReadonlySet<KcShellMessage['type']> = new Set<KcShellMes
 @Injectable({ providedIn: 'root' })
 export class KcPageUpdateService {
   private readonly document = inject(DOCUMENT);
-  private readonly app = inject(ApplicationRef);
   private readonly zone = inject(NgZone);
   private readonly destroyRef = inject(DestroyRef);
   private readonly bridge = inject(KcShellBridgeService);
@@ -95,8 +93,6 @@ export class KcPageUpdateService {
   }
 
   private wouldLose(): boolean {
-    let idle = false;
-    this.app.isStable.pipe(take(1)).subscribe((stable) => (idle = stable));
-    return !idle || Date.now() < this.quietUntil || this.holds.held() || this.unsaved.state() !== null || kcPageShowsWork(this.document);
+    return Date.now() < this.quietUntil || this.holds.held() || this.unsaved.state() !== null || kcPageShowsWork(this.document);
   }
 }

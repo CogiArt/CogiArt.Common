@@ -1,5 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+/**
+ * When KcPageUpdateService looks for a new version, and what on a page counts as work that loading it again would lose.
+ */
+
 export const KC_PAGE_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
 export const KC_PAGE_UPDATE_QUIET_MS = 10 * 1000;
 export const KC_PAGE_UPDATE_TRIED_KEY = 'kc-page-update-tried';
