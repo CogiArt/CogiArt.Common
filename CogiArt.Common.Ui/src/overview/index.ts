@@ -5,6 +5,7 @@ export * from './kc-day-count.interface';
 export * from './kc-day-chart-keys.interface';
 export * from './kc-overview-figure.component';
 export * from './kc-overview-grid.component';
+export * from './kc-overview-head.component';
 export * from './kc-overview-list.component';
 export * from './kc-overview-row.interface';
 export * from './kc-overview-tile.component';

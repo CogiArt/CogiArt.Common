@@ -11,6 +11,7 @@ import {
   KcDayCount,
   KcOverviewFigureComponent,
   KcOverviewGridComponent,
+  KcOverviewHeadComponent,
   KcOverviewListComponent,
   KcOverviewRow,
   KcOverviewTileComponent,
@@ -20,6 +21,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcDayBarChartComponent',
   'KcOverviewFigureComponent',
   'KcOverviewGridComponent',
+  'KcOverviewHeadComponent',
   'KcOverviewListComponent',
   'KcOverviewTileComponent',
 ];
@@ -44,6 +46,16 @@ class TileHostComponent {
 describe('public API of @cogiart/common/overview', () => {
   it('exports exactly the intended runtime symbols', () => {
     expect(Object.keys(overviewApi).sort()).toEqual([...INTENDED_RUNTIME_EXPORTS].sort());
+  });
+});
+
+describe('overview head', () => {
+  it('is the one level-1 heading of the page', () => {
+    const fixture = TestBed.createComponent(KcOverviewHeadComponent);
+    fixture.componentRef.setInput('heading', 'Overview');
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe('Overview');
   });
 });
 

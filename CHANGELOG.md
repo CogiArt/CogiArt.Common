@@ -5,7 +5,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (overview blocks)
 
 - **New entry `@cogiart/common/overview`: the building blocks of an app's overview page**, so every app's start page looks the same:
-  `kc-overview-grid` (a row of small or wide cards), `kc-overview-tile` (heading that leads to its page, loading and error with retry),
+  `kc-overview-head` (title of the page), `kc-overview-grid` (a row of small or wide cards), `kc-overview-tile` (heading that leads to its page, loading and error with retry),
   `kc-overview-figure` (symbol, big number, short text), `kc-overview-list` (rows that lead to their item) and `kc-day-bar-chart`
   (count per day). The app supplies the data, the addresses and the texts. Nothing changes for an app that does not use them.
 
