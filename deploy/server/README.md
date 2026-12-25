@@ -126,7 +126,7 @@ Only one of install, backup and restore runs per app at a time; a nightly backup
 For an app that already has an owner with a password of their own (`join-house` refuses it):
 
 ```
-notes-move-sign-in --check     # is everything ready? changes nothing
+notes-move-sign-in --check     # is everything ready, and what will be different? changes nothing
 notes-move-sign-in
 ```
 

@@ -150,7 +150,10 @@ house_backup() {
   change "back up $HOUSE_APP, which now holds the account"
   backup_of "$HOUSE_APP" \
     || die "The move is done and stays, but the backup of $HOUSE_APP failed: until one succeeds, the account is in no backup made after the move. Solve the cause and run this again."
-  echo "The owner of $APP signs in at $HOUSE_APP."
+  echo "The owner of $APP now signs in at $HOUSE_APP."
+  if release_has emergency-link "/opt/$APP/current"; then
+    echo "If $HOUSE_APP cannot let the owner in: $APP-owner --emergency-link, as root at a terminal, gives a link that opens $APP once."
+  fi
 }
 
 read_move
@@ -158,7 +161,13 @@ if ((CHECK)); then
   case "$state" in
     moved) echo "Moved already; a run would only back up $HOUSE_APP." ;;
     running) echo "A move is running and $APP takes no sign-in; a run would finish or undo it." ;;
-    none) ready; echo "Ready: $APP can hand its sign-in to $HOUSE_APP. Nothing was changed." ;;
+    none)
+      ready
+      echo "Ready: $APP can hand its sign-in to $HOUSE_APP. Nothing was changed. After the move:"
+      echo "- Everyone signed in to $APP is signed out once."
+      echo "- The password, the authenticator code and the recovery codes then count at $HOUSE_APP, no longer in $APP."
+      echo "- Passkeys stay in $APP; $HOUSE_APP gets none."
+      ;;
   esac
   exit 0
 fi
