@@ -38,7 +38,7 @@ import { KcOuterApp } from './kc-outer-app.interface';
       [profilePath]="address(shell()?.profilePath ?? '/profile')"
       [settingsPath]="address(shell()?.settingsPath ?? '/settings')"
       [footerLinks]="footer()"
-      [headerSlot]="switcher"
+      [headerSlot]="switchable().length > 0 ? switcher : null"
       [showSearch]="!!shell()?.search"
       [searchHidden]="shell()?.search?.hidden ?? false"
       [searchPlaceholder]="shell()?.search?.placeholder ?? ''"

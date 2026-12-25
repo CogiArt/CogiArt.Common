@@ -6,4 +6,5 @@ export interface KcFrameAppSource {
   readonly base: string;
   readonly apiBase: string;
   readonly assetBase: string;
+  readonly quiet?: boolean;
 }

@@ -12,6 +12,7 @@ import { KC_FRAME_CONTRACT_VERSION, KC_FRAME_HOST_PROPERTY, KcFrameAction, KcFra
 import { KC_FRAME_OUTSIDE, KcFrameOutside } from './kc-frame-outside.token';
 import { KcFrontEventManager } from './kc-front-event-manager';
 import { KcFrontTitle } from './kc-front-title';
+import { KcQuietLocationStrategy } from './kc-quiet-location-strategy';
 import { KcFrontService } from './kc-front.service';
 
 const API_URL = /^\/api(?=\/|\?|$)/;
@@ -66,7 +67,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       { provide: APP_ID, useValue: start.name },
       { provide: CSP_NONCE, useValue: start.nonce },
       { provide: APP_BASE_HREF, useValue: start.base },
-      { provide: LocationStrategy, useClass: OwnPrefix },
+      { provide: LocationStrategy, useClass: start.quiet ? KcQuietLocationStrategy : OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
       { provide: EventManager, useClass: KcFrontEventManager },
       { provide: Title, useClass: KcFrontTitle },

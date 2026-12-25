@@ -9,6 +9,8 @@ export interface KcFrameStart {
   readonly name: string;
   /** Prefix of the app's addresses in the router, for example /notes. */
   readonly base: string;
+  /** Set for an app shown inside another app's page: its router leaves the address of the browser alone. */
+  readonly quiet?: boolean;
   readonly apiBase: string;
   readonly assetBase: string;
   readonly nonce: string;

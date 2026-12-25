@@ -45,7 +45,7 @@ describe('KcOuterFrameComponent', () => {
 
   it('offers a switch only with more than one app', async () => {
     const { host } = await create(1);
-    expect(host.querySelectorAll('.kc-outer-app').length).toBe(0);
+    expect(host.querySelectorAll('.kc-outer-app, .kc-frame-slot').length).toBe(0);
   });
 
   it('hands sign out and the chosen app on', async () => {
