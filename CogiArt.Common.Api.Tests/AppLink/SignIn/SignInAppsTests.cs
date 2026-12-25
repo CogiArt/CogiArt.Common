@@ -52,7 +52,7 @@ public sealed class SignInAppsTests
         await TestDatabase.ResetAsync();
         _time = new ManualTimeProvider(DateTimeOffset.UtcNow);
         _logs = new LogCapture();
-        _house = await SignInProofHouse.StartAsync(_time, _logs);
+        _house = await SignInProofHouse.StartAsync(_time, _logs, fromThisServer: true);
         _link = await SignInTestLink.CreateAsync(_house.Host.App);
         await ChangeAsync(_link.Id, "Asking app", "https://asking.example.com");
         _wire = new SwitchableSourceHandler(_house.Host.App.GetTestServer().CreateHandler());
