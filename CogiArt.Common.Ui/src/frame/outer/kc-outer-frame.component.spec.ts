@@ -11,6 +11,7 @@ const SHELL: KcFrameShell = {
   role: 'write',
   title: 'Notes',
   path: '/drafts',
+  startPath: '/start',
   pages: [{ id: 'drafts', label: 'Drafts', path: '/drafts', symbol: 'notes' }],
   profilePath: '/profile',
   settingsPath: '/settings',
@@ -37,7 +38,7 @@ describe('KcOuterFrameComponent', () => {
   it('draws header, navigation and footer once, with the addresses of the app in front', async () => {
     const { host } = await create(2);
     expect([host.querySelectorAll('header').length, host.querySelectorAll('.kc-frame-nav').length, host.querySelectorAll('footer').length]).toEqual([1, 1, 1]);
-    expect(hrefs(host, '.kc-frame-logo')).toEqual(['/notes/drafts']);
+    expect(hrefs(host, '.kc-frame-logo')).toEqual(['/notes/start']);
     expect(hrefs(host, '.kc-frame-nav-link')).toEqual(['/notes/drafts', '/notes/profile', '/notes/settings']);
     expect(hrefs(host, 'footer a')).toEqual(['/notes/imprint']);
   });

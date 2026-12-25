@@ -58,6 +58,7 @@ $compact-breakpoint: 479px;
 }
 
 .kc-frame.kc-frame-outside {
+  position: relative;
   display: block;
   height: 100%;
   overflow: auto;
@@ -68,13 +69,11 @@ $compact-breakpoint: 479px;
   }
 }
 
-.kc-frame-outside-panel {
-  position: fixed;
-  top: layout.$header-height;
+// Under the frame's own header, wherever that ends: at the top of the app's area.
+.kc-frame-bell-panel.kc-frame-outside-panel {
+  position: absolute;
+  top: 0;
   right: 0;
-  width: $panel-width;
-  max-width: 100%;
-  z-index: $panel-z-index;
 }
 
 .kc-frame-header {

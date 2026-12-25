@@ -25,7 +25,7 @@ import { KcOuterApp } from './kc-outer-app.interface';
           <button type="button" class="kc-outer-app" [class]="app.style.stripeClass" [class.kc-outer-app-front]="app.id === front()"
             [attr.aria-current]="app.id === front() ? 'true' : null" [attr.aria-label]="app.title" [ngbTooltip]="app.title" container="body"
             (click)="appSelected.emit(app.id)">
-            <ng-container *ngComponentOutlet="app.style.icon" />
+            <span class="kc-outer-app-icon"><ng-container *ngComponentOutlet="app.style.icon" /></span>
           </button>
         }
       </nav>
@@ -81,7 +81,10 @@ export class KcOuterFrameComponent {
       icon: symbol && Object.hasOwn(KC_NAV_SYMBOLS, symbol) ? KC_NAV_SYMBOLS[symbol] : KC_NAV_GENERAL_SYMBOL,
     })),
   );
-  protected readonly overview = computed(() => this.pages()[0]?.path ?? `/${this.front()}`);
+  protected readonly overview = computed(() => {
+    const start = this.shell()?.startPath;
+    return start ? this.address(start) : (this.pages()[0]?.path ?? `/${this.front()}`);
+  });
   protected readonly footer = computed<readonly KcFrameLink[]>(() =>
     (this.shell()?.footer ?? []).map(({ id, label, path, href }) => (path === undefined ? { id, label, href } : { id, label, path: this.address(path) })),
   );

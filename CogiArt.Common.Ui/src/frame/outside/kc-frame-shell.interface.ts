@@ -7,6 +7,8 @@ export interface KcFrameShell {
   readonly role: 'listen' | 'write' | 'conduct' | 'research' | null;
   readonly title: string;
   readonly path: string;
+  /** The app's overview, where the symbol at the top left leads; empty when the app names none. */
+  readonly startPath: string;
   readonly pages: readonly KcFrameShellItem[];
   readonly profilePath: string;
   readonly settingsPath: string;

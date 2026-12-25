@@ -294,6 +294,7 @@ export class KcAppFrameComponent {
         role: this.role(),
         title: this.logoLabel() || this.appName,
         path: this.url(),
+        startPath: this.logoPath(),
         pages: this.pages().map(({ id, label, path, symbol }) => ({ id, label, path, symbol: symbol || GENERAL_SYMBOL })),
         profilePath: this.profilePath(),
         settingsPath: this.settingsPath(),

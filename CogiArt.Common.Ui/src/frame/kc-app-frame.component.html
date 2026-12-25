@@ -191,7 +191,7 @@
 
   }
   @if (outside && notificationsOpen() && notificationPanel(); as panel) {
-    <div class="kc-frame-outside-panel" [id]="panelId" role="region" [attr.aria-label]="'frame.notifications' | translate">
+    <div class="kc-frame-bell-panel kc-frame-outside-panel" [id]="panelId" role="region" [attr.aria-label]="'frame.notifications' | translate">
       <ng-container *ngTemplateOutlet="panel; context: panelContext" />
     </div>
   }
