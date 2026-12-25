@@ -5,8 +5,9 @@ import { BrowserPlatformLocation, PlatformLocation } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
 import { KcHouseReturnComponent } from './kc-house-return.component';
@@ -14,6 +15,10 @@ import { KcHouseReturnComponent } from './kc-house-return.component';
 describe('KcHouseReturnComponent and the router', () => {
   const settle = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, 20));
   const address = (): string => window.location.pathname + window.location.hash;
+  // The router takes a changed hash over several timers, so the end of the navigation without the fragment is awaited, not a time.
+  // Ask for it before the step that brings the fragment.
+  const released = (router: Router): Promise<unknown> =>
+    firstValueFrom(router.events.pipe(filter((event) => event instanceof NavigationEnd && event.urlAfterRedirects === '/from-house')));
 
   afterEach(() => window.history.replaceState(null, '', '/'));
 
@@ -41,8 +46,9 @@ describe('KcHouseReturnComponent and the router', () => {
     await harness.navigateByUrl('/from-house');
     await settle();
 
+    const gone = released(router);
     window.location.hash = `kc1=${'b'.repeat(32)}.${'R'.repeat(43)}`;
-    await settle();
+    await gone;
 
     expect([router.url, address()]).toEqual(['/from-house', '/from-house']);
   });
@@ -51,8 +57,9 @@ describe('KcHouseReturnComponent and the router', () => {
     configure();
     const harness = await RouterTestingHarness.create();
     const router = TestBed.inject(Router);
+    const gone = released(router);
     await harness.navigateByUrl(`/from-house#kc1=${'b'.repeat(32)}.${'R'.repeat(43)}`);
-    await settle();
+    await gone;
     expect([router.url, address()]).toEqual(['/from-house', '/from-house']);
 
     await router.navigateByUrl('/closed');
