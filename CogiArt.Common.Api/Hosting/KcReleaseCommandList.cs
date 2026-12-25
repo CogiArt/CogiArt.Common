@@ -25,12 +25,13 @@ public static class KcReleaseCommandList
     [
         (Pairing, ["KcPairingCommandLine"]),
         (Connections, ["KcAppTokenCommandLine", "KcAppConnectionCommandLine"]),
+        (KeyRingCheck, [nameof(KcKeyRingCheckCommandLine)]),
     ];
 
     /// <param name="appConf">The text of the app's deploy/app.conf</param>
     /// <param name="sources">The texts of the app project's source files</param>
-    /// <returns>One sentence per difference; empty when the entry fits. The key ring check and the
-    /// two words of the owner handover are accepted unverified</returns>
+    /// <returns>One sentence per difference; empty when the entry fits. The two words of the owner handover are
+    /// accepted unverified</returns>
     public static IReadOnlyList<string> Problems(string appConf, IReadOnlyCollection<string> sources)
     {
         var line = Entry(appConf, Key);

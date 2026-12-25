@@ -6,6 +6,8 @@ using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -106,7 +108,14 @@ public class KcOwnerCommandLineTests
     private ServiceProvider Provider(KcHostingMode mode = KcHostingMode.Local)
     {
         var services = new ServiceCollection().AddLogging();
-        services.AddDataProtection();
+        var dataProtection = services.AddDataProtection();
+        var keyRing = Path.Combine(_folder, "keyring");
+        if (mode == KcHostingMode.Server)
+        {
+            var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(_folder, "certificate")));
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keyRing)).ProtectKeysWithCertificate(certificate);
+        }
+
         services.AddDbContext<AuthTestDbContext>(options => options.UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention());
         services.AddCogiArtCommon<AuthTestDbContext>(options =>
         {
@@ -117,6 +126,7 @@ public class KcOwnerCommandLineTests
             options.Mcp.SingleOwner = true;
             CogiArt.Common.Api.Tests.Mcp.KcMcpOptionsTests.Valid(options.Mcp);
             options.Hosting.Mode = mode;
+            options.Hosting.KeyRingPath = keyRing;
             options.Hosting.PublicOrigin = "https://app.example.org";
             options.Auth.Enabled = true;
             options.Auth.RequireSetupCode = true;

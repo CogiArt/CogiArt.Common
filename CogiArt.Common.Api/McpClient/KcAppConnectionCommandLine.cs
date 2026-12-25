@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Tools;
@@ -103,6 +104,11 @@ public static class KcAppConnectionCommandLine
         var app = verb == SeparateAllVerb ? string.Empty : args[AppIndex];
         try
         {
+            if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+            {
+                return FailedExitCode;
+            }
+
             if (verb is not (SeparateAllVerb or SeparateVerb) && !services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.McpClient.Enabled)
             {
                 await error.WriteLineAsync("The McpClient area of this app is off; nothing was changed.");

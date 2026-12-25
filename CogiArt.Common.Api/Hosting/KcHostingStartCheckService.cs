@@ -45,8 +45,8 @@ public sealed class KcHostingStartCheckService(
     internal const string PermissionsPolicyMessage =
         "Permissions-Policy sent by the library: {PermissionsPolicy} ({Source}); a Permissions-Policy the app sets on an answer itself wins.";
 
-    internal const string UnreadableExpiredKeysWarning =
-        "The Data Protection key ring holds {KeyCount} expired key(s) that cannot be read with the current protection; what was protected with them cannot be read back.";
+    internal const string UnreadableRetiredKeysWarning =
+        "The Data Protection key ring holds {KeyCount} expired or revoked key(s) that cannot be read with the current protection; what was protected with them cannot be read back.";
 
     private const string NoPermissionsPolicy = "none";
     private const string AutomaticSource = "automatic by the speech area";
@@ -103,9 +103,9 @@ public sealed class KcHostingStartCheckService(
         }
 
         var logger = loggers.CreateLogger(KcHostingDefaults.LogCategory);
-        if (storedKeys is { UnreadableExpiredKeys: > 0 })
+        if (storedKeys is { UnreadableRetiredKeys: > 0 })
         {
-            logger.LogWarning(UnreadableExpiredKeysWarning, storedKeys.UnreadableExpiredKeys);
+            logger.LogWarning(UnreadableRetiredKeysWarning, storedKeys.UnreadableRetiredKeys);
         }
 
         foreach (var warning in KcHostingWarnings.Find(hosting, allowedHosts))

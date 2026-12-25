@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -28,10 +29,15 @@ public class KeyRingWriteOrderTests
     private const string StoredValue = "stored value";
     private const string Password = "key ring test password";
     private const string KeyFilePattern = "key-*.xml";
-    private const string UnreadableKeysWarning = "expired key(s) that cannot be read";
+    private const string UnreadableKeysWarning = "key(s) that cannot be read";
     private const string SecretMarker = "<encryptedSecret decryptorType=";
     private const string CipherElement = "CipherValue";
     private const string RelativeDataPathName = "Files";
+    private const int OlderDays = 100;
+    private const int NewerDays = 50;
+    private const int ExpiredDaysAgo = 10;
+    private const int RevokedUpToDaysAgo = 1;
+    private const string RevocationReason = "test";
 
     private string _folder = null!;
     private string _ring = null!;
@@ -142,10 +148,10 @@ public class KeyRingWriteOrderTests
     }
 
     [Test]
-    public async Task With_all_keys_expired_one_readable_key_is_enough_and_the_other_one_is_warned_about()
+    public async Task With_all_keys_expired_a_readable_newest_key_is_enough_and_an_older_unreadable_one_is_warned_about()
     {
-        await AddForeignKeyAsync(_wrong, expired: true);
-        await AddForeignKeyAsync(_right, expired: true);
+        await AddForeignKeyAsync(_wrong, expired: true, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_right, expired: true, createdDaysAgo: NewerDays);
         var logs = new LogCapture();
 
         using (await StartAsync(_ring, _right, logs))
@@ -153,6 +159,15 @@ public class KeyRingWriteOrderTests
         }
 
         logs.Messages.Count(message => message.Contains(UnreadableKeysWarning)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_all_keys_expired_an_unreadable_newest_key_is_refused_without_a_write_although_an_older_one_is_readable()
+    {
+        await AddForeignKeyAsync(_right, expired: true, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_wrong, expired: true, createdDaysAgo: NewerDays);
+
+        await ShouldBeRefusedUnchangedAsync(_right);
     }
 
     [Test]
@@ -227,6 +242,107 @@ public class KeyRingWriteOrderTests
         return KcKeyRingCheck.RoundTripProblems(provider, DateTimeOffset.UtcNow);
     }
 
+    [Test]
+    public async Task A_revoked_unreadable_key_beside_a_current_one_starts_with_a_warning()
+    {
+        await AddForeignKeyAsync(_wrong, expired: false);
+        var revoked = KeyIds().Single();
+        await AddForeignKeyAsync(_right, expired: false);
+        WithKeyManager(keys => keys.RevokeKey(revoked, RevocationReason));
+        var logs = new LogCapture();
+
+        using (await StartAsync(_ring, _right, logs))
+        {
+        }
+
+        logs.Messages.Count(message => message.Contains(UnreadableKeysWarning)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Keys_revoked_up_to_a_date_need_not_be_readable()
+    {
+        await AddForeignKeyAsync(_wrong, expired: false, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_right, expired: false);
+        WithKeyManager(keys => keys.RevokeAllKeys(DateTimeOffset.UtcNow.AddDays(-RevokedUpToDaysAgo), RevocationReason));
+        var logs = new LogCapture();
+
+        using (await StartAsync(_ring, _right, logs))
+        {
+        }
+
+        logs.Messages.Count(message => message.Contains(UnreadableKeysWarning)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_all_keys_revoked_a_readable_newest_key_is_enough()
+    {
+        await AddForeignKeyAsync(_wrong, expired: false, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_right, expired: false, createdDaysAgo: NewerDays);
+        WithKeyManager(keys => keys.RevokeAllKeys(DateTimeOffset.UtcNow, RevocationReason));
+        var logs = new LogCapture();
+
+        using (await StartAsync(_ring, _right, logs))
+        {
+        }
+
+        logs.Messages.Count(message => message.Contains(UnreadableKeysWarning)).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task With_all_keys_revoked_an_unreadable_newest_key_is_refused_without_a_write()
+    {
+        await AddForeignKeyAsync(_right, expired: false, createdDaysAgo: OlderDays);
+        await AddForeignKeyAsync(_wrong, expired: false, createdDaysAgo: NewerDays);
+        WithKeyManager(keys => keys.RevokeAllKeys(DateTimeOffset.UtcNow, RevocationReason));
+
+        await ShouldBeRefusedUnchangedAsync(_right);
+    }
+
+    [Test]
+    public async Task Without_key_generation_the_check_accepts_a_revoked_key_of_the_right_certificate_without_a_write()
+    {
+        await StartAndProtectAsync(_ring, _right);
+        WithKeyManager(keys => keys.RevokeAllKeys(DateTimeOffset.UtcNow, RevocationReason));
+        var before = Snapshot(_ring);
+
+        CheckWithoutKeyGeneration(_right).ShouldBeEmpty();
+
+        Snapshot(_ring).ShouldBe(before);
+    }
+
+    [Test]
+    public async Task After_a_certificate_change_the_old_certificate_reads_and_the_new_one_is_for_writing()
+    {
+        var stored = await StartAndProtectAsync(_ring, _wrong);
+        var logs = new LogCapture();
+
+        using (var host = await StartAsync(_ring, _right, logs, readers: [_wrong]))
+        {
+            Protector(host).Unprotect(stored).ShouldBe(StoredValue);
+        }
+
+        logs.Messages.ShouldNotContain(message => message.Contains(UnreadableKeysWarning));
+    }
+
+    [Test]
+    public async Task After_a_certificate_change_without_the_old_certificate_the_start_is_refused_without_a_write()
+    {
+        await StartAndProtectAsync(_ring, _wrong);
+
+        await ShouldBeRefusedUnchangedAsync(_right);
+    }
+
+    private List<Guid> KeyIds() =>
+        Directory.GetFiles(_ring, KeyFilePattern).Select(file => Guid.Parse(XDocument.Load(file).Root!.Attribute("id")!.Value)).ToList();
+
+    private void WithKeyManager(Action<IKeyManager> act)
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(_ring)).ProtectKeysWithCertificate(_right);
+        using var provider = services.BuildServiceProvider();
+        act(provider.GetRequiredService<IKeyManager>());
+    }
+
     private X509Certificate2 Certificate(string name, bool withPrivateKey = true) =>
         TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(_folder, name), Password, withPrivateKey), Password);
 
@@ -246,13 +362,17 @@ public class KeyRingWriteOrderTests
     }
 
     /// <summary>Lets a host of its own write one key under <paramref name="certificate"/> and moves that key into the ring.</summary>
-    private async Task AddForeignKeyAsync(X509Certificate2 certificate, bool expired)
+    private async Task AddForeignKeyAsync(X509Certificate2 certificate, bool expired, int? createdDaysAgo = null)
     {
         var source = Path.Combine(_folder, $"source-{Guid.NewGuid():N}");
         await StartAndProtectAsync(source, certificate);
         if (expired)
         {
-            Expire(source);
+            Expire(source, createdDaysAgo ?? OlderDays);
+        }
+        else if (createdDaysAgo is { } days)
+        {
+            Backdate(source, days);
         }
 
         Directory.CreateDirectory(_ring);
@@ -276,7 +396,8 @@ public class KeyRingWriteOrderTests
         host.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose);
 
     private static async Task<IHost> StartAsync(
-        string ring, X509Certificate2 certificate, LogCapture? logs = null, Action<KcHostingOptions>? hosting = null)
+        string ring, X509Certificate2 certificate, LogCapture? logs = null, Action<KcHostingOptions>? hosting = null,
+        X509Certificate2[]? readers = null)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { EnvironmentName = Environments.Production });
         builder.Logging.ClearProviders();
@@ -287,7 +408,13 @@ public class KeyRingWriteOrderTests
 
         builder.Services.AddDbContext<PreferencesOnlyTestDbContext>(
             options => options.UseNpgsql(HostingStartCheckTests.ClosedDatabase).UseSnakeCaseNamingConvention());
-        builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(ring)).ProtectKeysWithCertificate(certificate);
+        var dataProtection = builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(ring))
+            .ProtectKeysWithCertificate(certificate);
+        if (readers is not null)
+        {
+            dataProtection.UnprotectKeysWithAnyCertificate(readers);
+        }
+
         builder.Services.AddCogiArtCommon<PreferencesOnlyTestDbContext>(options =>
         {
             options.Speech.Enabled = false;
@@ -308,16 +435,25 @@ public class KeyRingWriteOrderTests
         }
     }
 
-    private static void Expire(string ring)
+    private static void Expire(string ring, int createdDaysAgo = OlderDays)
     {
-        var past = DateTimeOffset.UtcNow.AddDays(-100).ToString("O", CultureInfo.InvariantCulture);
-        var expired = DateTimeOffset.UtcNow.AddDays(-10).ToString("O", CultureInfo.InvariantCulture);
+        Backdate(ring, createdDaysAgo);
+        SetDate(ring, "expirationDate", ExpiredDaysAgo);
+    }
+
+    private static void Backdate(string ring, int createdDaysAgo)
+    {
+        SetDate(ring, "creationDate", createdDaysAgo);
+        SetDate(ring, "activationDate", createdDaysAgo);
+    }
+
+    private static void SetDate(string ring, string element, int daysAgo)
+    {
+        var date = DateTimeOffset.UtcNow.AddDays(-daysAgo).ToString("O", CultureInfo.InvariantCulture);
         foreach (var file in Directory.GetFiles(ring, KeyFilePattern))
         {
             var document = XDocument.Load(file);
-            document.Root!.Element("creationDate")!.Value = past;
-            document.Root.Element("activationDate")!.Value = past;
-            document.Root.Element("expirationDate")!.Value = expired;
+            document.Root!.Element(element)!.Value = date;
             document.Save(file);
         }
     }

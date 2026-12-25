@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,9 @@ namespace CogiArt.Common.Api.Tests.Auth;
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
 /// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown). Requests go
 /// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
-/// rules of the server mode run on the test server; <c>serverOriginRule</c> puts the pipeline's Origin rule back in front), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
+/// rules of the server mode run on the test server, and unless
+/// <c>serverKeyRing</c> is off the key ring is a fresh one the server mode accepts, for the commands;
+/// <c>serverOriginRule</c> puts the pipeline's Origin rule back in front), which adds <c>Sec-Fetch-Site: same-origin</c> (the local Origin rule) and the given cookie.
 /// </summary>
 internal sealed class AuthTestHost : IAsyncDisposable
 {
@@ -35,8 +38,11 @@ internal sealed class AuthTestHost : IAsyncDisposable
     internal const string Password = "correct horse battery";
     internal const string CookieName = "owner_session";
 
-    private AuthTestHost(WebApplication app, CountingPasswordHasher hasher)
+    private readonly string? _keyRingFolder;
+
+    private AuthTestHost(WebApplication app, CountingPasswordHasher hasher, string? keyRingFolder)
     {
+        _keyRingFolder = keyRingFolder;
         App = app;
         Hasher = hasher;
         Client = app.GetTestClient();
@@ -53,7 +59,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
 
     internal static async Task<AuthTestHost> StartAsync<TContext>(
         Action<KcAuthOptions>? configure = null, TimeProvider? time = null, LogCapture? logs = null, Action<CogiArtCommonOptions>? common = null,
-        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false,
+        Action<WebApplication>? map = null, Action<IServiceCollection>? services = null, bool serverMode = false, bool serverKeyRing = true,
         bool serverOriginRule = false)
         where TContext : DbContext
     {
@@ -74,7 +80,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
         var hasher = new CountingPasswordHasher();
         builder.Services.AddSingleton<IOwnerPasswordHasher>(hasher);
         builder.Services.AddAuthorization();
-        builder.Services.AddDataProtection();
+        var dataProtection = builder.Services.AddDataProtection();
         services?.Invoke(builder.Services);
         builder.Services.AddCogiArtCommon<TContext>(options =>
         {
@@ -84,6 +90,16 @@ internal sealed class AuthTestHost : IAsyncDisposable
             configure?.Invoke(options.Auth);
             common?.Invoke(options);
         });
+        string? keyRingFolder = null;
+        if (serverMode && serverKeyRing)
+        {
+            keyRingFolder = Path.Combine(Path.GetTempPath(), "kc-auth-host-" + Guid.NewGuid().ToString("N"));
+            var ring = Path.Combine(keyRingFolder, "ring");
+            var certificate = TestKeyRingCertificate.Load(TestKeyRingCertificate.Write(Path.Combine(keyRingFolder, "certificate")));
+            dataProtection.PersistKeysToFileSystem(new DirectoryInfo(ring)).ProtectKeysWithCertificate(certificate);
+            builder.Services.PostConfigure<CogiArtCommonOptions>(options => options.Hosting.KeyRingPath = ring);
+        }
+
         if (serverMode)
         {
             builder.Services.RemoveAll<Microsoft.AspNetCore.Hosting.IStartupFilter>();
@@ -107,7 +123,7 @@ internal sealed class AuthTestHost : IAsyncDisposable
         app.MapCogiArtCommonAuth();
         map?.Invoke(app);
         await app.StartAsync();
-        return new AuthTestHost(app, hasher);
+        return new AuthTestHost(app, hasher, keyRingFolder);
     }
 
     internal Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null, string? cookie = null, string? address = null)
@@ -159,5 +175,9 @@ internal sealed class AuthTestHost : IAsyncDisposable
     {
         Client.Dispose();
         await App.DisposeAsync();
+        if (_keyRingFolder is not null && Directory.Exists(_keyRingFolder))
+        {
+            Directory.Delete(_keyRingFolder, recursive: true);
+        }
     }
 }

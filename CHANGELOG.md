@@ -4,6 +4,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **In the server mode every command of the command line checks the key ring before it runs** (`--emergency-link` included) and does
+  not run when the start would refuse the ring: exit code 1 and the way out (so `--way-back` on such a ring ends with 1, no longer 4; 4
+  stays for an older database and, outside the server mode, for a ring that cannot be read). The one exception is `--emergency-link revoke-all`, which
+  a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
+  link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`; services it builds itself have to configure `CogiArtCommonOptions` (`Hosting.Mode`, `Hosting.KeyRingPath`), in the local mode too, else it refuses. See `README.md`,
+  "A lost key ring certificate".
 - **Security notices kept by the library (optional, off by default).** `options.OwnerNotices.Enabled`, `CogiArtCommonAreas.OwnerNotices`,
   `MapCogiArtCommonOwnerNotices` and `<kc-owner-notices />` keep the notices of `IOwnerSecurityNotices` in a table and show them until the
   owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
@@ -159,6 +165,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   key: the default then does not work, and no other model stands in, until the owner answers. An open question stays open when the
   provider is switched off or loses its key, because a choice once noted counts for as long as the connection lasts. Else a default at a provider that needs a key and has none is no choice and follows at once.
   `app-link.source.default-question-off` has a new text.
+- **Hosting: the command `--check-key-ring` comes from the library.** `KcKeyRingCheckCommandLine` answers `yes` (exit 0), `no` (1),
+  `empty` (2), `lost` (3) or `unknown` (4) and writes nothing; without a key in the ring it asks the database whether it holds protected
+  data (`KcProtectedDataCheck`). An app calls it first in its `Program.cs` and only then lists `key-ring-check` in `RELEASE_COMMANDS`;
+  `KcReleaseCommandList` now reports the word without this call and the call without the word (also for an app with a check command of its
+  own). New guard helper `KcProtectedNameGuard`: every column for a `Protect` result has `Protected` in its name. No migration. See README,
+  section 10.
 - **AppLink: pairing by root.** `KcPairingCommandLine` (`--pair-offer`, `--link-to-house`, `--disconnect-all-apps`,
   `--forget-same-server`); an app adds it next to its other commands. Apps with the source side: add a migration (`pairing_app_name`,
   nullable; `return_origin`, nullable; `paired_by_root`, default false, in `app_link_client`). New setting `AppLink.ReturnOrigin`

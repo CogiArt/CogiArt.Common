@@ -106,10 +106,11 @@ public sealed class SignInLinkedTests
         await ConnectAsync();
     }
 
-    private Task<AuthTestHost> StartLinkedAsync(bool atHouseOnServer) =>
+    // A test that restarts the app and reads what it protected before turns serverKeyRing off: that ring is new with every host.
+    private Task<AuthTestHost> StartLinkedAsync(bool atHouseOnServer, bool serverKeyRing = true) =>
         AuthTestHost.StartAsync<SignInLinkedTestDbContext>(
             auth => auth.SignInAtHouse = atHouseOnServer,
-            time: _time, logs: _logs, serverMode: atHouseOnServer,
+            time: _time, logs: _logs, serverMode: atHouseOnServer, serverKeyRing: serverKeyRing,
             common: options =>
             {
                 options.AppLink.ReturnOrigin = atHouseOnServer ? null : "http://127.0.0.1:5100";
@@ -170,7 +171,7 @@ public sealed class SignInLinkedTests
     public async Task On_a_server_an_owner_from_the_house_signs_in_with_no_password_anywhere()
     {
         await _linked.DisposeAsync();
-        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        _linked = await StartLinkedAsync(atHouseOnServer: true, serverKeyRing: false);
         await WithLinkedAsync(async (context, services) =>
         {
             await context.Set<OwnerSession>().ExecuteDeleteAsync();

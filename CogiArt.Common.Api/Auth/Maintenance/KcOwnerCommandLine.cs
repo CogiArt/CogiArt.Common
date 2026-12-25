@@ -83,6 +83,16 @@ public static class KcOwnerCommandLine
     internal static async Task<int> RunAsync(
         IServiceProvider services, string[] args, TextWriter output, TextWriter error, bool outputIsTerminal)
     {
+        // Ending links and sessions needs no key and a rollback needs it with a ring that cannot be read; so no check, but no new key.
+        if (args is [EmergencyLinkSwitch, EmergencyLinkCommand.RevokeAllVerb])
+        {
+            KcCommandKeyRingCheck.AllowNoNewKey(services);
+        }
+        else if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+        {
+            return FailedExitCode;
+        }
+
         if (string.Equals(args[0], EmergencyLinkSwitch, StringComparison.Ordinal))
         {
             return await EmergencyLinkCommand.RunAsync(services, args, output, error, outputIsTerminal);
@@ -171,6 +181,7 @@ public static class KcOwnerCommandLine
                 return NotReadyExitCode;
             }
 
+            // Outside the server mode only: there the shared check has refused such a ring before, with exit code 1.
             if (KcKeyRingCheck.ReadProblems(services, TimeProvider.System.GetUtcNow()).Count > 0)
             {
                 await error.WriteLineAsync("The key ring cannot be read, so a new authenticator could not be set up. Nothing was changed.");

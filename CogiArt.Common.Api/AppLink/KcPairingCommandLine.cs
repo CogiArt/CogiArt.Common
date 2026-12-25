@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Mcp.Tokens;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -63,6 +64,11 @@ public static class KcPairingCommandLine
 
         try
         {
+            if (await KcCommandKeyRingCheck.RefusesAsync(services, error))
+            {
+                return FailedExitCode;
+            }
+
             await using var scope = services.CreateAsyncScope();
             return args[0] switch
             {

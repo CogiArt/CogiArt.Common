@@ -127,6 +127,9 @@ public interface ISignInAppSessions
     /// <returns>True when the request carries a valid session that is not restricted: it may read and confirm the notices of used links</returns>
     Task<bool> HasUnrestrictedSessionAsync(HttpContext http) => Task.FromResult(false);
 
-    /// <summary>Ends one session of an emergency link, whatever the clock says; never any other.</summary>
+    /// <summary>
+    /// Ends one session of an emergency link, whatever the clock says; never any other. Ending must work without Data Protection:
+    /// <c>--emergency-link revoke-all</c> calls it without the key ring check, and in the server mode a new key cannot be created then.
+    /// </summary>
     Task RevokeEmergencyAsync(Guid sessionId) => Task.CompletedTask;
 }

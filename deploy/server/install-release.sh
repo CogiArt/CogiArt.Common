@@ -217,8 +217,8 @@ touch "$target"
 require_fit_for_move "$target"
 
 # Before anything is switched: whether the new release can open the key ring. Only a release that lists the check is asked. The word it
-# prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). "empty" is an app without a key yet: that goes on for a
-# first installation only, since the check does not ask the database, and an installed app with an empty ring may have lost its keys.
+# prints decides, not its exit code (yes 0, no 1, empty 2, lost 3, unknown 4). Without a key the check asks the
+# database: "empty" means nothing protected is there ("lost": something is, its keys are gone). "empty" goes on for a first installation only.
 if [[ "$KEYRING_CERTIFICATE" == yes ]] && release_has key-ring-check "$target"; then
   answer="$(command_of_release "$target" "$KEY_RING_CHECK_SWITCH" || true)"
   answer="$(tr -d '\r' <<< "$answer" | grep -xE 'yes|empty|no|lost|unknown' | tail -1 || true)"

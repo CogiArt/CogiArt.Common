@@ -1668,17 +1668,82 @@ builder.Services.AddHealthChecks().AddCheck<KcForwardedHeadersHealthCheck>("forw
 - key ring: `KeyRingPath` absolute and outside the app's folders; the app's Data Protection must persist exactly there
   (`FileSystemXmlRepository`) and protect keys with a certificate (or DPAPI/DPAPI-NG on Windows); every key file already in the
   folder must be encrypted. Custom repositories or encryptors are refused (the library cannot judge them). When that holds, the start
-  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every unexpired key of the folder
-  must be decryptable, and when all keys have expired at least one of them must be (expired keys that cannot be read beside enough
-  readable ones only log a warning with their number). Only when this and every other start check before the port is bound pass, the
+  first reads and writes nothing: the app's encryptor and decryptor must round-trip a value in memory, every key of the folder that
+  has neither expired nor been revoked must be decryptable, and when all keys have, the most recently created one must be (other
+  expired or revoked keys that cannot be read only log a warning with their number). After a change of the key ring certificate,
+  name the earlier one with `UnprotectKeysWithAnyCertificate`, or its keys count as unreadable. Only when this and every other start check before the port is bound pass, the
   start protects and unprotects a probe (purpose `CogiArt.Common.Hosting.KeyRingCheck`; it creates a key when the ring has no usable
   one, so the first start creates the first key there) and reads the keys again. A certificate without its private key, a key the app
   cannot decrypt or a half-written key file stops the start; a start refused by these checks leaves the folder unchanged.
-  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired.
+  `KcKeyRingCheck.RoundTripProblems` called with automatic key generation off skips the probe when every key has expired or been revoked.
+  The commands of the app's command line run on a host that is never started: in the server mode each of them applies the same
+  read-only checks first and does not run when they find a problem. The exceptions are `--check-key-ring`, which is such a check, and
+  `--emergency-link revoke-all`: it runs
+  without them, with automatic key generation switched off for that run.
   Certificate expiry is not checked;
 - `DataPaths` and `KeyRingPath`: each absolute, outside the content root and the app's binaries **and not containing them** (e.g. not
   their parent), compared after resolving symbolic links and junctions in every component; names in `RequiredDataPaths` must be set.
   Read them with `o.Hosting.DataPath(name)`.
+
+**A lost key ring certificate.** This procedure has not been rehearsed yet. While the ring cannot be read, the app does not start and no
+command of the library runs, except `--check-key-ring` (below, it only answers) and `--emergency-link revoke-all` (it only ends links
+and sessions and creates no key, so a rollback
+with `deploy/server` still works). First restore the certificate or the key folder from the backup and delete nothing. Only when both
+ways are gone, everything the old keys protected is lost; then:
+
+1. Stop the service.
+2. Move the files of the key ring folder (`KeyRingPath`) into a folder of their own, outside it. Do not delete them: a certificate found
+   later opens them again.
+3. Make a new certificate and name it in the settings. With `deploy/server` and `KEYRING_CERTIFICATE=yes`: move
+   `/etc/<app>/keyring-certificate.pfx` aside, take the lines `Security__KeyRingCertificatePath` and
+   `Security__KeyRingCertificatePassword` out of `/etc/<app>/<app>.env` (keep a copy), and run setup again.
+4. Start the service; the start creates the first key. Every session cookie is now void.
+5. Where the owner has an authenticator, as in the server mode, reset the sign-in: `<app>-owner --reset-owner --confirm`, then restart and
+   set up anew (`--setup-link`). Its secret cannot be opened, so no code is accepted; a recovery code still signs in, but that session is
+   restricted and can neither set up a new authenticator nor change the AI providers. A reset also removes recovery codes, MCP tokens,
+   paired devices and connections to other apps. An app whose owner signs in at the house has no authenticator of its own: instead of a
+   reset, pair it with the house again (`--pair-offer` there, piped into `--link-to-house` here), which replaces the link.
+6. Enter again what the old keys protected: the API keys of the AI providers, the connections to and from other apps, and whatever the
+   app protects itself. The keys of the audit trails are replaced by themselves; new entries do not compare with older ones.
+
+**Ending an access while the ring cannot be read.** In the server mode `--app-token revoke-all` and `deny`, `--app-connection
+separate-all` and `--disconnect-all-apps` do not run then. If the service still runs, no command ends what it grants: stop the service.
+Stopping ends nothing for good, so once the ring can be used again run these commands before the service starts.
+
+**Key ring check of a new release (`--check-key-ring`).** `KcKeyRingCheckCommandLine` tells before a switch whether this program can
+work with the key ring and the database that are there. It prints exactly one word: `yes` (exit 0, the ring fits the rules and holds
+keys this program can read), `no` (1, a rule is broken, a key cannot be read or the app's setup failed), and without any key what the
+database says: `empty` (2, no database, no tables or nothing protected in it), `lost` (3, it holds an owner or a protected value whose
+keys are gone) or `unknown` (4, it could not be asked: no connection, a missing right; never read it as `empty`). Outside the server
+mode it is `yes`. It writes nothing, migrates nothing and opens no port. The app calls it as the **first lines of its `Program.cs`**,
+before its own builder and any migration:
+
+`yes` says that the key ring can be used, not that every stored value can be opened. It is still `yes`, for example, when an expired or
+revoked key that cannot be read lies beside readable ones, when one key file is missing beside others, or when the application name or a
+purpose was changed.
+
+```csharp
+if (KcKeyRingCheckCommandLine.IsRequested(args)) return await KcKeyRingCheckCommandLine.RunAsync(args, MyKeyRing.Configure, Console.Out);
+
+// MyKeyRing.Configure: the same methods the start uses; they must not write anything
+public static void Configure(WebApplicationBuilder builder, KcKeyRingCheckSetup check)
+{
+    builder.Configuration.AddMySecretFiles();                       // the app's own configuration sources, if any
+    builder.Services.AddMyDataProtection(builder.Configuration);
+    MyHosting.Apply(check.Hosting, builder.Configuration);          // the mode and KeyRingPath
+    check.ConnectionString = builder.Configuration.GetConnectionString("Default");
+    // check.FindOwnProblems = services => [...];                   // optional: the app's own rules, in the server mode only
+}
+```
+
+A setup that throws counts as `no`, so read the connection string without a check that throws. An app lists `key-ring-check` in
+`RELEASE_COMMANDS` of its `deploy/app.conf` **only once it has this command**: a release that does not know the switch would start as a
+second server. The database is asked by `KcProtectedDataCheck`, which goes by names alone (a row in `owner_account`, or a value in a
+text or bytea column with `protected` in its name), so it also answers for a database that is not migrated yet. Every column that takes
+the result of a `Protect` call therefore needs `Protected` in its name; an app guards that with a test:
+`KcProtectedNameGuard.Problems(<source texts by path>, <KcProtectedNameException list>)` is empty. The guard fails on doubt: a call whose
+target it cannot see (a method argument, a return value, a local variable) is a finding unless the list names it with a reason. It does
+not see a column name mapped by hand or a protecting method with another name.
 
 **Outbound address guard (server mode, recommended).** The server mode does not switch the SSRF guard of the model and cloud speech
 clients on by itself (owner rule: the library never blocks private addresses on its own), but with the LLM area on and
@@ -2220,7 +2285,7 @@ everywhere" (after the link was made) or "the link to this app was revoked", the
 revocation only after the use: the first question to the house then ends that session, and it takes a second link. A normal sign-in ends it too, as do a reset and `--emergency-link revoke-all`.
 In the local mode `--emergency-link --to-file` writes a page for the current account alone (`AppLink.EmergencyLinkFile`) and prints
 only its path; it refuses (4) a folder that another account owns or may write to, also for root. It does not look at the folders above it:
-put it below a folder only this account or the administrator writes to. Exit codes: 0; 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
+put it below a folder only this account or the administrator writes to. Exit codes: 0; 1 failed, in the server mode also for a key ring the start would refuse (not for `revoke-all`); 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
 api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
