@@ -4,6 +4,18 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **One password after the first sign-in from the house.** While an app's own door is closed (`Auth.SignInAtHouse` or the marked row), its
+  first unrestricted sign-in from the house removes the password hash, the authenticator and the recovery codes in this app and ends the
+  sessions opened with them. Sessions from the house, access tokens, devices and connected apps stay. A pairing, an emergency link and a
+  restricted session remove nothing. No migration, no setting.
+  - `IOwnerSessionRepository.AddAsync` has a last optional parameter `ownSignInSeen`; only an app that implements the interface itself adds it.
+  - Server: `<app>-join-house --replace-own-sign-in` joins an app whose owner has a password of its own, once the house has an account.
+    When such a run fails before the app belongs to the house, the app's own door opens again. Without the switch such an app is refused as
+    before. `<app>-restore` says when the restored owner has a password of their own. Run setup again to get the scripts.
+    While the sign-in at the house is set, `<app>-install-release` switches only to releases that list `way-back`.
+  - An app whose privacy text names the password, the authenticator and the recovery codes says that they are in this app only as long as
+    the owner does not sign in at the house.
+
 - **Texts after the sign-in moved to the house.** Apps with a sign-in of their own keep every text; no route and no right changed.
   - The reason of a restricted session follows its kind (`KcSessionRestrictionService.setKind`, `kcSessionKind`): recovery code, recovery
     code at the house, or emergency link. `SessionStateService` sets it; an app that reads the session itself calls `setKind` with

@@ -39,6 +39,9 @@ using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Devices;
 using CogiArt.Common.Api.Mcp.Endpoints;
 using CogiArt.Common.Api.Mcp;
+using CogiArt.Common.Api.Mcp.Tokens;
+using CogiArt.Common.Api.Devices.Store;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices.Endpoints;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.Auth;
@@ -1910,6 +1913,104 @@ public sealed class SignInLinkedTests
         waiting.ShouldBe(2);
         statuses.ShouldBe([HttpStatusCode.NoContent, HttpStatusCode.Conflict], ignoreOrder: true);
         (await CountDerivedAsync()).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Two_browsers_that_come_from_the_house_at_once_both_get_in_and_the_own_sign_in_ends_once()
+    {
+        await MarkAtHouseAsync();
+        var before = await OwnerAsync();
+        var first = await StartAsync();
+        var firstRelease = await ApproveAsync(first.Request);
+        var second = await StartAsync();
+        var secondRelease = await ApproveAsync(second.Request);
+        HoldUntilBothCollect();
+
+        var answers = await Task.WhenAll(
+            FinishResponseAsync(first.AttemptId, firstRelease, first.Cookie), FinishResponseAsync(second.AttemptId, secondRelease, second.Cookie));
+
+        foreach (var answer in answers)
+        {
+            answer.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await SignedInViaAsync(AuthTestHost.SessionCookie(answer))).ShouldBe("Source");
+            answer.Dispose();
+        }
+
+        var after = await OwnerAsync();
+        after.PasswordHash.ShouldBeEmpty();
+        after.CredentialVersion.ShouldBe(before.CredentialVersion + 1);
+    }
+
+    [Test]
+    public async Task The_first_sign_in_from_the_house_ends_the_own_sessions_and_leaves_tokens_and_devices()
+    {
+        await MarkAtHouseAsync();
+        await WithLinkedAsync(async context =>
+        {
+            context.Add(new McpAccessToken
+            {
+                Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, Label = "tool", TokenHash = new string('a', 64), DisplaySuffix = "aaaa",
+                CreatedUtc = Now(), ExpiresUtc = Now().AddDays(30),
+            });
+            context.Add(new PairedDevice
+            {
+                Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, Name = "phone", TokenHash = new string('b', 64), DisplaySuffix = "bbbb",
+                Scope = KcDevicesOptionsTests.ValidScope, CreatedUtc = Now(),
+            });
+            await context.SaveChangesAsync();
+        });
+
+        var cookie = await SignInAsync();
+
+        _time.Advance(SignInLimits.StatusInterval);
+        (await IsSignedInAsync(cookie)).ShouldBeTrue();
+        await WithLinkedAsync(async context =>
+        {
+            (await context.Set<OwnerSession>().AsNoTracking().SingleAsync(session => session.RevokedUtc == null))
+                .AuthMethod.ShouldBe(OwnerAuthMethod.Linked);
+            (await context.Set<McpAccessToken>().AsNoTracking().SingleAsync()).RevokedUtc.ShouldBeNull();
+            (await context.Set<PairedDevice>().AsNoTracking().SingleAsync()).RevokedUtc.ShouldBeNull();
+            (await context.Set<AppLinkSource>().AsNoTracking().SingleAsync()).State.ShouldBe(AppLinkLinkState.Active);
+        });
+    }
+
+    [Test]
+    public async Task An_app_with_a_door_of_its_own_keeps_its_password_when_the_source_signs_in()
+    {
+        await SignInAsync();
+
+        (await IsSignedInAsync(_ownCookie)).ShouldBeTrue();
+        using var login = await _linked.PostAsync("/api/session/login", new { password = AuthTestHost.Password });
+        login.IsSuccessStatusCode.ShouldBeTrue();
+    }
+
+    private Task MarkAtHouseAsync() => WithLinkedAsync(async (_, services) =>
+        await services.GetRequiredService<IOwnerAccountRepository>().MarkSignInAtHouseAsync(Now()));
+
+    private async Task<OwnerAccount> OwnerAsync()
+    {
+        OwnerAccount? owner = null;
+        await WithLinkedAsync(async context => owner = await context.Set<OwnerAccount>().AsNoTracking().SingleAsync());
+        return owner!;
+    }
+
+    // Both have read the owner before either of them stores its session.
+    private void HoldUntilBothCollect()
+    {
+        var waiting = 0;
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _wire.Before = async request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("collect", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref waiting) == 2)
+                {
+                    both.SetResult();
+                }
+
+                await both.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+        };
     }
 
     [TestCase(SignInRoutes.Start)]

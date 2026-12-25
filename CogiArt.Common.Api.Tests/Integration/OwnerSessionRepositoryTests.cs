@@ -3,8 +3,10 @@
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Integration;
@@ -233,6 +235,119 @@ public class OwnerSessionRepositoryTests
         (await _context.Set<OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(10);
     }
 
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    public async Task A_sign_in_from_the_house_leaves_no_own_sign_in_and_ends_the_own_sessions_only(bool setting, bool marked)
+    {
+        await HoldOwnSignInAsync(marked);
+        var own = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordTotp, Device, null))!;
+        var earlier = (await Issuer(atHouse: false).OpenAsync(_version, OwnerAuthMethod.Linked, Device, null, recoveryRestricted: true))!;
+
+        var opened = (await Issuer(setting).OpenAsync(_version, OwnerAuthMethod.Linked, Device, null)).ShouldNotBeNull();
+
+        await ShouldHoldNoOwnSignInAsync(_version + 1);
+        (await Validator().ValidateAsync(own.PlainToken, CancellationToken.None)).ShouldBeNull();
+        (await Validator().ValidateAsync(earlier.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+        (await Validator().ValidateAsync(opened.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task A_later_sign_in_from_the_house_changes_nothing_more()
+    {
+        await HoldOwnSignInAsync(marked: true);
+        var first = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Linked, Device, null))!;
+        var before = await OwnerAsync();
+
+        var second = (await Issuer().OpenAsync(_version + 1, OwnerAuthMethod.Linked, Device, null)).ShouldNotBeNull();
+
+        (await OwnerAsync()).ShouldBeEquivalentTo(before);
+        (await Validator().ValidateAsync(first.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+        (await Validator().ValidateAsync(second.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [TestCase(OwnerAuthMethod.Linked, true, true)]
+    [TestCase(OwnerAuthMethod.EmergencyLink, true, true)]
+    [TestCase(OwnerAuthMethod.EmergencyLink, false, true)]
+    [TestCase(OwnerAuthMethod.PasswordTotp, false, true)]
+    [TestCase(OwnerAuthMethod.Linked, false, false)]
+    [TestCase(OwnerAuthMethod.PasswordTotp, false, false)]
+    public async Task Any_other_session_leaves_the_own_sign_in_as_it_is(OwnerAuthMethod method, bool restricted, bool marked)
+    {
+        await HoldOwnSignInAsync(marked);
+        var own = (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordTotp, Device, null))!;
+        var before = await OwnerAsync();
+
+        (await Issuer().OpenAsync(_version, method, Device, null, restricted)).ShouldNotBeNull();
+
+        (await OwnerAsync()).ShouldBeEquivalentTo(before);
+        (await _context.Set<OwnerRecoveryCode>().CountAsync()).ShouldBe(1);
+        (await Validator().ValidateAsync(own.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task Sessions_that_end_with_the_own_sign_in_take_no_place_from_one_of_the_house()
+    {
+        await HoldOwnSignInAsync(marked: true);
+        var house = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Linked, Device, null, recoveryRestricted: true))!;
+        for (var index = 0; index < 9; index++)
+        {
+            _time.Advance(TimeSpan.FromMinutes(2));
+            (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordTotp, Device, null)).ShouldNotBeNull();
+        }
+
+        (await Issuer().OpenAsync(_version, OwnerAuthMethod.Linked, Device, null)).ShouldNotBeNull();
+
+        (await Validator().ValidateAsync(house.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+    }
+
+    [Test]
+    public async Task A_sign_in_from_the_house_that_began_beside_the_first_one_opens_too()
+    {
+        await HoldOwnSignInAsync(marked: true);
+        (await AddLinkedAsync(_version, ownSignInSeen: true)).ShouldBeTrue();
+
+        (await AddLinkedAsync(_version, ownSignInSeen: true)).ShouldBeTrue();
+
+        await ShouldHoldNoOwnSignInAsync(_version + 1);
+        (await _context.Set<OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(2);
+    }
+
+    [Test]
+    public async Task A_sign_in_with_the_password_that_began_beside_the_first_one_from_the_house_opens_nothing()
+    {
+        await HoldOwnSignInAsync(marked: true);
+        (await AddLinkedAsync(_version, ownSignInSeen: true)).ShouldBeTrue();
+
+        (await Issuer().OpenAsync(_version, OwnerAuthMethod.PasswordTotp, Device, null)).ShouldBeNull();
+        (await AddAsync(OwnerAuthMethod.PasswordTotp, _version, ownSignInSeen: true)).ShouldBeFalse();
+    }
+
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public async Task Signing_out_everywhere_ends_a_sign_in_from_the_house_under_way(bool removedBefore, bool ownSignInSeen)
+    {
+        await HoldOwnSignInAsync(marked: true);
+        if (removedBefore)
+        {
+            (await AddLinkedAsync(_version, ownSignInSeen: true)).ShouldBeTrue();
+        }
+
+        await _sessions.RevokeOthersAsync(null, Start.UtcDateTime);
+
+        (await AddLinkedAsync(_version, ownSignInSeen)).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task Signing_out_everywhere_ends_a_sign_in_from_the_house_that_found_no_own_sign_in()
+    {
+        await HoldOwnSignInAsync(marked: true);
+        (await AddLinkedAsync(_version, ownSignInSeen: true)).ShouldBeTrue();
+        await _sessions.RevokeOthersAsync(null, Start.UtcDateTime);
+
+        (await AddLinkedAsync(_version + 1, ownSignInSeen: false)).ShouldBeFalse();
+    }
+
     [Test]
     public void Freshness_lasts_fifteen_minutes()
     {
@@ -248,6 +363,49 @@ public class OwnerSessionRepositoryTests
     }
 
     private OwnerSessionIssuer Issuer() => new(_sessions, _time);
+
+    private OwnerSessionIssuer Issuer(bool atHouse) => new(
+        new OwnerSessionRepository<AuthTestDbContext>(
+            _context, options: Options.Create(new CogiArtCommonOptions { Auth = { SignInAtHouse = atHouse } })),
+        _time);
+
+    private Task<bool> AddLinkedAsync(long version, bool ownSignInSeen) => AddAsync(OwnerAuthMethod.Linked, version, ownSignInSeen);
+
+    private Task<bool> AddAsync(OwnerAuthMethod method, long version, bool ownSignInSeen) =>
+        _sessions.AddAsync(
+            new OwnerSession
+            {
+                Id = Guid.NewGuid(), OwnerId = 1, TokenHash = OwnerSessionTokens.New().Hash, AuthMethod = method,
+                CreatedUtc = Start.UtcDateTime, LastSeenUtc = Start.UtcDateTime, AuthenticatedUtc = Start.UtcDateTime,
+                IdleExpiresUtc = Start.UtcDateTime.AddHours(1), AbsoluteExpiresUtc = Start.UtcDateTime.AddHours(1),
+            },
+            version, OwnerSessionDefaults.MaxActive, null, ownSignInSeen);
+
+    private async Task HoldOwnSignInAsync(bool marked)
+    {
+        await _context.Set<OwnerAccount>().ExecuteUpdateAsync(setters => setters
+            .SetProperty(owner => owner.SignInAtHouse, marked)
+            .SetProperty(owner => owner.ProtectedTotpSecret, "protected")
+            .SetProperty(owner => owner.TotpLastStep, 1)
+            .SetProperty(owner => owner.TotpEnrolledUtc, Start.UtcDateTime));
+        _context.Add(new OwnerRecoveryCode { Id = Guid.NewGuid(), OwnerId = 1, CodeHash = "code", CreatedUtc = Start.UtcDateTime });
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+    }
+
+    private Task<OwnerAccount> OwnerAsync() => _context.Set<OwnerAccount>().AsNoTracking().SingleAsync();
+
+    private async Task ShouldHoldNoOwnSignInAsync(long version)
+    {
+        var owner = await OwnerAsync();
+        owner.PasswordHash.ShouldBeEmpty();
+        owner.ProtectedTotpSecret.ShouldBeNull();
+        owner.TotpLastStep.ShouldBeNull();
+        owner.TotpEnrolledUtc.ShouldBeNull();
+        owner.SignInAtHouse.ShouldBeTrue();
+        owner.CredentialVersion.ShouldBe(version);
+        (await _context.Set<OwnerRecoveryCode>().AnyAsync()).ShouldBeFalse();
+    }
 
     private OwnerSessionValidator Validator() => new(_sessions, _time);
 

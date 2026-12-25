@@ -11,11 +11,18 @@ public interface IOwnerSessionRepository
     /// <summary>
     /// Adds the session in one transaction that locks the owner row: only while the stored credential version is still
     /// <paramref name="verifiedCredentialVersion"/>; the replaced session is revoked first; over <paramref name="maxActive"/> the longest unused
-    /// sessions are revoked (for a restricted session only restricted ones).
+    /// sessions are revoked (for a restricted session only restricted ones). The first unrestricted session from the house, while the own
+    /// door is closed, removes the owner's sign-in in this app and ends the sessions opened with it; those from the house stay.
     /// </summary>
+    /// <param name="session">The new session</param>
+    /// <param name="verifiedCredentialVersion">The credential version the sign-in was checked against</param>
+    /// <param name="maxActive">How many sessions may be active</param>
+    /// <param name="replacedSessionId">The session this one takes the place of; null for none</param>
+    /// <param name="ownSignInSeen">For a session from the house: the owner still had a password in this app when the version was read. Then
+    /// a version raised since only by that removal still counts</param>
     /// <returns>False when no owner exists, the credential version changed meanwhile, a password-only session is asked for an owner with an
     /// authenticator, or a restricted session finds too few restricted sessions to push out</returns>
-    Task<bool> AddAsync(OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId);
+    Task<bool> AddAsync(OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId, bool ownSignInSeen = false);
 
     /// <summary>The session with this hash that is active at <paramref name="nowUtc"/>, or null.</summary>
     Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken);

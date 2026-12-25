@@ -3,8 +3,10 @@
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Auth.Sessions;
 
@@ -16,22 +18,28 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
 /// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
 /// recovery way never ends the owner's own sessions. An unrestricted sign-in also ends the session of an emergency link and invalidates
-/// the open ones. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the waiting link codes of a source too; a sign-in
-/// that replaces or pushes out a session leaves them.
+/// the open ones. The first unrestricted session from the house, while the own door is closed, removes the owner's sign-in in this app in
+/// the same transaction and ends the sessions opened with it. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the
+/// waiting link codes of a source too; a sign-in that replaces or pushes out a session leaves them.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="logger">Told when a sign-out had to leave the waiting link codes</param>
-public sealed class OwnerSessionRepository<TContext>(TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null)
+/// <param name="options">The Auth settings: whether the owner signs in at the house</param>
+public sealed class OwnerSessionRepository<TContext>(
+    TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null, IOptions<CogiArtCommonOptions>? options = null)
     : IOwnerSessionRepository
     where TContext : DbContext
 {
     private DbSet<OwnerSession> Sessions => context.Set<OwnerSession>();
 
-    public async Task<bool> AddAsync(OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId)
+    public async Task<bool> AddAsync(
+        OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId, bool ownSignInSeen = false)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
-        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion))
+        if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion)
+            && !(ownSignInSeen && session.AuthMethod == OwnerAuthMethod.Linked
+                && await OwnerCredentials.OnlyOwnSignInRemovedSinceAsync(context, verifiedCredentialVersion)))
         {
             return false;
         }
@@ -47,6 +55,7 @@ public sealed class OwnerSessionRepository<TContext>(TContext context, ILogger<O
         if (!session.RecoveryRestricted)
         {
             await AppLinkLifecycle.OwnerSignedInAsync(context, now);
+            await EndOwnSignInAsync(session, now);
         }
 
         if (replacedSessionId is { } replaced)
@@ -86,6 +95,18 @@ public sealed class OwnerSessionRepository<TContext>(TContext context, ILogger<O
         }
 
         return true;
+    }
+
+    // From the first session of the house on, the house alone signs in. Not only the active sessions: after the clock was turned back an
+    // ended one would count again.
+    private async Task EndOwnSignInAsync(OwnerSession session, DateTime nowUtc)
+    {
+        if (session.AuthMethod == OwnerAuthMethod.Linked
+            && await OwnerCredentials.RemoveOwnSignInAsync(context, options?.Value.Auth.SignInAtHouse == true))
+        {
+            await Sessions.Where(row => row.RevokedUtc == null && row.AuthMethod != OwnerAuthMethod.Linked)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, nowUtc), CancellationToken.None);
+        }
     }
 
     public Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
