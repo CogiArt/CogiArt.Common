@@ -69,7 +69,7 @@ refuse() { die "$1 exists and was not created by these scripts; nothing was chan
 refuse_foreign() {
   local thing command unit
   for thing in "$CONF_DIR" "$BASE" "$DATA" "$site" "$allowlist"; do [[ ! -e "$thing" ]] || refuse "$thing"; done
-  for command in install-release backup restore owner connect; do
+  for command in install-release backup restore owner connect speech; do
     [[ ! -e "/usr/local/sbin/$APP-$command" ]] || refuse "/usr/local/sbin/$APP-$command"
   done
   ! id "$APP" >/dev/null 2>&1 || refuse "the user $APP"
@@ -90,21 +90,25 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh owner-command.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh owner-command.sh speech.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
-old_partners=""
+old_partners="" old_speech=""
 if is_set_up; then
   # First the scripts: the ones as before may not know a new key of app.conf, and a timer may run them at any moment.
   install_scripts
   old_partners="$(conf_value "$CONF_DIR/server.conf" CONNECTS_TO)"
+  old_speech="$(conf_value "$CONF_DIR/server.conf" SPEECH_APP)"
 fi
 install_text "$CONF_DIR/server.conf" 0644 "$(cat "$config")"
 for entry in $old_partners; do
   [[ " $CONNECTS_TO " != *" ${entry%%=*}="* ]] || continue
   note "CONNECTS_TO names ${entry%%=*} no longer: a connection that exists goes on until its secret ends. To end it now: ${entry%%=*}-owner --app-token deny $APP; $APP-owner --app-connection separate ${entry%%=*}"
 done
+
+[[ -z "$old_speech" || "$old_speech" == "$SPEECH_APP" ]] \
+  || note "SPEECH_APP names $old_speech no longer: if $APP uses its speech service, that goes on. To end it, name $old_speech again, run setup and $APP-speech --remove."
 
 echo "== Packages"
 missing=()
@@ -297,6 +301,10 @@ if [[ -n "$HOUSE_APP" ]]; then
   install_text "/usr/local/sbin/$APP-move-sign-in" 0755 "#!/bin/sh
 exec bash $LIB_DIR/move-sign-in.sh $CONF_DIR/server.conf \"\$@\""
 fi
+if [[ -n "$SPEECH_APP" ]]; then
+  install_text "/usr/local/sbin/$APP-speech" 0755 "#!/bin/sh
+exec bash $LIB_DIR/speech.sh $CONF_DIR/server.conf \"\$@\""
+fi
 owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
 install_text "/usr/local/sbin/$APP-owner" 0755 "#!/bin/sh
@@ -393,6 +401,8 @@ done
 
 [[ -z "$HOUSE_APP" || -z "$HOUSE_SIGN_IN_SETTING" ]] \
   || echo "To sign in to $APP at $HOUSE_APP, once both have a release: $APP-join-house"
+
+[[ -z "$SPEECH_APP" ]] || echo "To use the speech service of $SPEECH_APP, once both have a release: $APP-speech"
 
 # What install-release compares a new release with.
 install_text "$CONF_DIR/setup.sum" 0644 "$(setup_sum "$config" "$here")"

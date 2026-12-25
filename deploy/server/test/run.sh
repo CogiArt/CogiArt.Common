@@ -4,7 +4,7 @@
 # Dry run of the server scripts on a throwaway Ubuntu machine (CI): two stand-in apps side by side; check mode, setup twice,
 # install, the proxy rules, separation, upgrade, a broken release with rollback, backup, retention, restore and the connection of one
 # app to the other and the move of an app's
-# sign-in to its house. It creates users,
+# sign-in to its house, and the client keys of a speech service (a stand-in, speech.py). It creates users,
 # databases and services and removes nothing: never run it on a real server.
 #
 # Usage (as root): run.sh
@@ -2166,6 +2166,267 @@ new_password="$(sed -n 's/^Security__KeyRingCertificatePassword=//p' /etc/kcalph
 systemctl restart kcalpha.service
 for _ in $(seq 20); do [[ "$(web kcalpha /health)" == 200 ]] && break; sleep 0.5; done
 expect "$(web kcalpha /health)" 200 "health with the new certificate"
+
+step "the speech service of another app: without one, with an old one and with an open one nothing changes"
+mkdir "$out/voice"
+{ cat "$here/test.env.example"; echo 'Speech__LocalSttUrl='; echo '#Speech__ApiKey=<client-key>'; } > "$out/voice/test.env.example"
+: > "$out/speech-all.log"; : > "$out/keys"
+for app in kcvoice kctalk; do
+  sed "s/@NAME@/$app/" "$here/kcvoice.conf" > "$out/voice/app.conf"
+  bash "$scripts/setup.sh" "$out/voice/app.conf" "$app.local" > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "setup of $app"; }
+  timers_rest "$app"
+  release "$app" v1 "$v1"
+  ship "$app" v1 > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the release of $app"; }
+done
+[[ -x /usr/local/sbin/kcvoice-speech && ! -e /usr/local/sbin/kcalpha-speech ]] || fail "the command is not where it belongs"
+key_of() { sed -n 's/^Speech__ApiKey=//p' "/etc/$1/$1.env"; }
+# Every key that is made is noted at its source, also one that a run takes back.
+mkdir "$out/keynote"
+printf '#!/bin/sh\n%s "$@" | tee -a "%s"\n' "$(command -v openssl)" "$out/keys" > "$out/keynote/openssl"
+chmod 0755 "$out/keynote/openssl"
+# speech <app> [arguments]: in a process group of its own. Every key an app ever had and every output is kept for the look at the end.
+speech() {
+  local status=0
+  PATH="$out/keynote:$PATH" setsid -w "$1-speech" "${@:2}" > "$out/speech.log" 2>&1 || status=$?
+  cat "$out/speech.log" >> "$out/speech-all.log"
+  key_of "$1" >> "$out/keys"
+  return "$status"
+}
+speaks() { speech "$1" || { cat "$out/speech.log" >&2; fail "$2"; }; }
+speech_files() { { cat /etc/kcvoice/kcvoice.env /etc/kctalk/kctalk.env; find /etc/kcspeech /etc/systemd/system/kcspeech-stt.service.d -type f -exec cat {} + 2>/dev/null || true; } | sha256sum; }
+refused_speech() { # <what> <words>
+  local before
+  before="$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)"
+  ! speech kcvoice || fail "$1 was accepted"
+  grep -q -- "$2" "$out/speech.log" || { cat "$out/speech.log" >&2; fail "$1: refused for another reason"; }
+  expect "$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)" "$before" "$1: something changed"
+}
+before="$(speech_files)"
+speaks kcvoice "without a speech service"
+grep -q 'no speech service on this server' "$out/speech.log" || fail "nobody is told that there is no speech service"
+expect "$(speech_files)" "$before" "the files without a speech service"
+
+useradd --system --user-group --shell /usr/sbin/nologin kcspeech-stt
+speech_release() { # <version of the service>
+  mkdir -p "/opt/kcspeech/releases/$1/stt"
+  cp "$here/speech.py" "/opt/kcspeech/releases/$1/stt/"
+  printf 'version test\nstt %s\nstt-commit none\n' "$1" > "/opt/kcspeech/releases/$1/RELEASE"
+  ln -sfn "/opt/kcspeech/releases/$1" /opt/kcspeech/current
+}
+speech_up() {
+  systemctl reset-failed kcspeech-stt 2>/dev/null || true
+  systemctl restart kcspeech-stt
+  for _ in $(seq 30); do ! curl -fs --max-time 3 -o /dev/null http://127.0.0.1:5095/health || return 0; sleep 0.5; done
+  fail "the stand-in speech service does not answer"
+}
+admin_key="$(openssl rand -hex 32)"
+mkdir -p /etc/kcspeech
+speech_env() { ( umask 027; printf '%s\n' "$@" > /etc/kcspeech/stt.env ); chown root:kcspeech-stt /etc/kcspeech/stt.env; }
+speech_env "Stt__ApiKey=$admin_key"
+cp "$here/speech.service" /etc/systemd/system/kcspeech-stt.service
+systemctl daemon-reload
+speech_release 1.1.1
+speech_up
+refused_speech "a service without client keys" 'version 1.1.1 and knows no client keys'
+speech_release 1.2.0
+speech_env "Stt__ApiKey="
+speech_up
+refused_speech "a service open to all" 'does not refuse a request without a key'
+speech_env "Stt__ApiKey=$admin_key"
+systemctl stop kcspeech-stt
+refused_speech "a service that does not run" 'does not run or does not answer'
+speech_up
+
+step "an app gets a key of its own, and a second one another"
+service_says() { # <key> [<method> <path>]
+  printf 'header = "Authorization: Bearer %s"\n' "$1" | curl -s --max-time 5 -o /dev/null -w '%{http_code}' -K - -X "${2:-GET}" "http://127.0.0.1:5095${3:-/v1/models}"
+}
+app_hears() { curl -s --max-time 10 --unix-socket "/run/$1/api.sock" -H 'X-Forwarded-Proto: https' "http://$1.local/speech"; }
+clients=/etc/kcspeech/stt-clients/clients
+line_of() { sed -n "s/^$1 //p" "$clients" 2>/dev/null || true; }
+fits() { # <app> <when>
+  [[ "$(key_of "$1")" =~ ^[0-9a-f]{64}$ ]] || fail "$2: $1 has no key"
+  expect "$(line_of "$1")" "$(printf '%s' "$(key_of "$1")" | sha256sum | cut -d' ' -f1)" "$2: the hash of the key of $1"
+  sleep 1.2
+  expect "$(app_hears "$1")" 200 "$2: $1 asks the speech service"
+}
+before="$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)"
+speech kcvoice --check || { cat "$out/speech.log" >&2; fail "check mode"; }
+grep -q '^would: write a new key' "$out/speech.log" || fail "check mode does not announce the key"
+! grep -q '^change: ' "$out/speech.log" || fail "check mode changed something"
+expect "$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)" "$before" "check mode"
+rights="$(stat -c '%U:%G %a' /etc/kcvoice/kcvoice.env)"
+speaks kcvoice "the first app"
+fits kcvoice "the first app"
+expect "$(stat -c '%U:%G %a' /etc/kcvoice/kcvoice.env)" "$rights" "owner and mode of the settings file"
+expect "$(stat -c '%U:%G %a' /etc/kcspeech/stt-clients "$clients" | tr '\n' ' ')" "root:kcspeech-stt 750 root:kcspeech-stt 640 " "owner and mode of the client file"
+expect "$(service_says "$(key_of kcvoice)" POST /v1/models/any)" 401 "a client key installs a model"
+expect "$(service_says "$admin_key" POST /v1/models/any)" 202 "the administrator's key"
+expect "$(service_says wrong)" 401 "a wrong key"
+expect "$(app_hears kctalk)" none "an app that was not asked for"
+before="$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)"
+speaks kcvoice "another run"
+! grep -q '^change: ' "$out/speech.log" || fail "another run changed something"
+expect "$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)" "$before" "another run"
+began="$(starts kcspeech-stt)"
+speaks kctalk "the second app"
+fits kctalk "the second app"
+fits kcvoice "beside the second app"
+[[ "$(key_of kcvoice)" != "$(key_of kctalk)" ]] || fail "both apps have the same key"
+expect "$(starts kcspeech-stt)" "$began" "the service is restarted for the second app"
+
+step "a broken client file and a key that is not the app's own are repaired"
+kept_key="$(key_of kcvoice)"
+echo 'no line of this file' >> "$clients"
+sleep 1.2
+expect "$(app_hears kcvoice) $(app_hears kctalk)" "401 401" "a broken client file"
+speaks kcvoice "the run after a broken file"
+fits kcvoice "after a broken file"
+fits kctalk "after a broken file"
+rm "$clients"
+speaks kcvoice "the run after a lost file"
+fits kcvoice "after a lost file"
+expect "$(key_of kcvoice)" "$kept_key" "the key of the settings file is the one that counts"
+speaks kctalk "the other app after a lost file"
+for foreign_key in "$admin_key" "$kept_key" short; do
+  sed -i "s/^Speech__ApiKey=.*/Speech__ApiKey=$foreign_key/" /etc/kctalk/kctalk.env
+  speaks kctalk "an app with a key that is not its own"
+  [[ "$(key_of kctalk)" != "$foreign_key" ]] || fail "the app keeps a key that is not its own"
+  fits kctalk "after a key that was not its own"
+done
+echo "$admin_key" >> "$out/keys"
+fits kcvoice "after the other app's repair"
+
+step "restore, rollback and another release of either app keep key and hash together"
+kcvoice-backup nightly > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the backup"; }
+kcvoice-restore "$(written "$out/voice.log")" --identity /root/kcvoice-backup-identity.txt --database-only > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the restore"; }
+fits kcvoice "after a restore"
+release kcvoice v2 "$v2"
+ship kcvoice v2 > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the upgrade"; }
+kcvoice-install-release --rollback > "$out/voice.log" 2>&1 || { cat "$out/voice.log" >&2; fail "the rollback"; }
+fits kcvoice "after a rollback"
+speech_release 1.3.0
+speech_up
+fits kcvoice "after another release of the service"
+expect "$(key_of kcvoice)" "$kept_key" "the key after all of it"
+
+step "without the lock of either app nothing is done"
+for app in kcvoice kcspeech; do
+  flock -o "/run/kc/$app.lock" sleep 30 &
+  holder=$!
+  sleep 1
+  refused_speech "a run beside another job of $app" 'is running; nothing was changed'
+  kill "$holder" 2>/dev/null || true
+  wait "$holder" || true
+done
+
+step "an app that does not get healthy and a service that does not start get everything back"
+ends_speech() { speech "$1" --remove || { cat "$out/speech.log" >&2; fail "$2"; }; }
+old_key="$(key_of kcvoice)"
+ends_speech kcvoice "taking the first app out"
+expect "$(service_says "$old_key")" 401 "the key after it was taken out"
+expect "$(app_hears kcvoice)" none "the app after it was taken out"
+expect "$(grep -c '^Speech__' /etc/kcvoice/kcvoice.env) $(grep '^Speech__' /etc/kcvoice/kcvoice.env)" "1 Speech__LocalSttUrl=" "the settings after it was taken out"
+expect "$(line_of kcvoice)" "" "the hash after it was taken out"
+fits kctalk "after the first app was taken out"
+env_line kcvoice Test__BreakOnSpeech=1
+before="$(speech_files)"
+! speech kcvoice || fail "an app that does not get healthy was reported as done"
+grep -q 'runs again with its settings as before' "$out/speech.log" || { cat "$out/speech.log" >&2; fail "the way back"; }
+expect "$(speech_files)" "$before" "the files after the way back"
+expect "$(app_hears kcvoice)" none "the app after the way back"
+fits kctalk "after the way back of the first app"
+env_drop kcvoice Test__BreakOnSpeech
+# speech_afresh: as before the first run of all.
+speech_afresh() {
+  ends_speech kcvoice "$1"
+  rm -rf /etc/systemd/system/kcspeech-stt.service.d /etc/kcspeech/stt-clients
+  systemctl daemon-reload
+  systemctl reset-failed kcvoice 2>/dev/null || true
+  speech_up
+}
+speech_afresh "before a service that does not start"
+speech_env "Stt__ApiKey=$admin_key" Test__BreakOnClients=1
+before="$(sha256sum /etc/kcvoice/kcvoice.env)"
+! speech kcvoice || fail "a service that does not start was reported as done"
+grep -q 'runs again as before, without' "$out/speech.log" || { cat "$out/speech.log" >&2; fail "the way back of the service"; }
+expect "$(sha256sum /etc/kcvoice/kcvoice.env)" "$before" "the settings after a service that did not start"
+[[ ! -e /etc/systemd/system/kcspeech-stt.service.d/clients.conf ]] || fail "the drop-in stayed"
+expect "$(service_says "$admin_key")" 200 "the service after it did not start"
+speech_env "Stt__ApiKey=$admin_key"
+
+step "a run that is killed after any step is made up by the next one, and one that is ended undoes itself"
+# Shims before the real commands: they note every argument and, after the <CUT_AT>th call that fits CUT, end the whole run.
+mkdir "$out/cut"
+for command in mv systemctl curl grep sed awk cp sha256sum find stat sync chown chmod mktemp cut sort; do
+  cat > "$out/cut/$command" << SHIM
+#!/bin/sh
+echo "$command \$*" >> "$out/arguments"
+$(command -v "$command") "\$@" || exit
+[ -n "\${CUT:-}" ] || exit 0
+case "$command \$*" in \$CUT) echo >> "$out/cut/count" ;; *) exit 0 ;; esac
+[ "\$(wc -l < "$out/cut/count")" -ne "\$CUT_AT" ] || kill -"\${CUT_SIGNAL:-KILL}" "-\$(ps -o pgid= -p \$\$ | tr -d ' ')"
+SHIM
+  chmod 0755 "$out/cut/$command"
+done
+cut_run() { # <nth> <pattern> [signal]
+  local status=0 ended=137
+  [[ "${3:-KILL}" == KILL ]] || ended=143
+  rm -f "$out/cut/count"
+  PATH="$out/cut:$PATH" CUT="$2" CUT_AT="$1" CUT_SIGNAL="${3:-KILL}" speech kcvoice || status=$?
+  [[ -s "$out/cut/count" ]] || { cat "$out/speech.log" >&2; fail "the run never came to '$2'"; }
+  # Not an ordinary failure: the signal has to have ended the run.
+  expect "$status" "$ended" "the exit code of a run cut at '$2'"
+}
+no_leftovers() { [[ -z "$(find /etc/kcvoice /etc/kcspeech -name '*.next*' -o -name '*.before-speech')" ]] || fail "$1: a file of a run is left"; }
+for cut in '1 mv *kcvoice.env' '1 mv *stt-clients/clients' '1 mv *clients.conf' '1 systemctl restart kcspeech-stt.service' '2 mv *kcvoice.env' '1 systemctl restart kcvoice.service'; do
+  speech_afresh "before '$cut'"
+  cut_run "${cut%% *}" "${cut#* }"
+  speaks kcvoice "the run after '$cut'"
+  fits kcvoice "after '$cut'"
+  no_leftovers "after '$cut'"
+  before="$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)"
+  speaks kcvoice "one more run after '$cut'"
+  expect "$(speech_files) $(starts kcvoice) $(starts kcspeech-stt)" "$before" "one more run after '$cut'"
+done
+for cut in '1 sync *kcvoice.env.next-*' '2 mv *kcvoice.env'; do
+  speech_afresh "before a run that is ended"
+  before="$(sha256sum /etc/kcvoice/kcvoice.env)"
+  cut_run "${cut%% *}" "${cut#* }" TERM
+  expect "$(sha256sum /etc/kcvoice/kcvoice.env)" "$before" "the settings after a run that was ended at '$cut'"
+  expect "$(line_of kcvoice)" "" "the hash after a run that was ended at '$cut'"
+  expect "$(app_hears kcvoice)" none "the app after a run that was ended at '$cut'"
+  no_leftovers "a run that was ended at '$cut'"
+done
+speech_afresh "before a run that is ended while the service does not start"
+speech_env "Stt__ApiKey=$admin_key" Test__BreakOnClients=1
+cut_run 1 'systemctl restart kcspeech-stt.service' TERM
+[[ ! -e /etc/systemd/system/kcspeech-stt.service.d/clients.conf ]] || fail "the drop-in stayed after a run that was ended"
+expect "$(service_says "$admin_key")" 200 "the service after a run that was ended"
+speech_env "Stt__ApiKey=$admin_key"
+# Once the hash goes, an end of the run waits until the run is done.
+speaks kcvoice "before an end that is told to stop"
+old_key="$(key_of kcvoice)"
+rm -f "$out/cut/count"
+PATH="$out/cut:$PATH" CUT='mv *stt-clients/clients' CUT_AT=1 CUT_SIGNAL=TERM speech kcvoice --remove || fail "an end that was told to stop left the hash half way"
+[[ -s "$out/cut/count" ]] || fail "the end never came to the client file"
+expect "$(key_of kcvoice)$(line_of kcvoice) $(service_says "$old_key")" " 401" "key, hash and access after an end that was told to stop"
+
+step "no key of the speech service is in an output, an argument or a log"
+PATH="$out/cut:$PATH" speech kcvoice || fail "the run whose arguments are noted"
+PATH="$out/cut:$PATH" speech kcvoice --remove || fail "the end whose arguments are noted"
+sort -u "$out/keys" | grep -E '^[0-9a-f]{64}$' > "$out/keys.known"
+[[ "$(wc -l < "$out/keys.known")" -gt 5 && -s "$out/arguments" ]] || fail "too few keys or arguments were noted: the look proves nothing"
+journalctl --sync
+journalctl --no-pager > "$out/journal.log"
+for file in "$out/speech-all.log" "$out/arguments" "$out/journal.log"; do
+  ! grep -qFf "$out/keys.known" "$file" || fail "a key is in $(basename "$file")"
+done
+for line in SPEECH_APP=kcvoice SPEECH_APP=Kc-speech; do
+  { grep -v '^SPEECH_APP=' /etc/kcvoice/server.conf; echo "$line"; } > "$out/voice/app.conf"
+  ! bash "$scripts/setup.sh" "$out/voice/app.conf" kcvoice.local --check > "$out/voice.log" 2>&1 || fail "accepted: $line"
+done
+systemctl stop kcvoice kctalk kcspeech-stt
 
 step "when the database cannot be restored, the service stays stopped and the dump stays"
 restore_tool="$(command -v pg_restore)"

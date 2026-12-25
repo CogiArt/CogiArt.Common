@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS="" SPEECH_APP=""
 CLOSED_MARK="" JOIN_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
 # Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
@@ -106,7 +106,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS|SPEECH_APP)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -143,6 +143,11 @@ load_config() {
     [[ "$HOUSE_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$HOUSE_APP" != "$APP" ]] || die "HOUSE_APP must be the APP of another app of this server."
     [[ "$PRIVATE_HOSTS" == yes ]] || die "HOUSE_APP needs PRIVATE_HOSTS=yes: the app reaches its house on this server only."
   fi
+  if [[ -n "$SPEECH_APP" ]]; then
+    [[ "$SPEECH_APP" =~ ^[a-z][a-z0-9_]{1,30}$ && "$SPEECH_APP" != "$APP" ]] || die "SPEECH_APP must be the APP of another app of this server."
+    # The speech service knows this app by its APP and takes only such names.
+    [[ "$APP" =~ ^[a-z][a-z0-9]+$ ]] || die "With SPEECH_APP, APP must be a lower-case letter, then letters or digits."
+  fi
   for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
@@ -176,7 +181,7 @@ load_config() {
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
   cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
-    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" "$2/owner-command.sh" \
+    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" "$2/owner-command.sh" "$2/speech.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
     "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
     "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
@@ -435,6 +440,15 @@ env_set() {
   next="$(mktemp "$file.next-XXXXXX")"
   # grep answers 1 when no other line is left; anything else, as a full disk, keeps the file as it is.
   { { grep -Eiv -- "^$2=" "$file" || [[ $? == 1 ]]; } && printf '%s=%s\n' "$2" "$3"; } > "$next" && sync -- "$next" \
+    && chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
+    || { rm -f -- "$next"; return 1; }
+}
+
+# env_drop <file> <name>: takes the lines of the setting out, in the same way.
+env_drop() {
+  local file="$1" next
+  next="$(mktemp "$file.next-XXXXXX")"
+  { grep -Eiv -- "^$2=" "$file" || [[ $? == 1 ]]; } > "$next" && sync -- "$next" \
     && chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
     || { rm -f -- "$next"; return 1; }
 }

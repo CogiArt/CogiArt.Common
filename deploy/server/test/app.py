@@ -11,7 +11,8 @@
 # Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
 # the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
 # right after it answered received; Test__Slow is a verb that waits while its pipe is open; Test__Catch makes a hanging verb answer SIGTERM
-# with exit code 0; Test__Lie is a verb that only says it is done.
+# with exit code 0; Test__Lie is a verb that only says it is done; with Test__BreakOnSpeech the service does not start while it has the
+# address of a speech service.
 
 import datetime
 import hashlib
@@ -476,6 +477,21 @@ def house_knows(route, header):
     return query(f"SELECT 1 FROM app_link WHERE hash = '{presented}' AND NOT revoked;") == "1"
 
 
+# What the speech service of this server answers to the app, asked from inside its unit with the key of its settings file.
+def speech_service():
+    address = os.environ.get("Speech__LocalSttUrl", "")
+    if not address:
+        return "none"
+    request = urllib.request.Request(address + "v1/models", headers={"Authorization": "Bearer " + os.environ.get("Speech__ApiKey", "")})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=5) as answer:
+            return str(answer.status)
+    except urllib.error.HTTPError as error:
+        return str(error.code)
+    except OSError:
+        return "unreachable"
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def answer(self, status, text):
         body = text.encode()
@@ -490,6 +506,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200 if healthy else 503, "Healthy" if healthy else "Unhealthy")
         elif self.path == "/headers":
             self.answer(200, f"{self.headers.get('X-Forwarded-For')}|{self.headers.get('Forwarded')}")
+        elif self.path == "/speech":
+            self.answer(200, speech_service())
         elif self.path in ("/connect/pair", "/connect/link"):
             self.answer(200 if house_knows(self.path, self.headers.get("Authorization", "")) else 401, "the house")
         elif self.path == "/connect" and os.environ.get("Alpha__Mcp__AllowFromSameMachine") != "true":
@@ -509,6 +527,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 query("")
+if os.environ.get("Test__BreakOnSpeech") and os.environ.get("Speech__LocalSttUrl"):
+    sys.exit(1)
 if os.environ.get("Test__BreakOn") in [value for name, value in os.environ.items() if name.startswith("Beta__Hosting__SameMachineHosts__")]:
     sys.exit(1)
 if psql("-f", os.path.join(here, "migrate.sql")) != 0 or os.path.exists(os.path.join(here, "BROKEN")):
