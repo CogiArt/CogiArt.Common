@@ -24,7 +24,7 @@ namespace CogiArt.Common.Api.Tests.Auth;
 
 /// <summary>
 /// A web host with the Auth area on over the test database (<see cref="AuthOnlyTestDbContext"/>), local mode, speech off, the
-/// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown). Requests go
+/// counting hasher and an optional clock. A first middleware sets the client address from <see cref="AddressHeader"/> (<see cref="NoAddress"/> leaves it unknown; without the header an address a startup filter set stays). Requests go
 /// through <see cref="SendAsync"/> (with <c>serverMode</c> the hosting start check and the hosting pipeline are removed, so the Auth
 /// rules of the server mode run on the test server, and unless
 /// <c>serverKeyRing</c> is off the key ring is a fresh one the server mode accepts, for the commands;
@@ -115,7 +115,11 @@ internal sealed class AuthTestHost : IAsyncDisposable
         app.Use((context, next) =>
         {
             var address = context.Request.Headers[AddressHeader].ToString();
-            context.Connection.RemoteIpAddress = address == NoAddress ? null : IPAddress.Parse(address.Length > 0 ? address : DefaultAddress);
+            if (address.Length > 0 || context.Connection.RemoteIpAddress is null)
+            {
+                context.Connection.RemoteIpAddress = address == NoAddress ? null : IPAddress.Parse(address.Length > 0 ? address : DefaultAddress);
+            }
+
             return next(context);
         });
         app.UseAuthentication();

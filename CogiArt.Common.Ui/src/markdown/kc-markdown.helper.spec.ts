@@ -136,25 +136,25 @@ describe('parseKcMarkdown', () => {
   it('parses a long text of unclosed markers and unclosed link addresses in time', () => {
     const noisy = (repeats: number): string => '*a [c **d (x) '.repeat(repeats) + '`';
     const addresses = (repeats: number): string => '[a](x'.repeat(repeats);
-    const linearOnly = 3;
+    const linearOnly = 8;
     const rounds = 5;
     const timeOf = (text: string): number => {
       const started = performance.now();
       parseKcMarkdown(text);
       return performance.now() - started;
     };
-    // Twice the text takes about twice the time when the scan is linear and four times when it is quadratic. The fastest of
+    // Four times the text takes about four times the time when the scan is linear and 16 times when it is quadratic. The fastest of
     // several alternating rounds leaves out pauses of the machine, and a ratio does not depend on how fast the machine is.
-    const growthWhenDoubled = (build: (repeats: number) => string, repeats: number): number => {
+    const growthWhenFourfold = (build: (repeats: number) => string, repeats: number): number => {
       const single = build(repeats);
-      const double = build(2 * repeats);
-      expect(textOf(parseKcMarkdown(double))).toBe(double.trim());
-      const times = Array.from({ length: rounds }, () => [timeOf(single), timeOf(double)]);
+      const fourfold = build(4 * repeats);
+      expect(textOf(parseKcMarkdown(fourfold))).toBe(fourfold.trim());
+      const times = Array.from({ length: rounds }, () => [timeOf(single), timeOf(fourfold)]);
       return Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]));
     };
 
-    expect(growthWhenDoubled(noisy, 20000)).toBeLessThan(linearOnly);
-    expect(growthWhenDoubled(addresses, 5000)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold(noisy, 10000)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold(addresses, 2500)).toBeLessThan(linearOnly);
   }, 120000);
 
   describe('tables', () => {
@@ -232,9 +232,9 @@ describe('parseKcMarkdown', () => {
       };
       const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|-'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
       const mismatched = (repeats: number): string => '|a|b|\n|-|\n'.repeat(repeats);
-      for (const [build, repeats] of [[table, 4000], [mismatched, 20000]] as const) {
-        const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(2 * repeats))]);
-        expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(3);
+      for (const [build, repeats] of [[table, 2000], [mismatched, 10000]] as const) {
+        const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(4 * repeats))]);
+        expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(8);
       }
     }, 120000);
   });
