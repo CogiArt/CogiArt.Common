@@ -85,6 +85,42 @@ describe('splitSentences', () => {
     expect(buffer).toBe(expected.rest);
   });
 
+  describe('the sign of a line whose number comes later', () => {
+    it.each(['-', '*', '>'])('stays in one piece with the number: %s', (sign) => {
+      const line = `${sign} Rückerstattung inkl. MwSt. 500 CHF`;
+
+      expect(splitSentences(line, true)).toEqual({ sentences: [line], rest: '' });
+      expect(splitSentences(`Die Abrechnung:\n${line}\nDanke`, true).sentences.find((piece) => piece.includes('MwSt.'))).toContain('500 CHF');
+    });
+
+    it('waits for the end of the line while the text still arrives', () => {
+      const whole = '- Rückerstattung inkl. MwSt. 500 CHF und mehr. Dann kommt noch ein Satz.\nEnde';
+      let buffer = '';
+      const got: string[] = [];
+      for (const char of whole) {
+        const split = splitSentences(buffer + char, false);
+        got.push(...split.sentences);
+        buffer = split.rest;
+      }
+
+      expect(got).toEqual(splitSentences(whole, false).sentences);
+      expect(got[0]).toBe('- Rückerstattung inkl. MwSt. 500 CHF und mehr. ');
+    });
+
+    it('changes nothing for a line without a number, a number already spoken or a line without a sign', () => {
+      expect(splitSentences('- Das ist ein ganzer Satz. Und noch einer.\n5 Stück', true).sentences[0]).toBe('- Das ist ein ganzer Satz. ');
+      expect(splitSentences('- Das sind 3 ganze Sätze hier. Und noch 5.', true).sentences[0]).toBe('- Das sind 3 ganze Sätze hier. ');
+      expect(splitSentences('Rückerstattung inkl. MwSt. 500 CHF', true).sentences[0]).toBe('Rückerstattung inkl. MwSt. ');
+    });
+
+    it('still keeps the limit of a piece', () => {
+      const split = splitSentences(`- ${'Ein ganz kurzer Satz. '.repeat(40)}500 CHF`, true);
+
+      expect(split.sentences[0]).toBe('- Ein ganz kurzer Satz. Ein ganz kurzer Satz. ');
+      expect(split.sentences.every((piece) => piece.length <= MAX)).toBe(true);
+    });
+  });
+
   it('does not end a sentence at a dot inside a number or without white space after it', () => {
     expect(splitSentences('Der Wert ist 3.5 Prozent und mehr als das.Ende', false)).toEqual({
       sentences: [],
@@ -124,7 +160,7 @@ describe('splitSentences', () => {
   });
 
   it('is contiguous for any input: the pieces and the rest give the buffer back, and no piece is too long', () => {
-    const alphabet = ['a', 'b', ' ', '. ', '!', '?', '\n', '…', '\u{1F600}', 'wort ', 'Dr. '];
+    const alphabet = ['- ', '\n- ', '5', 'a', 'b', ' ', '. ', '!', '?', '\n', '…', '\u{1F600}', 'wort ', 'Dr. '];
     let seed = 7;
     const next = (): number => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
