@@ -181,16 +181,30 @@ export class KcMcpClientToolsPanelComponent {
     // Only what was named at the click, and of that only what still qualifies: the owner may choose something while a sign-in is asked.
     const stillQualifies = (tool: McpClientTool): boolean =>
       this.readingToAllow().some((current) => current.id === tool.id && current.seenFingerprint === tool.seenFingerprint);
+    let saved = false;
     const next = (): void => {
-      let tool = waiting.shift();
-      while (tool !== undefined && !stillQualifies(tool)) tool = waiting.shift();
-      if (tool === undefined) this.notifier.success?.(COMMON_SAVED_KEY);
-      else this.savePolicy(tool, ALLOWED, next);
+      const tool = waiting.shift();
+      if (tool !== undefined) allow(tool);
+      else if (saved) this.notifier.success?.(COMMON_SAVED_KEY);
+    };
+    // Also the way back after a proof: the tool the server refused is looked at again.
+    const allow = (tool: McpClientTool): void => {
+      if (!stillQualifies(tool)) return next();
+      const done = (): void => {
+        saved = true;
+        next();
+      };
+      this.savePolicy(tool, ALLOWED, done, () => allow(tool));
     };
     next();
   }
 
-  private savePolicy(tool: McpClientTool, policy: McpClientToolPolicy, then?: () => void): void {
+  private savePolicy(
+    tool: McpClientTool,
+    policy: McpClientToolPolicy,
+    then?: () => void,
+    afterProof: () => void = () => this.savePolicy(tool, policy, then),
+  ): void {
     if (this.savingId() !== null) return;
     this.savingId.set(tool.id);
     this.errorKey.set(null);
@@ -205,7 +219,7 @@ export class KcMcpClientToolsPanelComponent {
         this.errorKey.set(key);
         if (key === McpClientErrorKeys.FRESH_SIGN_IN) {
           this.errorKey.set(null);
-          this.kept.keep(() => this.savePolicy(tool, policy, then), {
+          this.kept.keep(afterProof, {
             key: policy === 'Allowed' ? 'auth.step-up.after.tool-allow' : 'auth.step-up.after.tool-confirm',
             params: { name: tool.name },
           });

@@ -1211,6 +1211,60 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(namedTools()).toEqual(['list_drafts']);
     });
 
+    const proveAfterRefusal = async (beforeProof: () => Promise<void>): Promise<void> => {
+      await click(button()!);
+      http
+        .expectOne(`/api/mcp-client/tools/${listed.id}/policy`)
+        .flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      await beforeProof();
+      typeInto(field<HTMLInputElement>('kc-step-up-password'), 'secret');
+      await click(field('kc-step-up-submit'));
+      http.expectOne('/api/session/step-up').flush(null);
+      await settle(fixture);
+    };
+
+    const pick = (tool: McpClientTool, policy: 'Off' | 'Confirm'): Promise<void> =>
+      click(host.querySelector<HTMLInputElement>(`[data-tool="${tool.id}"] input[value="${policy}"]`)!);
+
+    it('repeats the refused tool after the proof and goes on with the next', async () => {
+      await connect([listed, second]);
+
+      await proveAfterRefusal(async () => undefined);
+      for (const tool of [listed, second]) {
+        http.expectOne(`/api/mcp-client/tools/${tool.id}/policy`).flush(null);
+        http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+        http.expectOne(TOOLS_URL).flush([listed, second]);
+        await settle(fixture);
+      }
+
+      expect(notifier.success).toHaveBeenLastCalledWith('common.saved');
+    });
+
+    it('leaves out the refused tool when the owner picks something else while the proof is asked', async () => {
+      await connect([listed, second]);
+
+      await proveAfterRefusal(() => pick(listed, 'Confirm'));
+
+      http.expectNone(`/api/mcp-client/tools/${listed.id}/policy`);
+      http.expectOne(`/api/mcp-client/tools/${second.id}/policy`).flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      http.expectOne(TOOLS_URL).flush([listed, second]);
+      await settle(fixture);
+      http.expectNone((request) => request.url.endsWith('/policy'));
+    });
+
+    it('sends nothing and reports nothing saved when the refused tool was the only one and no longer qualifies', async () => {
+      await connect([listed]);
+
+      await proveAfterRefusal(() => pick(listed, 'Confirm'));
+
+      http.expectNone((request) => request.url.endsWith('/policy'));
+      expect(notifier.success).not.toHaveBeenCalledWith('common.saved');
+    });
+
     it('offers no button for an app whose tools are not on a list', async () => {
       await connect([hintOnly]);
 
