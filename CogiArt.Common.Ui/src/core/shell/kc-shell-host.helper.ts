@@ -5,10 +5,10 @@
  * Valid only when the marker global is an object whose contract is an integer of at least KC_SHELL_MIN_CONTRACT; never throws.
  * kcShellSwitchesRole says whether a valid marker also announces that the shell switches the role on request, kcShellSharesAppearance
  * whether it announces that it shares theme and language between the apps, kcShellPassesSignIn whether it passes a sign-in on,
- * kcShellHasHouse whether a house is set up.
+ * kcShellHasHouse whether a house is set up, kcShellFollowsMicrophone whether it takes a microphone that is on along.
  * @param view - The window (or a stand-in) to read the marker from; null or undefined means no window
  */
-import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_HOUSE_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY, KC_SHELL_OPEN_ITEM_PROPERTY, KC_SHELL_SIGN_IN_PROPERTY, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
+import { KC_SHELL_APPEARANCE_PROPERTY, KC_SHELL_CONTRACT_PROPERTY, KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY, KC_SHELL_HOUSE_PROPERTY, KC_SHELL_MARKER, KC_SHELL_MIN_CONTRACT, KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY, KC_SHELL_OPEN_ITEM_PROPERTY, KC_SHELL_SIGN_IN_PROPERTY, KC_SHELL_SWITCHES_ROLE_PROPERTY } from './kc-shell.constants';
 
 export function kcShellContract(view: object | null | undefined): number | null {
   try {
@@ -46,6 +46,10 @@ export function kcShellPassesSignIn(view: object | null | undefined): boolean {
 
 export function kcShellHasHouse(view: object | null | undefined): boolean {
   return announces(view, KC_SHELL_HOUSE_PROPERTY);
+}
+
+export function kcShellFollowsMicrophone(view: object | null | undefined): boolean {
+  return announces(view, KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY);
 }
 
 export function kcShellOpensItems(view: object | null | undefined): boolean {

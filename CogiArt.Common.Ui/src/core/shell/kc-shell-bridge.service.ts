@@ -10,6 +10,8 @@
  * @param self - The role of this page's app as the shell last named it, or null before the first roles message
  * @param roles - The installed apps as the shell last listed them, or null before the first roles message
  * @param switchesRole - The shell announced that it switches the role on request
+ * @param followsMicrophone - The shell announced that it takes a microphone that is on along to the next bar
+ * @param isBar - This document is the bar page
  * @param sharesAppearance - The shell announced that it shares theme and language between the apps
  * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell. navigate needs start;
  *   signal also works in a window that does not listen
@@ -19,15 +21,19 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from './kc-keep-page.service';
-import { kcShellContract, kcShellHasHouse, kcShellOpensItems, kcShellOpensItemsFromPanel, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
+import { kcShellContract, kcShellFollowsMicrophone, kcShellHasHouse, kcShellOpensItems, kcShellOpensItemsFromPanel, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
   KC_SHELL_MESSAGE_CONTRACT,
   KC_SHELL_MESSAGE_EVENT,
+  KC_SHELL_MICROPHONE_PATH,
   KC_SHELL_ROLES_PATH,
+  KC_SHELL_STATE_OFF,
+  KC_SHELL_STATE_ON,
+  KC_SHELL_STATE_PARAM,
 } from './kc-shell-bridge.constants';
-import { KC_SECTION_OPEN_PATH } from './kc-shell.constants';
+import { KC_SECTION_OPEN_PATH, KC_SHELL_BAR_PATH } from './kc-shell.constants';
 import { KcShellMessageType } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
 import { isKcShellAppRole } from './kc-shell-app-role.helper';
@@ -95,6 +101,18 @@ export class KcShellBridgeService {
 
   opensItemsFromPanel(): boolean {
     return this.webview() !== null && kcShellOpensItemsFromPanel(this.view);
+  }
+
+  followsMicrophone(): boolean {
+    return this.webview() !== null && kcShellFollowsMicrophone(this.view);
+  }
+
+  isBar(): boolean {
+    return this.view?.location?.pathname === KC_SHELL_BAR_PATH;
+  }
+
+  reportMicrophone(on: boolean): void {
+    this.navigate(`${KC_SHELL_MICROPHONE_PATH}?${KC_SHELL_STATE_PARAM}=${on ? KC_SHELL_STATE_ON : KC_SHELL_STATE_OFF}`);
   }
 
   switchesRole(): boolean {

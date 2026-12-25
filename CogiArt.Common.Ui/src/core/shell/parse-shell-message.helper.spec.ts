@@ -128,4 +128,11 @@ describe('parseShellMessage and apps the library does not know', () => {
 
     expect(parseShellMessage({ kc: 2, type: 'roles', self: 'write', roles: [entry, { ...entry, role: '' }] })).toMatchObject({ roles: [entry] });
   });
+
+  it('reads the request for the microphone only with a positive whole time', () => {
+    expect(parseShellMessage({ kc: 2, type: 'microphone', withinMs: 4200 })).toEqual({ type: 'microphone', withinMs: 4200 });
+    for (const withinMs of [undefined, 0, -1, 1.5, '4200']) {
+      expect(parseShellMessage({ kc: 2, type: 'microphone', withinMs })).toBeNull();
+    }
+  });
 });

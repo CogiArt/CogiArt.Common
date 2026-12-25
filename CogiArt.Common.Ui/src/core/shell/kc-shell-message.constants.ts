@@ -12,6 +12,7 @@ export const KcShellMessageType = {
   OPEN: 'open',
   OPEN_RESULT: 'open-result',
   SWITCH_RESULT: 'switch-result',
+  MICROPHONE: 'microphone',
   APPEARANCE: 'appearance',
   SIGN_IN_REQUEST: 'sign-in-request',
   SIGN_IN_RESULT: 'sign-in-result',

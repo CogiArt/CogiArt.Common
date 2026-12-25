@@ -14,6 +14,9 @@
  * out or failed, so the bar can mark the text for a check; the mark is cleared when the next recording begins, and by
  * resetCorrection, which the app calls once it has sent the text (the mark then belongs to no text any more). The bar never waits
  * for the correction: phase "sending" must not disable the app's field, the owner keeps typing while the text is on its way.
+ * follow switches the talk mode on as that click would, for a client shell that takes a microphone along between the apps: never
+ * off, without a message when the microphone refuses, and not at all while the input is locked or unavailable or another
+ * recording holds the microphone.
  * A recording ends by itself after 30 seconds, and after a pause (the speech pause of the preferences of this browser) once speech
  * was heard; it is then sent like after the second toggle. cancel (Esc, the end of the bar, a new page language) drops it without
  * sending anything. When the document is hidden (the window of the bar is folded away) a running recording ends and is sent like after
@@ -229,6 +232,14 @@ export class SpeechInputController {
     } else if (this.phaseValue() === 'idle') {
       void this.switchTalkMode();
     }
+  }
+
+  /** True when the click's way to a microphone that is on was taken. */
+  follow(): boolean {
+    const otherRecording = this.capture.busy() && !this.listening();
+    if (!this.talkModeOffered || this.talkMode() || !this.available() || this.localDown() || this.locked() || this.phaseValue() !== 'idle' || otherRecording) return false;
+    void this.preferences.switchTalkMode(true);
+    return true;
   }
 
   talk(): void {

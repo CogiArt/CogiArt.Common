@@ -1080,6 +1080,47 @@ describe('SpeechInputController', () => {
     });
   });
 
+  describe('a microphone that follows a switch', () => {
+    it('switches the talk mode on once the recognition is ready and records nothing', () => {
+      ready();
+
+      expect(microphone.follow()).toBe(true);
+
+      expect(preferences.switchTalkMode).toHaveBeenCalledWith(true);
+      expect(capture.start).not.toHaveBeenCalled();
+    });
+
+    it('never switches off a talk mode that is on', () => {
+      ready();
+      preferences.talkMode.set(true);
+
+      expect(microphone.follow()).toBe(false);
+      expect(preferences.switchTalkMode).not.toHaveBeenCalled();
+    });
+
+    it('does nothing without recognition, while locked or while another recording holds the microphone', () => {
+      expect(microphone.follow()).toBe(false);
+      ready();
+      microphone.lockMicrophone(true);
+      expect(microphone.follow()).toBe(false);
+      microphone.lockMicrophone(false);
+      capture.busy.mockReturnValue(true);
+      expect(microphone.follow()).toBe(false);
+
+      expect(preferences.switchTalkMode).not.toHaveBeenCalled();
+    });
+
+    it('shows no message when the microphone is refused', async () => {
+      ready();
+      preferences.switchTalkMode.mockResolvedValue('denied');
+
+      microphone.follow();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(microphone.messageKey()).toBeNull();
+    });
+  });
+
   describe('speech pause', () => {
     it('ends the recording after 1000 ms of silence once speech was heard, and only puts the text into the field', async () => {
       await record();

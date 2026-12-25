@@ -705,6 +705,7 @@ function fakeSpeech() {
     transcripts: new Subject<RecognisedSpeech>(),
     lockMicrophone: vi.fn(),
     press: vi.fn(),
+    follow: vi.fn(() => true),
     talk: vi.fn(),
     endTalk: vi.fn(),
     cancel: vi.fn(),

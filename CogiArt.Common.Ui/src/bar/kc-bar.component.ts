@@ -46,6 +46,9 @@
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot; outside the client shell the speech message stands below the row, so the field keeps its width.
  * handOut, takeOver and release pass text with its origins between this bar and another one (see KcHandOverService): handOut gives the
  * runs of the field, awaitEnterRelease makes the next Enter send on its release (for an app that shows the bar while Enter may still be held), takeOver appends runs to it and release removes what was handed over.
+ * In the bar window of a client shell that announces followsMicrophone the frame reports whether the talk mode is on, and on the shell's
+ * request after a switch between the apps does what a click on the microphone would do (speech.follow, then microphonePressed); see
+ * KcBarMicrophoneFollowService. The app wires nothing.
  * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it. While the field has text and there is a button to offer, that line shows only the button (the text stays in its title and for screen readers); in a bar narrower than the narrow breakpoint it does so with an empty field too
  */
 import { NgComponentOutlet } from '@angular/common';
@@ -73,6 +76,7 @@ import { KcBarPointer } from './kc-bar-pointer.interface';
 import { KcBarRoleName } from './kc-bar-role.type';
 import { KcBarRun } from './provenance/kc-bar-run.interface';
 import { kcBarRoleStyle } from './kc-bar-role-style.helper';
+import { KcBarMicrophoneFollowService } from './kc-bar-microphone-follow.service';
 import {
   KC_BAR_ESCAPE_KEY,
   KC_BAR_GRIP_HINT_ID_PREFIX,
@@ -150,6 +154,7 @@ export class KcBarComponent {
   private readonly shellHost = inject(KcShellHostService);
   private readonly handOver = inject(KcHandOverService);
   private readonly bridge = inject(KcShellBridgeService);
+  private readonly microphoneFollow = inject(KcBarMicrophoneFollowService);
   protected readonly hosted = computed(() => this.shellHost.isHosted());
   protected readonly hintLine = computed(() => this.hintShown() && this.hosted());
   protected readonly speechSettingsOffered = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true }) !== null;
@@ -235,6 +240,19 @@ export class KcBarComponent {
       untracked(() => speech.lockMicrophone(locked));
       onCleanup(() => untracked(() => speech.lockMicrophone(false)));
     });
+    effect(() => {
+      const speech = this.speech();
+      const on = speech !== null && speech.available() && !speech.localUnreachable() && speech.talkMode();
+      untracked(() => this.microphoneFollow.report(on));
+    });
+    effect(() => {
+      const speech = this.speech();
+      if (speech === null || !this.microphoneFollow.pending() || this.microphoneLocked() || this.awaitingAnswer()) return;
+      if (!speech.available() || speech.localUnreachable() || speech.phase() !== KC_BAR_PHASE_IDLE) return;
+      untracked(() => {
+        if (this.microphoneFollow.claim() && speech.follow()) this.microphonePressed.emit();
+      });
+    });
     effect((onCleanup) => {
       const speech = this.speech();
       const field = this.fieldDirective();
@@ -294,6 +312,7 @@ export class KcBarComponent {
   }
 
   protected onMicrophoneClick(): void {
+    this.microphoneFollow.drop();
     if (this.microphoneLocked() && this.recording()) {
       this.speech()?.press();
       return;
