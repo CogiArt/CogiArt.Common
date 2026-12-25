@@ -19,6 +19,6 @@ public sealed class OwnerNotice
 
     public DateTime OccurredUtc { get; set; }
 
-    /// <summary>Null while the notice is open.</summary>
+    /// <summary>Null while the notice is open; set when the owner has seen it or a newer one took its place.</summary>
     public DateTime? SeenUtc { get; set; }
 }

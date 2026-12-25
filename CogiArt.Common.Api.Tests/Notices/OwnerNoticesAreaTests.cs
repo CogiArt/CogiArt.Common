@@ -103,6 +103,54 @@ public class OwnerNoticesAreaTests
     }
 
     [Test]
+    public async Task A_repeated_notice_renews_the_open_one_and_marking_the_older_does_not_close_it()
+    {
+        var start = new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc);
+        var older = Guid.NewGuid();
+        await TellAsync(older, "Example AI", start);
+        await TellAsync(Guid.NewGuid(), "Example AI", start.AddHours(1));
+        (await NamesAsync()).ShouldBe(["Example AI"]);
+
+        await SeenAsync(older);
+
+        var open = (await ReadAsync()).GetProperty("notices").EnumerateArray().ShouldHaveSingleItem();
+        open.GetProperty("occurredUtc").GetDateTime().ShouldBe(start.AddHours(1));
+        await SeenAsync(open.GetProperty("id").GetGuid());
+        await TellAsync(older, "Example AI", start);
+        (await NamesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_same_name_of_another_kind_and_one_told_after_it_was_seen_are_notices_of_their_own()
+    {
+        await TellAsync(Guid.NewGuid(), "Example");
+        await TellAsync(Guid.NewGuid(), "Example", kind: OwnerSecurityNoticeKind.AiAddressChanged);
+        (await NamesAsync()).Count.ShouldBe(2);
+
+        await SeenAsync([.. (await ReadAsync()).GetProperty("notices").EnumerateArray().Select(notice => notice.GetProperty("id").GetGuid())]);
+        await TellAsync(Guid.NewGuid(), "Example");
+
+        (await NamesAsync()).ShouldBe(["Example"]);
+    }
+
+    [Test]
+    public async Task Ever_new_names_renew_the_newest_open_one_of_the_kind_once_ten_are_open()
+    {
+        var start = new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc);
+        await TellAsync(Guid.NewGuid(), "Other", start, OwnerSecurityNoticeKind.HouseLinkEnded);
+        for (var number = 1; number <= 250; number++)
+        {
+            await TellAsync(Guid.NewGuid(), $"Name {number}", start.AddMinutes(number));
+        }
+
+        await using var scope = _app.Services.CreateAsyncScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<OwnerNoticesTestDbContext>().Set<OwnerNotice>().ToListAsync();
+        rows.Where(notice => notice.SeenUtc is null).OrderBy(notice => notice.OccurredUtc).Select(notice => notice.Name)
+            .ShouldBe(["Other", .. Enumerable.Range(1, 9).Select(number => $"Name {number}"), "Name 250"]);
+        rows.Count.ShouldBe(200);
+    }
+
+    [Test]
     public async Task Above_the_limit_the_oldest_seen_ones_go_and_an_unseen_one_never()
     {
         await using var scope = _app.Services.CreateAsyncScope();
@@ -110,19 +158,19 @@ public class OwnerNoticesAreaTests
         await context.Database.ExecuteSqlRawAsync(
             """
             INSERT INTO owner_notice (id, kind, name, occurred_utc, seen_utc)
-            SELECT gen_random_uuid(), 0, 'seen ' || n, now() - interval '1 day' + n * interval '1 minute', now() FROM generate_series(1, 150) n
+            SELECT gen_random_uuid(), 0, 'seen ' || n, now() - interval '1 day' + n * interval '1 minute', now() FROM generate_series(1, 250) n
             UNION ALL
-            SELECT gen_random_uuid(), 0, 'open ' || n, now() - interval '9 days' + n * interval '1 minute', NULL FROM generate_series(1, 150) n;
+            SELECT gen_random_uuid(), 0, 'open ' || n, now() - interval '9 days' + n * interval '1 minute', NULL FROM generate_series(1, 5) n;
             """);
 
         await TellAsync(Guid.NewGuid(), "New");
 
         var names = await context.Set<OwnerNotice>().Select(notice => notice.Name).ToListAsync();
         names.Count.ShouldBe(200);
-        names.Count(name => name.StartsWith("open", StringComparison.Ordinal)).ShouldBe(150);
+        names.Count(name => name.StartsWith("open", StringComparison.Ordinal)).ShouldBe(5);
         names.ShouldContain("New");
-        names.ShouldNotContain("seen 101");
-        names.ShouldContain("seen 102");
+        names.ShouldNotContain("seen 56");
+        names.ShouldContain("seen 57");
     }
 
     [Test]
@@ -228,10 +276,10 @@ public class OwnerNoticesAreaTests
     private async Task SeenAsync(params Guid[] ids) =>
         (await _client.PostAsJsonAsync(SeenRoute, new { ids })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-    private async Task TellAsync(Guid id, string name, DateTime? occurredUtc = null)
+    private async Task TellAsync(Guid id, string name, DateTime? occurredUtc = null, OwnerSecurityNoticeKind kind = OwnerSecurityNoticeKind.AppConnected)
     {
         await using var scope = _app.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<IOwnerSecurityNotices>()
-            .NoticeAsync(id, OwnerSecurityNoticeKind.AppConnected, name, occurredUtc ?? DateTime.UtcNow);
+            .NoticeAsync(id, kind, name, occurredUtc ?? DateTime.UtcNow);
     }
 }

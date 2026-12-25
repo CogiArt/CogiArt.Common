@@ -2279,8 +2279,9 @@ and show it until the owner has seen it. An app that keeps its own table for it 
 
 An app that registers its own `IOwnerSecurityNotices` leaves the area off; with both the start fails. The card shows the newest five and
 the number of the others; its button marks exactly those on screen. A session opened with a recovery code reads them and cannot mark
-them. Above 200 rows the oldest seen ones are deleted, an unseen one never, so the table can grow past that. A kind the page does not
-know gets a neutral text. **Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
+them. A notice of the same kind and name as an open one takes its place with the new time, and with ten open ones of a kind a further one
+takes the place of the newest of them, so nobody outside can fill the page. Above 200 rows the oldest that are no longer open are
+deleted. A kind the page does not know gets a neutral text. **Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
 and the owner never reads them. Against that only a notice over another channel helps, which an app sends itself.
 
 **Changes at the house, for an app with sessions of its own (`AppLink.SignInOnlyEnabled`).** The status answers of the house carry, on wish, a
