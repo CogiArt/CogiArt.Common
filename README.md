@@ -2326,6 +2326,21 @@ it in quotation marks, never as a link, and say that it is not proven. The libra
 seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it
 and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
 
+**Security notices kept by the library (`OwnerNotices`, off by default).** An app without a way of its own takes the one of the library:
+
+1. `options.OwnerNotices.Enabled = true` in the `AddCogiArtCommon` callback and `CogiArtCommonAreas.OwnerNotices` in
+   `ApplyCogiArtCommonConfigurations`; then a migration of the app for the table `owner_notice`.
+2. `app.MapCogiArtCommonOwnerNotices(configure)`: `GET api/session/notices` (Read) and `POST api/session/notices/seen` (Write).
+3. `<kc-owner-notices />` (`KcOwnerNoticesComponent` from `@cogiart/common/auth`) at the top of the page after the sign-in. It shows
+   nothing without an open notice. The texts of all kinds are in the library.
+
+An app that registers its own `IOwnerSecurityNotices` leaves the area off; with both the start fails. The card shows the newest five and
+the number of the others; its button marks exactly those on screen. A session opened with a recovery code reads them and cannot mark
+them. A notice of the same kind and name as an open one takes its place with the new time, and with ten open ones of a kind a further one
+takes the place of the newest of them, so nobody outside can fill the page. Above 200 rows the oldest that are no longer open are
+deleted. A kind the page does not know gets a neutral text. **Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
+and the owner never reads them. Against that only a notice over another channel helps, which an app sends itself.
+
 **Changes at the house, for an app with sessions of its own (`AppLink.SignInOnlyEnabled`).** The status answers of the house carry, on wish, a
 number that changes with the owner's password, authenticator and recovery codes and with a sign-out everywhere. When it is another one
 than the last of this link, also a smaller one, the derived sessions end; own ones stay. With `ISignInAppSessions.ReportsHouseChanges`

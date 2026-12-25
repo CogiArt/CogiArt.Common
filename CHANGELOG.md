@@ -10,6 +10,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
   link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`; services it builds itself have to configure `CogiArtCommonOptions` (`Hosting.Mode`, `Hosting.KeyRingPath`), in the local mode too, else it refuses. See `README.md`,
   "A lost key ring certificate".
+- **Security notices kept by the library (optional, off by default).** `options.OwnerNotices.Enabled`, `CogiArtCommonAreas.OwnerNotices`,
+  `MapCogiArtCommonOwnerNotices` and `<kc-owner-notices />` keep the notices of `IOwnerSecurityNotices` in a table and show them until the
+  owner has seen them, with texts for every kind in four languages. Only an app that switches it on needs a migration. An app with its own
+  `IOwnerSecurityNotices` leaves it off and changes nothing; with both the start fails.
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
   `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the
   latter `--rollback` ended no emergency link. Apps: add the word to `RELEASE_COMMANDS` and run setup again. No migration.
