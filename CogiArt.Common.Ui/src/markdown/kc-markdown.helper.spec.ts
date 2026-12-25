@@ -1,0 +1,241 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { KcMarkdownBlock } from './kc-markdown-block.interface';
+import { KcMarkdownRun } from './kc-markdown-run.interface';
+import { parseKcMarkdown } from './kc-markdown.helper';
+import { MAX_COLUMNS } from './kc-markdown-table-row.helper';
+
+const plain = (text: string): KcMarkdownRun => ({ text, bold: false, italic: false, code: false });
+const bold = (text: string): KcMarkdownRun => ({ text, bold: true, italic: false, code: false });
+const italic = (text: string): KcMarkdownRun => ({ text, bold: false, italic: true, code: false });
+const code = (text: string): KcMarkdownRun => ({ text, bold: false, italic: false, code: true });
+const paragraph = (...runs: KcMarkdownRun[]): KcMarkdownBlock => ({ kind: 'paragraph', items: [runs], start: 1 });
+const textOf = (blocks: readonly KcMarkdownBlock[]): string =>
+  blocks.map((block) => block.items.map((item) => item.map((run) => run.text).join('')).join('|')).join('/');
+
+describe('parseKcMarkdown', () => {
+  it('gives no block for an empty or blank text', () => {
+    expect(parseKcMarkdown('')).toEqual([]);
+    expect(parseKcMarkdown(' \n\n ')).toEqual([]);
+  });
+
+  it('keeps a text without markers as one plain paragraph', () => {
+    expect(parseKcMarkdown('You have 12 notes.')).toEqual([paragraph(plain('You have 12 notes.'))]);
+  });
+
+  it('cuts paragraphs at blank lines and keeps a single line break inside a paragraph', () => {
+    expect(parseKcMarkdown('One\ntwo\n\n\nThree\r\n\r\nFour')).toEqual([paragraph(plain('One\ntwo')), paragraph(plain('Three')), paragraph(plain('Four'))]);
+  });
+
+  it('shows bold, italic and inline code without their markers', () => {
+    expect(parseKcMarkdown('**The app makes** notes, *short* ones with `code`.')).toEqual([
+      paragraph(bold('The app makes'), plain(' notes, '), italic('short'), plain(' ones with '), code('code'), plain('.')),
+    ]);
+  });
+
+  it('nests bold inside italic and keeps markers inside code literal', () => {
+    expect(parseKcMarkdown('*a **b** c*')).toEqual([
+      paragraph(italic('a '), { text: 'b', bold: true, italic: true, code: false }, italic(' c')),
+    ]);
+    expect(parseKcMarkdown('`**x**`')).toEqual([paragraph(code('**x**'))]);
+  });
+
+  it('shows bold italic between three stars', () => {
+    expect(parseKcMarkdown('a ***b c*** d')).toEqual([paragraph(plain('a '), { text: 'b c', bold: true, italic: true, code: false }, plain(' d'))]);
+  });
+
+  it('keeps unclosed and empty markers as text', () => {
+    expect(parseKcMarkdown('**Die App macht')).toEqual([paragraph(plain('**Die App macht'))]);
+    expect(parseKcMarkdown('a ** b')).toEqual([paragraph(plain('a ** b'))]);
+    expect(parseKcMarkdown('2 * 3 * 4')).toEqual([paragraph(plain('2 * 3 * 4'))]);
+    expect(parseKcMarkdown('a ****')).toEqual([paragraph(plain('a ****'))]);
+    expect(parseKcMarkdown('`open')).toEqual([paragraph(plain('`open'))]);
+    expect(parseKcMarkdown('snake_case_name and __x__')).toEqual([paragraph(plain('snake_case_name and __x__'))]);
+  });
+
+  it('does not carry bold over a blank line', () => {
+    expect(parseKcMarkdown('**a\n\nb**')).toEqual([paragraph(plain('**a')), paragraph(plain('b**'))]);
+  });
+
+  it('makes a bulleted list of lines starting with -, * or +, also without a blank line before it', () => {
+    expect(parseKcMarkdown('Your notes:\n- **Anna** wrote\n* Ben called\n+ Carla')).toEqual([
+      paragraph(plain('Your notes:')),
+      { kind: 'bullets', items: [[bold('Anna'), plain(' wrote')], [plain('Ben called')], [plain('Carla')]], start: 1 },
+    ]);
+  });
+
+  it('makes a numbered list that keeps its first number', () => {
+    expect(parseKcMarkdown('3. three\n4) four\n9. nine')).toEqual([
+      { kind: 'numbers', items: [[plain('three')], [plain('four')], [plain('nine')]], start: 3 },
+    ]);
+  });
+
+  it('flattens indented sub-items into the list and joins an indented continuation line to its item', () => {
+    expect(parseKcMarkdown('- a\n  - b\n  more of b\n- c')).toEqual([
+      { kind: 'bullets', items: [[plain('a')], [plain('b\nmore of b')], [plain('c')]], start: 1 },
+    ]);
+  });
+
+  it('gives a nested list of the other kind a block of its own and keeps the numbering', () => {
+    expect(parseKcMarkdown('1. a\n   - b\n2. c')).toEqual([
+      { kind: 'numbers', items: [[plain('a')]], start: 1 },
+      { kind: 'bullets', items: [[plain('b')]], start: 1 },
+      { kind: 'numbers', items: [[plain('c')]], start: 2 },
+    ]);
+  });
+
+  it('ends a list at a line without marker and at a change of list kind', () => {
+    expect(parseKcMarkdown('- a\nAfter\n1. one\n- b')).toEqual([
+      { kind: 'bullets', items: [[plain('a')]], start: 1 },
+      paragraph(plain('After')),
+      { kind: 'numbers', items: [[plain('one')]], start: 1 },
+      { kind: 'bullets', items: [[plain('b')]], start: 1 },
+    ]);
+  });
+
+  it('shows a heading as a block of its own without the hashes', () => {
+    expect(parseKcMarkdown('## Today\nText')).toEqual([{ kind: 'heading', items: [[plain('Today')]], start: 1 }, paragraph(plain('Text'))]);
+    expect(parseKcMarkdown('#hashtag')).toEqual([paragraph(plain('#hashtag'))]);
+  });
+
+  it('keeps a code block literal, also while its fence is still open', () => {
+    expect(parseKcMarkdown('```js\nconst a = **1**;\n<b>x</b>\n```\nAfter')).toEqual([
+      { kind: 'code', items: [[code('const a = **1**;\n<b>x</b>')]], start: 1 },
+      paragraph(plain('After')),
+    ]);
+    expect(parseKcMarkdown('```\nhalf')).toEqual([{ kind: 'code', items: [[code('half')]], start: 1 }]);
+  });
+
+  it('drops horizontal rules and quote markers', () => {
+    expect(parseKcMarkdown('a\n---\n> quoted\n***')).toEqual([paragraph(plain('a')), paragraph(plain('quoted'))]);
+  });
+
+  it('shows only the text of a link and the alt text of an image, never their address', () => {
+    expect(parseKcMarkdown('See [the **guide**](javascript:alert(1)) and ![logo](https://x.test/a.png).')).toEqual([
+      paragraph(plain('See the '), bold('guide'), plain(' and logo.')),
+    ]);
+    expect(parseKcMarkdown('[a](b c) [x] [](y)')).toEqual([paragraph(plain('[a](b c) [x] [](y)'))]);
+    expect(parseKcMarkdown('[a](b(c)) and [d](e(f)')).toEqual([paragraph(plain('a and [d](e(f)'))]);
+  });
+
+  it('keeps HTML as literal text', () => {
+    const html = '<script>alert(1)</script><img src=x onerror=alert(2)><a href="javascript:x">y</a>';
+    expect(parseKcMarkdown(html)).toEqual([paragraph(plain(html))]);
+    expect(parseKcMarkdown('**<img src=x onerror=alert(1)>**')).toEqual([paragraph(bold('<img src=x onerror=alert(1)>'))]);
+  });
+
+  it('never loses or adds a character of a chunk of a streamed answer except the markers', () => {
+    const answer = '**Die App macht** Notizen.\n\n- *eins*\n- `zwei`\n1. drei';
+    for (let length = 0; length <= answer.length; length++) {
+      expect(() => parseKcMarkdown(answer.slice(0, length))).not.toThrow();
+    }
+    expect(textOf(parseKcMarkdown('**Die App ma'))).toBe('**Die App ma');
+    expect(textOf(parseKcMarkdown(answer))).toBe('Die App macht Notizen./eins|zwei/drei');
+  });
+
+  it('parses a long text of unclosed markers and unclosed link addresses in time', () => {
+    const noisy = (repeats: number): string => '*a [c **d (x) '.repeat(repeats) + '`';
+    const addresses = (repeats: number): string => '[a](x'.repeat(repeats);
+    const linearOnly = 3;
+    const rounds = 5;
+    const timeOf = (text: string): number => {
+      const started = performance.now();
+      parseKcMarkdown(text);
+      return performance.now() - started;
+    };
+    // Twice the text takes about twice the time when the scan is linear and four times when it is quadratic. The fastest of
+    // several alternating rounds leaves out pauses of the machine, and a ratio does not depend on how fast the machine is.
+    const growthWhenDoubled = (build: (repeats: number) => string, repeats: number): number => {
+      const single = build(repeats);
+      const double = build(2 * repeats);
+      expect(textOf(parseKcMarkdown(double))).toBe(double.trim());
+      const times = Array.from({ length: rounds }, () => [timeOf(single), timeOf(double)]);
+      return Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]));
+    };
+
+    expect(growthWhenDoubled(noisy, 20000)).toBeLessThan(linearOnly);
+    expect(growthWhenDoubled(addresses, 5000)).toBeLessThan(linearOnly);
+  }, 120000);
+
+  describe('tables', () => {
+    const rowTexts = (text: string): string[][] =>
+      (parseKcMarkdown(text)[0].table?.rows ?? []).map((row) => row.map((cell) => cell.map((run) => run.text).join('')));
+
+    it('reads header, alignments and body rows with inline formatting in the cells', () => {
+      expect(parseKcMarkdown('| a | b | c | d |\n|---|:--|:-:|--:|\n| **x** | `y` | *z* | [w](u) |')).toEqual([
+        {
+          kind: 'table',
+          items: [],
+          start: 1,
+          table: {
+            aligns: ['start', 'start', 'center', 'end'],
+            header: [[plain('a')], [plain('b')], [plain('c')], [plain('d')]],
+            rows: [[[bold('x')], [code('y')], [italic('z')], [plain('w')]]],
+          },
+        },
+      ]);
+    });
+
+    it('reads a table without outer pipes and keeps an escaped pipe in its cell', () => {
+      expect(rowTexts('a | b\n--- | ---\n1 \\| 2 | `x\\|y`\nlast \\| |')).toEqual([
+        ['1 | 2', 'x|y'],
+        ['last |', ''],
+      ]);
+    });
+
+    it('fills missing cells and drops surplus cells', () => {
+      expect(rowTexts('|a|b|\n|-|-|\n|1|\n|1|2|3|')).toEqual([
+        ['1', ''],
+        ['1', '2'],
+      ]);
+    });
+
+    it('cuts the table off the paragraph before it and ends it at a line that is no row', () => {
+      expect(parseKcMarkdown('Here:\n| a |\n|---|\n| 1 |\nAfter\n\n| b |\n|---|\n- item | x').map((block) => block.kind)).toEqual([
+        'paragraph',
+        'table',
+        'paragraph',
+        'table',
+        'bullets',
+      ]);
+      expect(textOf([parseKcMarkdown('One\nTwo\n| a |\n|---|')[0]])).toBe('One\nTwo');
+    });
+
+    it('is no table before the delimiter row is there, without one, after a blank line or with another number of columns', () => {
+      for (const text of ['| a | b |', '| a | b |\n|', '| a | b |\n|---|', '| a |\n| 1 |', '| a |\n\n|---|', 'a\n---', '```\n| a |\n|---|\n```']) {
+        expect(parseKcMarkdown(text).some((block) => block.kind === 'table')).toBe(false);
+      }
+    });
+
+    it('takes no table with more columns than the limit', () => {
+      const header = '|a'.repeat(MAX_COLUMNS + 1);
+      expect(parseKcMarkdown(`${header}\n${'|-'.repeat(MAX_COLUMNS + 1)}`)[0].kind).toBe('paragraph');
+    });
+
+    it('only ever adds rows and grows the last one while a table streams in', () => {
+      const answer = '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |';
+      let rows = 0;
+      for (let length = '| a | b |\n|---|---'.length; length <= answer.length; length++) {
+        const blocks = parseKcMarkdown(answer.slice(0, length));
+        expect(blocks.map((block) => block.kind)).toEqual(['table']);
+        expect(blocks[0].table!.rows.length).toBeGreaterThanOrEqual(rows);
+        rows = blocks[0].table!.rows.length;
+      }
+      expect(rows).toBe(2);
+    });
+
+    it('parses long tables and many would-be delimiter rows in time', () => {
+      const timeOf = (text: string): number => {
+        const started = performance.now();
+        parseKcMarkdown(text);
+        return performance.now() - started;
+      };
+      const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|-'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
+      const mismatched = (repeats: number): string => '|a|b|\n|-|\n'.repeat(repeats);
+      for (const [build, repeats] of [[table, 4000], [mismatched, 20000]] as const) {
+        const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(2 * repeats))]);
+        expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(3);
+      }
+    }, 120000);
+  });
+});

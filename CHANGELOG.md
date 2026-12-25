@@ -4,6 +4,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **New entry `@cogiart/common/markdown`: every app shows an assistant answer the same way.** `<kc-markdown [text]="answer" />` shows
+  paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, while the answer streams in. Text goes
+  into the page by interpolation only: no HTML, links or images. Styles come from the standard tokens; no translation keys. A table
+  wider than its place scrolls on its own. The flex or grid boxes around it need `min-width: 0`. An app with a renderer of its own
+  changes nothing.
+
 - **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds
   `<app>-speech` (`--check`, `--remove`). It gives the app a client key of its own (`Speech__ApiKey`, `Speech__LocalSttUrl` in its settings
   file) and the service its hash; the first app restarts the service once. The service has to be 1.2.0 or later. An app without the key

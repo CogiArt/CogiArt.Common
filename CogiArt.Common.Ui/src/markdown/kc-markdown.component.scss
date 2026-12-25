@@ -1,0 +1,84 @@
+:host {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.md-paragraph,
+.md-list,
+.md-pre,
+.md-table-scroll {
+  margin: 0 0 var(--spaceMd);
+
+  &:last-child {
+    margin-block-end: 0;
+  }
+}
+
+.md-paragraph,
+.md-list li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-heading {
+  font-weight: 600;
+}
+
+.md-list {
+  padding-inline-start: var(--space2xl);
+}
+
+.md-code,
+.md-pre {
+  font-family: var(--fontFamilyMono);
+  font-size: var(--fontSizeLabel);
+}
+
+.md-code {
+  padding: 0 var(--spaceXs);
+  border-radius: var(--radiusMd);
+  background-color: var(--cardBorderColor);
+}
+
+.md-pre {
+  padding: var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+.md-table {
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: var(--spaceXs) var(--spaceMd);
+    border: var(--borderWidthThin) solid var(--cardBorderColor);
+    vertical-align: top;
+  }
+
+  th {
+    font-weight: 600;
+  }
+
+  .md-align-start {
+    text-align: start;
+  }
+
+  .md-align-center {
+    text-align: center;
+  }
+
+  .md-align-end {
+    text-align: end;
+  }
+}
