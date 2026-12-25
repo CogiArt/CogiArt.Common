@@ -91,6 +91,16 @@ public class TtsTextSanitizerTests
     [TestCase("> 100 CHF")]
     [TestCase("file[1](v2).txt")]
     [TestCase("list[0](5)")]
+    [TestCase("[Vertrag](Ziff.3)")]
+    [TestCase("[Vertrag](Abs.2/Ziff.3)")]
+    [TestCase("[Vertrag](Seite:drei)")]
+    [TestCase("[Vertrag](z.B.)")]
+    [TestCase("[Vertrag](v2.0)")]
+    [TestCase("[Vertrag](#3a)")]
+    [TestCase("[Vertrag](sofort?)")]
+    [TestCase("[80 CHF](/Std.)")]
+    [TestCase("[80](CHF/Stunde)")]
+    [TestCase("Achtung![Vertrag](Ziff.3)")]
     [TestCase("- Raum 5")]
     [TestCase("- Beratung (3 Stunden)")]
     [TestCase("- US$ 500")]
@@ -128,6 +138,35 @@ public class TtsTextSanitizerTests
     public void Clear_markers_go(string text, string spoken)
     {
         TtsTextSanitizer.Sanitize(text).ShouldBe(spoken);
+    }
+
+    [TestCase("[Seite](https://example.com/a?b=1#c)")]
+    [TestCase("[Seite](HTTP://EXAMPLE.COM)")]
+    [TestCase("[Seite](mailto:info@example.com)")]
+    [TestCase("[Seite](www.example.com)")]
+    [TestCase("[Seite](/settings)")]
+    [TestCase("[Seite](../docs/page)")]
+    [TestCase("[Seite](#kapitel)")]
+    [TestCase("[Seite](bericht.pdf)")]
+    [TestCase("![Seite](bild.png)")]
+    public void A_clear_address_is_not_spoken(string text)
+    {
+        TtsTextSanitizer.Sanitize(text).ShouldBe("Seite");
+    }
+
+    [TestCase("[a](")]
+    [TestCase("[a](x")]
+    [TestCase("![a](https://x")]
+    [TestCase("[a](x.png")]
+    [TestCase("[")]
+    public void Many_link_starts_take_no_long_time(string start)
+    {
+        var text = string.Concat(Enumerable.Repeat(start, 20000));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        TtsTextSanitizer.Sanitize(text).ShouldBe(text);
+
+        watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
     }
 
     [Test]
