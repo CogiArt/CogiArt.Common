@@ -28,6 +28,6 @@ public sealed partial class SpokenTextPreparer(ISpokenTextFilter filter)
         return text.Length == 0 ? null : text;
     }
 
-    [GeneratedRegex(@"[*`]+|__+|^[ \t]*#+[ \t]*", RegexOptions.Multiline)]
+    [GeneratedRegex(@"`+|(?<![\p{L}\p{N}])__+|__+(?![\p{L}\p{N}])|^[ \t]*\*+[ \t]*$|^[ \t]*(?:#{2,}[ \t]*|#[ \t]*$)", RegexOptions.Multiline)]
     private static partial Regex StrayMarker();
 }

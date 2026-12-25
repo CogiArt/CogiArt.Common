@@ -13,6 +13,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - The dock follows its own size: a growing text never pushes the bar out of the main area, and with `[barSpace]="true"` the app frame
   leaves as much room below the page content as the dock is high. Without a dock `barSpace` keeps the room for one line, as before.
 
+## Unreleased (Markdown keeps the content)
+
+- **Fixed: `kc-markdown` / `parseKcMarkdown` changed the content of some texts.** Now only clear markers disappear, in doubt a line stays as
+  written. Stars need a word boundary outside (`5*3*2`, `a**2`, `*.txt` and `**/bin/**` stay), `file[1](v2).txt` is no link, `>` stays,
+  `+` is never a bullet, and an item of a `-` or `*` list with a digit or a currency sign anywhere shows its `-` or `*` as written in place
+  of the bullet, since it may be a minus. Every numbered item shows
+  its number as written. Items without text, surplus table cells, the text after a code fence and indentation stay visible. A delimiter
+  row of a table needs a colon or three hyphens per cell.
+- **The address of a link or image is shown as plain text behind its text**, `text (address)`; still nothing can be clicked or is loaded.
+- **Reading aloud follows the same rules** (`TtsTextSanitizer`): stars in calculations and paths, the sign of a line with a number and a plus are
+  no longer taken out. The address of a link and the line of a code fence are still not spoken.
+- For an app that reads the blocks itself: new block kind `rule` (`---`, `***`; its item is the line), new fields `markers` (what each
+  item shows in place of a bullet: its number, `-` or `*` as written; `start` is only the first number) and `language` (code block); a table row can have more cells than
+  the header. Tests that expect the old display need an update.
+
 ## Unreleased (overview blocks)
 
 - **New entry `@cogiart/common/overview`: the building blocks of an app's overview page**, so every app's start page looks the same:

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Speech.Synthesis;
 using Shouldly;
 
@@ -74,10 +75,92 @@ public class TtsTextSanitizerTests
         TtsTextSanitizer.Sanitize("Ganz normaler Satz ohne Formatierung.").ShouldBe("Ganz normaler Satz ohne Formatierung.");
     }
 
+    [TestCase("Summe 5*3*2")]
+    [TestCase("2*3*4")]
+    [TestCase("5 * 3 * 2")]
+    [TestCase("5 *3* 2")]
+    [TestCase("2**3**4 und a**2+b**2")]
+    [TestCase("Ordner **/bin/** leeren")]
+    [TestCase("Dateien (*.txt,*.pdf)")]
+    [TestCase("- 500 CHF")]
+    [TestCase("* 500 CHF")]
+    [TestCase("- CHF 500")]
+    [TestCase("- Fr. 500")]
+    [TestCase("- \u20AC 5")]
+    [TestCase("+ 41 44 000 00 00")]
+    [TestCase("> 100 CHF")]
+    [TestCase("file[1](v2).txt")]
+    [TestCase("list[0](5)")]
+    [TestCase("- Raum 5")]
+    [TestCase("- Beratung (3 Stunden)")]
+    [TestCase("- US$ 500")]
+    [TestCase("- ca. CHF 500")]
+    [TestCase("- Skonto 20 CHF")]
+    [TestCase("- Rabatt 5%")]
+    [TestCase("- minus 500")]
+    [TestCase("* * * * * /usr/local/bin/backup.sh")]
+    [TestCase("*-2024*")]
+    [TestCase("*rechnung*-2024.pdf")]
+    [TestCase("*test*.{js,ts}")]
+    [TestCase("x = (a+b) *c* d")]
+    [TestCase("5 *x* 3")]
+    [TestCase("2 **a** 3")]
+    [TestCase("x **2** y")]
+    [TestCase("a__b__c")]
+    [TestCase("# 5 Schrauben")]
+    [TestCase("3. drei\n7. sieben")]
+    public void Characters_that_are_content_stay(string text)
+    {
+        TtsTextSanitizer.Sanitize(text).ShouldBe(text);
+        new SpokenTextPreparer(new NoSpokenTextFilter()).Prepare(text, "de").ShouldBe(text);
+    }
+
+    [TestCase("**Konto:** 5", "Konto: 5")]
+    [TestCase("**Konto** 5", "Konto 5")]
+    [TestCase("***Beides***, (*neu*) und **500 CHF**.", "Beides, (neu) und 500 CHF.")]
+    [TestCase("- **5** Franken", "- 5 Franken")]
+    [TestCase("Kosten 5 *netto* 3", "Kosten 5 netto 3")]
+    [TestCase("* **Anna** kommt", "Anna kommt")]
+    [TestCase("Kosten **500** bis 600", "Kosten 500 bis 600")]
+    [TestCase("*aa **bb** cc*", "aa bb cc")]
+    [TestCase("**Netto**-Preis", "Netto-Preis")]
+    [TestCase("Die 5 *besten* Lieferanten", "Die 5 besten Lieferanten")]
+    public void Clear_markers_go(string text, string spoken)
+    {
+        TtsTextSanitizer.Sanitize(text).ShouldBe(spoken);
+    }
+
+    [Test]
+    public void Code_between_fences_on_one_line_stays()
+    {
+        new SpokenTextPreparer(new NoSpokenTextFilter()).Prepare("```Betrag 500 CHF```", "de").ShouldBe("Betrag 500 CHF");
+    }
+
+    [Test]
+    public void Letters_digits_and_signs_stay_in_order_for_random_texts()
+    {
+        string[] pieces =
+        [
+            "*", "**", "***", "`5", "a`", "- ", "* ", "+ ", "-", "+", "1. ", "07) ", "# ", "## ", "> ", "[", "(", ")", "\\", "_", "__", "~",
+            ":", ",", ".", "/", "\"", " ", " ", " ", "   ", "\n", "\n", "\n\n", "5", "12", "3.50", "CHF", "\u20AC", "$", "a", "Wort", "\u00E9", "\u00A0",
+        ];
+        var random = new Random(20261225);
+        var preparer = new SpokenTextPreparer(new NoSpokenTextFilter());
+        for (var count = 0; count < 20000; count++)
+        {
+            var text = string.Concat(Enumerable.Range(0, random.Next(1, 24)).Select(_ => pieces[random.Next(pieces.Length)]));
+
+            ContentOf(preparer.Prepare(text, "de") ?? string.Empty).ShouldBe(ContentOf(text), text);
+        }
+    }
+
     [TestCase("")]
     [TestCase("   ")]
     public void Blank_text_comes_back_as_it_is(string text)
     {
         TtsTextSanitizer.Sanitize(text).ShouldBe(text);
     }
+
+    private static string ContentOf(string text) =>
+        string.Concat(Regex.Matches(Regex.Replace(text, @"[*`_#>\[\]]", string.Empty), @"[\p{L}\p{N}+]|-(?=[^\n]*[\p{N}\p{Sc}])"));
 }

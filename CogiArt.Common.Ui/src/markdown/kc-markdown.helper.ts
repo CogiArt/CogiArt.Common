@@ -2,187 +2,64 @@
 
 /**
  * Reads the small Markdown subset of an assistant answer into blocks of plain text runs, so the page can show it without ever
- * treating a character as markup. Blocks: paragraphs (cut at blank lines; a single line break stays in the text), headings (#
- * to ###### and a space; shown as a bold line), bulleted lists (-, * or + and a space), numbered lists (digits, . or ) and a
- * space; the first number is kept), code blocks between ``` fences (an open fence runs to the end, so a streamed block is code
- * at once). Indented items of the same kind are flattened into their list (a nested list of the other kind starts a block of
- * its own), an indented line without marker continues the last item, a blank line between two items of the same list keeps the
- * list. Tables: a header row with pipes followed by a delimiter row (---, with : for the alignment) of as many columns, at most
- * MAX_COLUMNS; until the delimiter row is there the lines are a paragraph. Every following line with a pipe that starts no other
- * block is a body row; missing cells are empty, surplus cells are dropped, \| is a pipe inside a cell.
- * Horizontal rules are dropped, quote markers (>) are removed. Inline: **bold**, *italic* (not right after or before
- * another *), ***bold italic***, `code`; a marker without its closing partner, an empty pair and a pair with white space on its
- * inner side stay text, and no marker reaches over a blank line. A link [text](address) and an image
- * ![alt](address) give only their text (round brackets inside the address are matched, an address has no white space and at most
- * MAX_ADDRESS_LENGTH characters): the address is dropped, so nothing in an answer can become a link or load anything. HTML and
- * every other character stay literal text. Every search for a closing marker stops at the next candidate or after a bounded
- * length, so the scan stays close to linear even for text full of unclosed markers.
+ * treating a character as markup. It never changes the content: only clear markers disappear, in doubt a line stays as written.
+ * Blocks: paragraphs (cut at blank lines; line breaks and indentation stay in the text), headings (# to ###### and a space; a
+ * single # before a digit or a pipe is text), bulleted lists (- or * and a space; + is never a bullet; an item with a digit or a
+ * currency sign anywhere shows its - or * as written instead of a bullet, since it may be a minus; before a pipe or a further - or
+ * * the line is text), numbered lists (digits, . or ) and a space; every item keeps
+ * its marker as written), rules (exactly --- or ***), code blocks between fences of three or more backticks (an open fence runs to
+ * the end, so a streamed block is code at once; the text after the opening fence is kept as the language). Quote markers (>) stay
+ * text. An item without text stays an item. Indented items of the same kind are flattened into their list (a nested list of the
+ * other kind starts a block of its own), an indented line without marker continues the last item, a blank line between two items
+ * of the same list keeps the list. Tables: a header row with pipes followed by a delimiter row (---, with : for the alignment) of
+ * as many columns, at most MAX_COLUMNS; until the delimiter row is there the lines are a paragraph. Every following line with a
+ * pipe that starts no other block is a body row; missing cells are empty, surplus cells are kept, \| is a pipe inside a cell.
+ * Inline markers: see kc-markdown-inline.helper. Nothing in an answer can become a link or load anything, HTML stays literal text.
  * @param text - The answer as the model wrote it, possibly still streaming
  */
 import { KcMarkdownBlock } from './kc-markdown-block.interface';
 import { KcMarkdownBlockKind } from './kc-markdown-block-kind.type';
-import { KcMarkdownLinkMatch } from './kc-markdown-link-match.interface';
+import { readKcMarkdownRuns } from './kc-markdown-inline.helper';
 import { KcMarkdownOpenBlock } from './kc-markdown-open-block.interface';
-import { KcMarkdownRun } from './kc-markdown-run.interface';
 import { KcMarkdownTable } from './kc-markdown-table.interface';
 import { readKcMarkdownDelimiterRow, splitKcMarkdownRow } from './kc-markdown-table-row.helper';
 
-type RunStyle = Omit<KcMarkdownRun, 'text'>;
-
 const FIRST_NUMBER = 1;
-const STAR = '*';
-const BACKTICK = '`';
-const OPEN_BRACKET = '[';
-const CLOSE_BRACKET = ']';
-const OPEN_PAREN = '(';
-const CLOSE_PAREN = ')';
-const BANG = '!';
 const LINE_BREAK = '\n';
-const BOLD_MARKER = '**';
-const BOLD_ITALIC_MARKER = '***';
-const MAX_ADDRESS_LENGTH = 2048;
-const LABEL_TO_ADDRESS = '](';
-const PLAIN: RunStyle = { bold: false, italic: false, code: false };
+const PLAIN = { bold: false, italic: false, code: false };
 const CARRIAGE_RETURN = /\r\n?/g;
-const FENCE = /^\s*```/;
-const HORIZONTAL_RULE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
-const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
-const BULLET = /^\s*[-*+]\s+(.*)$/;
-const NUMBERED = /^\s*(\d{1,9})[.)]\s+(.*)$/;
-const QUOTE = /^\s*>\s?(.*)$/;
+const OPENING_FENCE = /^\s*(`{3,})([^`]*)$/;
+const CLOSING_FENCE = /^\s*(`{3,})\s*$/;
+const HORIZONTAL_RULE = /^\s*(?:---|\*\*\*)\s*$/;
+const HEADING = /^\s{0,3}(?:#(?!\s+[\d|])|#{2,6})\s+(\S.*)$/s;
+const BULLET = /^\s*([-*])\s+(\S.*)?$/s;
+const NUMBERED = /^\s*(\d{1,9}[.)])\s+(\S.*)?$/s;
+const NO_BULLET_ITEM = /^(?:\||[-*](?:\s|$))/;
+const NUMBER_OR_CURRENCY = /[\p{N}\p{Sc}]/u;
 const INDENTED = /^\s+\S/;
-const WHITE_SPACE = /\s/;
 
-const isSpace = (value: string | undefined): boolean => value === undefined || WHITE_SPACE.test(value);
-
-const pushRun = (runs: KcMarkdownRun[], text: string, style: RunStyle): void => {
-  if (text === '') return;
-  const last = runs.at(-1);
-  if (last && last.bold === style.bold && last.italic === style.italic && last.code === style.code) {
-    runs[runs.length - 1] = { ...last, text: last.text + text };
-    return;
-  }
-  runs.push({ text, ...style });
+const bulletOf = (line: string): { item: string; sign: string } | null => {
+  const bullet = line.match(BULLET);
+  const item = bullet?.[2] ?? '';
+  return bullet && !NO_BULLET_ITEM.test(item) ? { item, sign: bullet[1] } : null;
 };
 
-const pairEnd = (text: string, from: number, marker: string): number => {
-  const end = text.indexOf(marker, from);
-  if (end <= from || isSpace(text[from]) || isSpace(text[end - 1])) return -1;
-  return end;
-};
-
-const italicEnd = (text: string, from: number): number => {
-  if (isSpace(text[from])) return -1;
-  let index = from;
-  while (index < text.length) {
-    if (text[index] !== STAR) {
-      index++;
-      continue;
-    }
-    if (text[index + 1] === STAR) {
-      index += BOLD_MARKER.length;
-      continue;
-    }
-    return index > from && !isSpace(text[index - 1]) && text[index - 1] !== STAR ? index : -1;
-  }
-  return -1;
-};
-
-const linkAt = (text: string, open: number): KcMarkdownLinkMatch | null => {
-  let index = open + 1;
-  while (index < text.length && text[index] !== CLOSE_BRACKET) {
-    if (text[index] === OPEN_BRACKET || text[index] === LINE_BREAK) return null;
-    index++;
-  }
-  if (index === open + 1 || text[index] !== CLOSE_BRACKET || text[index + 1] !== OPEN_PAREN) return null;
-  const label = text.slice(open + 1, index);
-  index += LABEL_TO_ADDRESS.length;
-  const addressStart = index;
-  let depth = 0;
-  while (index < text.length && (text[index] !== CLOSE_PAREN || depth > 0)) {
-    if (isSpace(text[index]) || index - addressStart > MAX_ADDRESS_LENGTH) return null;
-    if (text[index] === OPEN_PAREN) depth++;
-    if (text[index] === CLOSE_PAREN) depth--;
-    index++;
-  }
-  if (index === addressStart || text[index] !== CLOSE_PAREN) return null;
-  return { label, end: index + 1 };
-};
-
-const parseInline = (text: string, style: RunStyle, inLink: boolean, runs: KcMarkdownRun[]): void => {
-  let plain = '';
-  let index = 0;
-  const flush = (): void => {
-    pushRun(runs, plain, style);
-    plain = '';
-  };
-  while (index < text.length) {
-    const char = text[index];
-    if (char === BACKTICK) {
-      const end = text.indexOf(BACKTICK, index + 1);
-      if (end > index + 1) {
-        flush();
-        pushRun(runs, text.slice(index + 1, end), { ...style, code: true });
-        index = end + 1;
-        continue;
-      }
-    }
-    if (text.startsWith(BOLD_ITALIC_MARKER, index) && !style.bold && !style.italic) {
-      const end = pairEnd(text, index + BOLD_ITALIC_MARKER.length, BOLD_ITALIC_MARKER);
-      if (end > 0) {
-        flush();
-        parseInline(text.slice(index + BOLD_ITALIC_MARKER.length, end), { ...style, bold: true, italic: true }, inLink, runs);
-        index = end + BOLD_ITALIC_MARKER.length;
-        continue;
-      }
-    }
-    if (char === STAR && text[index + 1] === STAR && !style.bold) {
-      const end = pairEnd(text, index + BOLD_MARKER.length, BOLD_MARKER);
-      if (end > 0) {
-        flush();
-        parseInline(text.slice(index + BOLD_MARKER.length, end), { ...style, bold: true }, inLink, runs);
-        index = end + BOLD_MARKER.length;
-        continue;
-      }
-    }
-    if (char === STAR && text[index + 1] !== STAR && text[index - 1] !== STAR && !style.italic) {
-      const end = italicEnd(text, index + 1);
-      if (end > 0) {
-        flush();
-        parseInline(text.slice(index + 1, end), { ...style, italic: true }, inLink, runs);
-        index = end + 1;
-        continue;
-      }
-    }
-    const image = char === BANG && text[index + 1] === OPEN_BRACKET;
-    if (!inLink && (char === OPEN_BRACKET || image)) {
-      const link = linkAt(text, image ? index + 1 : index);
-      if (link) {
-        flush();
-        parseInline(link.label, style, true, runs);
-        index = link.end;
-        continue;
-      }
-    }
-    plain += char;
-    index++;
-  }
-  flush();
-};
-
-const runsOf = (text: string): KcMarkdownRun[] => {
-  const runs: KcMarkdownRun[] = [];
-  parseInline(text, PLAIN, false, runs);
-  return runs;
+const markersOf = (open: KcMarkdownOpenBlock): readonly string[] | undefined => {
+  if (open.kind !== 'bullets') return open.markers;
+  const signs = open.items.map((item, index) => (NUMBER_OR_CURRENCY.test(item) ? (open.markers?.[index] ?? '') : ''));
+  return signs.some((sign) => sign !== '') ? signs : undefined;
 };
 
 const toBlock = (open: KcMarkdownOpenBlock): KcMarkdownBlock | null => {
   if (open.kind === 'code') {
-    const text = open.items[0];
-    return text.trim() === '' ? null : { kind: 'code', items: [[{ text, ...PLAIN, code: true }]], start: FIRST_NUMBER };
+    const block: KcMarkdownBlock = { kind: 'code', items: [[{ text: open.items[0], ...PLAIN, code: true }]], start: FIRST_NUMBER };
+    return open.language ? { ...block, language: open.language } : block;
   }
-  const items = open.items.map((item) => runsOf(item.trim())).filter((runs) => runs.length > 0);
-  return items.length === 0 ? null : { kind: open.kind, items, start: open.start };
+  if (open.kind === 'rule') return { kind: 'rule', items: [[{ text: open.items[0], ...PLAIN }]], start: FIRST_NUMBER };
+  if (open.kind === 'paragraph' && open.items[0] === '') return null;
+  const block: KcMarkdownBlock = { kind: open.kind, items: open.items.map((item) => readKcMarkdownRuns(item.trimEnd())), start: open.start };
+  const markers = markersOf(open);
+  return markers ? { ...block, markers } : block;
 };
 
 class BlockReader {
@@ -190,6 +67,8 @@ class BlockReader {
   private open: KcMarkdownOpenBlock | null = null;
   private afterBlank = false;
   private codeLines: string[] | null = null;
+  private fence = '';
+  private language = '';
   private lastParagraphLine = '';
   private tableHeader: string[] | null = null;
   private table: KcMarkdownTable | null = null;
@@ -197,7 +76,7 @@ class BlockReader {
 
   read(line: string): void {
     if (this.codeLines) {
-      if (FENCE.test(line)) this.closeCode();
+      if ((line.match(CLOSING_FENCE)?.[1].length ?? 0) >= this.fence.length) this.closeCode();
       else this.codeLines.push(line);
       return;
     }
@@ -205,8 +84,11 @@ class BlockReader {
       if (this.addRow(line)) return;
       this.close();
     }
-    if (FENCE.test(line)) {
+    const fence = line.match(OPENING_FENCE);
+    if (fence) {
       this.close();
+      this.fence = fence[1];
+      this.language = fence[2].trim();
       this.codeLines = [];
       return;
     }
@@ -229,18 +111,19 @@ class BlockReader {
   private readContent(line: string): void {
     if (this.openTable(line)) return;
     this.tableHeader = null;
-    const bullet = line.match(BULLET);
-    const numbered = line.match(NUMBERED);
     if (HORIZONTAL_RULE.test(line)) {
       this.close();
+      this.pushBlock({ kind: 'rule', items: [line.trim()], start: FIRST_NUMBER });
       return;
     }
+    const bullet = bulletOf(line);
     if (bullet) {
-      this.addItem('bullets', bullet[1], FIRST_NUMBER);
+      this.addItem('bullets', bullet.item, bullet.sign, FIRST_NUMBER);
       return;
     }
+    const numbered = line.match(NUMBERED);
     if (numbered) {
-      this.addItem('numbers', numbered[2], Number(numbered[1]));
+      this.addItem('numbers', numbered[2] ?? '', numbered[1], parseInt(numbered[1], 10));
       return;
     }
     const list = this.inList() ? this.open : null;
@@ -255,7 +138,7 @@ class BlockReader {
       this.pushBlock({ kind: 'heading', items: [heading[1]], start: FIRST_NUMBER });
       return;
     }
-    const content = (line.match(QUOTE)?.[1] ?? line).trim();
+    const content = line.trimEnd();
     this.tableHeader = splitKcMarkdownRow(content);
     if (this.open?.kind === 'paragraph') {
       this.lastParagraphLine = content;
@@ -276,25 +159,28 @@ class BlockReader {
     this.open.items[0] = before.slice(0, Math.max(0, before.length - this.lastParagraphLine.length - LINE_BREAK.length));
     this.close();
     this.tableHeader = null;
-    this.table = { aligns, header: header.map(runsOf), rows: [] };
+    this.table = { aligns, header: header.map(readKcMarkdownRuns), rows: [] };
     return true;
   }
 
   private addRow(line: string): boolean {
-    if ([FENCE, BULLET, NUMBERED, HEADING, QUOTE, HORIZONTAL_RULE].some((other) => other.test(line))) return false;
+    const bullet = bulletOf(line);
+    if ((bullet && !NUMBER_OR_CURRENCY.test(bullet.item)) || [OPENING_FENCE, NUMBERED, HEADING].some((other) => other.test(line))) return false;
     const cells = splitKcMarkdownRow(line);
     if (!cells) return false;
-    this.rows.push(this.table!.header.map((_, column) => runsOf(cells[column] ?? '')));
+    const missing = Math.max(0, this.table!.header.length - cells.length);
+    this.rows.push([...cells.map(readKcMarkdownRuns), ...Array.from({ length: missing }, () => [])]);
     return true;
   }
 
-  private addItem(kind: KcMarkdownBlockKind, item: string, start: number): void {
+  private addItem(kind: KcMarkdownBlockKind, item: string, marker: string, start: number): void {
     if (this.open?.kind === kind) {
       this.open.items.push(item);
+      this.open.markers?.push(marker);
       return;
     }
     this.close();
-    this.open = { kind, items: [item], start };
+    this.open = { kind, items: [item], start, markers: [marker] };
   }
 
   private inList(): boolean {
@@ -302,7 +188,7 @@ class BlockReader {
   }
 
   private closeCode(): void {
-    this.pushBlock({ kind: 'code', items: [(this.codeLines ?? []).join(LINE_BREAK)], start: FIRST_NUMBER });
+    this.pushBlock({ kind: 'code', items: [(this.codeLines ?? []).join(LINE_BREAK)], start: FIRST_NUMBER, language: this.language });
     this.codeLines = null;
   }
 

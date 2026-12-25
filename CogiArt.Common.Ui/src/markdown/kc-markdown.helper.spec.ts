@@ -34,14 +34,14 @@ describe('parseKcMarkdown', () => {
   });
 
   it('nests bold inside italic and keeps markers inside code literal', () => {
-    expect(parseKcMarkdown('*a **b** c*')).toEqual([
-      paragraph(italic('a '), { text: 'b', bold: true, italic: true, code: false }, italic(' c')),
+    expect(parseKcMarkdown('*aa **b** c*')).toEqual([
+      paragraph(italic('aa '), { text: 'b', bold: true, italic: true, code: false }, italic(' c')),
     ]);
     expect(parseKcMarkdown('`**x**`')).toEqual([paragraph(code('**x**'))]);
   });
 
   it('shows bold italic between three stars', () => {
-    expect(parseKcMarkdown('a ***b c*** d')).toEqual([paragraph(plain('a '), { text: 'b c', bold: true, italic: true, code: false }, plain(' d'))]);
+    expect(parseKcMarkdown('aa ***b c*** d')).toEqual([paragraph(plain('aa '), { text: 'b c', bold: true, italic: true, code: false }, plain(' d'))]);
   });
 
   it('keeps unclosed and empty markers as text', () => {
@@ -57,16 +57,17 @@ describe('parseKcMarkdown', () => {
     expect(parseKcMarkdown('**a\n\nb**')).toEqual([paragraph(plain('**a')), paragraph(plain('b**'))]);
   });
 
-  it('makes a bulleted list of lines starting with -, * or +, also without a blank line before it', () => {
+  it('makes a bulleted list of lines starting with - or *, never with +, also without a blank line before it', () => {
     expect(parseKcMarkdown('Your notes:\n- **Anna** wrote\n* Ben called\n+ Carla')).toEqual([
       paragraph(plain('Your notes:')),
-      { kind: 'bullets', items: [[bold('Anna'), plain(' wrote')], [plain('Ben called')], [plain('Carla')]], start: 1 },
+      { kind: 'bullets', items: [[bold('Anna'), plain(' wrote')], [plain('Ben called')]], start: 1 },
+      paragraph(plain('+ Carla')),
     ]);
   });
 
-  it('makes a numbered list that keeps its first number', () => {
+  it('makes a numbered list in which every item keeps its number as written', () => {
     expect(parseKcMarkdown('3. three\n4) four\n9. nine')).toEqual([
-      { kind: 'numbers', items: [[plain('three')], [plain('four')], [plain('nine')]], start: 3 },
+      { kind: 'numbers', items: [[plain('three')], [plain('four')], [plain('nine')]], start: 3, markers: ['3.', '4)', '9.'] },
     ]);
   });
 
@@ -78,9 +79,9 @@ describe('parseKcMarkdown', () => {
 
   it('gives a nested list of the other kind a block of its own and keeps the numbering', () => {
     expect(parseKcMarkdown('1. a\n   - b\n2. c')).toEqual([
-      { kind: 'numbers', items: [[plain('a')]], start: 1 },
+      { kind: 'numbers', items: [[plain('a')]], start: 1, markers: ['1.'] },
       { kind: 'bullets', items: [[plain('b')]], start: 1 },
-      { kind: 'numbers', items: [[plain('c')]], start: 2 },
+      { kind: 'numbers', items: [[plain('c')]], start: 2, markers: ['2.'] },
     ]);
   });
 
@@ -88,7 +89,7 @@ describe('parseKcMarkdown', () => {
     expect(parseKcMarkdown('- a\nAfter\n1. one\n- b')).toEqual([
       { kind: 'bullets', items: [[plain('a')]], start: 1 },
       paragraph(plain('After')),
-      { kind: 'numbers', items: [[plain('one')]], start: 1 },
+      { kind: 'numbers', items: [[plain('one')]], start: 1, markers: ['1.'] },
       { kind: 'bullets', items: [[plain('b')]], start: 1 },
     ]);
   });
@@ -100,22 +101,27 @@ describe('parseKcMarkdown', () => {
 
   it('keeps a code block literal, also while its fence is still open', () => {
     expect(parseKcMarkdown('```js\nconst a = **1**;\n<b>x</b>\n```\nAfter')).toEqual([
-      { kind: 'code', items: [[code('const a = **1**;\n<b>x</b>')]], start: 1 },
+      { kind: 'code', items: [[code('const a = **1**;\n<b>x</b>')]], start: 1, language: 'js' },
       paragraph(plain('After')),
     ]);
     expect(parseKcMarkdown('```\nhalf')).toEqual([{ kind: 'code', items: [[code('half')]], start: 1 }]);
   });
 
-  it('drops horizontal rules and quote markers', () => {
-    expect(parseKcMarkdown('a\n---\n> quoted\n***')).toEqual([paragraph(plain('a')), paragraph(plain('quoted'))]);
+  it('keeps horizontal rules as blocks and quote markers as text', () => {
+    expect(parseKcMarkdown('a\n---\n> quoted\n***')).toEqual([
+      paragraph(plain('a')),
+      { kind: 'rule', items: [[plain('---')]], start: 1 },
+      paragraph(plain('> quoted')),
+      { kind: 'rule', items: [[plain('***')]], start: 1 },
+    ]);
   });
 
-  it('shows only the text of a link and the alt text of an image, never their address', () => {
+  it('shows the address of a link or image as plain text behind its text', () => {
     expect(parseKcMarkdown('See [the **guide**](javascript:alert(1)) and ![logo](https://x.test/a.png).')).toEqual([
-      paragraph(plain('See the '), bold('guide'), plain(' and logo.')),
+      paragraph(plain('See the '), bold('guide'), plain(' (javascript:alert(1)) and logo (https://x.test/a.png).')),
     ]);
     expect(parseKcMarkdown('[a](b c) [x] [](y)')).toEqual([paragraph(plain('[a](b c) [x] [](y)'))]);
-    expect(parseKcMarkdown('[a](b(c)) and [d](e(f)')).toEqual([paragraph(plain('a and [d](e(f)'))]);
+    expect(parseKcMarkdown('[a](/b(c)) and [d](/e(f)')).toEqual([paragraph(plain('a (/b(c)) and [d](/e(f)'))]);
   });
 
   it('keeps HTML as literal text', () => {
@@ -155,14 +161,37 @@ describe('parseKcMarkdown', () => {
 
     expect(growthWhenFourfold(noisy, 10000)).toBeLessThan(linearOnly);
     expect(growthWhenFourfold(addresses, 2500)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold((repeats) => '[a](('.repeat(repeats), 10000)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold((repeats) => '*3 **a ***b `c`d '.repeat(repeats), 10000)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold((repeats) => `+${' '.repeat(repeats)}5 *${' '.repeat(repeats)}*3`, 20000)).toBeLessThan(linearOnly);
   }, 120000);
+
+  it('takes no longer for 64 KB of link starts than for the same text in small pieces', () => {
+    const pieces = 128;
+    const timeOf = (text: string, times: number): number => {
+      const started = performance.now();
+      for (let round = 0; round < times; round++) parseKcMarkdown(text);
+      return performance.now() - started;
+    };
+    for (const start of ['[a](', '[a]((((']) {
+      const piece = start.repeat(Math.floor(512 / start.length));
+      const times = Array.from({ length: 5 }, () => [timeOf(piece, pieces), timeOf(piece.repeat(pieces), 1)]);
+      expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(3);
+    }
+  }, 60000);
+
+  it('shows the sign of an item with a digit or a currency sign anywhere, and a bullet for the others of the same list', () => {
+    expect(parseKcMarkdown('- Miete\n- Skonto 20\n* €\n- Rest\n  7')).toEqual([
+      { kind: 'bullets', items: [[plain('Miete')], [plain('Skonto 20')], [plain('€')], [plain('Rest\n7')]], start: 1, markers: ['', '-', '*', '-'] },
+    ]);
+  });
 
   describe('tables', () => {
     const rowTexts = (text: string): string[][] =>
       (parseKcMarkdown(text)[0].table?.rows ?? []).map((row) => row.map((cell) => cell.map((run) => run.text).join('')));
 
     it('reads header, alignments and body rows with inline formatting in the cells', () => {
-      expect(parseKcMarkdown('| a | b | c | d |\n|---|:--|:-:|--:|\n| **x** | `y` | *z* | [w](u) |')).toEqual([
+      expect(parseKcMarkdown('| a | b | c | d |\n|---|:--|:-:|--:|\n| **x** | `y` | *z* | [w](/u) |')).toEqual([
         {
           kind: 'table',
           items: [],
@@ -170,7 +199,7 @@ describe('parseKcMarkdown', () => {
           table: {
             aligns: ['start', 'start', 'center', 'end'],
             header: [[plain('a')], [plain('b')], [plain('c')], [plain('d')]],
-            rows: [[[bold('x')], [code('y')], [italic('z')], [plain('w')]]],
+            rows: [[[bold('x')], [code('y')], [italic('z')], [plain('w (/u)')]]],
           },
         },
       ]);
@@ -183,10 +212,10 @@ describe('parseKcMarkdown', () => {
       ]);
     });
 
-    it('fills missing cells and drops surplus cells', () => {
-      expect(rowTexts('|a|b|\n|-|-|\n|1|\n|1|2|3|')).toEqual([
+    it('fills missing cells and keeps surplus cells', () => {
+      expect(rowTexts('|a|b|\n|---|---|\n|1|\n|1|2|3|')).toEqual([
         ['1', ''],
-        ['1', '2'],
+        ['1', '2', '3'],
       ]);
     });
 
@@ -209,7 +238,7 @@ describe('parseKcMarkdown', () => {
 
     it('takes no table with more columns than the limit', () => {
       const header = '|a'.repeat(MAX_COLUMNS + 1);
-      expect(parseKcMarkdown(`${header}\n${'|-'.repeat(MAX_COLUMNS + 1)}`)[0].kind).toBe('paragraph');
+      expect(parseKcMarkdown(`${header}\n${'|---'.repeat(MAX_COLUMNS + 1)}`)[0].kind).toBe('paragraph');
     });
 
     it('only ever adds rows and grows the last one while a table streams in', () => {
@@ -224,15 +253,17 @@ describe('parseKcMarkdown', () => {
       expect(rows).toBe(2);
     });
 
-    it('parses long tables and many would-be delimiter rows in time', () => {
+    it('parses long tables, long lists and many would-be delimiter rows in time', () => {
       const timeOf = (text: string): number => {
         const started = performance.now();
         parseKcMarkdown(text);
         return performance.now() - started;
       };
-      const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|-'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
-      const mismatched = (repeats: number): string => '|a|b|\n|-|\n'.repeat(repeats);
-      for (const [build, repeats] of [[table, 2000], [mismatched, 10000]] as const) {
+      const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|---'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
+      const mismatched = (repeats: number): string => '|a|b|\n|---|\n'.repeat(repeats);
+      const surplus = (repeats: number): string => `|a|\n|---|\n${'|x|y|z\n'.repeat(repeats)}`;
+      const list = (repeats: number): string => '- 5 x\n- y\n'.repeat(repeats);
+      for (const [build, repeats] of [[table, 2000], [mismatched, 10000], [surplus, 5000], [list, 10000]] as const) {
         const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(4 * repeats))]);
         expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(8);
       }
