@@ -12,32 +12,22 @@ namespace CogiArt.Common.Api.Hosting;
 /// <see cref="KcHostingStartCheckService"/> does not run for it. In the server mode the command first applies the read-only part of
 /// the start's key ring check (<see cref="KcKeyRingCheck.FindProblems"/> and <see cref="KcKeyRingCheck.ReadStoredKeys"/>) and stops
 /// on a problem, before anything could be written under a key ring the start would refuse. An app's own command calls it too. It acts
-/// only when <see cref="CogiArtCommonOptions.Hosting"/> of the given services says server mode. A command that builds its own
-/// services configures the hosting mode and <see cref="KcHostingOptions.KeyRingPath"/> there, in the local mode too: services that
-/// configure no <see cref="CogiArtCommonOptions"/> at all are refused, as their mode is unknown.
+/// only when <see cref="CogiArtCommonOptions.Hosting"/> of the given services says server mode, so a command that builds its own
+/// services must configure the hosting mode and <see cref="KcHostingOptions.KeyRingPath"/> there; otherwise nothing is checked.
 /// </summary>
 public static class KcCommandKeyRingCheck
 {
     internal const string RefusedPrefix =
         "The command was not run, nothing was changed. Restore the key ring certificate or the key folder from the backup and delete nothing. ";
 
-    internal const string UnconfiguredMessage =
-        "The command was not run, nothing was changed. Its services do not configure CogiArtCommonOptions, so the key ring cannot " +
-        "be checked: set Hosting.Mode and Hosting.KeyRingPath there as for the app.";
-
     /// <summary>
     /// For the one command that runs without the check: in the server mode no key is created while it runs, so code that asks Data
-    /// Protection for one fails. It acts only while Data Protection was not built yet (no protector asked for, nothing resolved that
-    /// needs one), as the framework copies the setting then, so the command is called right after the services are built. It
-    /// changes the services of this command for good.
+    /// Protection for one fails. It acts only before the key ring was used for the first time, as the framework copies the setting then,
+    /// and changes the services of this command for good.
     /// </summary>
     /// <param name="services">The command's built services</param>
     internal static void AllowNoNewKey(IServiceProvider services)
     {
-        if (services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting.IsServer)
-        {
-            services.GetRequiredService<IOptions<KeyManagementOptions>>().Value.AutoGenerateKeys = false;
-        }
     }
 
     /// <param name="services">The command's built services: the library options and the app's Data Protection</param>
@@ -45,12 +35,6 @@ public static class KcCommandKeyRingCheck
     /// <returns>True when the command must not run</returns>
     public static async Task<bool> RefusesAsync(IServiceProvider services, TextWriter error)
     {
-        if (!ConfiguresLibraryOptions(services))
-        {
-            await error.WriteLineAsync(UnconfiguredMessage);
-            return true;
-        }
-
         var hosting = services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting;
         if (!hosting.IsServer)
         {
@@ -73,10 +57,4 @@ public static class KcCommandKeyRingCheck
         await error.WriteLineAsync(RefusedPrefix + string.Join(KcHostingConfigurationCheck.ProblemSeparator, problems));
         return true;
     }
-
-    // AddCogiArtCommon always adds validations; services of an app's own configure the options instead.
-    private static bool ConfiguresLibraryOptions(IServiceProvider services) =>
-        services.GetServices<IConfigureOptions<CogiArtCommonOptions>>().Any()
-        || services.GetServices<IPostConfigureOptions<CogiArtCommonOptions>>().Any()
-        || services.GetServices<IValidateOptions<CogiArtCommonOptions>>().Any();
 }
