@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Confirm;
 using CogiArt.Common.Api.Core;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -34,6 +35,12 @@ public sealed class KcHostingStartupFilter(IOptions<CogiArtCommonOptions> option
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
     {
         var hosting = options.Value.Hosting;
+        var confirms = KcConfirmEndpoints.IsUsed(app.ApplicationServices);
+        if (confirms)
+        {
+            KcConfirmPage.KeepToItself(app);
+        }
+
         if (hosting.IsServer)
         {
             var gate = app.ApplicationServices.GetRequiredService<KcUnixSocketGate>();
@@ -117,6 +124,11 @@ public sealed class KcHostingStartupFilter(IOptions<CogiArtCommonOptions> option
         if (hosting.FrameOrigins is { Count: > 0 })
         {
             KcFrameSignal.Use(app);
+        }
+
+        if (confirms)
+        {
+            KcConfirmPage.RefuseOtherKinds(app);
         }
 
         next(app);

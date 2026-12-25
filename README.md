@@ -1644,6 +1644,22 @@ and the page offers the way to the app's own page. Signing out, switching off, t
 frame. The proxy in between passes `Origin` on as it came and names the app in `Host`. In the server mode a Tauri window and the entries
 of `AllowedCookieOrigins` are not the own page; in the local mode they are.
 
+**One confirmation in a window of its own** (`Confirm/`): what needs the owner's yes, but no password, is confirmed at `/modal/confirm?ref=…` on
+the app's own address, never inside the frame. The app registers one `IKcConfirmSource` (scoped), maps
+`MapCogiArtCommonConfirm(configure)` with its owner policy, and serves the page at that path.
+
+| Request | Answer |
+|---|---|
+| `GET api/common/confirm/{ref}` | `{"title","text","tag"}`, plain text in the owner's language; 404 unknown, settled or no longer open |
+| `POST api/common/confirm/{ref}` with `{"tag"}` | from the app's own page alone, also without `FrameOrigins`, closed to a restricted session: 204 done, 409 another content by now, 404 no longer open |
+
+`ref` has 1 to 128 characters of `A-Z a-z 0-9 - _`; an app with several sorts of things tells them apart in it (`draft-…`). The tag stands
+for the title, the text and `KcConfirmation.Version`, so a yes holds for exactly what was shown. `Version` stands for the whole content the
+yes sets off, also for what the text shortens: for a tool call the tool and all its arguments, for a draft the SHA-256 of the draft with its
+recipients, for a search its words. `ConfirmAsync` compares it once more in the transaction of its change. Cancelling calls nothing. With a
+source registered every other path under `/modal/` is an empty 404, and all of them carry `frame-ancestors 'none'`, `X-Frame-Options: DENY`
+and `Cross-Origin-Opener-Policy: same-origin`.
+
 Every writing route (anything but GET, HEAD, OPTIONS and TRACE, and a WebSocket) states who may call it, on a controller or action with
 `[KcWrite(KcWriteKind.Ordinary)]`, on a route, group or hub with `.WithWriteKind(KcWriteKind.Ordinary)`:
 
