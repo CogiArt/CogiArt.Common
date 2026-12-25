@@ -1,8 +1,17 @@
+@use "../core/styles/layout";
+
 $icon-size: 52px;
+// The ring gauge of the model overview: a card with a figure keeps room for one, so the small cards are as high as the ring cards.
+$ring-size: 96px;
 
 :host {
   display: block;
   min-width: 0;
+
+  // Not on a narrow screen: the cards stand below one another there, each as high as its content.
+  @media (min-width: (layout.$narrow-breakpoint + 1)) {
+    min-height: $ring-size;
+  }
 }
 
 .hero {

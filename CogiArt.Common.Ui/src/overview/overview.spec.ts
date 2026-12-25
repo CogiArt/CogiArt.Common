@@ -57,6 +57,40 @@ describe('overview head', () => {
 
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe('Overview');
   });
+
+  const headWith = (inputs: Record<string, unknown>): { element: HTMLElement; reloads: () => number } => {
+    const fixture = TestBed.createComponent(KcOverviewHeadComponent);
+    let count = 0;
+    fixture.componentRef.setInput('heading', 'Overview');
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    fixture.componentInstance.reload.subscribe(() => count++);
+    fixture.detectChanges();
+    return { element: fixture.nativeElement as HTMLElement, reloads: () => count };
+  };
+
+  it('has no command until the app names its reload', () => {
+    expect(headWith({}).element.querySelector('button')).toBeNull();
+  });
+
+  it('reads the page again with a round icon command beside the title', () => {
+    const { element, reloads } = headWith({ reloadLabel: 'Reload' });
+    const button = element.querySelector<HTMLButtonElement>('.kc-page-title-commands button.icon-command')!;
+
+    expect(button.getAttribute('aria-label')).toBe('Reload');
+    expect(button.getAttribute('title')).toBe('Reload');
+    expect(button.querySelector('kc-icon-refresh')).not.toBeNull();
+    expect(element.querySelector('h1 button')).toBeNull();
+    button.click();
+    expect(reloads()).toBe(1);
+  });
+
+  it('spins and takes no second click while it reads', () => {
+    const button = headWith({ reloadLabel: 'Reload', busy: true }).element.querySelector('button')!;
+
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.querySelector('.fa-spin')).not.toBeNull();
+  });
 });
 
 describe('overview tile', () => {

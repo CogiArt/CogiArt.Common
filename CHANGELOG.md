@@ -8,6 +8,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `kc-overview-head` (title of the page), `kc-overview-grid` (a row of small or wide cards), `kc-overview-tile` (heading that leads to its page, loading and error with retry),
   `kc-overview-figure` (symbol, big number, short text), `kc-overview-list` (rows that lead to their item) and `kc-day-bar-chart`
   (count per day). The app supplies the data, the addresses and the texts. Nothing changes for an app that does not use them.
+- **The overview head has a reload command** (`reloadLabel`, `busy`, `(reload)`; round icon with the two arrows, beside the title). It shows only
+  when the app names it. The small figure cards are also higher on wide screens (room for a ring gauge).
 
 ## Unreleased (after R3)
 
