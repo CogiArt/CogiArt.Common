@@ -20,7 +20,7 @@ public class SpokenTextPreparerTests
     [Test]
     public void Markdown_and_tokens_are_removed()
     {
-        Preparer().Prepare("**Wichtig:** NAME-0001 meldet sich [hier](/x/1).", "de").ShouldBe("Wichtig: unknown meldet sich hier.");
+        Preparer().Prepare("**Wichtig:** NAME-0001 meldet sich [hier](https://example.com/x).", "de").ShouldBe("Wichtig: unknown meldet sich hier.");
     }
 
     [Test]
