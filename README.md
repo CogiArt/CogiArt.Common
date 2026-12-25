@@ -1636,9 +1636,11 @@ wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie
 **A page that shows several apps together:** its origin stands in `Hosting:FrameOrigins` of every app it shows (exact, default empty:
 nothing changes), and in none of the other lists. It writes with the app's cookies, except for the steps that are done on the app's own
 page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, and everything that needs a fresh sign-in or
-sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on). Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
+sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on), and what takes a stored key or token away
+for good: deleting an AI provider (with or without a key) or its key, a tool connection, an access token, a paired device or a linked
+app. Taking something away asks for no password. Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
 origin or an entry of `AllowedCookieOrigins`. Any other request, also one without `Origin`, gets 403 with `X-Kc-Fresh-Sign-In: own-page`,
-and the page offers the way to the app's own page. Signing out, taking other things away and the sign-in through the source stay open to the
+and the page offers the way to the app's own page. Signing out, switching off, taking other things away and the sign-in through the source stay open to the
 frame. The proxy in between passes `Origin` on as it came and names the app in `Host`. In the server mode a Tauri window and the entries
 of `AllowedCookieOrigins` are not the own page; in the local mode they are.
 

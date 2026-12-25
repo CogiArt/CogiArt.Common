@@ -133,6 +133,19 @@ public sealed class SignInFreshLibraryTests
     }
 
     [Test]
+    public void Deleting_what_holds_a_key_or_token_is_done_on_the_own_page() =>
+        new[] { _app.App.Services, _house.Services }
+            .SelectMany(services => services.GetRequiredService<EndpointDataSource>().Endpoints)
+            .OfType<RouteEndpoint>()
+            .Where(route => route.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains(HttpMethods.Delete) == true
+                && KcWriteKinds.Of(route) == KcWriteKind.OwnPage)
+            .Select(route => route.RoutePattern.RawText!.TrimStart('/'))
+            .Distinct(StringComparer.Ordinal)
+            .ShouldBe(
+                [LlmRoutes.Provider, McpClientRoutes.Connection, McpRoutes.Token, DevicesRoutes.Device, AppLinkRoutes.Client, AppLinkRoutes.Source],
+                ignoreOrder: true);
+
+    [Test]
     public async Task A_proof_at_the_house_opens_the_sensitive_steps_for_a_quarter_of_an_hour()
     {
         await ShouldRefuseAsync(await CreateTokenAsync(), KcFreshSignIn.HeaderValue);

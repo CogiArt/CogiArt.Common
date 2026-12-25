@@ -5,7 +5,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (page that shows several apps)
 
 - **New: `Hosting.FrameOrigins`**, the origins of a page that shows several apps together. They write with the app's cookies; signing in,
-  entries of passwords and codes and everything that needs a fresh sign-in are done on the app's own page: 403 with
+  entries of passwords and codes, everything that needs a fresh sign-in and what takes a stored key or token away for good (deleting an AI
+  provider, a tool connection, an access token, a paired device, a linked app) are done on the app's own page: 403 with
   `X-Kc-Fresh-Sign-In: own-page` (`KcFreshSignIn.OwnPageValue`). For routes of the app: `RequireOwnPage()` or `KcOwnPage.IsElsewhere(http)`.
   Empty by default, then nothing changes. See the README, "Extra origins".
 - **New: every writing route states its kind**, `[KcWrite(KcWriteKind.Ordinary)]` or `.WithWriteKind(...)` (`Ordinary`, `OwnPage`, `Program`);

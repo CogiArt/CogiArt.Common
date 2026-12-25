@@ -55,7 +55,7 @@ public static class McpClientEndpoints
         Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         Write(endpoints.MapPut(McpClientRoutes.Endpoint, ChangeEndpointAsync), scheme, configure).RequireFreshOwnerSignIn();
         Write(endpoints.MapPut(McpClientRoutes.Token, ReplaceTokenAsync), scheme, configure).RequireFreshOwnerSignIn();
-        Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
+        Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync).RequireOwnPage(), scheme, configure);
         Write(endpoints.MapPost(McpClientRoutes.Test, TestAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         Write(endpoints.MapPost(McpClientRoutes.Refresh, RefreshAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);

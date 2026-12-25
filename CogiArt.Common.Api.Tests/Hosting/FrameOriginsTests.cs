@@ -43,6 +43,7 @@ public class FrameOriginsTests
         isEnabled = false, priority = 1,
     };
 
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 12, 25, 10, 0, 0, TimeSpan.Zero));
     private AuthTestHost? _host;
 
     [SetUp]
@@ -67,7 +68,30 @@ public class FrameOriginsTests
 
         (await SendAsync(HttpMethod.Put, Providers + "/cloud", body, Frame, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await SendAsync(HttpMethod.Put, Providers + "/cloud", body, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await SendAsync(HttpMethod.Delete, Providers + "/cloud", null, Frame, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Taking_a_stored_key_or_token_away_is_done_on_the_own_page_without_a_password()
+    {
+        var cookie = await StartSignedInAsync([Frame]);
+        (await SendAsync(HttpMethod.Post, Providers, Provider, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var local = new { providerId = "local", providerName = "Local", requiresApiKey = false, baseUrl = "http://localhost:11434/v1/", isEnabled = true, priority = 2 };
+        (await SendAsync(HttpMethod.Post, Providers, local, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendAsync(HttpMethod.Put, Providers + "/local", new { isEnabled = false, requiresApiKey = false }, Frame, cookie))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        ShouldNameTheOwnPage(await SendAsync(HttpMethod.Put, Providers + "/cloud", new { isEnabled = false, clearApiKey = true }, Frame, cookie));
+        ShouldNameTheOwnPage(await SendAsync(HttpMethod.Put, Providers + "/cloud", new { isEnabled = false, requiresApiKey = false }, Frame, cookie));
+        foreach (var path in new[] { Providers + "/cloud", Providers + "/local", Tokens + "/" + Guid.NewGuid() })
+        {
+            ShouldNameTheOwnPage(await SendAsync(HttpMethod.Delete, path, null, Frame, cookie));
+        }
+
+        _time.Advance(TimeSpan.FromHours(1));
+        (await SendAsync(HttpMethod.Put, Providers + "/cloud", new { isEnabled = false, clearApiKey = true }, Own, cookie))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendAsync(HttpMethod.Delete, Providers + "/cloud", null, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendAsync(HttpMethod.Delete, Providers + "/local", null, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [TestCase(Frame)]
@@ -238,6 +262,7 @@ public class FrameOriginsTests
     private async Task<string> StartSignedInAsync(IReadOnlyList<string> frames)
     {
         _host = await AuthTestHost.StartAsync<AuthTestDbContext>(
+            time: _time,
             common: options =>
             {
                 options.Hosting.FrameOrigins = frames;

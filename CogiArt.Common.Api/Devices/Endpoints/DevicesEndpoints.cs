@@ -59,7 +59,7 @@ public static class DevicesEndpoints
             .RequireFreshOwnerSignIn();
         AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCodeAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Owner(endpoints.MapPut(DevicesRoutes.Device, RenameAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
-        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
+        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync).RequireOwnPage(), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Anonymous(endpoints.MapPost(DevicesRoutes.Pair, PairAsync).WithWriteKind(KcWriteKind.Program), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Device(endpoints.MapGet(DevicesRoutes.Self, Self));
         Device(endpoints.MapDelete(DevicesRoutes.Self, RevokeSelfAsync).WithWriteKind(KcWriteKind.Program));

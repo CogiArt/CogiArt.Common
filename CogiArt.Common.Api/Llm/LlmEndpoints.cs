@@ -83,7 +83,7 @@ public static class LlmEndpoints
             KcEndpointKind.SecretWrite,
             configure);
 
-        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive, configure);
+        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync).RequireOwnPage(), KcEndpointKind.Destructive, configure);
 
         configure(
             routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
@@ -202,6 +202,11 @@ public static class LlmEndpoints
         if (input is null)
         {
             return refusal!;
+        }
+
+        if (KcOwnPage.IsElsewhere(request.HttpContext) && await service.DropsKeyAsync(providerId, input, cancellationToken))
+        {
+            return KcOwnPage.Refused(request.HttpContext);
         }
 
         var redirects = (options.Value.Auth.Enabled || KcOwnPage.IsElsewhere(request.HttpContext))
