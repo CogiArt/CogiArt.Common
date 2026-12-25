@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -29,14 +30,14 @@ public static class PreferenceEndpoints
             routes.MapPut(PreferenceRoutes.Theme, async (OwnerThemeInput input, OwnerPreferenceService service, CancellationToken cancellationToken) =>
                 await service.UpdateThemeAsync(input, cancellationToken)
                     ? Results.NoContent()
-                    : Refused(OwnerPreferenceErrorTexts.ThemeKey, OwnerPreferenceErrorTexts.ThemeNotAllowed)).AllowRecoveryRestrictedSession(),
+                    : Refused(OwnerPreferenceErrorTexts.ThemeKey, OwnerPreferenceErrorTexts.ThemeNotAllowed)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPut(PreferenceRoutes.Language, async (OwnerUiLanguageInput input, OwnerPreferenceService service, CancellationToken cancellationToken) =>
                 await service.UpdateUiLanguageAsync(input, cancellationToken)
                     ? Results.NoContent()
-                    : Refused(OwnerPreferenceErrorTexts.LanguageKey, OwnerPreferenceErrorTexts.LanguageNotAllowed)).AllowRecoveryRestrictedSession(),
+                    : Refused(OwnerPreferenceErrorTexts.LanguageKey, OwnerPreferenceErrorTexts.LanguageNotAllowed)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         return routes;

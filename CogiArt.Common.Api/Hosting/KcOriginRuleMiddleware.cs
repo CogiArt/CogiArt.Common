@@ -40,7 +40,7 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<CogiAr
     public Task InvokeAsync(HttpContext context)
     {
         var request = context.Request;
-        if ((IsSafe(request.Method) && !IsWebSocketUpgrade(context)) || ExemptPaths(options.Value).Contains(request.Path.Value ?? string.Empty))
+        if (!IsWrite(context) || ExemptPaths(options.Value).Contains(request.Path.Value ?? string.Empty))
         {
             return next(context);
         }
@@ -155,6 +155,9 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<CogiAr
     private static bool IsLoopbackConnection(IPAddress? address) =>
         address is not null && IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
 
+    /// <returns>True for every method but GET, HEAD, OPTIONS and TRACE, and for a WebSocket upgrade with any</returns>
+    internal static bool IsWrite(HttpContext context) => !IsSafe(context.Request.Method) || IsWebSocketUpgrade(context);
+
     private static bool IsWebSocketUpgrade(HttpContext context) =>
         context.WebSockets.IsWebSocketRequest
         || context.Request.Headers[HeaderNames.Upgrade].Any(value => value?.Contains(WebSocketUpgradeValue, StringComparison.OrdinalIgnoreCase) == true);
@@ -162,6 +165,6 @@ public sealed class KcOriginRuleMiddleware(RequestDelegate next, IOptions<CogiAr
     private static bool IsOneOf(string? value, params string[] candidates) =>
         candidates.Any(candidate => string.Equals(value?.Trim(), candidate, StringComparison.OrdinalIgnoreCase));
 
-    private static bool IsSafe(string method) =>
+    internal static bool IsSafe(string method) =>
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method);
 }

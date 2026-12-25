@@ -637,6 +637,8 @@ public class OwnProofTests
             .ToList();
 
         demanding.ShouldNotBeEmpty();
+        KcWriteKinds.Unclassified(_host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints)
+            .Where(route => !route.Contains("api/test", StringComparison.Ordinal)).ShouldBeEmpty();
         var known = ActionRoutes();
         demanding.Select(endpoint => endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0] + " " + endpoint.RoutePattern.RawText!.TrimStart('/'))
             .Where(route => !known.Contains(route))

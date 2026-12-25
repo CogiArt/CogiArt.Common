@@ -4,6 +4,7 @@ using CogiArt.Common.Api.Core;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -41,6 +42,7 @@ public static class HostingServiceCollectionExtensions
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Hosting is { IsServer: true } hosting ? hosting.UnixSocketPath : null));
         services.AddTransient<IStartupFilter, KcHostingStartupFilter>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<MatcherPolicy, KcWriteKindPolicy>());
         if (mode != KcHostingMode.Server)
         {
             return services;

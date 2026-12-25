@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.McpClient.Service;
 using CogiArt.Common.Api.McpClient.Store;
 using CogiArt.Common.Api.McpClient.Tools;
@@ -51,13 +52,13 @@ public static class McpClientEndpoints
         Read(endpoints.MapGet(McpClientRoutes.Tools, ToolsAsync), scheme, configure);
         Read(endpoints.MapGet(McpClientRoutes.Audit, AuditAsync), scheme, configure);
         Write(endpoints.MapPost(McpClientRoutes.Connections, AddAsync), scheme, configure).RequireFreshOwnerSignIn();
-        Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync), scheme, configure);
+        Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         Write(endpoints.MapPut(McpClientRoutes.Endpoint, ChangeEndpointAsync), scheme, configure).RequireFreshOwnerSignIn();
         Write(endpoints.MapPut(McpClientRoutes.Token, ReplaceTokenAsync), scheme, configure).RequireFreshOwnerSignIn();
-        Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync), scheme, configure);
-        Write(endpoints.MapPost(McpClientRoutes.Test, TestAsync), scheme, configure);
-        Write(endpoints.MapPost(McpClientRoutes.Refresh, RefreshAsync), scheme, configure);
-        Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync), scheme, configure);
+        Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
+        Write(endpoints.MapPost(McpClientRoutes.Test, TestAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
+        Write(endpoints.MapPost(McpClientRoutes.Refresh, RefreshAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
+        Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         return endpoints;
     }
 
@@ -145,7 +146,8 @@ public static class McpClientEndpoints
         }
 
         if (await KcFreshSignIn.AsksAtHouseAsync(http)
-            && await connections.SwitchesOnOutwardAsync(connectionId, input.Enabled, input.ReachesOutside, cancellationToken)
+            && await connections.SwitchesOnOutwardAsync(
+                connectionId, input.Enabled, KcOwnPage.IsElsewhere(http) ? true : input.ReachesOutside, cancellationToken)
             && await KcFreshSignIn.RefusalAsync(http) is { } unproven)
         {
             return unproven;

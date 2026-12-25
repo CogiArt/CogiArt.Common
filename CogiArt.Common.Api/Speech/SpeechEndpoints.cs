@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Speech.Status;
@@ -81,7 +82,7 @@ public static class SpeechEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync)
+            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
@@ -114,14 +115,14 @@ public static class SpeechEndpoints
 
                     Log(http).LogInformation("Cloud use withdrawn: {Kind} at {Host}", answer.Kind, answer.Host);
                     return Results.NoContent();
-                })
+                }).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)),
             KcEndpointKind.Write);
 
         if (!speech.SettingsOnly)
         {
             configure(
-                routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync)
+                routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync).WithWriteKind(KcWriteKind.Ordinary)
                     .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
                 KcEndpointKind.Write);
 
@@ -143,23 +144,23 @@ public static class SpeechEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPost(SpeechRoutes.Glossary, AddGlossaryEntryAsync)
+            routes.MapPost(SpeechRoutes.Glossary, AddGlossaryEntryAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechGlossaryLimits.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
         configure(
-            routes.MapPut(SpeechRoutes.GlossaryEntry, UpdateGlossaryEntryAsync)
+            routes.MapPut(SpeechRoutes.GlossaryEntry, UpdateGlossaryEntryAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechGlossaryLimits.MaxBodyBytes)),
             KcEndpointKind.Destructive);
 
         configure(
-            routes.MapDelete(SpeechRoutes.GlossaryEntry, DeleteGlossaryEntryAsync),
+            routes.MapDelete(SpeechRoutes.GlossaryEntry, DeleteGlossaryEntryAsync).WithWriteKind(KcWriteKind.Ordinary),
             KcEndpointKind.Destructive);
 
         if (!speech.SettingsOnly)
         {
             configure(
-                routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync)
+                routes.MapPost(SpeechRoutes.Synthesize, SynthesizeAsync).WithWriteKind(KcWriteKind.Ordinary)
                     .WithMetadata(new RequestSizeLimitAttribute(SpeechSynthesisRules.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
                 KcEndpointKind.Write);
         }
@@ -170,7 +171,7 @@ public static class SpeechEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(SpeechRoutes.SpokenReplies, SetSpokenRepliesAsync)
+            routes.MapPut(SpeechRoutes.SpokenReplies, SetSpokenRepliesAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 

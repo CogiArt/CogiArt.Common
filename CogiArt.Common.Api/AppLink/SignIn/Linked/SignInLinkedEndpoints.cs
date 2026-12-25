@@ -7,6 +7,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -69,15 +70,15 @@ public static class SignInLinkedEndpoints
 
     private static void MapFreshStart(IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure) =>
         Anonymous(
-            endpoints.MapPost(SignInRoutes.FreshStart, StartFreshAsync), endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>(),
+            endpoints.MapPost(SignInRoutes.FreshStart, StartFreshAsync).WithWriteKind(KcWriteKind.Ordinary), endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>(),
             configure);
 
     private static IEndpointRouteBuilder Map(
         IEndpointRouteBuilder endpoints, Action<RouteHandlerBuilder, KcEndpointKind> configure)
     {
         var flood = endpoints.ServiceProvider.GetRequiredService<SignInFloodGate>();
-        Anonymous(endpoints.MapPost(SignInRoutes.Start, StartAsync), flood, configure);
-        Anonymous(endpoints.MapPost(SignInRoutes.Finish, FinishAsync), flood, configure);
+        Anonymous(endpoints.MapPost(SignInRoutes.Start, StartAsync).WithWriteKind(KcWriteKind.Ordinary), flood, configure);
+        Anonymous(endpoints.MapPost(SignInRoutes.Finish, FinishAsync).WithWriteKind(KcWriteKind.Ordinary), flood, configure);
         var nameFlood = new SignInFloodGate();
         var name = endpoints.MapGet(SignInRoutes.SourceName, SourceNameAsync);
         name.AllowAnonymous().AddEndpointFilter(nameFlood.FilterAsync);

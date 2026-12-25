@@ -6,6 +6,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -31,12 +32,12 @@ public static class SignInSourceEndpoints
             throw new InvalidOperationException(KcAppLinkOptions.SourceNotEnabledMessage);
         }
 
-        var approve = endpoints.MapPost(SignInRoutes.Approve, ApproveAsync);
+        var approve = endpoints.MapPost(SignInRoutes.Approve, ApproveAsync).WithWriteKind(KcWriteKind.Ordinary);
         approve.AllowAnonymous();
         configure(approve, KcEndpointKind.Write);
-        LinkTokenOnly(endpoints.MapPost(SignInRoutes.Collect, CollectAsync));
-        LinkTokenOnly(endpoints.MapPost(SignInRoutes.Status, StatusAsync));
-        LinkTokenOnly(endpoints.MapPost(SignInRoutes.SignOff, SignOffAsync));
+        LinkTokenOnly(endpoints.MapPost(SignInRoutes.Collect, CollectAsync).WithWriteKind(KcWriteKind.Program));
+        LinkTokenOnly(endpoints.MapPost(SignInRoutes.Status, StatusAsync).WithWriteKind(KcWriteKind.Program));
+        LinkTokenOnly(endpoints.MapPost(SignInRoutes.SignOff, SignOffAsync).WithWriteKind(KcWriteKind.Program));
         return endpoints;
     }
 

@@ -72,18 +72,18 @@ public static class LlmEndpoints
         }
 
         Locked(
-            routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync)
+            routes.MapPost(LlmRoutes.DiscoverProviders, DiscoverProvidersAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write,
             configure);
 
         Locked(
-            routes.MapPut(LlmRoutes.Provider, UpdateProviderAsync)
+            routes.MapPut(LlmRoutes.Provider, UpdateProviderAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
             KcEndpointKind.SecretWrite,
             configure);
 
-        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync), KcEndpointKind.Destructive, configure);
+        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive, configure);
 
         configure(
             routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
@@ -96,30 +96,30 @@ public static class LlmEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPost(LlmRoutes.Models, AddModelAsync)
+            routes.MapPost(LlmRoutes.Models, AddModelAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ModelSync, (HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(http, service, null, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+                SyncAsync(http, service, null, cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(http, service, providerId, cancellationToken)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+                SyncAsync(http, service, providerId, cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync)
+            routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
             KcEndpointKind.Destructive);
 
-        configure(routes.MapDelete(LlmRoutes.Model, DeleteModelAsync), KcEndpointKind.Destructive);
+        configure(routes.MapDelete(LlmRoutes.Model, DeleteModelAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
 
-        configure(routes.MapPut(LlmRoutes.ModelDefault, SetDefaultModelAsync), KcEndpointKind.Destructive);
+        configure(routes.MapPut(LlmRoutes.ModelDefault, SetDefaultModelAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
 
         configure(
             routes.MapGet(LlmRoutes.Tasks, (LlmTaskModelService service, CancellationToken cancellationToken) =>
@@ -127,7 +127,7 @@ public static class LlmEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(LlmRoutes.Task, SetTaskModelAsync)
+            routes.MapPut(LlmRoutes.Task, SetTaskModelAsync).WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxTaskBodyBytes)),
             KcEndpointKind.Destructive);
 

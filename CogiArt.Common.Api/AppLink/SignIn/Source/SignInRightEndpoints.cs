@@ -4,6 +4,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -47,7 +48,7 @@ public static class SignInRightEndpoints
         AppLinkOwnerRoutes.DemandFreshSignIn(give, freshSignIn);
         Owner(
             endpoints.MapDelete(SignInRoutes.Right, (Guid clientId, SignInRightService service, CancellationToken cancellationToken) =>
-                SetAsync(service, clientId, false, cancellationToken)),
+                SetAsync(service, clientId, false, cancellationToken)).WithWriteKind(KcWriteKind.Ordinary),
             ownerScheme, KcEndpointKind.Destructive, configure);
         return endpoints;
     }

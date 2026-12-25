@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Devices.Auth;
 using CogiArt.Common.Api.Devices.Service;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -56,12 +57,12 @@ public static class DevicesEndpoints
             scheme, KcAuthEndpointKind.OwnerRead, configure).AllowRecoveryRestrictedSession();
         AuthEndpoints.Owner(endpoints.MapPost(DevicesRoutes.PairingCode, CreateCodeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure)
             .RequireFreshOwnerSignIn();
-        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCodeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
-        AuthEndpoints.Owner(endpoints.MapPut(DevicesRoutes.Device, RenameAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
-        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure);
-        AuthEndpoints.Anonymous(endpoints.MapPost(DevicesRoutes.Pair, PairAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood);
+        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCodeAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
+        AuthEndpoints.Owner(endpoints.MapPut(DevicesRoutes.Device, RenameAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
+        AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
+        AuthEndpoints.Anonymous(endpoints.MapPost(DevicesRoutes.Pair, PairAsync).WithWriteKind(KcWriteKind.Program), KcAuthEndpointKind.AnonymousWrite, configure, flood);
         Device(endpoints.MapGet(DevicesRoutes.Self, Self));
-        Device(endpoints.MapDelete(DevicesRoutes.Self, RevokeSelfAsync));
+        Device(endpoints.MapDelete(DevicesRoutes.Self, RevokeSelfAsync).WithWriteKind(KcWriteKind.Program));
         return endpoints;
     }
 

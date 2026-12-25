@@ -8,6 +8,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   entries of passwords and codes and everything that needs a fresh sign-in are done on the app's own page: 403 with
   `X-Kc-Fresh-Sign-In: own-page` (`KcFreshSignIn.OwnPageValue`). For routes of the app: `RequireOwnPage()` or `KcOwnPage.IsElsewhere(http)`.
   Empty by default, then nothing changes. See the README, "Extra origins".
+- **New: every writing route states its kind**, `[KcWrite(KcWriteKind.Ordinary)]` or `.WithWriteKind(...)` (`Ordinary`, `OwnPage`, `Program`);
+  one without a kind takes nothing from the frame. The routes of the library state theirs. Before an app sets `FrameOrigins` it marks its
+  own routes and adds the two guard tests of the README (`KcWriteKinds.Unclassified`, `KcPipelineSteps.In`).
+- **New: `GET /api/common/frame`** answers `{"writeRules":1}` while `FrameOrigins` is set, so the frame knows the app applies these kinds.
 
 ## Unreleased (restriction of the app's own sessions)
 

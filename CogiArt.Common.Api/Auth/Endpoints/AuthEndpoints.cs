@@ -40,7 +40,7 @@ public static class AuthEndpoints
         Anonymous(endpoints.MapPost(AuthRoutes.SetupCode, SetupEndpoints.CheckCodeAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
         Anonymous(endpoints.MapPost(AuthRoutes.Setup, SetupEndpoints.SetUpAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
         Anonymous(endpoints.MapPost(AuthRoutes.Login, SignInEndpoints.SignInAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
-        Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync), KcAuthEndpointKind.AnonymousWrite, configure);
+        Anonymous(endpoints.MapPost(AuthRoutes.Logout, SignInEndpoints.SignOutAsync).WithWriteKind(KcWriteKind.Ordinary), KcAuthEndpointKind.AnonymousWrite, configure);
         // Filters run in the order they are added: this one must come before the proof is checked.
         Owner(endpoints.MapPost(AuthRoutes.Password, OwnerAccountEndpoints.ChangePasswordAsync), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)
             .RefusedAtHouse()

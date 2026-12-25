@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Core.Tokens;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -68,20 +69,20 @@ public static class AppLinkSourceEndpoints
                 CreateCodeAsync(request, service, json, routes, common, librarySessions, cancellationToken));
         Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(create, freshSignIn);
-        Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync), ownerScheme, KcEndpointKind.Destructive, configure);
+        Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
 
         var share = endpoints.MapPost(AppLinkRoutes.ClientSharedSettings, ShareSettingsAsync);
         Owner(share, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(share, freshSignIn);
-        Owner(endpoints.MapDelete(AppLinkRoutes.ClientSharedSettings, StopSharingSettingsAsync), ownerScheme, KcEndpointKind.Destructive, configure);
+        Owner(endpoints.MapDelete(AppLinkRoutes.ClientSharedSettings, StopSharingSettingsAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
 
-        endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).AllowAnonymous();
+        endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).WithWriteKind(KcWriteKind.Program).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
         Shared(endpoints, AppLinkRoutes.SpeechSection, AppLinkProtocol.SpeechSection);
         Shared(endpoints, AppLinkRoutes.SpeechGlossarySection, AppLinkProtocol.SpeechGlossarySection);
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AppsSection, AppsAsync));
-        LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync));
+        LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync).WithWriteKind(KcWriteKind.Program));
         return endpoints;
     }
 

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.AspNetCore.Routing;
+using CogiArt.Common.Api.Hosting;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -54,6 +56,10 @@ public class ProfileEndpointTests
         _client.Dispose();
         await _app.DisposeAsync();
     }
+
+    [Test]
+    public void Every_writing_route_states_its_kind() =>
+        KcWriteKinds.Unclassified(_app.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
 
     [Test]
     public void The_table_has_a_name_that_no_app_uses_for_its_own()

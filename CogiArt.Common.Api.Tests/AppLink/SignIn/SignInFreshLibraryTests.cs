@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using Microsoft.AspNetCore.Routing;
+using CogiArt.Common.Api.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -122,6 +124,10 @@ public sealed class SignInFreshLibraryTests
         await _house.DisposeAsync();
         _wire.Dispose();
     }
+
+    [Test]
+    public void Every_writing_route_states_its_kind() =>
+        KcWriteKinds.Unclassified(_app.App.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
 
     [Test]
     public async Task A_proof_at_the_house_opens_the_sensitive_steps_for_a_quarter_of_an_hour()

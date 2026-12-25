@@ -39,7 +39,7 @@ internal static class EmergencyLinkEndpoints
         var notices = endpoints.MapGet(SignInRoutes.OnceNotices, NoticesAsync);
         protect(notices);
         configure(notices, KcEndpointKind.Read);
-        var seen = endpoints.MapPost(SignInRoutes.OnceNoticeSeen, SeenAsync);
+        var seen = endpoints.MapPost(SignInRoutes.OnceNoticeSeen, SeenAsync).WithWriteKind(KcWriteKind.Ordinary);
         protect(seen);
         configure(seen, KcEndpointKind.Write);
     }

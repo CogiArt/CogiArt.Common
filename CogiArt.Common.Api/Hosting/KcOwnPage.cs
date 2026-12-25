@@ -14,7 +14,7 @@ namespace CogiArt.Common.Api.Hosting;
 /// sign-in. With <see cref="KcHostingOptions.FrameOrigins"/> set, a request for one of them needs an <c>Origin</c> that is the app's own;
 /// any other request gets 403 with <see cref="KcFreshSignIn.HeaderName"/> = <see cref="KcFreshSignIn.OwnPageValue"/>, on which the page
 /// offers the way to the app's own page. Without frame origins nothing is checked. The library's routes carry it; an app puts
-/// <see cref="RequireOwnPage"/> on such routes of its own, or asks <see cref="IsElsewhere"/> where it has no endpoint filter.
+/// <see cref="RequireOwnPage"/> on such routes of its own, or asks <see cref="IsElsewhere"/> in a route that is such a step only for some of its requests.
 /// </summary>
 public static class KcOwnPage
 {
@@ -23,7 +23,7 @@ public static class KcOwnPage
     /// <param name="builder">The route (or group) of such a step</param>
     public static TBuilder RequireOwnPage<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>
-        builder.AddEndpointFilter(async (context, next) => Refusal(context.HttpContext) ?? await next(context));
+        builder.WithWriteKind(KcWriteKind.OwnPage);
 
     /// <param name="http">The request</param>
     /// <returns>True when frame origins are set and the request does not come from the app's own page</returns>
@@ -34,5 +34,7 @@ public static class KcOwnPage
     }
 
     internal static IResult? Refusal(HttpContext http) =>
-        IsElsewhere(http) ? KcFreshSignIn.Refused(http, KcFreshSignIn.OwnPageValue, Title) : null;
+        IsElsewhere(http) ? Refused(http) : null;
+
+    internal static IResult Refused(HttpContext http) => KcFreshSignIn.Refused(http, KcFreshSignIn.OwnPageValue, Title);
 }

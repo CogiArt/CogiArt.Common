@@ -1636,11 +1636,34 @@ wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie
 **A page that shows several apps together:** its origin stands in `Hosting:FrameOrigins` of every app it shows (exact, default empty:
 nothing changes), and in none of the other lists. It writes with the app's cookies, except for the steps that are done on the app's own
 page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, and everything that needs a fresh sign-in or
-sends content out anew. Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
+sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on). Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
 origin or an entry of `AllowedCookieOrigins`. Any other request, also one without `Origin`, gets 403 with `X-Kc-Fresh-Sign-In: own-page`,
-and the page offers the way to the app's own page. Signing out, taking something away and the sign-in through the source stay open to the
-frame. The proxy in between passes `Origin` on as it came and names the app in `Host`. An app puts `RequireOwnPage()` on such routes of
-its own, or asks `KcOwnPage.IsElsewhere(http)` in a controller.
+and the page offers the way to the app's own page. Signing out, taking other things away and the sign-in through the source stay open to the
+frame. The proxy in between passes `Origin` on as it came and names the app in `Host`. In the server mode a Tauri window and the entries
+of `AllowedCookieOrigins` are not the own page; in the local mode they are.
+
+Every writing route (anything but GET, HEAD, OPTIONS and TRACE, and a WebSocket) states who may call it, on a controller or action with
+`[KcWrite(KcWriteKind.Ordinary)]`, on a route, group or hub with `.WithWriteKind(KcWriteKind.Ordinary)`:
+
+| Kind | From the frame | Without `Origin` |
+|---|---|---|
+| `Ordinary` | yes | as before |
+| `OwnPage` (`.RequireOwnPage()`; also every route with `RequireFreshOwnerSignIn`, `ProvenAtHouse` or `RefusedAtHouse`) | no | no |
+| `Program` (tools, devices, servers) | no | as before |
+| none | no | as before |
+
+A route that is such a step only for some of its requests is `Ordinary` and asks `KcOwnPage.IsElsewhere(http)` itself. `OwnPage` holds for
+reading too, and a browser sends no `Origin` when it reads: a route that shows a token or a code is a `POST`. The kinds apply when the
+route is chosen; the app changes nothing in its pipeline. Two guard tests of the app:
+
+```csharp
+KcWriteKinds.Unclassified(app.Services.GetRequiredService<EndpointDataSource>().Endpoints).ShouldBeEmpty();
+// What answers outside the routes, each looked at once; a new place turns the test red.
+KcPipelineSteps.In(apiProjectFolder).ShouldBe(["Presentation/Hosting/UiSetup.cs: UseWhen", "Program.cs: UseMiddleware<RequestGuard>"]);
+```
+
+While `FrameOrigins` is set, `GET /api/common/frame` answers `{"writeRules":1}` (`KcFrameSignal`), without a sign-in. The proxy of the frame
+passes writes only to an app that answers 200 with JSON and at least the version it needs.
 
 **Server mode** is for an API on a server behind a reverse proxy (TLS ends at the proxy) and starts **only** when every check below passes.
 

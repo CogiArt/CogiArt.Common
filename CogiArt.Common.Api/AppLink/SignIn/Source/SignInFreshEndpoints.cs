@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -37,7 +38,7 @@ public static class SignInFreshEndpoints
             endpoints.MapPost(SignInRoutes.ApproveFresh, ApproveAsync).WithMetadata(KcFreshSignInMetadata.Instance), ownerScheme,
             KcEndpointKind.SecretWrite, configure);
         SignInRightEndpoints.Owner(
-            endpoints.MapPost(SignInRoutes.Refuse, RefuseAsync).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Write,
+            endpoints.MapPost(SignInRoutes.Refuse, RefuseAsync).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Write,
             configure);
         return endpoints;
     }
