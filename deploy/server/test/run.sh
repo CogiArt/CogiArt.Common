@@ -1180,7 +1180,7 @@ running="$(readlink -f /opt/kcalpha/current)"
 release kcalpha ring "$v2"
 env_line kcalpha Test__Ring=no
 ! kcalpha-install-release "$out/kcalpha-ring.tar.gz" "$(cat "$out/kcalpha-ring.sum")" > "$out/ring.log" 2>&1 || fail "installed beside a key ring it cannot open"
-grep -q 'cannot open the key ring' "$out/ring.log" || fail "root is not told why"
+grep -q 'cannot open the key ring of .* or the secrets stored with it' "$out/ring.log" || fail "root is not told why"
 expect "$(readlink -f /opt/kcalpha/current)" "$running" "nothing was switched"
 env_drop kcalpha Test__Ring
 for ring in empty lost; do
