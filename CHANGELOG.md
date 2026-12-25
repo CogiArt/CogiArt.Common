@@ -11,6 +11,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **No question to the owner when the other app does not answer.** Before a call is put to the owner, a short check (3 seconds) asks
   whether the other app answers; if not, the call ends as `Unreachable` and nothing waits. Apps: tests of a waiting call need a reachable
   test server. No migration.
+- **The input bar's speech message stands below the row** outside the client shell, so the field keeps its width on a narrow screen.
+  Apps: nothing to do.
 - **The speech texts name no product.** The language files of the speech area say "speech service" and, when it is down, that speech
   recognition or speech output is not running. Apps: check their own required speech texts for the same. No migration.
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names

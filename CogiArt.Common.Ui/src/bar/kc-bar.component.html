@@ -60,7 +60,7 @@
     </button>
   }
   <ng-content select="[kcBarStatus]" />
-  @if (ownStatusShown()) {
+  @if (ownStatusShown() && hosted()) {
     @if (speech(); as speech) {
       @if (speech.messageKey(); as key) {
         @if (!speech.localUnreachable()) {
@@ -156,5 +156,14 @@
     </button>
   }
 </div>
+@if (ownStatusShown() && !hosted()) {
+  @if (speech(); as speech) {
+    @if (speech.messageKey(); as key) {
+      @if (!speech.localUnreachable()) {
+        <span class="kc-bar-speech-message kc-bar-speech-message-below" role="status">{{ key | translate: speech.messageParams() }}</span>
+      }
+    }
+  }
+}
 <ng-content select="[kcBarBelow]" />
 <ng-content select="[kcBarTranscript]" />
