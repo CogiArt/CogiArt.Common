@@ -4,9 +4,14 @@
 # Hands an app's sign-in to the house of this server (HOUSE_APP). The setting comes first: the service stops, starts again with it and
 # is closed from then on. Then the house offers a code that goes through a pipe into the app, and the house is asked whether the link
 # holds. Whatever fails after the setting leaves the app closed; running the command again goes on, also when only the house stored the
-# link, and way-back.sh leads out. An app whose owner has a password of its own is refused and nothing changes. It never prints a code.
+# link, and way-back.sh leads out. It never prints a code.
 #
-# Usage (as root): join-house.sh <app.conf>
+# An app whose owner has a password of its own is refused and nothing changes, unless --replace-own-sign-in says that the house is to
+# take its place. Then the house must have an account already: the app that was set up first sets the password, so without one there the
+# app keeps its own. When such a run fails or is interrupted before the app belongs to the house, it opens the app's own door again;
+# after a run that was killed (JOIN_MARK in lib.sh) the next one does.
+#
+# Usage (as root): join-house.sh <app.conf> [--replace-own-sign-in]
 
 set -euo pipefail
 umask 077
@@ -15,7 +20,14 @@ umask 077
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
 config="${1:?app.conf}"; shift
-(($# == 0)) || die "Unknown argument $1."
+replace_own=0
+while (($#)); do
+  case "$1" in
+    --replace-own-sign-in) replace_own=1 ;;
+    *) die "Unknown argument $1." ;;
+  esac
+  shift
+done
 require_root
 load_config "$config"
 require_setup
@@ -35,8 +47,6 @@ grep -Fx -- "127.0.0.1 $house_host" "$CONF_DIR/hosts" > /dev/null 2>&1 \
 lock_apps 0 "$APP" "$HOUSE_APP" || die "Another install, backup, restore or renewal of $APP or $HOUSE_APP is running."
 require_finished "$APP" "$HOUSE_APP"
 stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was changed."
-systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. Nothing was changed."
-
 value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p" | tail -1; }
 
 # What the app says about itself, and with it the house about the link. A release that does not say all of it is refused.
@@ -50,17 +60,76 @@ read_state() {
     && "$holds" =~ ^(none|holds|ended|unreachable)$ ]] \
     || { say "The installed release of $APP does not tell all of its state (setting, owner, link, name, answer of the house); a newer one does."; return 1; }
 }
+what_stays="The AI access (tokens), paired devices and connected apps of $APP stay; check them in the settings of $APP."
 refuse_own() {
   [[ "$owner" == own ]] || return 0
+  if ((replace_own)); then
+    refuse_without_account "$1"
+    return 0
+  fi
   say "$APP has an owner with a password of their own; $1. This command joins an app without an owner. Moving an owner's sign-in to the house is another step."
   [[ "$setting" != on ]] || say "$APP is closed by $HOUSE_SIGN_IN_SETTING, for example after a restore of a backup from before the house: $APP-way-back removes that owner and opens the setup, then this command can run."
+  say "When $HOUSE_APP has an account and is to take the place of that password: $APP-join-house --replace-own-sign-in. Then only $HOUSE_APP signs in, and the password, authenticator and recovery codes of $APP go with the first sign-in from there. $what_stays"
   exit 3
 }
+# Only the plain word counts that the house has an account of its own; no answer is a no. The dry run of the reset changes nothing.
+refuse_without_account() {
+  local answer
+  answer="$(owner_of "$HOUSE_APP" --reset-owner 2>/dev/null)" || answer=""
+  case "$(value_of "$answer" owner)" in
+    own) return 0 ;;
+    none) say "$HOUSE_APP has no account yet; $1. The app that was set up first sets the password for all apps, so the password of $APP must not go now: nobody could sign in. Set up $HOUSE_APP first, then run this again." ;;
+    *) say "$HOUSE_APP does not say that it has an account of its own; $1. Without one there nobody could sign in to $APP." ;;
+  esac
+  exit 3
+}
+# Set while a run may have closed the own door of an app that had one: see open_again.
+gives_back=0
 closed() {
   say "error: $1"
-  say "$APP takes no sign-in until it is joined. When the cause is solved, run $APP-join-house again; $APP-way-back leads out without the house."
+  ((gives_back)) || say_closed
   exit 1
 }
+say_closed() {
+  local again="$APP-join-house"
+  [[ "$owner" != own ]] || again+=" --replace-own-sign-in"
+  say "$APP takes no sign-in until it is joined. When the cause is solved, run $again again; $APP-way-back leads out without the house."
+}
+# The end of a run that did not join an app with a password of its own. As long as the app does not say that its owner comes from the
+# house, that password holds, and the door a run closed opens again. The service stands still meanwhile, so nobody signs in between
+# the answer and the opening.
+open_again() {
+  local status=$?
+  trap '' HUP INT TERM PIPE
+  trap - EXIT
+  set +e
+  stop_commands "$APP" || say "A command of $APP could not be stopped."
+  systemctl stop "$UNIT"
+  if ! read_state; then
+    if own_door_shut; then
+      say "$APP cannot tell its state, so its own door was not opened again."
+      owner=own
+      say_closed
+    else
+      say "$APP was not joined; $HOUSE_SIGN_IN_SETTING was not turned on."
+    fi
+  elif [[ "$owner" != own ]]; then
+    rm -f -- "$JOIN_MARK"
+    if [[ "$setting" == on && "$link" == paired && "$holds" == holds ]]; then say "$APP is joined to $HOUSE_APP; the run ended before it could say so."
+    else say_closed; fi
+  elif own_door_shut && ! env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" false; then
+    say "$ENV_FILE could not be written: run $APP-join-house again, or set $HOUSE_SIGN_IN_SETTING=false there and restart $UNIT; then the password of $APP holds as before."
+  else
+    rm -f -- "$JOIN_MARK"
+    say "$APP was not joined and signs in with its own password as before. When the cause is solved, run $APP-join-house --replace-own-sign-in again."
+    [[ "$link" != paired ]] || say "$APP holds a connection with $HOUSE_APP all the same (answer of the house: $holds); the next run replaces it."
+  fi
+  systemctl reset-failed "$UNIT" 2>/dev/null
+  { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
+  ((status)) || status=1
+  exit "$status"
+}
+own_door_shut() { [[ "$(env_value "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING")" =~ ^[Tt][Rr][Uu][Ee]$ ]]; }
 say_ready() {
   local answer
   echo "$APP signs its owner in at $HOUSE_APP (https://$house_host)."
@@ -71,7 +140,20 @@ say_ready() {
 }
 
 read_state || die "$APP cannot tell its state; nothing was changed. A database older than the release: start $APP once, then run this again."
-refuse_own "nothing was changed"
+# A run that was killed closed the door of an app with a password of its own: this one joins the app or opens that door again.
+if [[ -e "$JOIN_MARK" ]]; then
+  if [[ "$owner" == own && "$setting" == on ]]; then
+    gives_back=1
+    trap open_again EXIT
+  else
+    rm -f -- "$JOIN_MARK"
+  fi
+fi
+systemctl is-active --quiet "$HOUSE_APP.service" || die "$HOUSE_APP.service does not run; start it first. $APP was not joined."
+refuse_own "$APP was not joined"
+if [[ "$owner" == own ]]; then
+  say "$HOUSE_APP takes the place of the password of $APP: from now on only $HOUSE_APP signs in. $what_stays"
+fi
 if [[ "$setting" == on && "$owner" == house && "$link" == paired ]]; then
   [[ "$holds" != unreachable ]] || die "$APP is paired, but $HOUSE_APP gave no answer; nothing was changed. See journalctl -u $HOUSE_APP."
   if [[ "$holds" == holds ]]; then
@@ -87,13 +169,25 @@ fi
 
 # From here on a lost terminal does not stop the job.
 trap '' HUP PIPE
+had_password=0
+[[ "$owner" != own ]] || had_password=1
 if [[ "$setting" != on ]]; then
+  if ((had_password)); then
+    gives_back=1
+    trap open_again EXIT
+  fi
   change "stop $UNIT"
   systemctl stop "$UNIT"
   start_again() { systemctl start "$UNIT" || say "$UNIT does not start again; see journalctl -u $UNIT."; }
   # Asked again now that nobody can choose a password meanwhile.
   read_state || { start_again; die "$APP cannot tell its state any more; the setting was not changed."; }
-  [[ "$owner" != own ]] || { start_again; refuse_own "nothing was changed"; }
+  if [[ "$owner" == own ]]; then
+    # An owner who set up the app since the first look has not been asked about.
+    ((had_password)) || { start_again; replace_own=0; }
+    refuse_own "$APP was not joined"
+  fi
+  # Written first, so that also after a power failure it is known whose door this is.
+  ((!had_password)) || mark "$JOIN_MARK" "own" || die "$JOIN_MARK could not be written; $APP was not joined."
   change "set $HOUSE_SIGN_IN_SETTING=true in $ENV_FILE"
   env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" true || { start_again; die "$ENV_FILE could not be written; nothing was changed."; }
   read_state || closed "$APP cannot tell its state with the new setting; $UNIT stays stopped."
@@ -118,4 +212,7 @@ export KC_COMMAND_SECONDS
 read_state || closed "$APP cannot tell its state after the pairing."
 [[ "$setting" == on && "$owner" == house && "$link" == paired ]] || closed "$APP does not say that it signs in at the house (setting $setting, owner $owner, link $link)."
 [[ "$holds" == holds ]] || closed "$HOUSE_APP did not confirm the link (answer: $holds)."
+trap - EXIT
+rm -f -- "$JOIN_MARK"
 say_ready
+((!had_password)) || echo "The password, authenticator and recovery codes of $APP go with the first sign-in from $HOUSE_APP. $what_stays"

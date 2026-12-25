@@ -80,6 +80,21 @@ say_release() {
   say "Next:$steps Then: $APP-restore --finish --files-checked"
 }
 
+# A backup from before the app was joined to its house brings the password of that time back.
+report_own_sign_in() {
+  local state
+  [[ -n "$HOUSE_APP" && -e "$CURRENT" && ! -e "$CLOSED_MARK" ]] && release_has way-back || return 0
+  state="$(owner_of "$APP" --way-back 2>/dev/null)" || return 0
+  state="$(tr -d '\r' <<< "$state")" || return 0
+  grep -qx 'owner=own' <<< "$state" || return 0
+  if grep -qx 'house-setting=on' <<< "$state"; then
+    note "the owner in this backup has a password of their own in $APP; it does not count, as $APP signs in at $HOUSE_APP."
+  else
+    note "the owner in this backup has a password of their own in $APP, and it counts again: the one of the time of the backup."
+  fi
+  note "if $APP is to sign in at $HOUSE_APP: $APP-join-house --replace-own-sign-in"
+}
+
 if ((only_finish)); then
   [[ -z "$dump$identity" ]] && ((!with_files)) || die "--finish takes no backup."
   if [[ ! -e "$CLOSED_MARK" && ! -e "$REPEAT_MARK" ]]; then echo "No restore of $APP is unfinished."; exit 0; fi
@@ -115,6 +130,7 @@ if ((only_finish)); then
   healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT."
   repeat_ending || die "$STILL_TO_REPEAT"
   echo "Done: $UNIT runs, and no access from before the restore is left."
+  report_own_sign_in || true
   exit 0
 fi
 
@@ -209,6 +225,7 @@ finish() {
       # A database from before the connections has room for the owner's no only now that the service has migrated it.
       [[ ! -e "$CURRENT" ]] || repeat_ending || status=1
       report_connections
+      ((status)) || report_own_sign_in
     fi
   fi
   report_leftovers
@@ -244,6 +261,8 @@ if ! swap_database before; then
   die "The databases could not be renamed, or that cannot be told yet."
 fi
 swapped=1
+# The door a killed run of join-house closed was the one of the owner before.
+rm -f -- "$JOIN_MARK" || true
 [[ -z "$unfit" ]] || mark "$CLOSED_MARK" "$unfinished"
 if ((with_files)); then
   change "replace $DATA, keep the present folder as $DATA.before-$now"
