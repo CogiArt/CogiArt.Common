@@ -247,17 +247,20 @@ describe('the frame with a house', () => {
       expect(host.querySelector('kc-settings-outline')).toBeNull();
     });
 
-    it('names a fifth app it does not know, over its sections', async () => {
-      await setup(withHouse(), { plain: true, pages: [] });
-      await go('/settings');
-      shell.post({ kc: 2, type: 'roles', self: 'home', roles: [{ role: 'dance', name: 'Delta', state: 'answers', handover: false }] });
-      shell.post({ kc: 2, type: 'nav', role: 'dance', page: 'settings', items: [{ id: 'steps', label: 'Steps', icon: 'settings', group: 'settings' }] });
-      await settle();
+    it('names a section on the profile path with the user symbol, so the house can list it on its profile', async () => {
+      await setup(withHouse(), { sharedInHouse: true, settingsSections: [{ id: 'security', path: '/profile', label: 'Security' }] });
 
-      expect(host.querySelector('kc-settings-outline')?.textContent).toContain('Delta');
+      expect(reports()).toEqual([
+        {
+          items: [
+            { id: 'letters', label: 'Letters', icon: 'notes' },
+            { id: 'security', label: 'Security', icon: 'user', group: 'settings' },
+          ],
+        },
+      ]);
     });
 
-    it('shows in the house the common points and the sections of the front app, which lead back to it', async () => {
+    it('shows no outline in the house: its pages list the sections of the front app themselves', async () => {
       await setup(withHouse(), { plain: true, pages: [] });
       await go('/settings');
       shell.post({
@@ -272,14 +275,12 @@ describe('the frame with a house', () => {
       });
       await settle();
 
-      expect(TestBed.inject(KcHouseNavService).front()?.items.map((item) => item.id)).toEqual(['letters']);
-      expect(host.querySelectorAll('#kc-outline-app button')).toHaveLength(1);
-      expect(entry('common-settings')?.getAttribute('aria-current')).toBe('page');
-      entry('app-dictation')?.click();
-      expect(shell.navigations).toContain('/__shell/nav-open?id=dictation');
-      entry('common-profile')?.click();
-      await settle();
-      expect(TestBed.inject(Router).url).toBe('/profile');
+      const front = TestBed.inject(KcHouseNavService).front();
+      expect(front?.items.map((item) => item.id)).toEqual(['letters']);
+      expect(front?.sections.map((item) => item.id)).toEqual(['dictation']);
+      expect(host.querySelector('kc-settings-outline')).toBeNull();
+      await go('/profile');
+      expect(host.querySelector('kc-settings-outline')).toBeNull();
     });
   });
 });

@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The outline of the one settings page: the points of all apps and, below, the sections of the app in focus. Used by the house and
- * by an app's own settings page; it only shows and reports clicks.
+ * The outline of an app's own settings pages beside a house: the points of all apps and, below, the app's sections; it only shows
+ * and reports clicks.
  * @param common - The points of all apps
  * @param appName - Heading of the second group
  * @param sections - The sections of the app in focus; none hides the second group
