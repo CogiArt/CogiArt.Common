@@ -69,7 +69,7 @@ public static class AppLinkSourceEndpoints
                 CreateCodeAsync(request, service, json, routes, common, librarySessions, cancellationToken));
         Owner(create, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(create, freshSignIn);
-        Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
+        Owner(endpoints.MapDelete(AppLinkRoutes.Client, RevokeAsync).RequireOwnPage(), ownerScheme, KcEndpointKind.Destructive, configure);
 
         var share = endpoints.MapPost(AppLinkRoutes.ClientSharedSettings, ShareSettingsAsync);
         Owner(share, ownerScheme, KcEndpointKind.SecretWrite, configure);

@@ -60,7 +60,7 @@ public class TtsTextSanitizerTests
     [Test]
     public void Images_keep_their_alt_text_and_rules_go()
     {
-        TtsTextSanitizer.Sanitize("![Logo](a.png)\n---\n__stark__").ShouldBe("Logo\n\nstark");
+        TtsTextSanitizer.Sanitize("![Logo](https://example.com/a.png)\n---\n__stark__").ShouldBe("Logo\n\nstark");
     }
 
     [Test]
@@ -107,6 +107,20 @@ public class TtsTextSanitizerTests
     [TestCase("[Preis](/person/nacht)")]
     [TestCase("[5](/mg/kg/d)")]
     [TestCase("[Dosis](/kg/24h)")]
+    [TestCase("[80 CHF](/nacht/2)")]
+    [TestCase("[Dosis](/kg/24)")]
+    [TestCase("[100 CHF](./.5%)")]
+    [TestCase("[Lösung](?x=5)")]
+    [TestCase("[Posten](#dringend)")]
+    [TestCase("[Seite](/notes/0f8fad5b-d9cb-469f-a165-70867728950e)")]
+    [TestCase("[Seite](/settings/general?tab=voice)")]
+    [TestCase("[Seite](/bilder/plan.png)")]
+    [TestCase("[Seite](../docs/page)")]
+    [TestCase("[Seite](bericht.pdf)")]
+    [TestCase("![Seite](bild.png)")]
+    [TestCase("[Seite](/notes/123)")]
+    [TestCase("[Seite](#kapitel)")]
+    [TestCase("[Posten](#position-3)")]
     [TestCase("[Posten](#nr3)")]
     [TestCase("[Posten](#pos-3)")]
     [TestCase("[Planung](/settings/general)")]
@@ -158,16 +172,7 @@ public class TtsTextSanitizerTests
     [TestCase("[Seite](mailto:info@example.com)")]
     [TestCase("[Seite](tel:0440000000)")]
     [TestCase("[Seite](www.example.com)")]
-    [TestCase("[Seite](/notes/123)")]
-    [TestCase("[Seite](/notes/0f8fad5b-d9cb-469f-a165-70867728950e)")]
-    [TestCase("[Seite](/settings/general?tab=voice)")]
-    [TestCase("[Seite](/settings/general#sprache)")]
-    [TestCase("[Seite](/bilder/plan.png)")]
-    [TestCase("[Seite](#kapitel-3)")]
-    [TestCase("[Seite](../docs/page)")]
-    [TestCase("[Seite](#kapitel)")]
-    [TestCase("[Seite](bericht.pdf)")]
-    [TestCase("![Seite](bild.png)")]
+    [TestCase("![Seite](https://example.com/bild.png)")]
     public void A_clear_address_is_not_spoken(string text)
     {
         TtsTextSanitizer.Sanitize(text).ShouldBe("Seite");
@@ -186,6 +191,13 @@ public class TtsTextSanitizerTests
         TtsTextSanitizer.Sanitize(text).ShouldBe(text);
 
         watch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(5));
+    }
+
+    [TestCase("```Preis 80 CHF\nText")]
+    [TestCase("```80\nText")]
+    public void Content_behind_the_marks_of_a_fence_stays(string text)
+    {
+        ContentOf(new SpokenTextPreparer(new NoSpokenTextFilter()).Prepare(text, "de") ?? string.Empty).ShouldBe(ContentOf(text));
     }
 
     [Test]

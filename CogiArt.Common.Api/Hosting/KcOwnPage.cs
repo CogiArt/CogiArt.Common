@@ -11,7 +11,7 @@ namespace CogiArt.Common.Api.Hosting;
 
 /// <summary>
 /// The steps that are done on the app's own page: signing in, every entry of a password, code or proof, and everything that needs a fresh
-/// sign-in. With <see cref="KcHostingOptions.FrameOrigins"/> set, a request for one of them needs an <c>Origin</c> that is the app's own;
+/// sign-in or takes a stored key or token away for good. With <see cref="KcHostingOptions.FrameOrigins"/> set, a request for one of them needs an <c>Origin</c> that is the app's own;
 /// any other request gets 403 with <see cref="KcFreshSignIn.HeaderName"/> = <see cref="KcFreshSignIn.OwnPageValue"/>, on which the page
 /// offers the way to the app's own page. Without frame origins nothing is checked. The library's routes carry it; an app puts
 /// <see cref="RequireOwnPage"/> on such routes of its own, or asks <see cref="IsElsewhere"/> in a route that is such a step only for some of its requests.

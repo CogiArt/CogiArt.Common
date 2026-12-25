@@ -111,6 +111,11 @@ public sealed class LlmProviderService(
         && await repository.ReadProviderAsync(providerId, cancellationToken) is { IsShared: false } provider
         && !AppLinkLocalModelRule.IsLocal(provider.BaseUrl);
 
+    /// <returns>True when the update takes the stored key of an own provider away</returns>
+    internal async Task<bool> DropsKeyAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
+        await repository.ReadProviderAsync(providerId, cancellationToken) is { IsShared: false, ProtectedApiKey.Length: > 0 } provider
+        && (input.ClearApiKey || !(input.RequiresApiKey ?? provider.RequiresApiKey));
+
     public async Task<bool> ChangesDestinationAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {
         if (await repository.ReadProviderAsync(providerId, cancellationToken) is not { IsShared: false } provider)

@@ -68,7 +68,7 @@ public static class McpEndpoints
             (HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
                 CreateAsync(request, service, json, librarySessions, cancellationToken));
         Owner(create.ProvenAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
-        Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
+        Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync).RequireOwnPage(), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)
             .WithWriteKind(KcWriteKind.Program)
