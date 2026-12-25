@@ -176,7 +176,7 @@ load_config() {
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
   cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
-    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" \
+    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" "$2/owner-command.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
     "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
     "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
@@ -276,7 +276,7 @@ pairing_of_release() { # <switch> <part>
     return "$status"
   fi
   remember_pending "$2" || return 1
-  note "NOT ENDED: the installed release of $APP lists no pairing commands, so $1 was not run. Do not run $APP-owner $1 with it: that would start a second server. If apps are paired here, disconnect them on the house's web page. The next release that lists the commands runs it by itself ($PENDING_MARK records it); then pair anew."
+  note "NOT ENDED: the installed release of $APP lists no pairing commands, so $1 was not run. If apps are paired here, disconnect them on the house's web page. The next release that lists the commands runs it by itself ($PENDING_MARK records it); then pair anew."
 }
 
 # The same for the access between apps. A release may have these commands and not say so yet; only root knows that, so root is told how.
@@ -286,7 +286,7 @@ connection_of_release() { # <switch> <verb> <part>
     return
   fi
   remember_pending "$3" || return 1
-  note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never run it (it would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
+  note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), add the word connections to RELEASE_COMMANDS in /opt/$APP/current/deploy/app.conf and run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never add it (the command would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
 }
 
 # Ends the named access. OPEN_PARTS is what failed, LATER_PARTS what the app wants to be asked again after its first start (exit code 8).

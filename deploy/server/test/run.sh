@@ -212,7 +212,7 @@ in_beta() { nsenter -t "$(systemctl show -p MainPID --value kcbeta)" -m -- "$@";
 # A real public name with IPv4 and IPv6 addresses: inside the unit nothing but loopback comes back.
 expect "$(in_beta getent ahosts dns.google | awk '{ print $1 }' | sort -u)" 127.0.0.1 "every address of a listed public name"
 expect "$(in_beta getent hosts kcbox | awk '{ print $1 }')" 127.0.1.1 "the other name of a line with a listed one"
-expect "$(kcbeta-owner --resolve dns.google)" 127.0.0.1 "the owner command resolves like the unit"
+expect "$(kcbeta-owner --reset-owner --resolve dns.google)" 127.0.0.1 "the owner command resolves like the unit"
 ! grep -q 'Maximum Pool Size' "$out/names.log" || fail "the pool warning stays with a pool set"
 expect "$(sha256sum /etc/hosts)" "$hosts_before" "the server's own hosts file"
 printf 'not a name\n' >> /etc/kcbeta/same-server-names
@@ -304,7 +304,39 @@ expect "$(readlink -f /opt/kcalpha/current)" /opt/kcalpha/releases/kcalpha-v1 "r
 expect "$(sql kcbeta "SELECT string_agg(text, ',') FROM note")" "beta data" "the other app's data"
 expect "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname LIKE 'kcbeta%'")" 1 "the other app's databases"
 expect "$(readlink -f /opt/kcbeta/current)" /opt/kcbeta/releases/kcbeta-v1 "the other app's release"
-expect "$(kcalpha-owner --whoami)" kcalpha "the user of the owner command"
+expect "$(kcalpha-owner --reset-owner --whoami)" kcalpha "the user of the owner command"
+
+step "the owner command hands on only what it knows and the installed release lists; anything else starts nothing"
+units() { journalctl --sync; journalctl --no-pager | grep -c 'Starting kc-command-kcalpha-' || true; }
+refused_command() { # <words of the answer> [<argument>...]
+  local status=0 before
+  before="$(units)"
+  kcalpha-owner "${@:2}" > "$out/word.out" 2> "$out/word.err" || status=$?
+  expect "$status" 2 "the exit code of '${*:2}'"
+  grep -q -- "$1" "$out/word.err" || { cat "$out/word.err" >&2; fail "'${*:2}': refused for another reason"; }
+  [[ ! -s "$out/word.out" ]] || fail "'${*:2}': the refusal is on the standard output"
+  expect "$(units)" "$before" "commands started for '${*:2}'"
+}
+before="$(units)"
+kcalpha-owner --reset-owner > /dev/null || fail "a command every release has"
+(($(units) > before)) || fail "a command leaves no trace in the journal: the cases below prove nothing"
+refused_command '^Usage: kcalpha-owner .*--reset-owner .*--app-token .*--owner-import'
+refused_command '^Usage: ' --connections
+refused_command '^Usage: ' --reset-owner=
+# The house lists owner-handover and connections too, and its program has the other side of neither.
+refused_command '^Usage: ' --move-state
+refused_command '^Usage: ' --app-connection status kcbeta
+refused_command '^Usage: ' --urls=http://127.0.0.1:5999 --reset-owner
+release_conf="$(readlink -f /opt/kcalpha/current)/deploy/app.conf"
+cp "$release_conf" "$out/app.conf.aside"
+printf 'RELEASE_COMMANDS=pairing\n' > "$release_conf"
+refused_command 'does not list connections in RELEASE_COMMANDS' --app-token status kcbeta
+refused_command 'does not list owner-handover in RELEASE_COMMANDS' --owner-import --check
+refused_command '^Usage: ' --connections
+! grep -q -- '--app-token' "$out/word.err" || fail "the usage names a command the release does not have"
+rm "$release_conf"
+kcalpha-owner --reset-owner > /dev/null || fail "a command every release has, without the entry"
+cp "$out/app.conf.aside" "$release_conf"
 
 issued() { kcalpha-owner --app-token status kcbeta | sed -n 's/^state=//p'; }
 stored() { sql kcbeta "SELECT coalesce(string_agg(md5(secret), ''), 'none') FROM app_connection"; }
@@ -675,7 +707,8 @@ move() { # [--check] ; in a process group of its own, so that a cut ends the who
   cat "$out/move.log" >> "$out/move-all.log"
   return "$status"
 }
-move_state() { kcbeta-owner --move-state | sed -n 's/^state=//p'; }
+# From the database: the owner command does not ask a release that does not list the words of the move.
+move_state() { sql kcbeta "SELECT coalesce((SELECT CASE WHEN done THEN 'moved' ELSE 'running' END FROM app_move), 'none')"; }
 accounts() { sql kcalpha "SELECT count(*) FROM house_account"; }
 kept() { find "/var/backups/kc/$1" -name "$1-pre-deploy-*.dump.age" | wc -l; }
 # At most one door: the app takes a sign-in only while no move is on record, the house only with an account.
