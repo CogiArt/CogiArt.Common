@@ -3,7 +3,7 @@
     @if (headingIcon(); as icon) {
       <fa-icon [icon]="icon" aria-hidden="true" />
     }
-    <a [routerLink]="headingLink()" [fragment]="headingFragment()">{{ heading() }}</a>
+    <a [routerLink]="headingLink()" [queryParams]="headingQuery()" [fragment]="headingFragment()">{{ heading() }}</a>
   </h2>
   <p class="tile-status" role="status" aria-live="polite">
     @if (loading() && !errorKey()) {

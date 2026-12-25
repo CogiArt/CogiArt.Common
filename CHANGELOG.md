@@ -10,6 +10,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   (count per day). The app supplies the data, the addresses and the texts. Nothing changes for an app that does not use them.
 - **The overview head has a reload command** (`reloadLabel`, `busy`, `(reload)`; round icon with the two arrows, beside the title). It shows only
   when the app names it. The small figure cards are also higher on wide screens (room for a ring gauge).
+- A card heading (`headingQuery`) and a list row (`query`) can lead to an address with query parameters.
 
 ## Unreleased (after R3)
 

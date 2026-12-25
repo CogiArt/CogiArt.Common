@@ -6,6 +6,7 @@
  * @param heading - The translated title
  * @param headingLink - Where the title leads
  * @param headingFragment - Fragment of that address, if any
+ * @param headingQuery - Query parameters of that address, if any
  * @param headingIcon - Symbol before the title, as on the wide cards
  * @param loading - True while the data is under way
  * @param loadingKey - Translation key of the loading line
@@ -14,7 +15,7 @@
  * @param retry - The owner asked to load again
  */
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faMagnifyingGlass, IconDefinition } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
@@ -32,6 +33,7 @@ export class KcOverviewTileComponent {
   readonly heading = input.required<string>();
   readonly headingLink = input.required<string>();
   readonly headingFragment = input<string>();
+  readonly headingQuery = input<Params>();
   readonly headingIcon = input<IconDefinition | null>(null);
   readonly loading = input(false);
   readonly loadingKey = input('');

@@ -29,7 +29,7 @@ const INTENDED_RUNTIME_EXPORTS = [
 @Component({
   imports: [KcOverviewGridComponent, KcOverviewTileComponent, KcOverviewFigureComponent],
   template: `<kc-overview-grid [wide]="wide()">
-    <kc-overview-tile heading="Waiting" headingLink="/drafts" [loading]="loading()" loadingKey="load" [errorKey]="errorKey()" retryKey="again" (retry)="retries = retries + 1">
+    <kc-overview-tile heading="Waiting" headingLink="/drafts" [loading]="loading()" loadingKey="load" [headingQuery]="query()" [errorKey]="errorKey()" retryKey="again" (retry)="retries = retries + 1">
       <kc-overview-figure [icon]="icon" tone="warning" value="3" [calm]="calm()">drafts wait</kc-overview-figure>
     </kc-overview-tile>
   </kc-overview-grid>`,
@@ -37,6 +37,7 @@ const INTENDED_RUNTIME_EXPORTS = [
 class TileHostComponent {
   readonly icon = faCheck;
   readonly wide = signal(false);
+  readonly query = signal<Record<string, string> | undefined>(undefined);
   readonly loading = signal(false);
   readonly errorKey = signal<string | null>(null);
   readonly calm = signal(false);
@@ -112,6 +113,13 @@ describe('overview tile', () => {
     expect(text('h2 a')).toBe('Waiting');
   });
 
+  it('carries query parameters of the page its heading leads to', () => {
+    fixture.componentInstance.query.set({ section: 'ai' });
+    fixture.detectChanges();
+
+    expect(query('h2 a')?.getAttribute('href')).toBe('/drafts?section=ai');
+  });
+
   it('shows the figure with its number and short text', () => {
     expect(text('.hero-number')).toBe('3');
     expect(text('.hero-sub')).toBe('drafts wait');
@@ -170,6 +178,15 @@ describe('overview list', () => {
     expect(element.querySelector('.row-title')?.textContent?.trim()).toBe('A letter');
     expect(element.querySelector('.row-time')?.textContent?.trim()).toBe('10:00');
     expect(link.textContent).toContain('Word');
+  });
+
+  it('keeps the query parameters of an entry apart from its path', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(KcOverviewListComponent);
+    fixture.componentRef.setInput('rows', [{ ...rows[0], path: '/talk', query: { conversation: 'current' } }]);
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('li a')?.getAttribute('href')).toBe('/talk?conversation=current');
   });
 });
 

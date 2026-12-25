@@ -1,7 +1,7 @@
 <ul class="rows">
   @for (row of rows(); track row.id) {
     <li>
-      <a class="row-link" [routerLink]="row.path">
+      <a class="row-link" [routerLink]="row.path" [queryParams]="row.query">
         <span class="row-symbol" [attr.title]="row.iconLabel"><fa-icon [icon]="row.icon" aria-hidden="true" /></span>
         <span class="visually-hidden">{{ row.iconLabel }}:</span>
         <span class="row-title">{{ row.title }}</span>
