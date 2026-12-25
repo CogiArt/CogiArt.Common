@@ -1,0 +1,79 @@
+@use "../core/styles/layout";
+
+$symbol-size: 26px;
+$open-size: 34px;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row-link {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-width: 0;
+  padding: var(--spaceSm) var(--spaceXs) var(--spaceSm) var(--spaceLg);
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorSubCards);
+  color: var(--standartTextColor);
+  text-decoration: none;
+
+  &:hover {
+    background-color: var(--backgroundColorHover);
+    color: var(--colorHeadline);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+.row-symbol,
+.row-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--colorInactive);
+}
+
+.row-symbol {
+  width: $symbol-size;
+  font-size: var(--fontSizeCardHeader);
+}
+
+.row-open {
+  width: $open-size;
+  height: $open-size;
+  font-size: var(--fontSizeCardHeader);
+}
+
+.row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  @media (max-width: layout.$narrow-breakpoint) {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.row-time {
+  flex: none;
+  font-size: var(--fontSizeSmall);
+  color: var(--colorInactive);
+}

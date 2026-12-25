@@ -1,0 +1,40 @@
+:host {
+  display: block;
+}
+
+.day-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.baseline {
+  stroke: var(--colorLine);
+}
+
+.bar {
+  fill: var(--colorInfo);
+
+  &.today {
+    fill: var(--accentColor);
+  }
+}
+
+.bar-empty {
+  fill: var(--colorInactive);
+
+  &.today {
+    fill: var(--accentColor);
+  }
+}
+
+.axis-label {
+  font-size: var(--fontSizeXSmall);
+  fill: var(--colorInactive);
+}
+
+.bar-value {
+  font-size: var(--fontSizeSmall);
+  font-weight: 600;
+  fill: var(--colorHeadline);
+}

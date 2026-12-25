@@ -1,0 +1,23 @@
+<section class="tile" [attr.aria-labelledby]="headingId">
+  <h2 class="tile-title" [id]="headingId">
+    @if (headingIcon(); as icon) {
+      <fa-icon [icon]="icon" aria-hidden="true" />
+    }
+    <a [routerLink]="headingLink()" [queryParams]="headingQuery()" [fragment]="headingFragment()">{{ heading() }}</a>
+  </h2>
+  <p class="tile-status" role="status" aria-live="polite">
+    @if (loading() && !errorKey()) {
+      {{ loadingKey() | translate }}
+    }
+  </p>
+  @if (errorKey(); as key) {
+    <div class="tile-error" role="status">
+      <p class="error-text">{{ key | translate }}</p>
+      <button type="button" class="icon-command" [attr.aria-label]="retryKey() | translate" [attr.title]="retryKey() | translate" (click)="retry.emit()">
+        <fa-icon [icon]="retryIcon" aria-hidden="true" />
+      </button>
+    </div>
+  } @else if (!loading()) {
+    <ng-content />
+  }
+</section>

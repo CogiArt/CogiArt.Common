@@ -2,6 +2,16 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (overview blocks)
+
+- **New entry `@cogiart/common/overview`: the building blocks of an app's overview page**, so every app's start page looks the same:
+  `kc-overview-head` (title of the page), `kc-overview-grid` (a row of small or wide cards), `kc-overview-tile` (heading that leads to its page, loading and error with retry),
+  `kc-overview-figure` (symbol, big number, short text), `kc-overview-list` (rows that lead to their item) and `kc-day-bar-chart`
+  (count per day). The app supplies the data, the addresses and the texts. Nothing changes for an app that does not use them.
+- **The overview head has a reload command** (`reloadLabel`, `busy`, `(reload)`; round icon with the two arrows, beside the title). It shows only
+  when the app names it. The small figure cards are also higher on wide screens (room for a ring gauge).
+- A card heading (`headingQuery`) and a list row (`query`) can lead to an address with query parameters.
+
 ## Unreleased (after R3)
 
 - **Server: an app can use the speech service another app brings to the server.** New key `SPEECH_APP=<app>` in `app.conf`; setup then adds

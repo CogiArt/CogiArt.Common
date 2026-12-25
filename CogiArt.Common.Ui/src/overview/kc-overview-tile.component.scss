@@ -1,0 +1,63 @@
+@use "../core/styles/page";
+
+:host {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  min-width: 0;
+  padding: var(--space2xl);
+  color: var(--standartTextColor);
+  @include page.card-surface;
+}
+
+.tile-title {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  margin: 0;
+  padding-bottom: var(--spaceLg);
+  border-bottom: var(--borderWidthThin) solid var(--colorLine);
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  color: var(--colorLabel);
+
+  a {
+    color: var(--colorLabel);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--colorHeadline);
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: var(--focusRingWidth) solid var(--colorFocus);
+      outline-offset: var(--focusRingOffset);
+    }
+  }
+}
+
+.tile-status {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorInactive);
+}
+
+.tile-error {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  color: var(--alertDangerText);
+}
+
+.error-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

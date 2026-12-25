@@ -1,0 +1,81 @@
+@use "../core/styles/layout";
+
+$icon-size: 52px;
+// The ring gauge of the model overview: a card with a figure keeps room for one, so the small cards are as high as the ring cards.
+$ring-size: 96px;
+
+:host {
+  display: block;
+  min-width: 0;
+
+  // Not on a narrow screen: the cards stand below one another there, each as high as its content.
+  @media (min-width: (layout.$narrow-breakpoint + 1)) {
+    min-height: $ring-size;
+  }
+}
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceLg) var(--spaceXl);
+  min-width: 0;
+}
+
+.hero-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $icon-size;
+  height: $icon-size;
+  border-radius: 50%;
+  font-size: var(--fontSizeKeyFigureIcon);
+
+  &.tone-info {
+    background-color: color-mix(in srgb, var(--colorInfo) 18%, transparent);
+    color: var(--colorInfo);
+  }
+
+  &.tone-warning {
+    background-color: color-mix(in srgb, var(--colorWarning) 16%, transparent);
+    color: var(--colorWarning);
+  }
+}
+
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.hero-number {
+  margin: 0;
+  font-size: var(--fontSizeKeyFigure);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--colorHeadline);
+  overflow-wrap: anywhere;
+}
+
+.hero-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+  color: var(--colorLabel);
+}
+
+.calm {
+  .hero-icon {
+    background-color: transparent;
+    color: var(--colorInactive);
+  }
+
+  .hero-number {
+    color: var(--colorInactive);
+  }
+}

@@ -1,0 +1,14 @@
+<kc-page-title [heading]="heading()">
+  <ng-container ngProjectAs="[kcPageTitleCommands]">
+    <ng-content />
+    @if (reloadLabel()) {
+      <button type="button" kcIconCommand [label]="reloadLabel()" [disabled]="busy()" [attr.aria-busy]="busy()" (click)="reload.emit()">
+        @if (busy()) {
+          <fa-icon [icon]="spinnerIcon" animation="spin" aria-hidden="true" />
+        } @else {
+          <kc-icon-refresh />
+        }
+      </button>
+    }
+  </ng-container>
+</kc-page-title>
