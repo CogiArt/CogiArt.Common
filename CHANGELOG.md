@@ -8,7 +8,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   not run when the start would refuse the ring: exit code 1 and the way out (so `--way-back` on such a ring ends with 1, no longer 4; 4
   stays for an older database and, outside the server mode, for a ring that cannot be read). The one exception is `--emergency-link revoke-all`, which
   a rollback needs: it runs without the check and creates no key. An app with sessions of its own must end the session of an emergency
-  link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`. See `README.md`,
+  link (`ISignInAppSessions.RevokeEmergencyAsync`) without Data Protection, or the command fails when a key would be needed. An app's own command can do the same with `KcCommandKeyRingCheck.RefusesAsync`; services it builds itself have to configure `CogiArtCommonOptions` (`Hosting.Mode`, `Hosting.KeyRingPath`), in the local mode too, else it refuses. See `README.md`,
   "A lost key ring certificate".
 - **The release command guard asks for both sets of a house sign-in.** `KcReleaseCommandList.Problems` now reports an app that names
   `HOUSE_SIGN_IN_SETTING` in `app.conf`, calls `KcOwnerCommandLine` and does not list `way-back` or `emergency-link`. Without the

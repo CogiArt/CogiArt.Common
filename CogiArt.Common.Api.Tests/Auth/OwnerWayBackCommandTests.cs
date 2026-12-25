@@ -24,7 +24,8 @@ public class OwnerWayBackCommandTests
         var reset = new Reset(canSignInAtHouse, olderDatabase);
         var services = new ServiceCollection()
             .AddSingleton<IOwnerReset>(reset)
-            .AddSingleton(Options.Create(new CogiArtCommonOptions()));
+            .AddSingleton(Options.Create(new CogiArtCommonOptions()))
+            .Configure<CogiArtCommonOptions>(_ => { });
         if (unreadableKeys)
         {
             services.Configure<KeyManagementOptions>(options => options.XmlRepository = new UnreadableRepository());
@@ -47,6 +48,7 @@ public class OwnerWayBackCommandTests
         await using var provider = new ServiceCollection()
             .AddSingleton<IOwnerReset>(new Reset(true, false, houseTrace))
             .AddSingleton(Options.Create(new CogiArtCommonOptions()))
+            .Configure<CogiArtCommonOptions>(_ => { })
             .BuildServiceProvider();
         using var output = new StringWriter();
         using var error = new StringWriter();
