@@ -32,7 +32,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Fixed: a list line lost its minus when a sentence was cut before the number** (`- Refund incl. VAT. 500 CHF`). `splitSentences` now keeps
   the sign (`-`, `*`, `>`) of a line and its first number in one piece, up to the length limit of a piece; such a line is spoken once it is complete.
 - **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only a clear address is left out now;
-  `/h`, `/kg`, `/settings` (one word after the slash), a colour such as `#ff0000` and `Tel:` with a capital are spoken as written.
+  `/h`, `/kg/d`, `/settings/general` (words after slashes without an id, a query or an anchor), `#no3`, a colour such as `#ff0000`
+  and `Tel:` with a capital are spoken as written.
 
 ## Unreleased (bar dock)
 

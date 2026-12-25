@@ -28,7 +28,7 @@ public class TtsTextSanitizerTests
     [Test]
     public void Inline_code_and_links_keep_their_labels()
     {
-        TtsTextSanitizer.Sanitize("Der Button `Speichern` öffnet [die Planung](/workplace/schedule).").ShouldBe("Der Button Speichern öffnet die Planung.");
+        TtsTextSanitizer.Sanitize("Der Button `Speichern` öffnet [die Planung](https://example.com/schedule).").ShouldBe("Der Button Speichern öffnet die Planung.");
     }
 
     [Test]
@@ -101,6 +101,15 @@ public class TtsTextSanitizerTests
     [TestCase("[80 CHF](/Std.)")]
     [TestCase("[80 CHF](/h)")]
     [TestCase("[Preis](/kg)")]
+    [TestCase("[5 mg](/kg/d)")]
+    [TestCase("5 mg/kg/d")]
+    [TestCase("[80 CHF](/std/person)")]
+    [TestCase("[Preis](/person/nacht)")]
+    [TestCase("[5](/mg/kg/d)")]
+    [TestCase("[Dosis](/kg/24h)")]
+    [TestCase("[Posten](#nr3)")]
+    [TestCase("[Posten](#pos-3)")]
+    [TestCase("[Planung](/settings/general)")]
     [TestCase("[Rot](#ff0000)")]
     [TestCase("[Büro](Tel:0440000000)")]
     [TestCase("[80](CHF/Stunde)")]
@@ -149,7 +158,12 @@ public class TtsTextSanitizerTests
     [TestCase("[Seite](mailto:info@example.com)")]
     [TestCase("[Seite](tel:0440000000)")]
     [TestCase("[Seite](www.example.com)")]
-    [TestCase("[Seite](/settings/general)")]
+    [TestCase("[Seite](/notes/123)")]
+    [TestCase("[Seite](/notes/0f8fad5b-d9cb-469f-a165-70867728950e)")]
+    [TestCase("[Seite](/settings/general?tab=voice)")]
+    [TestCase("[Seite](/settings/general#sprache)")]
+    [TestCase("[Seite](/bilder/plan.png)")]
+    [TestCase("[Seite](#kapitel-3)")]
     [TestCase("[Seite](../docs/page)")]
     [TestCase("[Seite](#kapitel)")]
     [TestCase("[Seite](bericht.pdf)")]
