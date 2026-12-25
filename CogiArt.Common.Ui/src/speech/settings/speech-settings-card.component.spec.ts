@@ -278,7 +278,7 @@ describe('SpeechSettingsCardComponent', () => {
       state: 'Missing',
       failure: null,
     } as const;
-    const RECOGNITION = { ...VOICE, id: 'parakeet-tdt-0.6b-v3-int8', sizeBytes: 488_251_891, licence: 'CC-BY-4.0 (NVIDIA)' } as const;
+    const RECOGNITION = { ...VOICE, id: 'parakeet-tdt-0.6b-v3-int8', sizeBytes: 487_638_082, source: 'https://github.com/HeribertG/Klacks.Stt/releases/tag/speech-model-parakeet-tdt-0.6b-v3-int8-r1', licence: 'CC-BY-4.0 (NVIDIA)' } as const;
     const missing = (...missingModels: NonNullable<SpeechStatus['missingModels']>): SpeechStatus => ({ ...READY, chosenModel: 'NotInstalled', missingModels });
     const install = (): HTMLButtonElement => field<HTMLButtonElement>('kc-speech-models-install');
     const rowText = (id: string): string => textOf(host.querySelector<HTMLElement>(`[id="kc-speech-model-${id}"]`) as HTMLElement);
@@ -294,7 +294,7 @@ describe('SpeechSettingsCardComponent', () => {
 
       expect(rowText(VOICE.id)).toContain('129 MB from github.com/k2-fsa/sherpa-onnx');
       expect(rowText(RECOGNITION.id)).toContain('CC-BY-4.0 (NVIDIA)');
-      expect(textOf(install())).toBe('Load models (617 MB)');
+      expect(textOf(install())).toBe('Load models (616 MB)');
     });
 
     it('asks for exactly the models shown, then says they are loading without a toast', async () => {

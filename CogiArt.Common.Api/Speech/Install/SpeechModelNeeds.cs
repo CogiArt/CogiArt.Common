@@ -11,10 +11,12 @@ namespace CogiArt.Common.Api.Speech.Install;
 internal static class SpeechModelNeeds
 {
     private const string SherpaOnnxSource = "github.com/k2-fsa/sherpa-onnx";
+    private const string RecognitionSource =
+        "https://github.com/HeribertG/Klacks.Stt/releases/tag/speech-model-parakeet-tdt-0.6b-v3-int8-r1";
 
     private static readonly Dictionary<string, SpeechPinnedModel> Pinned = new(StringComparer.Ordinal)
     {
-        [SpeechModelIds.Recognition] = new(488_251_891, SherpaOnnxSource, "CC-BY-4.0 (NVIDIA)"),
+        [SpeechModelIds.Recognition] = new(487_638_082, RecognitionSource, "CC-BY-4.0 (NVIDIA)"),
         [SpeechModelIds.Ribbon] = new(508_471_871, "huggingface.co/OpenWhispr/ribbon-1", "AGPL-3.0 (OpenWhispr)"),
         [SpeechModelIds.Voice] = new(128_774_318, SherpaOnnxSource, "BigScience OpenRAIL-M (Supertone)"),
     };

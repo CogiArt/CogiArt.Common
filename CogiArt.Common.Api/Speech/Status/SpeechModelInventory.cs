@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// Keeps the installed models of <see cref="SpeechModelInstallStatus"/> in step with the models the local speech service lists, without
 /// ever installing one and without setting the installation state (that is the installer's). Only the status and voice routes call it,
 /// never a transcription, so recognition gets no extra round trip. It asks the service at most once per <see cref="FreshSeconds"/>
-/// seconds: a list that differs from the known models (one appeared, for example installed by another app or the service's admin, or
+/// seconds: the first list (also an empty one, of a service that came up after the app), or one that differs from the known models (one appeared, for example installed by another app or the service's admin, or
 /// one vanished) replaces them and wakes the installer (<see cref="SpeechModelInstallTrigger"/>), which then decides the state; an
 /// unchanged list and no answer change nothing.
 /// </summary>
@@ -44,7 +44,7 @@ public sealed class SpeechModelInventory(
             return;
         }
 
-        if (installed.SetEquals(status.Installed))
+        if (status.Listed && installed.SetEquals(status.Installed))
         {
             return;
         }

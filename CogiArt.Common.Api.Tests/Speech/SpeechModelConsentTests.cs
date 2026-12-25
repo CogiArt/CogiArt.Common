@@ -128,6 +128,21 @@ public class SpeechModelConsentTests
     }
 
     [Test]
+    public async Task A_speech_service_that_comes_up_after_the_app_and_has_no_model_is_shown_at_the_next_status()
+    {
+        _service.Down = true;
+        await using var host = await StartAsync();
+        await WaitForStateAsync(host, SpeechModelInstallState.FailedWillRetry);
+        _service.Down = false;
+
+        var missing = await MissingAsync(host);
+
+        missing.Select(model => model.GetProperty("id").GetString()).ShouldBe([SpeechModelIds.Recognition, SpeechModelIds.Voice]);
+        await WaitForStateAsync(host, SpeechModelInstallState.NotInstalled);
+        _service.Posts.ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task The_status_names_the_missing_models_with_size_source_and_licence()
     {
         await using var host = await StartAsync();
@@ -137,10 +152,12 @@ public class SpeechModelConsentTests
 
         missing.Select(model => model.GetProperty("id").GetString()).ShouldBe([SpeechModelIds.Recognition, SpeechModelIds.Voice]);
         missing.ShouldAllBe(model => model.GetProperty("state").GetString() == "Missing");
-        missing[0].GetProperty("sizeBytes").GetInt64().ShouldBe(488_251_891);
-        missing[0].GetProperty("source").GetString().ShouldBe("github.com/k2-fsa/sherpa-onnx");
+        missing[0].GetProperty("sizeBytes").GetInt64().ShouldBe(487_638_082);
+        missing[0].GetProperty("source").GetString()
+            .ShouldBe("https://github.com/HeribertG/Klacks.Stt/releases/tag/speech-model-parakeet-tdt-0.6b-v3-int8-r1");
         missing[0].GetProperty("licence").GetString().ShouldBe("CC-BY-4.0 (NVIDIA)");
         missing[1].GetProperty("sizeBytes").GetInt64().ShouldBe(128_774_318);
+        missing[1].GetProperty("source").GetString().ShouldBe("github.com/k2-fsa/sherpa-onnx");
     }
 
     [Test]
