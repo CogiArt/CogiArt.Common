@@ -13,6 +13,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcShellBridgeService, KcShellHostService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInStatus } from '../core';
+import { kcHouseTextKey } from '../auth/shared/house-text-key.helper';
 import { KC_SIGN_IN_VISIBLE_WAIT_MS } from '../auth/linked-sign-in/kc-linked-sign-in.constants';
 import { KC_SHELL_MODE_PARAM, KC_SHELL_SIGN_IN_PATH } from '../core/shell/kc-shell-bridge.constants';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
@@ -31,7 +32,7 @@ const VALUE_BYTES = 16;
     <p>{{ (hosted && !passes ? 'auth.house.update-client' : 'auth.house.proof.text') | translate: { name: house } }}</p>
     <div role="status">
       @if (problem(); as key) {
-        <p>{{ key | translate: { name: house } }}</p>
+        <p>{{ textKey(key, name()) | translate: { name: house } }}</p>
       }
     </div>
     <div class="actions">
@@ -58,6 +59,7 @@ const VALUE_BYTES = 16;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseProofComponent implements OnInit {
+  protected readonly textKey = kcHouseTextKey;
   private readonly data = inject(DataHouseReturnService);
   private readonly bridge = inject(KcShellBridgeService);
   private readonly destroyRef = inject(DestroyRef);

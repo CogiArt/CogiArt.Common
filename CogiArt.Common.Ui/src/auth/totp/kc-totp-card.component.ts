@@ -8,7 +8,8 @@
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
  * card, never in a storage or a log. After a set-up is confirmed the session state is read again only once the codes are dismissed,
  * so an app that switches its view by that state cannot take them away.
- * No notice pops up at the confirmation: it could cover codes that are shown only once. A 409 closes a started set-up, which the API has dropped by then.
+ * No notice pops up at the confirmation: it could cover codes that are shown only once; a quiet line below them says that the API ended
+ * every other session. A 409 closes a started set-up, which the API has dropped by then.
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, ElementRef, Injector } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
@@ -67,7 +68,7 @@ export class KcTotpCardComponent implements OnInit {
   protected readonly inputValue = inputValue;
 
   private stepUpTrigger = '';
-  private sessionReloadDue = false;
+  protected readonly othersEnded = signal(false);
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.code() !== '', once: () => this.enrolment() !== null || this.renewing() });
@@ -99,7 +100,7 @@ export class KcTotpCardComponent implements OnInit {
     this.send(this.api.confirmTotp(this.code().trim()), (answer) => {
       this.enrolment.set(null);
       this.recoveryCodes.set(answer.recoveryCodes);
-      this.sessionReloadDue = true;
+      this.othersEnded.set(true);
       this.statusResource.load();
     }, '#kc-totp-confirm');
   }
@@ -125,7 +126,7 @@ export class KcTotpCardComponent implements OnInit {
   protected dismissCodes(): void {
     this.recoveryCodes.set(null);
     this.focus('#kc-totp-renew, #kc-totp-start');
-    if (this.sessionReloadDue) this.reloadSession();
+    if (this.othersEnded()) this.reloadSession();
   }
 
   protected steppedUp(): void {
@@ -140,7 +141,7 @@ export class KcTotpCardComponent implements OnInit {
   }
 
   private reloadSession(): void {
-    this.sessionReloadDue = false;
+    this.othersEnded.set(false);
     this.session.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe();
   }
 

@@ -83,6 +83,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { filter, map } from 'rxjs';
 import { KcShellBridgeService } from '../core/shell/kc-shell-bridge.service';
 import { KcSessionRestrictionService } from '../core/session/kc-session-restriction.service';
+import { restrictedBannerKey } from '../core/session/restricted-text-keys.helper';
 import { KC_SHELL_HOME, KcShellMessageType } from '../core/shell/kc-shell-message.constants';
 import { KC_SHELL_NAV_SETTINGS_GROUP } from '../core/shell/kc-shell-nav.constants';
 import { KC_APP_NAME, KC_NOTIFIER } from '../core/kc-tokens';
@@ -182,6 +183,7 @@ export class KcAppFrameComponent {
   readonly foreignPageSelected = output<string>();
 
   protected readonly restriction = inject(KcSessionRestrictionService);
+  protected readonly restrictedKey = restrictedBannerKey;
   private readonly bridge = inject(KcShellBridgeService);
   private readonly houseNav = inject(KcHouseNavService);
   private readonly router = inject(Router);

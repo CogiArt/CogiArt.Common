@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpTestingController } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { settle, textOf } from '../../testing/dom.testing';
 import { configureAuthTest } from '../shared/auth-test-setup.testing';
+import { SessionStateService } from '../shared/session-state.service';
 import { SignInEvent } from '../shared/sign-in-event.interface';
 import { KcSignInLogCardComponent } from './kc-sign-in-log-card.component';
 
@@ -56,6 +58,20 @@ describe('KcSignInLogCardComponent', () => {
     http.expectOne('/api/session/events?page=2&pageSize=20').flush({ items: [EVENT], totalCount: 25, page: 2, pageSize: 20 });
     await settle(fixture);
     expect((host.querySelector('#kc-sign-in-log-older') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it.each([
+    [true, 'Change your password at the shared sign-in and sign out everywhere there.'],
+    [false, 'Change your password.'],
+  ])('with signInAtHouse %s says of unknown entries: %s', async (signInAtHouse, advice) => {
+    http = configureAuthTest(KcSignInLogCardComponent, [{ provide: SessionStateService, useValue: { state: signal({ signInAtHouse }) } }]).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    http.expectOne('/api/session/events?page=1&pageSize=20').flush({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    await settle(fixture);
+
+    expect(textOf(host)).toContain(`Entries you do not know? ${advice}`);
   });
 
   it('names the taking over of the sign-in', async () => {

@@ -11,6 +11,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { kcHouseTextKey } from '../auth/shared/house-text-key.helper';
 import { KcShellHostService } from '../core';
 import { parseKcHouseOrigin } from '../house-way/kc-house-origin.helper';
 import { DataHouseReturnService } from './data-house-return.service';
@@ -24,10 +25,10 @@ import { forgetKcHouseWanted, keepKcHouseWanted, kcHouseReturnQuery, kcHouseRetu
   imports: [TranslateModule],
   template: `
     @let house = source()?.name ?? ('auth.house.name' | translate);
-    <p>{{ 'auth.house.going' | translate: { name: house } }}</p>
+    <p>{{ textKey('auth.house.going', source()?.name) | translate: { name: house } }}</p>
     <div role="alert">
       @if (problem(); as key) {
-        <p>{{ key | translate: { name: house } }}</p>
+        <p>{{ textKey(key, source()?.name) | translate: { name: house } }}</p>
       }
     </div>
     @if (sourceFailed()) {
@@ -40,6 +41,7 @@ import { forgetKcHouseWanted, keepKcHouseWanted, kcHouseReturnQuery, kcHouseRetu
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseSignInComponent implements OnInit {
+  protected readonly textKey = kcHouseTextKey;
   private readonly data = inject(DataHouseReturnService);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);

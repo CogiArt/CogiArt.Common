@@ -44,7 +44,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
-import { IconCommandTone, KC_LLM_HOOKS, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../../core';
+import { IconCommandTone, KC_LLM_HOOKS, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh, kcSourceCardTitleKey } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KcIconStarComponent } from '../../../core/icons';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
@@ -85,6 +85,7 @@ const SWITCH_OFF_BLOCKED_KEY = 'ai-settings.model.switch-off-blocked-label';
 })
 export class KcLlmModelsCardComponent {
   protected readonly page = inject(LlmSettingsPageService);
+  protected readonly sourceCardTitleKey = kcSourceCardTitleKey;
   protected readonly icons = MODEL_ICONS;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);

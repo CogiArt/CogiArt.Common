@@ -13,5 +13,7 @@
   "common.yes": "Yes",
   "errors.generic": "That did not work. Please try again.",
   "errors.recovery-restricted": "This session is restricted because you signed in with a recovery code. Sign in with your password and a code from your authenticator app instead. If the app is lost, ask the person who runs the server to reset the sign-in; you then set it up again.",
+  "errors.recovery-restricted-emergency-link": "This is not possible in this session because you opened the app with an emergency link. Sign in at the shared sign-in as soon as it works again.",
+  "errors.recovery-restricted-house": "This session is restricted because you signed in at the shared sign-in with a recovery code. Sign in there again with your password and authenticator app. If the authenticator app is lost, ask the person who looks after CogiArt to reset the shared sign-in.",
   "errors.unreachable": "{{appName}} does not answer. Is the program still running?"
 }

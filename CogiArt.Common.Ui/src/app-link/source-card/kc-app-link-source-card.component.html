@@ -57,8 +57,12 @@
           {{ (keptAfterEnd() ? 'app-link.source.revoked-kept' : 'app-link.source.revoked') | translate: { name: sourceName(), names: keptAfterEnd() } }}
         </div>
       }
-      <p class="note">{{ 'app-link.source.intro' | translate }}</p>
-      <ng-container *ngTemplateOutlet="connectForm" />
+      @if (atHouse()) {
+        <p class="note" id="kc-app-link-house-connects">{{ notConnectedKey() | translate: { name: sourceName() } }}</p>
+      } @else {
+        <p class="note">{{ 'app-link.source.intro' | translate }}</p>
+        <ng-container *ngTemplateOutlet="connectForm" />
+      }
       @if (status()?.state === 'Revoked') {
         <button type="button" class="btn btn-secondary" id="kc-app-link-disconnect" [disabled]="busy()" (click)="disconnect()">
           {{ 'app-link.source.dismiss-revoked' | translate }}
@@ -84,7 +88,7 @@
         </p>
       }
 
-      @if (view() === 'reconnect') {
+      @if (view() === 'reconnect' && !atHouse()) {
         <ng-container *ngTemplateOutlet="connectForm" />
       }
 

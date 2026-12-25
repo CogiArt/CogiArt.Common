@@ -43,7 +43,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
-import { IconCommandTone, KC_LLM_HOOKS, KC_NOTIFIER, KcIconCommandDirective } from '../../../core';
+import { IconCommandTone, KC_LLM_HOOKS, KC_NOTIFIER, KcIconCommandDirective, kcSourceCardTitleKey } from '../../../core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
@@ -85,6 +85,7 @@ const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 export class KcLlmProvidersCardComponent {
   protected readonly displayAddress = kcDisplayAddress;
   protected readonly page = inject(LlmSettingsPageService);
+  protected readonly sourceCardTitleKey = kcSourceCardTitleKey;
   protected readonly icons = PROVIDER_ICONS;
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);

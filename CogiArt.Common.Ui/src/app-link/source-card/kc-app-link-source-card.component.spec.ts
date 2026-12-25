@@ -18,6 +18,7 @@ import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcLinkedPictureService } from '../shared/kc-linked-picture.service';
 import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
+import { kcShownSourceCardTitleKey } from '../../core/linked/kc-source-card.state';
 import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
 import { KcUnsavedInputService } from '../../core';
@@ -123,7 +124,54 @@ describe('KcAppLinkSourceCardComponent', () => {
 
     expect(textOf(byId('kc-app-link-source-title'))).toBe(title);
     expect(textOf(host)).not.toContain('app-link.source.title');
+    expect(kcShownSourceCardTitleKey()).toBe(signInAtHouse === true ? 'app-link.source.title-house' : 'app-link.source.title');
+
+    fixture.destroy();
+    expect(kcShownSourceCardTitleKey()).toBeNull();
   });
+
+  describe('in an app that signs in at the house', () => {
+    const atHouse: Provider[] = [{ provide: SessionStateService, useValue: { state: signal({ signInAtHouse: true }) } }];
+    const createAtHouse = async (status: object): Promise<void> => {
+      await create(status, atHouse);
+      for (const refresh of http.match({ method: 'POST', url: REFRESH_URL })) refresh.flush(status);
+      await settle(fixture);
+    };
+
+    it('takes no code while it is not connected, and says who connects it', async () => {
+      await createAtHouse(NONE);
+
+      expect(byId('kc-app-link-code-input')).toBeNull();
+      expect(textOf(byId('kc-app-link-house-connects'))).toBe(
+        'This app is not connected to the shared sign-in yet. The person who set up CogiArt or looks after it has to connect it once.',
+      );
+    });
+
+    it('says that the ended connection has to be made anew, and takes no code', async () => {
+      await createAtHouse({ ...PREVIEWING, state: 'Revoked' });
+
+      expect(byId('kc-app-link-code-input')).toBeNull();
+      expect(textOf(byId('kc-app-link-house-connects'))).toContain('was ended');
+    });
+
+    it('says who connects it again when the connection does not work any more, and keeps Disconnect', async () => {
+      await createAtHouse({ ...ACTIVE, problem: 'ReconnectNeeded' });
+
+      expect(byId('kc-app-link-code-input')).toBeNull();
+      expect(textOf(host)).toContain('The connection to Hub has to be set up again, by the person who set up CogiArt or looks after it.');
+      expect(byId('kc-app-link-disconnect')).not.toBeNull();
+    });
+
+    it('says before Disconnect that nobody can sign in afterwards', async () => {
+      await createAtHouse(ACTIVE);
+      const configure = mockModal(Promise.reject(new Error('dismissed')));
+
+      await click(byId('kc-app-link-disconnect'));
+
+      expect((configure.mock.calls[0][0] as { messageKey: string }).messageKey).toBe('app-link.source.disconnect-message-house');
+    });
+  });
+
   it('keeps the step-up form when confirming an address needs a fresh sign-in, and confirms on the next click', async () => {
     await create({ ...NONE, resting: [{ providerId: 'openai', name: 'OpenAI', host: 'https://moved.example.com' }] });
     await click(byId('kc-app-link-confirm-openai'));
@@ -938,5 +986,6 @@ describe('KcAppLinkSourceCardComponent', () => {
     const texts = JSON.parse(readFileSync(join(SOURCE_I18N, `${language}.json`), 'utf8')) as Record<string, string>;
 
     expect(texts['app-link.source.disconnect-message']).toContain(words);
+    expect(texts['app-link.source.disconnect-message-house'].startsWith(texts['app-link.source.disconnect-message'])).toBe(true);
   });
 });

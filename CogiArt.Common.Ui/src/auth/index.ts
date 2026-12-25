@@ -42,6 +42,7 @@ export * from './shared/owner-notice-keys.constants';
 export * from './shared/owner-notice.interface';
 export * from './shared/owner-notices.interface';
 export * from './shared/recovery-codes.interface';
+export * from './shared/session-kind.helper';
 export * from './shared/session-signed-in-via.constants';
 export * from './shared/session-signed-in-via.helper';
 export * from './shared/session-signed-in-via.type';

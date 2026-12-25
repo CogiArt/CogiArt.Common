@@ -10,6 +10,7 @@ import { catchError, Observable, of, switchMap, tap } from 'rxjs';
 import { errorKeyFor, KcSessionRestrictionService, statusOf } from '../../core';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
 import { DataAuthService } from './data-auth.service';
+import { kcSessionKindOf } from './session-kind.helper';
 import { SessionState } from './session-state.interface';
 
 @Injectable({ providedIn: 'root' })
@@ -29,6 +30,7 @@ export class SessionStateService {
         this.current.set(state);
         this.error.set(null);
         this.restriction.set(state.recoveryRestricted === true);
+        this.restriction.setKind(kcSessionKindOf(state));
         if (state.state === 'SignedOut') this.sessionEnd.end();
       }),
       catchError((error: unknown) => {

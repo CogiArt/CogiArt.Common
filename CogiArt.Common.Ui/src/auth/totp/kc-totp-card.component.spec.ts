@@ -85,6 +85,7 @@ describe('KcTotpCardComponent', () => {
     await settle(fixture);
 
     expect(textOf(host.querySelector('#kc-recovery-list'))).toBe('AAAAA-BBBBB');
+    expect(textOf(host.querySelector('#kc-totp-others-ended'))).toBe('Only this session stays signed in here. If there were others, they were ended.');
     expect(host.querySelector('#kc-totp-secret')).toBeNull();
     expect(context.notifier.success).not.toHaveBeenCalled();
     expect(fixture.componentInstance.showsRecoveryCodes()).toBe(true);

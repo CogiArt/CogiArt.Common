@@ -13,5 +13,7 @@
   "common.yes": "Ja",
   "errors.generic": "Das hat nicht geklappt. Versuch es bitte noch einmal.",
   "errors.recovery-restricted": "Diese Sitzung ist eingeschränkt, weil du dich mit einem Wiederherstellungscode angemeldet hast. Melde dich stattdessen mit deinem Passwort und einem Code deiner Authenticator-App an. Ist die App verloren, bitte die Person, die den Server betreibt, die Anmeldung zurückzusetzen; danach richtest du sie neu ein.",
+  "errors.recovery-restricted-emergency-link": "Das geht in dieser Sitzung nicht, weil du die App mit einem Notfall-Link geöffnet hast. Melde dich bei der gemeinsamen Anmeldung an, sobald sie wieder geht.",
+  "errors.recovery-restricted-house": "Diese Sitzung ist eingeschränkt, weil du dich bei der gemeinsamen Anmeldung mit einem Wiederherstellungscode angemeldet hast. Melde dich dort mit Passwort und Authenticator-App neu an. Ist die Authenticator-App verloren, bitte die Person, die CogiArt betreut, die gemeinsame Anmeldung zurückzusetzen.",
   "errors.unreachable": "{{appName}} antwortet nicht. Läuft das Programm noch?"
 }

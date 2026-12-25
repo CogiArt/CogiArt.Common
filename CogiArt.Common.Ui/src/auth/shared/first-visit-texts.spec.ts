@@ -39,6 +39,7 @@ describe('texts of the first visit', () => {
     for (const [language, texts] of Object.entries(APP_LINK)) {
       const hint = texts['app-link.clients.code-hint'];
       for (const key of KC_APP_LINK_CODE_HINT_NAMES) expect(hint, `${language} ${key}`).toContain(texts[key]);
+      expect(hint, `${language}: an app that signs in at the house takes no code`).not.toContain(texts['app-link.source.title-house']);
       expect(hint, language).toContain('{{time}}');
     }
   });

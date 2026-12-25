@@ -1,8 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { errorKeyFor, RECOVERY_RESTRICTED_ERROR_KEY } from './error-key.helper';
+import { errorKeyFor } from './error-key.helper';
 import { isRecoveryRestricted, statusOf } from './http-status.helper';
+import { RECOVERY_RESTRICTED_ERROR_KEY } from './session/restricted-text-keys.helper';
 
 describe('errorKeyFor', () => {
   const keys = { 409: 'setup.error.exists' };

@@ -8,7 +8,7 @@
  * @param error - What the HttpClient gave
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { errorKeyFor, hasProblemDetailsKey, HttpStatus, isRecoveryRestricted, statusOf } from '../../core';
+import { errorKeyFor, hasProblemDetailsKey, HttpStatus, isRecoveryRestricted, restrictedErrorKey, statusOf } from '../../core';
 import { AuthErrorKeys } from './auth-error-keys.constants';
 import { AuthFailure } from './auth-failure.interface';
 import { OWN_PROOF_VALUE } from '../own-proof/kc-own-proof.constants';
@@ -30,7 +30,7 @@ export function authFailure(error: unknown): AuthFailure {
   const status = statusOf(error);
   const response = error instanceof HttpErrorResponse ? error : null;
   if (isRecoveryRestricted(error)) {
-    return { errorKey: AuthErrorKeys.RECOVERY_RESTRICTED, retryAfterSeconds: null, freshSignInRequired: false };
+    return { errorKey: restrictedErrorKey(), retryAfterSeconds: null, freshSignInRequired: false };
   }
   if (status === HttpStatus.FORBIDDEN && response?.headers.get(FRESH_SIGN_IN_HEADER) === NOT_FROM_HERE_VALUE) {
     return { errorKey: AuthErrorKeys.NOT_FROM_HERE, retryAfterSeconds: null, freshSignInRequired: false };

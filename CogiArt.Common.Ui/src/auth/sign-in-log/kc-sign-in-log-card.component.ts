@@ -3,7 +3,8 @@
 /**
  * Card "Sign-ins": the sign-in log of the owner, newest first, one page at a time (20 rows, back and forward): when, what happened, the
  * outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current session is marked.
- * The API keeps the log for a limited time and never answers session ids.
+ * The API keeps the log for a limited time and never answers session ids. The line above the rows sends the reader of an unknown entry to
+ * the place that holds the password: this app or the house.
  * @param page - The page shown, counted from 1
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
@@ -13,6 +14,7 @@ import { KcIconCommandDirective, KcTimestampPipe, LoadedResource } from '../../c
 import { LanguageService } from '../../language';
 import { AUTH_ICONS } from '../shared/auth-icons.constants';
 import { DataAuthService } from '../shared/data-auth.service';
+import { SessionStateService } from '../shared/session-state.service';
 import { SignInEventPage } from '../shared/sign-in-event-page.interface';
 import { SignInEvent } from '../shared/sign-in-event.interface';
 import {
@@ -63,6 +65,8 @@ export class KcSignInLogCardComponent implements OnInit {
   protected readonly errorKey = this.resource.errorKey;
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = AUTH_ICONS;
+  private readonly session = inject(SessionStateService);
+  protected readonly introKey = computed(() => (this.session.state()?.signInAtHouse === true ? 'auth.log.intro-house' : 'auth.log.intro'));
   protected readonly hasNext = computed(() => {
     const current = this.events();
     return current !== null && current.page * current.pageSize < current.totalCount;

@@ -25,6 +25,7 @@
   "frame.sections-unsaved": "There is unsaved input here, so this page stays. Save it first, then open the section again.",
   "frame.sections-unsaved-once": "Something on this page is shown only once, so the page stays. Note it down, hide it, then open the section again.",
   "frame.session-restricted": "This session is restricted: you signed in with a recovery code.",
+  "frame.session-restricted-emergency-link": "This session is restricted: you opened the app with an emergency link.",
   "frame.settings": "Settings",
   "frame.sign-out": "Sign out",
   "frame.start-page": "Start page"

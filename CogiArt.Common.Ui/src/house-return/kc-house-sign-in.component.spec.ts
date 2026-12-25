@@ -45,6 +45,22 @@ describe('KcHouseSignInComponent', () => {
     expect(globalThis.sessionStorage.length).toBe(0);
   });
 
+  it('claims no name and no connected apps while the house gave no name', async () => {
+    context = configureHouseReturn({ path: '/notes', search: '' });
+    fixture = TestBed.createComponent(KcHouseSignInComponent);
+    fixture.detectChanges();
+    context.http.expectOne(SOURCE).flush({ name: null, returnOrigin: APP_ORIGIN });
+    await settle(fixture);
+    expect(text()).toContain('This app has no password of its own. You sign in at one place that counts for all CogiArt apps.');
+
+    await click();
+    context.http.expectOne(START).flush({ reason: 'not-linked' }, { status: 409, statusText: 'x' });
+    await settle(fixture);
+
+    expect(text()).toContain('This app is not connected to the shared sign-in yet.');
+    expect(text()).not.toContain('“');
+  });
+
   it.each([
     ['/login', '?returnUrl=%2Fnotes%3Fopen%3D1', '/notes?open=1'],
     ['/notes', '?open=1&token=x', '/'],

@@ -16,6 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
 import { filter, Observable, switchMap } from 'rxjs';
+import { kcHouseTextKey } from '../auth/shared/house-text-key.helper';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { HttpStatus, KcShellHostService, statusOf } from '../core';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
@@ -43,7 +44,7 @@ type Action = 'back' | 'retry' | 'open' | 'continue' | 'again' | null;
     @let house = name() ?? ('auth.house.name' | translate);
     <section class="card">
       <div class="card-body">
-        <p role="status">{{ text() | translate: { name: house } }}</p>
+        <p role="status">{{ textKey(text(), name()) | translate: { name: house } }}</p>
         @if (action() !== null) {
           <div class="actions">
             @if (action() === 'retry') {
@@ -70,6 +71,7 @@ type Action = 'back' | 'retry' | 'open' | 'continue' | 'again' | null;
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcHouseReturnComponent implements OnInit {
+  protected readonly textKey = kcHouseTextKey;
   private readonly data = inject(DataHouseReturnService);
   private readonly session = inject(SessionStateService);
   private readonly router = inject(Router);

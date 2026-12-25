@@ -59,7 +59,7 @@
     @if (page.models().length === 0) {
       @if (!page.loading() && page.loadErrorKey() === null) {
         <div class="empty">
-          <p>{{ 'ai-settings.model.empty' | translate }}</p>
+          <p>{{ 'ai-settings.model.empty' | translate: { card: (sourceCardTitleKey() | translate) } }}</p>
         </div>
       }
     } @else {

@@ -5,6 +5,5 @@
  */
 export const KC_APP_LINK_CODE_HINT_NAMES: readonly string[] = [
   'app-link.source.title',
-  'app-link.source.title-house',
   'app-link.source.code',
 ];

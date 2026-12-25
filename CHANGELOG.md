@@ -4,6 +4,19 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Texts after the sign-in moved to the house.** Apps with a sign-in of their own keep every text; no route and no right changed.
+  - The reason of a restricted session follows its kind (`KcSessionRestrictionService.setKind`, `kcSessionKind`): recovery code, recovery
+    code at the house, or emergency link. `SessionStateService` sets it; an app that reads the session itself calls `setKind` with
+    `kcSessionKindOf(state)`. An app with an error helper of its own returns `restrictedErrorKey()` instead of the constant
+    `RECOVERY_RESTRICTED_ERROR_KEY`.
+  - `ai-settings.model.empty` and `ai-settings.provider.empty` (app texts) get the parameter `card`, the present title of the card that
+    takes settings over. An app that writes the title into them replaces it by `{{card}}`; `kcSourceCardTitleKey()` gives the key.
+    The text about a resting speech provider names the card only while it is on screen, so it also holds in an app without the card.
+  - The source card of an app that signs in at the house takes no code and says who connects it; the question before Disconnect says
+    that nobody can sign in afterwards. `KC_APP_LINK_CODE_HINT_NAMES` no longer holds the title of that card, as it takes no code.
+  - The authenticator card says below the new recovery codes that only this session stays signed in. An app without a name of the house
+    uses `auth.house.going-generic` and `auth.house.not-linked-generic`.
+
 - **First visit in plain words.** An app's specs that read the old texts have to follow. No route and no step changed.
   - Sign-in card: a fixed hint below the form about a lost phone or a forgotten password (`auth.sign-in.help`); a wrong answer
     names the password alone only where there is no second step (`auth.error.wrong-password`, also in the step-up form).

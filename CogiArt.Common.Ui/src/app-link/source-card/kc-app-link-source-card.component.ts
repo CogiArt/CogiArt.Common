@@ -12,8 +12,10 @@
  * is asked about (take the source's or keep the current one). Before Use these the card says that speech input follows the source
  * too and audio may go to its service. Placed inside kc-llm-settings-section (the card is
  * found by no one else), it tells the AI page which app manages the shared providers and reloads its lists after every change;
- * it also works alone. It registers with the page while it exists, so an empty AI page can point to it by its title. To put it
- * before the providers, give it the attribute kcBeforeProviders. An app switches the card on by placing it (its API maps the linked routes of AppLink).
+ * it also works alone. Where the app signs in at the house the card takes no code, because connecting needs a proof that itself needs the
+ * connection: it says who connects the app, and the question before Disconnect says that nobody can sign in afterwards. It registers
+ * with the page while it exists, so an empty AI page can point to it by its title, and tells every other text that names it
+ * (kcShownSourceCardTitleKey). To put it before the providers, give it the attribute kcBeforeProviders. An app switches the card on by placing it (its API maps the linked routes of AppLink).
  * @param status - The link as the API last answered; null before the first answer
  * @param preview - What applying would do; null when not loaded
  * @param busy - A call is running or its question is open
@@ -22,14 +24,17 @@
  * @param stillListedIn - The source that still lists this app after a disconnect it was not told of; null otherwise
  */
 import { kcDisplayAddress } from '../../core/address/kc-display-address.helper';
-import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, OnInit, signal } from '@angular/core';
+import { ElementRef, afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, OnInit, signal } from '@angular/core';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KcTimestampPipe, statusOf } from '../../core';
+import { kcHouseTextKey } from '../../auth/shared/house-text-key.helper';
 import { SessionStateService } from '../../auth/shared/session-state.service';
+import { kcSourceCardTitleKey } from '../../core/linked/kc-source-card-title.helper';
+import { setKcShownSourceCardTitleKey } from '../../core/linked/kc-source-card.state';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
 import { LlmSettingsPageService } from '../../llm/page/llm-settings-page.service';
@@ -81,8 +86,8 @@ const ATTENTION_KINDS: readonly AppLinkEntryKind[] = ['AwaitsConfirmation', 'Onl
 const LIST_SEPARATOR = ', ';
 const MANAGED_IN_KEY = 'app-link.source.managed-in';
 const CONNECTED_TO_KEY = 'app-link.source.connected-to';
-const TITLE_KEY = 'app-link.source.title';
-const HOUSE_TITLE_KEY = 'app-link.source.title-house';
+const RECONNECT_AT_HOUSE_KEY = 'app-link.source.problem.reconnect-needed-house';
+const DISCONNECT_AT_HOUSE_KEY = 'app-link.source.disconnect-message-house';
 const DISCONNECT_DIALOG = {
   titleKey: 'app-link.source.disconnect-title',
   messageKey: 'app-link.source.disconnect-message',
@@ -120,7 +125,8 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   protected readonly stepUp = inject(AppLinkStepUpService);
   private readonly session = inject(SessionStateService);
-  protected readonly titleKey = computed(() => (this.session.state()?.signInAtHouse === true ? HOUSE_TITLE_KEY : TITLE_KEY));
+  protected readonly atHouse = computed(() => this.session.state()?.signInAtHouse === true);
+  protected readonly titleKey = computed(() => kcSourceCardTitleKey(this.atHouse()));
 
   protected readonly reconnected = signal(false);
   protected readonly stillListedIn = signal<string | null>(null);
@@ -141,7 +147,13 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   });
   protected readonly sourceName = computed(() => this.status()?.sourceName ?? '');
   protected readonly sourceAddress = computed(() => safeWebAddress(this.status()?.sourceAddress ?? null));
-  protected readonly problemKey = computed(() => PROBLEM_KEYS[this.status()?.problem ?? 'None']);
+  protected readonly problemKey = computed(() =>
+    this.atHouse() && this.view() === 'reconnect' ? RECONNECT_AT_HOUSE_KEY : PROBLEM_KEYS[this.status()?.problem ?? 'None'],
+  );
+  private readonly revoked = computed(() => this.status()?.state === 'Revoked');
+  protected readonly notConnectedKey = computed(() =>
+    this.revoked() ? 'auth.house.link-ended' : kcHouseTextKey('auth.house.not-linked', this.sourceName()),
+  );
   protected readonly attention = computed(
     () => this.status()?.notes.providers.filter((entry) => ATTENTION_KINDS.includes(entry.kind)) ?? [],
   );
@@ -150,7 +162,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
   protected readonly awaitsConfirmation = computed(() => this.attention().some((entry) => entry.kind === 'AwaitsConfirmation'));
   protected readonly sourceNameKey = computed(() => (this.status()?.state === 'Preview' ? CONNECTED_TO_KEY : MANAGED_IN_KEY));
 
-  private readonly asksForCode = computed(() => !this.locked() && (this.view() === 'connect' || this.view() === 'reconnect'));
+  private readonly asksForCode = computed(() => !this.locked() && !this.atHouse() && (this.view() === 'connect' || this.view() === 'reconnect'));
 
   private followsFocus = false;
   private again: (() => void) | null = null;
@@ -158,6 +170,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.heldCode() !== null || (this.codeTyped() && this.asksForCode()) });
+    effect(() => setKcShownSourceCardTitleKey(this.titleKey()));
   }
 
   ngOnInit(): void {
@@ -165,6 +178,7 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     this.destroyRef.onDestroy(() => {
       this.dropCode();
       this.page?.setSourceCard(null);
+      setKcShownSourceCardTitleKey(null);
     });
     this.run(this.api.status(), (status) => {
       this.accept(status);
@@ -301,10 +315,11 @@ export class KcAppLinkSourceCardComponent implements OnInit {
     this.followsFocus = true;
     this.busy.set(true);
     this.errorKey.set(null);
+    const question = this.atHouse() && !this.revoked() ? { ...DISCONNECT_DIALOG, messageKey: DISCONNECT_AT_HOUSE_KEY } : DISCONNECT_DIALOG;
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
-      configure: (confirm) => confirm.configure({ ...DISCONNECT_DIALOG, messageParams: { name: this.sourceName() } }),
+      configure: (confirm) => confirm.configure({ ...question, messageParams: { name: this.sourceName() } }),
     });
     dialog.result.then(
       () => this.sendDisconnect(),

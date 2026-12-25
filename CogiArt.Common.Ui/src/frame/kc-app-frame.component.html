@@ -187,7 +187,7 @@
 
   <main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
     @if (restriction.restricted()) {
-      <p class="kc-frame-restricted alert alert-warning" role="status">{{ 'frame.session-restricted' | translate }}</p>
+      <p class="kc-frame-restricted alert alert-warning" role="status">{{ restrictedKey() | translate }}</p>
     }
     @if (outline(); as points) {
       <kc-settings-outline [common]="points.common" [appName]="points.appName" [sections]="points.sections" (commonSelected)="selectCommon($event)" (sectionSelected)="selectSection($event)" />

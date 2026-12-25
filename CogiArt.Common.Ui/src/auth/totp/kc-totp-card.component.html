@@ -17,6 +17,9 @@
 
     @if (recoveryCodes(); as codes) {
       <kc-recovery-codes [codes]="codes" (dismissed)="dismissCodes()" />
+      @if (othersEnded()) {
+        <p class="note" id="kc-totp-others-ended">{{ 'auth.totp.others-ended' | translate }}</p>
+      }
     } @else if (status(); as current) {
       @if (current.totpEnabled) {
         <p class="state" id="kc-totp-state">

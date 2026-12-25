@@ -4,7 +4,7 @@
   </div>
   <div class="container-line"></div>
   <div class="card-body">
-    <p class="note" id="kc-sign-in-log-intro">{{ 'auth.log.intro' | translate }}</p>
+    <p class="note" id="kc-sign-in-log-intro">{{ introKey() | translate }}</p>
     <div class="load-state" role="status" aria-live="polite">
       @if (loading() && events() === null) {
         {{ 'common.loading' | translate }}
