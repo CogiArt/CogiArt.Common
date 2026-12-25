@@ -40,6 +40,10 @@ Kopie". The integrator diffs against them.
 
 Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
+### Assistant answers (`@cogiart/common/markdown`)
+
+`<kc-markdown [text]="answer" />` shows an answer of an assistant: paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, also while it streams in. Text reaches the page by interpolation only (no HTML, links or images). Give the flex or grid boxes around it `min-width: 0`, so a wide table scrolls inside them.
+
 ### Bar origins (decision 2026-12-20)
 
 The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
