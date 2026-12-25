@@ -808,6 +808,28 @@ describe('KcLlmProvidersCardComponent', () => {
 
     expect(textOf(rows()[0].querySelector('.fetch-failed'))).toBe('The models were not fetched: That did not work. Please try again.');
   });
+
+  describe('where a provider is', () => {
+    it.each([
+      ['http://localhost:11434/v1/', 'On the computer TestApp runs on'],
+      ['http://192.168.1.20:11434/v1/', 'On another computer in your network'],
+      ['https://api.deepseek.com/v1/', 'Outside the computer TestApp runs on'],
+    ])('says it without unfolding for %s and keeps the address in the details', async (baseUrl, text) => {
+      await open([providerOf({ baseUrl })]);
+
+      expect(textOf(rows()[0].querySelector('.location'))).toBe(text);
+      expect(rows()[0].querySelector('.location')?.closest('details')).toBeNull();
+      const details = rows()[0].querySelector('details.provider-details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(textOf(details.querySelector('.address'))).toBe(baseUrl);
+    });
+
+    it('says that there is no address', async () => {
+      await open([providerOf({ baseUrl: null })]);
+
+      expect(textOf(rows()[0].querySelector('.location'))).toBe('no address');
+    });
+  });
 });
 
 describe('KcLlmProvidersCardComponent with the real edit dialog', () => {

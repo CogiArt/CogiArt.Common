@@ -2,7 +2,7 @@
 
 /**
  * A long explanation text that can be collapsed: closed it shows only an arrow and its short title; open it shows the whole text
- * below. The text stays in the page while closed (hidden), so a field that names it in aria-describedby keeps its description. The
+ * below, followed by any content placed inside the element (details that fold with the text). The text stays in the page while closed (hidden), so a field that names it in aria-describedby keeps its description. The
  * explanation starts closed until the owner opens it; then it stays open (ExplanationStateService, browser storage key
  * expandedExplanations). Next to the title sit the app's explanation extras (KC_EXPLANATION_EXTRAS, e.g. a speaker that reads the
  * text aloud and an icon that asks the app's assistant about the topic), given the topic, the text and the id of the text as

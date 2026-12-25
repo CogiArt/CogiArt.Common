@@ -2,13 +2,14 @@
 
 /**
  * Card "Connected apps" (kc-mcp-client-connections-card): the owner connects the tool servers of other apps, so the app's assistant can
- * use their tools. The intro and the data-flow notice are the app's texts; the notice is always shown above the list. The settings line
- * names the allowed https hosts, the call deadline, the calls per run and the most connections. Each connection shows its name, key,
- * address, the token only as "…" and its last characters with its end ("not known" without one) and, for a connection a setup made, its
- * last renewal, a notice when the token has expired, ends soon or is no longer renewed (mcpClientTokenNotice), the status of the last check with its time, the server seen at that check
- * next to the one the owner accepted tools from (with a warning when another program answers: every tool is off then), after a check
- * the scopes the server reported for the token (information only; "not reported" when it said nothing), the tool counts
- * with a marker when tools are new or changed, and whether it is switched off. The actions sit in their own row below the text: test
+ * use their tools. The intro and the data-flow notice are the app's texts; folded with the intro stand the notice and the line that
+ * names the allowed https hosts, the call deadline, the calls per run and the most connections. Each connection shows unfolded its
+ * name, the status of the last check, after a check what the token may do in words (a right the card does not know stays as the other
+ * app sends it), the tool counts without the zeros, a marker when tools are new or changed, whether it is switched off, a notice when
+ * the token has expired, ends soon or is no longer renewed (mcpClientTokenNotice) and a warning when another program answers (every
+ * tool is off then). Folded under "Details": the key, the address, the token only as "…" and its last characters with its end ("not
+ * known" without one), for a connection a setup made its last renewal, the time of the last check, the server seen then next to the
+ * one the owner accepted tools from, and the rights as the other app names them. The actions sit in their own row below the text: test
  * and show the tools (kc-mcp-client-tools-panel) as icon buttons, and in the actions menu (kc-mcp-client-actions-menu) refresh the
  * tools, switch on or off, rename inline (the field takes the focus; Enter or the check saves, Escape or the cross cancels), replace
  * the token, change the address (with a new token) and delete after a question (KC_DIALOG_OPENER). "Add a connection" opens
@@ -51,6 +52,9 @@ import { KcMcpClientAddPanelComponent } from '../add-panel/kc-mcp-client-add-pan
 import { KcMcpClientCredentialsFormComponent } from '../credentials/kc-mcp-client-credentials-form.component';
 import { KcMcpClientActionsMenuComponent } from '../menu/kc-mcp-client-actions-menu.component';
 import { McpClientMenuItem } from '../menu/mcp-client-menu-item.interface';
+import { McpClientToolCountText } from './mcp-client-tool-count-text.interface';
+import { mcpClientScopeKey } from '../shared/mcp-client-scope-key.helper';
+import { mcpClientToolCountTexts } from './mcp-client-tool-count-texts.helper';
 import { McpClientCheckResult } from '../shared/mcp-client-check-result.interface';
 import { KcAfterProof } from '../../auth/step-up/kc-after-proof.interface';
 import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
@@ -159,6 +163,14 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   protected tokenNotice(connection: McpClientConnection): McpClientTokenNotice | null {
     return mcpClientTokenNotice(connection, Date.now());
+  }
+
+  protected scopeKey(scope: string): string | null {
+    return mcpClientScopeKey(scope);
+  }
+
+  protected toolCounts(connection: McpClientConnection): readonly McpClientToolCountText[] {
+    return mcpClientToolCountTexts(connection.toolCounts);
   }
 
   protected scopeList(scopes: readonly string[]): string {

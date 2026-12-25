@@ -4,6 +4,20 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **Settings cards in words for people without technical knowledge**; what was shown before is folded under "Details". An app's specs
+  that read the old places or texts have to follow:
+  - Connected apps: permissions in words (unknown values as reported), counts of approved, new, changed, vanished and unusable tools;
+    address, token, short name, versions and times are folded. The data-flow note and the limits sit inside
+    "What connected apps can do here". The text `mcp-client.counts` is gone.
+  - Tool log: tool names of known apps in the app's words; successful re-reads of the tool list are hidden behind a switch, refused and
+    failed ones are always shown.
+  - AI: a provider says where it is, its address is folded; the rows of the model update are folded, failed or switched-off models of
+    the latest run stay visible; while no default model is chosen, tasks without a model are named and get the only ready model with one
+    click.
+  - Speech: an app can put `<kc-speech-outage />` at the top of its speech section; it then tells an outage once and the cards point to it.
+  - `<kc-mcp-token-card>` emits `access` (active tokens, tokens of a confirmed scope, list not readable, unencrypted address) for a page
+    that folds the card.
+
 - **Security notices are one short paragraph each** and name the time ("today, 02:55"). An app that provides `KC_OWNER_NOTICE_PLACES`
   (`linkSource`, `linkClients`: path, query parameters, fragment) gets a way button beside the notice, straight to the card that
   disconnects. A spec that reads the old heading or texts has to follow; the heading is now for screen readers only.

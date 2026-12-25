@@ -162,7 +162,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('always shows the data-flow notice, also when both reads fail', async () => {
+  it('keeps the data-flow notice reachable in the intro, also when both reads fail', async () => {
     configure();
     await start();
     http.expectOne(SETTINGS_URL).flush('boom', { status: 500, statusText: 'Server Error' });
@@ -171,6 +171,9 @@ describe('KcMcpClientConnectionsCardComponent', () => {
 
     const note = field('kc-mcp-client-data-flow');
     expect(note.getAttribute('role')).toBe('note');
+    expect(note.closest('.explanation-more')?.hasAttribute('hidden')).toBe(true);
+    await click(field('kc-mcp-client-intro-toggle'));
+    expect(note.closest('.explanation-more')?.hasAttribute('hidden')).toBe(false);
     expect(textOf(note)).toContain('through your AI provider');
     expect(field('kc-mcp-client-load-error')).not.toBeNull();
   });
@@ -203,6 +206,15 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(inRow('.connection-checked')).not.toBeNull();
     expect(textOf(inRow('.connection-counts'))).toContain('2');
     expect(inRow('.connection-review')).not.toBeNull();
+    const details = inRow<HTMLDetailsElement>('details.connection-details');
+    expect(details.open).toBe(false);
+    expect(textOf(details.querySelector('summary'))).toBe('Details');
+    for (const folded of ['.connection-key', '.connection-address', '.connection-secret', '.connection-token-end', '.connection-checked', '.connection-server', '.connection-accepted-server']) {
+      expect(details.querySelector(folded), folded).not.toBeNull();
+    }
+    for (const shown of ['.connection-name', '.connection-status', '.connection-counts', '.connection-outside']) {
+      expect(details.querySelector(shown), shown).toBeNull();
+    }
     expect(inRow('.connection-server-changed')).toBeNull();
   });
 
@@ -277,9 +289,52 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(textOf(inRow('.connection-scopes'))).toBe(text);
   });
 
+  it.each([
+    ['unmasked', 'May read messages unchanged'],
+    ['masked', 'Reads messages with placeholders'],
+    ['own-orders', 'Sees only the orders created through this access'],
+    ['all-orders', 'Sees all orders'],
+  ])('says in words what the right %s allows, unfolded, and keeps the raw value in the details', async (scope, words) => {
+    await create([{ ...CONNECTION, scopesSeen: [scope] }]);
+
+    const rights = inRow('.connection-rights');
+    expect(rights.closest('details')).toBeNull();
+    expect(textOf(rights)).toContain(words);
+    expect(textOf(rights)).not.toContain(scope);
+    expect(textOf(inRow('details.connection-details .connection-scopes'))).toContain(scope);
+  });
+
+  it('shows a right it does not know as the app sends it, next to the known ones', async () => {
+    await create([{ ...CONNECTION, scopesSeen: ['unmasked', 'write-everything', 'constructor'] }]);
+
+    const rights = textOf(inRow('.connection-rights'));
+    expect(rights).toContain('May read messages unchanged');
+    expect(rights).toContain('write-everything');
+    expect(rights).toContain('constructor');
+  });
+
+  it.each([
+    [{ accepted: 11, new: 0, changed: 0, gone: 0, unusable: 0 }, '11 tools approved'],
+    [{ accepted: 1, new: 0, changed: 0, gone: 0, unusable: 0 }, '1 tool approved'],
+    [{ accepted: 3, new: 2, changed: 1, gone: 1, unusable: 1 }, '3 tools approved, 2 new, 1 changed, 1 vanished, 1 unusable'],
+  ])('counts the tools and leaves out only the zeros (%j)', async (toolCounts, text) => {
+    await create([{ ...CONNECTION, toolCounts }]);
+    expect(textOf(inRow('.connection-counts'))).toBe(text);
+  });
+
+  it('says when the switch asks and when it does not', async () => {
+    await create();
+
+    const hint = textOf(inRow('.connection-outside .form-text'));
+    expect(hint).toContain('before every call');
+    expect(hint).toContain('not directly from you');
+    expect(hint).toContain('Ask me each time');
+  });
+
   it('shows no token scopes before the first check', async () => {
     await create([{ ...CONNECTION, scopesSeen: null, lastCheckedUtc: null }]);
     expect(inRow('.connection-scopes')).toBeNull();
+    expect(inRow('.connection-rights')).toBeNull();
   });
 
   describe('add panel', () => {

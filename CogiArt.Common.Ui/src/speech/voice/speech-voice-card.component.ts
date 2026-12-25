@@ -15,7 +15,7 @@
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param bargeInDenied - Switching speech interruption on failed, because the microphone was not allowed
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, effect, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
@@ -24,10 +24,22 @@ import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLi
 import { KcExplanationComponent } from '../../core/explanation';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { DEFAULT_REPLY_VOICE, SAMPLE_TEXT_KEY, SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
+import { SpeechOutageService } from '../outage/speech-outage.service';
+import { SpeechFailureKind } from '../shared/speech.constants';
 import { voiceStatusTextKey } from '../shared/voice-status-text.helper';
 import { VoiceSettingsUpdate } from '../shared/voice-settings-update.interface';
 import { SPEECH_VOICE_ICONS } from './speech-voice-icons.constants';
 import { SpeechVoicePageService } from './speech-voice-page.service';
+
+const OUTAGE_REASONS: readonly string[] = [
+  SpeechFailureKind.UNREACHABLE,
+  SpeechFailureKind.REFUSED,
+  SpeechFailureKind.BAD_ANSWER,
+  SpeechFailureKind.MODELS_INSTALLING,
+  SpeechFailureKind.MODELS_INSTALL_RETRYING,
+  SpeechFailureKind.MODELS_INSTALL_NEEDS_ADMIN_KEY,
+  SpeechFailureKind.MODELS_INSTALL_REFUSED,
+];
 
 @Component({
   selector: 'kc-speech-voice-card',
@@ -53,9 +65,20 @@ export class SpeechVoiceCardComponent {
   protected readonly selectedVoice = computed(() => this.page.settings()?.replyVoice ?? DEFAULT_REPLY_VOICE);
   protected readonly statusTextKey = computed(() => voiceStatusTextKey(this.page.voice()));
   protected readonly voiceReady = computed(() => this.page.voice()?.ready === true);
+  private readonly outage = inject(SpeechOutageService);
+  private readonly outageReasons = computed<readonly string[]>(() => {
+    const voice = this.page.voice();
+    return voice !== null && !voice.ready && voice.reason !== null && OUTAGE_REASONS.includes(voice.reason) ? [this.statusTextKey()] : [];
+  });
+  protected readonly toldAbove = computed(() => this.outage.shown() && this.outageReasons().length > 0);
 
   constructor() {
-    kcOnLinkedRefresh(() => this.page.reload());
+    effect(() => {
+      const reasons = this.outageReasons();
+      untracked(() => this.outage.report('output', reasons));
+    });
+    this.destroyRef.onDestroy(() => this.outage.report('output', []));
+    kcOnLinkedRefresh(() => this.page.reloadQuietly());
   }
 
   protected onReplies(input: HTMLInputElement): void {

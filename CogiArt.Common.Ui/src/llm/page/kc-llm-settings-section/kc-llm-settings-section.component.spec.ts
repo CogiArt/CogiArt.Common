@@ -166,4 +166,46 @@ describe('KcLlmSettingsSectionComponent', () => {
     expect(host.querySelector('.load-error')).toBeNull();
     expect(fixture.componentInstance.loadedCount).toBe(1);
   });
+
+  describe('tasks without a model', () => {
+    const unassigned = taskOf({ effectiveModelId: null, effectiveModelName: null });
+    const warning = (): HTMLElement => host.querySelector('.readiness-warning') as HTMLElement;
+    const useButtons = (): HTMLButtonElement[] => Array.from(warning().querySelectorAll('button.use-model'));
+
+    it('names each of them and takes the only ready model with one click', async () => {
+      await open();
+      flushStart([modelOf()], 'ok', [unassigned]);
+      await settle(fixture);
+
+      expect(textOf(warning())).toContain('No model is chosen yet for “app.task.writing”.');
+      expect(useButtons().map(textOf)).toEqual(['Use “Chat” for it']);
+
+      useButtons()[0].click();
+      await settle(fixture);
+      const put = http.expectOne('/api/llm/tasks/writing');
+      expect(put.request.body).toEqual({ modelId: 'chat' });
+      put.flush(null, { status: 204, statusText: 'No Content' });
+      await settle(fixture);
+      http.match(() => true).forEach((request) => request.flush(request.request.url.endsWith('/tasks') ? [taskOf({ modelId: 'chat' })] : request.request.url.endsWith('/providers') ? [providerOf()] : request.request.url.endsWith('/models') ? [modelOf()] : []));
+      await settle(fixture);
+    });
+
+    it('offers no button when more than one model is ready', async () => {
+      await open();
+      flushStart([modelOf(), modelOf({ modelId: 'other', modelName: 'Other' })], 'ok', [unassigned]);
+      await settle(fixture);
+
+      expect(useButtons()).toEqual([]);
+      expect(textOf(warning())).toContain('Choose one in the card “Model per task”.');
+    });
+
+    it('says so when no model is ready', async () => {
+      await open();
+      flushStart([modelOf({ isEnabled: false })], 'ok', [unassigned]);
+      await settle(fixture);
+
+      expect(useButtons()).toEqual([]);
+      expect(textOf(warning())).toContain('No model is ready yet.');
+    });
+  });
 });

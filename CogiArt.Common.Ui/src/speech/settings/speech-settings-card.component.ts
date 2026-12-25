@@ -25,7 +25,7 @@
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, OnInit, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -42,9 +42,10 @@ import { SpeechPause } from '../shared/speech-input.constants';
 import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
 import { COMMON_SAVED_KEY, WriteResult, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
-import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine } from '../shared/speech.constants';
+import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine, SpeechReason } from '../shared/speech.constants';
 import { recognitionModelHintKey } from '../shared/recognition-model-hint.helper';
 import { clampPauseMs } from '../shared/speech-input-preferences.helper';
+import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 
@@ -63,6 +64,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly kept = new KcKeptCall();
+  protected readonly outage = inject(SpeechOutageService);
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
   protected readonly engines = SpeechEngine;
@@ -84,6 +86,14 @@ export class SpeechSettingsCardComponent implements OnInit {
     return stored === null ? null : recognitionModelHintKey(stored.recognitionModel, this.page.status()?.chosenModel ?? null);
   });
 
+  private readonly outageReasons = computed<readonly string[]>(() => {
+    const status = this.page.status();
+    if (this.page.settings()?.settingsOnly === true || this.page.statusErrorKey() !== null || status === null || status.ready) return [];
+    if (status.reason !== SpeechReason.UNREACHABLE && status.reason !== SpeechReason.REFUSED) return [];
+    return [speechStatusTextKey(status), this.modelHintKey()].filter((key): key is string => key !== null);
+  });
+  protected readonly toldAbove = computed(() => this.outage.shown() && this.outageReasons().length > 0);
+
   protected readonly cloudChosen = computed(() => CLOUD_RECOGNITION_MODELS.some((model) => model.id === this.page.settings()?.recognitionModel));
 
   protected readonly cloudMustBeChosen = computed(() => {
@@ -100,7 +110,12 @@ export class SpeechSettingsCardComponent implements OnInit {
 
   constructor() {
     effect(() => this.preferences.adopt(this.page.settings()?.pauseMs));
-    kcOnLinkedRefresh(() => this.page.load());
+    effect(() => {
+      const reasons = this.outageReasons();
+      untracked(() => this.outage.report('input', reasons));
+    });
+    this.destroyRef.onDestroy(() => this.outage.report('input', []));
+    kcOnLinkedRefresh(() => this.page.reload());
   }
 
   ngOnInit(): void {

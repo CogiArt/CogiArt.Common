@@ -3,16 +3,22 @@
 /**
  * Card "Tool calls and changes" (kc-mcp-client-audit-card): the audit of the McpClient area, newest first, one page at a time (20 rows,
  * back and forward by the total), as a list that reads in a narrow card: each entry shows the time, the tool (or the kind when there is
- * no tool) and the outcome in its first line; the kind with the policy, the connection, the tool, the duration, the sizes of request and
+ * no tool) and the outcome in its first line (a tool of a known app in the app's own words, KC_MCP_TOOL_NAME_KEYS, any other in
+ * quotation marks under its own name). Successful reads of the tools are routine and hidden until the switch shows them; a line says
+ * how many of the page are hidden, and failed or refused checks always show. The pages count every entry. the kind with the policy, the connection, the tool, the duration, the sizes of request and
  * answer and the first characters of the HMACs of arguments and result (never the arguments or the result) sit in a collapsed details
  * part. A call whose outcome is unknown (OutcomeUnknown: it may have been carried out) shows the notice naming the connection below its first
  * line. A filter shows one connection only; changing it starts again at page 1. Readable in a session restricted after a recovery
  * sign-in.
  * @param page - The page shown, counted from 1
  * @param connectionId - The connection the rows are filtered by; null for all
+ * @param showRoutine - The routine entries are shown too
  */
 import { MCP_CLIENT_HASHED_TOOL_KEY_PREFIX } from '../shared/mcp-client-routes.constants';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, of } from 'rxjs';
+import { KC_MCP_TOOL_NAME_KEYS } from '../shared/kc-mcp-tool-name-keys.token';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcIconCommandDirective, KcTimestampPipe, LoadedResource } from '../../core';
@@ -40,6 +46,9 @@ const CHECK_KINDS: readonly McpClientAuditKind[] = ['Test', 'RefreshTools'];
 const CALL_KINDS: readonly McpClientAuditKind[] = ['Call', 'ConfirmationGiven', 'ConfirmationDeclined'];
 const EMPTY_VALUE = '–';
 const OUTCOME_UNKNOWN: McpClientCallOutcome = 'OutcomeUnknown';
+const ROUTINE_KIND: McpClientAuditKind = 'RefreshTools';
+const ROUTINE_OUTCOME = 'Ok';
+const TOOL_KEY_SEPARATOR = '\n';
 
 @Component({
   selector: 'kc-mcp-client-audit-card',
@@ -68,6 +77,22 @@ export class KcMcpClientAuditCardComponent implements OnInit {
   protected readonly emptyValue = EMPTY_VALUE;
   protected readonly pages = computed(() => Math.max(1, Math.ceil((this.audit()?.total ?? 0) / PAGE_SIZE)));
   protected readonly hasNext = computed(() => this.page() < this.pages());
+  protected readonly showRoutine = signal(false);
+  protected readonly shown = computed(() => {
+    const items = this.audit()?.items ?? [];
+    return this.showRoutine() ? items : items.filter((entry) => !(entry.kind === ROUTINE_KIND && entry.outcome === ROUTINE_OUTCOME));
+  });
+  protected readonly hiddenCount = computed(() => (this.audit()?.items.length ?? 0) - this.shown().length);
+  private readonly toolNames = inject(KC_MCP_TOOL_NAME_KEYS, { optional: true });
+  private readonly knownTools = signal<ReadonlySet<string>>(new Set());
+
+  constructor() {
+    // Which tools belong to a known app the server says per connection, so the log uses the same rule as the tool list.
+    effect(() => {
+      const connections = this.connections();
+      if (this.toolNames) untracked(() => connections.forEach((connection) => this.readKnownTools(connection.id)));
+    });
+  }
 
   ngOnInit(): void {
     this.connectionResource.load();
@@ -108,6 +133,29 @@ export class KcMcpClientAuditCardComponent implements OnInit {
 
   protected policyKey(entry: McpClientAuditEntry): string | null {
     return entry.policy === null ? null : (MCP_CLIENT_POLICY_KEYS[entry.policy] ?? null);
+  }
+
+  protected knownNameKey(entry: McpClientAuditEntry): string | null {
+    const { connectionId, toolName } = entry;
+    if (!this.toolNames || connectionId === null || toolName === null || !this.knownTools().has(connectionId + TOOL_KEY_SEPARATOR + toolName)) return null;
+    return Object.hasOwn(this.toolNames, toolName) ? this.toolNames[toolName] : null;
+  }
+
+  protected hashed(toolName: string): boolean {
+    return toolName.startsWith(MCP_CLIENT_HASHED_TOOL_KEY_PREFIX);
+  }
+
+  private readKnownTools(connectionId: string): void {
+    this.api
+      .tools(connectionId)
+      .pipe(
+        catchError(() => of([])),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((tools) => {
+        const known = tools.filter((tool) => tool.knownApp === true).map((tool) => connectionId + TOOL_KEY_SEPARATOR + tool.name);
+        if (known.length > 0) this.knownTools.update((current) => new Set([...current, ...known]));
+      });
   }
 
   protected toolLabel(toolName: string): string {

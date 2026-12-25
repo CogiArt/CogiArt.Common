@@ -74,6 +74,13 @@ export class SpeechVoicePageService {
     this.speech.refresh();
   }
 
+  reloadQuietly(): void {
+    if (this.settingsResource.loading()) this.settingsResource.load();
+    else this.settingsResource.refresh();
+    if (this.speech.refreshing()) this.speech.refresh();
+    else this.speech.refreshQuietly();
+  }
+
   saveVoice(update: VoiceSettingsUpdate): Observable<WriteResult> {
     const stored = this.settings();
     if (stored === null) return of<WriteResult>({ errorKey: GENERIC_ERROR_KEY, sessionEnded: false });

@@ -151,3 +151,16 @@
 .is-failed {
   color: var(--alertWarningText);
 }
+
+.latest-problem {
+  color: var(--alertWarningText);
+
+  span {
+    display: block;
+  }
+}
+
+.sync-details summary {
+  cursor: pointer;
+  color: var(--colorLabel);
+}

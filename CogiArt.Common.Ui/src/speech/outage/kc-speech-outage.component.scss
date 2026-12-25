@@ -1,0 +1,12 @@
+:host {
+  display: block;
+  width: 100%;
+}
+
+.outage-text {
+  margin-block-end: var(--spaceXs);
+}
+
+summary {
+  cursor: pointer;
+}

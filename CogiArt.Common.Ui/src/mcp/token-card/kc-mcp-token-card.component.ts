@@ -16,6 +16,8 @@
  * the scope itself). Under the shown token a hint says that a copied token may stay in the clipboard history of the system. A scope the
  * API lists in confirmScopes shows a warning and a checkbox that must be ticked before the token is created (the API refuses it
  * otherwise); such tokens carry a warning icon in the list. When the API counts calls (callCountWindowDays), each token shows its count.
+ * @param access - Emits what stays visible when a page folds the card: how many tokens are active (and of a confirmed scope),
+ * whether the list could not be read, and whether the address is unencrypted
  * @param showSnippets - False leaves out the library's connection examples (for an app with its own guide); the plain-http warning stays
  * @param label - The text of the field "Name"
  * @param scopeChoice - The scope the owner picked; null while the default is still in force
@@ -28,7 +30,7 @@
  * the scope changes or a token was created)
  * @param errorKey - i18n key of a refusal that concerns the whole card; null when there is none
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, input, OnInit, signal, ElementRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, input, OnInit, output, signal, ElementRef, untracked } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -49,6 +51,7 @@ import { McpErrorKeys } from '../shared/mcp-error-keys.constants';
 import { McpLimits } from '../shared/mcp-limits.constants';
 import { isPlainHttpToAnotherMachine } from '../shared/mcp-public-address.helper';
 import { mcpCliSnippet, mcpJsonSnippet, MCP_TOKEN_PLACEHOLDER } from '../shared/mcp-connection-snippets.helper';
+import { McpTokenAccess } from '../shared/mcp-token-access.interface';
 import { McpTokenState } from '../shared/mcp-token-state.type';
 import { McpToken } from '../shared/mcp-token.interface';
 import { KC_MCP_PUBLIC_BASE_URL } from '../shared/mcp-tokens';
@@ -65,6 +68,7 @@ const STATE_KEYS: Readonly<Record<McpTokenState, string>> = {
   Revoked: 'mcp-settings.state.revoked',
 };
 
+const ACTIVE_STATE: McpTokenState = 'Active';
 const COPIED_RESET_MS = 2000;
 const SCOPE_NAME_KEY_PREFIX = 'mcp-settings.scope-name.';
 const REVOKE_TITLE_KEY = 'mcp-settings.revoke-title';
@@ -97,6 +101,7 @@ export class KcMcpTokenCardComponent implements OnInit {
   protected readonly insecureAddress = isPlainHttpToAnotherMachine(this.publicBaseUrl);
 
   readonly showSnippets = input(true);
+  readonly access = output<McpTokenAccess>();
 
   protected readonly label = signal('');
   protected readonly scopeChoice = signal<string | null>(null);
@@ -133,6 +138,17 @@ export class KcMcpTokenCardComponent implements OnInit {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearCopiedTimer());
+    effect(() => {
+      const answered = this.page.tokensAnswered();
+      const active = this.page.tokens().filter((token) => token.state === ACTIVE_STATE);
+      const access: McpTokenAccess = {
+        activeTokens: answered ? active.length : null,
+        wideTokens: active.filter((token) => this.isConfirmScope(token.scope ?? null)).length,
+        failed: !answered && this.page.errorKey() !== null,
+        insecureAddress: this.insecureAddress,
+      };
+      untracked(() => this.access.emit(access));
+    });
     kcReportUnsavedInput({ input: () => this.label().trim() !== '' || this.scopeConfirmed(), once: () => this.createdToken() !== null });
   }
 

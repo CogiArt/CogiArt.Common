@@ -16,4 +16,5 @@
     }
   </div>
   <p class="explanation-text" [id]="explanationId()" [hidden]="!expanded()">{{ text() }}</p>
+  <div class="explanation-more" [hidden]="!expanded()"><ng-content /></div>
 </div>

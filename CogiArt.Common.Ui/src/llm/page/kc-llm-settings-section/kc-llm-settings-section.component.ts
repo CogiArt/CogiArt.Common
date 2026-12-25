@@ -8,20 +8,25 @@
  * cards and their dialogs share and which ends with the section; it loads the lists, the log and the lock state when the section opens.
  * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */
-import { ChangeDetectionStrategy, Component, effect, inject, OnInit, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KcLlmModelsCardComponent } from '../../models/kc-llm-models-card/kc-llm-models-card.component';
 import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-card/kc-llm-providers-card.component';
 import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';
 import { KcLlmTaskModelsCardComponent } from '../../tasks/kc-llm-task-models-card/kc-llm-task-models-card.component';
+import { LlmTask } from '../../shared/llm-task.interface';
+import { KcLlmUnassignedTasksComponent } from '../kc-llm-unassigned-tasks/kc-llm-unassigned-tasks.component';
 import { LlmSettingsPageService } from '../llm-settings-page.service';
+
+const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
 
 @Component({
   selector: 'kc-llm-settings-section',
   imports: [
     TranslateModule,
     KcExplanationComponent,
+    KcLlmUnassignedTasksComponent,
     KcLlmProvidersCardComponent,
     KcLlmModelsCardComponent,
     KcLlmTaskModelsCardComponent,
@@ -35,6 +40,12 @@ import { LlmSettingsPageService } from '../llm-settings-page.service';
 export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly page = inject(LlmSettingsPageService);
   readonly loaded = output<void>();
+
+  protected readonly unassigned = computed<readonly LlmTask[]>(() => {
+    if (this.page.defaultModelWarning()?.reasonKey !== NO_DEFAULT_KEY) return [];
+    const without = this.page.tasks().filter((task) => task.fallbackToDefault !== false && task.effectiveModelId === null);
+    return without.every((task) => task.modelId === null) ? without : [];
+  });
 
   constructor() {
     let seenLoading = false;

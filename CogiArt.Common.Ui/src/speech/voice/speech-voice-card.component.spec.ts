@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
+import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -405,6 +407,21 @@ describe('SpeechVoiceCardComponent', () => {
       expect(globalThis.localStorage.getItem(BARGE_IN_KEY)).toBe('off');
       expect(textOf(field('kc-voice-barge-in-denied'))).toBe('This needs access to the microphone. Allow the microphone in the browser, then switch it on again.');
       probe.mockRestore();
+    });
+  });
+
+  describe('news from a linked app', () => {
+    it('asks again without replacing the shown state by "Loading"', async () => {
+      await create();
+      const shown = textOf(field('kc-voice-status'));
+      const linked = TestBed.inject(KcLinkedRefreshService);
+      linked.register(() => of(null));
+
+      linked.request();
+      await settle(fixture);
+
+      expect(textOf(field('kc-voice-status'))).toBe(shown);
+      await reload();
     });
   });
 });

@@ -145,3 +145,20 @@
   border-color: var(--alertWarningBorder);
   background-color: var(--alertWarningBackground);
 }
+
+.connection-rights .meta-value {
+  margin-inline-end: var(--spaceXs);
+}
+
+.connection-details {
+  font-size: var(--fontSizeLabel);
+
+  summary {
+    color: var(--colorLabel);
+    cursor: pointer;
+  }
+
+  .connection-meta {
+    display: block;
+  }
+}

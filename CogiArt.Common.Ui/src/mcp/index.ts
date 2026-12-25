@@ -10,6 +10,7 @@ export * from './shared/mcp-error-keys.constants';
 export * from './shared/mcp-limits.constants';
 export * from './shared/mcp-routes.constants';
 export * from './shared/mcp-settings.interface';
+export * from './shared/mcp-token-access.interface';
 export * from './shared/mcp-token-state.type';
 export * from './shared/mcp-token.interface';
 export * from './shared/mcp-tokens';

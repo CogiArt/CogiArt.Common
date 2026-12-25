@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
+import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -837,6 +839,23 @@ describe('SpeechSettingsCardComponent', () => {
       await create();
 
       expect(field<HTMLInputElement>('kc-speech-pause').value).toBe('2500');
+    });
+  });
+
+  describe('news from a linked app', () => {
+    it('asks again without replacing the shown state by "Loading"', async () => {
+      await create();
+      const shown = textOf(field('kc-speech-status'));
+      const linked = TestBed.inject(KcLinkedRefreshService);
+      linked.register(() => of(null));
+
+      linked.request();
+      await settle(fixture);
+
+      expect(textOf(field('kc-speech-status'))).toBe(shown);
+      http.expectOne(SETTINGS_URL).flush(LOCAL);
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
     });
   });
 });

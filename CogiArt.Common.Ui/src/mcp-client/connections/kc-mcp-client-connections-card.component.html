@@ -10,9 +10,26 @@
       [explainTopic]="'mcp-client'"
       [title]="'mcp-client.intro-title' | translate"
       [text]="'mcp-client.app.intro' | translate"
-    />
-
-    <p class="alert data-flow" id="kc-mcp-client-data-flow" role="note">{{ 'mcp-client.app.data-flow' | translate }}</p>
+    >
+      <p class="alert data-flow" id="kc-mcp-client-data-flow" role="note">{{ 'mcp-client.app.data-flow' | translate }}</p>
+      @if (page.settings(); as settings) {
+        <div class="limits" id="kc-mcp-client-settings">
+          <p class="limits-line">
+            @if (settings.allowedHttpsHosts.length > 0) {
+              {{ (page.onServer() ? 'mcp-client.settings.hosts-server' : 'mcp-client.settings.hosts') | translate: { hosts: hosts(settings.allowedHttpsHosts) } }}
+            } @else {
+              {{ (page.onServer() ? 'mcp-client.settings.no-hosts-server' : 'mcp-client.settings.no-hosts') | translate }}
+            }
+          </p>
+          <p class="limits-line">
+            {{
+              'mcp-client.settings.limits'
+                | translate: { seconds: settings.callDeadlineSeconds, calls: settings.maxToolCallsPerRun, max: settings.maxConnections }
+            }}
+          </p>
+        </div>
+      }
+    </kc-explanation>
 
     <div class="load-state" role="status" aria-live="polite">
       @if (page.loading() && page.settings() === null) {
@@ -29,22 +46,7 @@
       </div>
     }
 
-    @if (page.settings(); as settings) {
-      <div class="limits" id="kc-mcp-client-settings">
-        <p class="limits-line">
-          @if (settings.allowedHttpsHosts.length > 0) {
-            {{ (page.onServer() ? 'mcp-client.settings.hosts-server' : 'mcp-client.settings.hosts') | translate: { hosts: hosts(settings.allowedHttpsHosts) } }}
-          } @else {
-            {{ (page.onServer() ? 'mcp-client.settings.no-hosts-server' : 'mcp-client.settings.no-hosts') | translate }}
-          }
-        </p>
-        <p class="limits-line">
-          {{
-            'mcp-client.settings.limits'
-              | translate: { seconds: settings.callDeadlineSeconds, calls: settings.maxToolCallsPerRun, max: settings.maxConnections }
-          }}
-        </p>
-      </div>
+    @if (page.settings()) {
       @if (adding()) {
         <kc-mcp-client-add-panel (added)="onAdded($event)" (closed)="closeAdd()" />
       } @else {
@@ -124,84 +126,29 @@
                       <span class="chip connection-review">{{ 'mcp-client.review' | translate }}</span>
                     }
                   </span>
-                  <span class="connection-meta connection-key">
-                    {{ 'mcp-client.column.key' | translate }}: <code class="meta-value">{{ connection.key }}</code>
-                  </span>
-                  <span class="connection-meta connection-address">
-                    {{ 'mcp-client.column.address' | translate }}: <span class="meta-value">{{ connection.baseUrl }}</span>
-                  </span>
-                  @if (page.onServer() && plainHttp(connection.baseUrl)) {
-                    <span class="connection-meta connection-https-needed error-text">{{ 'mcp-client.connection.https-needed' | translate }}</span>
-                  }
-                  <span class="connection-meta">
-                    {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
-                  </span>
-                  <span class="connection-meta connection-token-end">
-                    {{ 'mcp-client.column.token-end' | translate }}:
-                    @if (connection.tokenExpiresUtc) {
-                      {{ connection.tokenExpiresUtc | kcTimestamp: language() }}
-                    } @else {
-                      {{ 'mcp-client.token.end-unknown' | translate }}
-                    }
-                  </span>
-                  @if (connection.madeBySetup) {
-                    <span class="connection-meta connection-token-renewed">
-                      {{ 'mcp-client.column.token-renewed' | translate }}:
-                      @if (connection.tokenRenewedUtc) {
-                        {{ connection.tokenRenewedUtc | kcTimestamp: language() }}
-                      } @else {
-                        {{ 'mcp-client.token.never-renewed' | translate }}
-                      }
-                    </span>
-                  }
-                  <span class="connection-meta connection-checked">
-                    {{ 'mcp-client.column.checked' | translate }}:
-                    @if (connection.lastCheckedUtc) {
-                      {{ connection.lastCheckedUtc | kcTimestamp: language() }}
-                    } @else {
-                      {{ 'mcp-client.never-checked' | translate }}
-                    }
-                  </span>
-                  @if (seen) {
-                    <span class="connection-meta connection-server">
-                      {{ 'mcp-client.column.server' | translate }}: <span class="meta-value">{{ seen }}</span>
-                    </span>
-                  }
-                  @if (accepted) {
-                    <span class="connection-meta connection-accepted-server">
-                      {{ 'mcp-client.column.accepted-server' | translate }}: <span class="meta-value">{{ accepted }}</span>
-                    </span>
-                  }
                   @if (connection.lastCheckedUtc) {
-                    <span class="connection-meta connection-scopes">
-                      {{ 'mcp-client.column.scopes' | translate }}:
+                    <span class="connection-meta connection-rights">
+                      {{ 'mcp-client.rights' | translate }}
                       @if (connection.scopesSeen === null) {
                         {{ 'mcp-client.scopes.not-reported' | translate }}
                       } @else if (connection.scopesSeen.length === 0) {
                         {{ 'mcp-client.scopes.none' | translate }}
                       } @else {
-                        <span class="meta-value">{{ scopeList(connection.scopesSeen) }}</span>
+                        @for (scope of connection.scopesSeen; track $index) {
+                          @let words = scopeKey(scope);
+                          <span class="meta-value">{{ words === null ? scope : (words | translate) }}{{ $last ? '' : ';' }}</span>
+                        }
                       }
                     </span>
                   }
-                  @if (!connection.serverChanged && connection.acceptedServerVersion && connection.serverVersion && connection.acceptedServerVersion !== connection.serverVersion) {
-                    <span class="connection-meta connection-server-updated">
-                      {{ 'mcp-client.server-updated' | translate: { from: connection.acceptedServerVersion, to: connection.serverVersion } }}
-                    </span>
-                  }
                   <span class="connection-meta connection-counts">
-                    {{
-                      'mcp-client.counts'
-                        | translate
-                          : {
-                              accepted: connection.toolCounts.accepted,
-                              newTools: connection.toolCounts.new,
-                              changed: connection.toolCounts.changed,
-                              gone: connection.toolCounts.gone,
-                              unusable: connection.toolCounts.unusable,
-                            }
-                    }}
+                    @for (count of toolCounts(connection); track count.key) {
+                      {{ count.key | translate: { count: count.count } }}{{ $last ? '' : ', ' }}
+                    }
                   </span>
+                  @if (page.onServer() && plainHttp(connection.baseUrl)) {
+                    <span class="connection-meta connection-https-needed error-text">{{ 'mcp-client.connection.https-needed' | translate }}</span>
+                  }
                   @if (lastCheck(); as last) {
                     @if (last.connectionId === connection.id) {
                       <span class="connection-meta connection-check-result" role="status">
@@ -209,6 +156,71 @@
                       </span>
                     }
                   }
+                  <details class="connection-details">
+                    <summary>{{ 'mcp-client.details' | translate }}</summary>
+                    <span class="connection-meta connection-key">
+                      {{ 'mcp-client.column.key' | translate }}: <code class="meta-value">{{ connection.key }}</code>
+                    </span>
+                    <span class="connection-meta connection-address">
+                      {{ 'mcp-client.column.address' | translate }}: <span class="meta-value">{{ connection.baseUrl }}</span>
+                    </span>
+                    <span class="connection-meta">
+                      {{ 'mcp-client.column.secret' | translate }}: <code class="connection-secret">…{{ connection.displaySuffix }}</code>
+                    </span>
+                    <span class="connection-meta connection-token-end">
+                      {{ 'mcp-client.column.token-end' | translate }}:
+                      @if (connection.tokenExpiresUtc) {
+                        {{ connection.tokenExpiresUtc | kcTimestamp: language() }}
+                      } @else {
+                        {{ 'mcp-client.token.end-unknown' | translate }}
+                      }
+                    </span>
+                    @if (connection.madeBySetup) {
+                      <span class="connection-meta connection-token-renewed">
+                        {{ 'mcp-client.column.token-renewed' | translate }}:
+                        @if (connection.tokenRenewedUtc) {
+                          {{ connection.tokenRenewedUtc | kcTimestamp: language() }}
+                        } @else {
+                          {{ 'mcp-client.token.never-renewed' | translate }}
+                        }
+                      </span>
+                    }
+                    <span class="connection-meta connection-checked">
+                      {{ 'mcp-client.column.checked' | translate }}:
+                      @if (connection.lastCheckedUtc) {
+                        {{ connection.lastCheckedUtc | kcTimestamp: language() }}
+                      } @else {
+                        {{ 'mcp-client.never-checked' | translate }}
+                      }
+                    </span>
+                    @if (seen) {
+                      <span class="connection-meta connection-server">
+                        {{ 'mcp-client.column.server' | translate }}: <span class="meta-value">{{ seen }}</span>
+                      </span>
+                    }
+                    @if (accepted) {
+                      <span class="connection-meta connection-accepted-server">
+                        {{ 'mcp-client.column.accepted-server' | translate }}: <span class="meta-value">{{ accepted }}</span>
+                      </span>
+                    }
+                    @if (connection.lastCheckedUtc) {
+                      <span class="connection-meta connection-scopes">
+                        {{ 'mcp-client.column.scopes' | translate }}:
+                        @if (connection.scopesSeen === null) {
+                          {{ 'mcp-client.scopes.not-reported' | translate }}
+                        } @else if (connection.scopesSeen.length === 0) {
+                          {{ 'mcp-client.scopes.none' | translate }}
+                        } @else {
+                          <span class="meta-value">{{ scopeList(connection.scopesSeen) }}</span>
+                        }
+                      </span>
+                    }
+                    @if (!connection.serverChanged && connection.acceptedServerVersion && connection.serverVersion && connection.acceptedServerVersion !== connection.serverVersion) {
+                      <span class="connection-meta connection-server-updated">
+                        {{ 'mcp-client.server-updated' | translate: { from: connection.acceptedServerVersion, to: connection.serverVersion } }}
+                      </span>
+                    }
+                  </details>
                 </div>
                 <div class="form-check connection-outside">
                   <input

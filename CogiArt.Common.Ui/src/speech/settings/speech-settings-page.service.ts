@@ -67,6 +67,13 @@ export class SpeechSettingsPageService {
     this.statusResource.load();
   }
 
+  reload(): void {
+    for (const resource of [this.settingsResource, this.statusResource]) {
+      if (resource.loading()) resource.load();
+      else resource.refresh();
+    }
+  }
+
   loadStatus(): void {
     this.statusResource.load();
   }

@@ -52,6 +52,7 @@ import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.c
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { providerLocationKey } from '../../shared/provider-location-key.helper';
 import { filterByName } from '../../shared/filter-by-name.helper';
 import { safeWebAddress } from '../../../core/web-address/safe-web-address.helper';
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
@@ -108,6 +109,7 @@ export class KcLlmProvidersCardComponent {
   );
 
   protected readonly managedAddress = safeWebAddress;
+  protected readonly locationKey = providerLocationKey;
 
   private inUse(provider: LlmProvider): boolean {
     return (

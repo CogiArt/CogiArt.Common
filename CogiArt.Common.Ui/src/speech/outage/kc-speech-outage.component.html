@@ -1,0 +1,11 @@
+@if (headlineKey(); as key) {
+  <div class="alert alert-warning outage" role="status">
+    <p class="outage-text">{{ key | translate }}</p>
+    <details>
+      <summary>{{ 'speech.outage.details' | translate }}</summary>
+      @for (reason of reasons(); track reason) {
+        <p class="outage-reason">{{ reason | translate }}</p>
+      }
+    </details>
+  </div>
+}

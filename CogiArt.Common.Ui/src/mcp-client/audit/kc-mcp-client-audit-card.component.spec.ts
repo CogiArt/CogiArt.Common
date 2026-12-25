@@ -6,6 +6,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { TranslateService } from '@ngx-translate/core';
+import { KC_MCP_TOOL_NAME_KEYS } from '../shared/kc-mcp-tool-name-keys.token';
 import { McpClientAuditEntry } from '../shared/mcp-client-audit-entry.interface';
 import { KcMcpClientAuditCardComponent } from './kc-mcp-client-audit-card.component';
 
@@ -34,17 +36,25 @@ describe('KcMcpClientAuditCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = async (): Promise<void> => {
+  const create = async (toolNames?: Readonly<Record<string, string>>): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcMcpClientAuditCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        kcTestConfig(),
+        kcTestTranslation(),
+        ...(toolNames ? [{ provide: KC_MCP_TOOL_NAME_KEYS, useValue: toolNames }] : []),
+      ],
     });
     useEnglish();
+    TestBed.inject(TranslateService).setTranslation('en', { 'test.tool.search-mail': 'Search the mail' }, true);
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(KcMcpClientAuditCardComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
     http.expectOne(CONNECTIONS_URL).flush([{ id: 'c1', name: 'Mail reader' }, { id: 'c2', name: 'Notes' }]);
+    await settle(fixture);
   };
 
   const rows = (): string[] => Array.from(host.querySelectorAll('.audit-row')).map((row) => textOf(row));
@@ -125,7 +135,7 @@ describe('KcMcpClientAuditCardComponent', () => {
     const [call, added, changed] = Array.from(host.querySelectorAll<HTMLElement>('#kc-mcp-client-audit-list > .audit-row'));
     const head = call.querySelector('.audit-head') as HTMLElement;
     expect(head.querySelector('.audit-time')).not.toBeNull();
-    expect(textOf(head.querySelector('.audit-tool'))).toBe('search_mail');
+    expect(textOf(head.querySelector('.audit-tool'))).toBe('“search_mail”');
     expect(textOf(head.querySelector('.audit-outcome'))).toBe('Done');
     expect(textOf(head)).not.toContain('Mail reader');
     const details = call.querySelector('details.audit-details') as HTMLDetailsElement;
@@ -140,7 +150,7 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(textOf(added.querySelector('.audit-details .audit-tool-empty'))).toBe('–');
     expect(added.querySelectorAll('.audit-details .audit-empty').length).toBeGreaterThan(0);
 
-    expect(textOf(changed.querySelector('.audit-head .audit-tool'))).toBe('search_mail');
+    expect(textOf(changed.querySelector('.audit-head .audit-tool'))).toBe('“search_mail”');
     expect(textOf(changed.querySelector('.audit-head .audit-kind'))).toBe('Tool setting changed');
     expect(changed.querySelector('.audit-head .audit-outcome')).toBeNull();
     expect(textOf(call.querySelector('.audit-head'))).not.toContain('Tool call');
@@ -185,6 +195,67 @@ describe('KcMcpClientAuditCardComponent', () => {
     typeInto(host.querySelector('#kc-mcp-client-audit-filter') as HTMLSelectElement, '');
     await settle(fixture);
     http.expectOne(auditUrl(1)).flush({ items: [ENTRY], total: 1 });
+  });
+
+  describe('routine checks', () => {
+    const check = (id: number, outcome: string): McpClientAuditEntry => ({ ...ENTRY, id, kind: 'RefreshTools', toolName: null, outcome });
+    const toggle = (): HTMLInputElement => host.querySelector('#kc-mcp-client-audit-routine') as HTMLInputElement;
+
+    it('hides successful reads of the tools until the switch is on, never a failed or refused one', async () => {
+      await create();
+      http.expectOne(auditUrl(1)).flush({ items: [check(1, 'Ok'), check(2, 'Unreachable'), check(3, 'Unauthorized'), ENTRY, check(5, 'Ok')], total: 5 });
+      await settle(fixture);
+
+      expect(toggle().checked).toBe(false);
+      expect(rows()).toHaveLength(3);
+      expect(textOf(host.querySelector('#kc-mcp-client-audit-hidden'))).toContain('2');
+
+      toggle().click();
+      await settle(fixture);
+      expect(rows()).toHaveLength(5);
+      expect(host.querySelector('#kc-mcp-client-audit-hidden')).toBeNull();
+    });
+
+    it('keeps the pages of all entries, also when a page holds only hidden ones', async () => {
+      await create();
+      http.expectOne(auditUrl(1)).flush({ items: Array.from({ length: 20 }, (_, index) => check(index, 'Ok')), total: 25 });
+      await settle(fixture);
+
+      expect(rows()).toHaveLength(0);
+      expect(textOf(host.querySelector('#kc-mcp-client-audit-hidden'))).toContain('20');
+      expect(host.querySelector('#kc-mcp-client-audit-empty')).toBeNull();
+      expect(button('kc-mcp-client-audit-older').disabled).toBe(false);
+    });
+  });
+
+  describe('tool names', () => {
+    const tools = (knownApp: boolean) => [{ name: 'search_mail', knownApp }];
+    const head = (): HTMLElement => host.querySelector('.audit-head') as HTMLElement;
+
+    it('names a tool of a known app in the words of this app and keeps the technical name in the details', async () => {
+      await create({ search_mail: 'test.tool.search-mail' });
+      http.expectOne(`${CONNECTIONS_URL}/c1/tools`).flush(tools(true));
+      http.expectOne(`${CONNECTIONS_URL}/c2/tools`).flush([]);
+      http.expectOne(auditUrl(1)).flush({ items: [ENTRY], total: 1 });
+      await settle(fixture);
+
+      expect(textOf(head().querySelector('.audit-tool'))).toBe('Search the mail');
+      expect(textOf(host.querySelector('.audit-details'))).toContain('search_mail');
+    });
+
+    it.each([
+      ['another app with a tool of the same name', false, 'c1', 'search_mail'],
+      ['a connection that is gone', true, 'gone', 'search_mail'],
+      ['a tool named like a property of every object', true, 'c1', 'constructor'],
+    ])('keeps the own name in quotation marks for %s', async (_case, knownApp, connectionId, toolName) => {
+      await create({ search_mail: 'test.tool.search-mail' });
+      http.expectOne(`${CONNECTIONS_URL}/c1/tools`).flush(tools(knownApp));
+      http.expectOne(`${CONNECTIONS_URL}/c2/tools`).flush('boom', { status: 500, statusText: 'Server Error' });
+      http.expectOne(auditUrl(1)).flush({ items: [{ ...ENTRY, connectionId, toolName }], total: 1 });
+      await settle(fixture);
+
+      expect(textOf(head().querySelector('.audit-tool'))).toBe(`“${toolName}”`);
+    });
   });
 
   it('reloads after an error', async () => {

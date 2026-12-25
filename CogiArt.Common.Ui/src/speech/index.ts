@@ -10,6 +10,7 @@ export * from './input/speech-input.controller';
 export * from './media/microphone-access.service';
 export * from './media/speech-playback-queue.service';
 export * from './microphone/speech-microphone-test-card.component';
+export * from './outage/kc-speech-outage.component';
 export * from './output/speech-output.controller';
 export * from './required-app-keys.constants';
 export * from './settings/speech-input-preferences.service';

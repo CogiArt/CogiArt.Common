@@ -1,0 +1,21 @@
+@for (task of tasks(); track task.taskKey) {
+  <p class="unassigned-task">
+    {{ 'ai-settings.readiness.task-no-model' | translate: { task: (task.labelKey | translate) } }}
+    @if (only(); as model) {
+      <button type="button" class="btn btn-sm normal-btn use-model" [disabled]="savingTaskKey() !== null" (click)="use(task, model)">
+        {{ 'ai-settings.readiness.use-model' | translate: { name: model.modelName } }}
+      </button>
+    }
+  </p>
+}
+@if (usable().length === 0) {
+  <p>{{ 'ai-settings.readiness.none-ready' | translate }}</p>
+} @else if (usable().length > 1) {
+  <p>{{ 'ai-settings.readiness.several-ready' | translate: { card: ('ai-settings.task.title' | translate) } }}</p>
+}
+@if (errorKey(); as key) {
+  <p class="error-text" role="alert">{{ key | translate }}</p>
+}
+@if (kept.shown()) {
+  <kc-step-up-again [kept]="kept" />
+}

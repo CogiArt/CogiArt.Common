@@ -11,7 +11,7 @@
  * what a row is, how many rows it shows and the app keeps, and that the update only switches off models it created itself.
  * @param expandedIds - The ids of the rows whose detail is open
  */
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcTimestampPipe } from '../../../core';
@@ -40,6 +40,14 @@ export class KcLlmSyncLogCardComponent {
   protected readonly hintParams = { shown: LlmLimits.SYNC_LOG_LIMIT, kept: LlmLimits.SYNC_LOG_KEPT };
 
   protected readonly expandedIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly latestProblems = computed(() => {
+    const seen = new Set<string>();
+    return this.page.syncLog().filter((entry) => {
+      if (seen.has(entry.providerId)) return false;
+      seen.add(entry.providerId);
+      return entry.failedModelsCount > 0 || entry.deactivatedModelsCount > 0;
+    });
+  });
 
   protected isExpanded(id: string): boolean {
     return this.expandedIds().has(id);

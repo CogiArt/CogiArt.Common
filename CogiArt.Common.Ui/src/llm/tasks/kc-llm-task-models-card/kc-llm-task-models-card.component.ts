@@ -28,7 +28,7 @@ import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
-import { providerCanAnswer } from '../../shared/default-model-readiness.helper';
+import { usableTaskModels } from '../../shared/usable-task-models.helper';
 import { isSlowModel } from '../../shared/is-slow-model.helper';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
@@ -74,21 +74,13 @@ export class KcLlmTaskModelsCardComponent {
   );
 
   protected readonly options = computed<readonly TaskModelOption[]>(() => {
-    const usableProviders = new Map(
-      this.page
-        .providers()
-        .filter((provider) => providerCanAnswer(provider, this.page.allowKeyOverPlainHttp()))
-        .map((provider) => [provider.providerId, provider.providerName]),
-    );
-    return this.page
-      .models()
-      .filter((model) => model.isEnabled && usableProviders.has(model.providerId))
-      .map((model) => ({
-        modelId: model.modelId,
-        modelName: model.modelName,
-        providerName: usableProviders.get(model.providerId) ?? model.providerId,
-        slow: isSlowModel(model.apiModelId),
-      }));
+    const providerNames = new Map(this.page.providers().map((provider) => [provider.providerId, provider.providerName]));
+    return usableTaskModels(this.page.providers(), this.page.models(), this.page.allowKeyOverPlainHttp()).map((model) => ({
+      modelId: model.modelId,
+      modelName: model.modelName,
+      providerName: providerNames.get(model.providerId) ?? model.providerId,
+      slow: isSlowModel(model.apiModelId),
+    }));
   });
 
   protected noModelTexts(task: LlmTask): TaskNoModelTexts | null {

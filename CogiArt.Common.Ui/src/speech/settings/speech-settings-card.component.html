@@ -146,7 +146,7 @@
             [text]="'settings.speech.model-hint' | translate"
           />
           <div class="form-text" id="kc-speech-model-state" role="status" aria-live="polite">
-            @if (modelHintKey(); as key) {
+            @if (!toldAbove() && modelHintKey(); as key) {
               {{ key | translate }}
             }
           </div>
@@ -252,6 +252,9 @@
           @if (page.statusLoading()) {
             <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
             {{ 'common.loading' | translate }}
+          } @else if (toldAbove()) {
+            <fa-icon [icon]="icons.notReady" aria-hidden="true" />
+            {{ 'speech.outage.see-above' | translate }}
           } @else if (statusTextKey(); as key) {
             <fa-icon [icon]="statusReady() ? icons.ready : icons.notReady" aria-hidden="true" />
             {{ key | translate }}

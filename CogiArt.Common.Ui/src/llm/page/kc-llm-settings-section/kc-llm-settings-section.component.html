@@ -22,8 +22,12 @@
 
   @if (page.defaultModelWarning(); as problem) {
     <div class="alert alert-warning readiness-warning" role="alert">
-      {{ 'ai-settings.readiness.lead' | translate }}
-      {{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}
+      @if (unassigned().length > 0) {
+        <kc-llm-unassigned-tasks [tasks]="unassigned()" />
+      } @else {
+        {{ 'ai-settings.readiness.lead' | translate }}
+        {{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}
+      }
     </div>
   }
 

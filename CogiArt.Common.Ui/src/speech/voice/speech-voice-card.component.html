@@ -103,6 +103,9 @@
         @if (page.voiceLoading()) {
           <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
           {{ 'common.loading' | translate }}
+        } @else if (toldAbove()) {
+          <fa-icon [icon]="icons.notReady" aria-hidden="true" />
+          {{ 'speech.outage.see-above' | translate }}
         } @else {
           <fa-icon [icon]="voiceReady() ? icons.ready : icons.notReady" aria-hidden="true" />
           {{ statusTextKey() | translate }}

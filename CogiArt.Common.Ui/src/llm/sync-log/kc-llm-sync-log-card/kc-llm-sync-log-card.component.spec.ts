@@ -288,4 +288,31 @@ describe('KcLlmSyncLogCardComponent', () => {
       expect(results[1]).toMatch(/2\.5\s?sec$/);
     });
   });
+
+  describe('the details of the update', () => {
+    it('folds the rows away', async () => {
+      await open([entryOf()]);
+
+      const details = host.querySelector('details.sync-details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      expect(details.querySelectorAll('li.log-row').length).toBe(1);
+    });
+
+    it('keeps a failed or switched off model of the newest row of a provider visible', async () => {
+      await open([entryOf(), entryOf({ id: 'older', failedModelsCount: 7 })]);
+
+      const lines = Array.from(host.querySelectorAll('.latest-problem'));
+      expect(lines.length).toBe(1);
+      expect(lines[0].closest('details')).toBeNull();
+      expect(textOf(lines[0])).toContain('Groq');
+      expect(textOf(lines[0])).toContain('New but switched off (test failed): 1');
+      expect(textOf(lines[0])).toContain('Switched off: 3');
+    });
+
+    it('says nothing when the newest rows have no problem', async () => {
+      await open([entryOf({ failedModelsCount: 0, deactivatedModelsCount: 0 }), entryOf({ id: 'older' })]);
+
+      expect(host.querySelector('.latest-problem')).toBeNull();
+    });
+  });
 });

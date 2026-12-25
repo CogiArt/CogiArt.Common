@@ -63,6 +63,19 @@
   color: var(--colorInactive);
 }
 
+.location {
+  color: var(--colorInactive);
+}
+
+.provider-details {
+  font-size: var(--fontSizeLabel);
+
+  summary {
+    cursor: pointer;
+    color: var(--colorLabel);
+  }
+}
+
 .state-icon {
   @include page.settings-state-icon;
 }

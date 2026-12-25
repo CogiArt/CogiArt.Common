@@ -605,4 +605,35 @@ describe('KcMcpTokenCardComponent', () => {
       expect(unsaved()).toBe(false);
     });
   });
+
+  describe('what it tells the page that folds it', () => {
+    const lastAccess = async (tokens: readonly McpToken[], settings: McpSettings = CONFIRM_WRITE): Promise<unknown> => {
+      const told: unknown[] = [];
+      TestBed.configureTestingModule({
+        imports: [KcMcpTokenCardComponent],
+        providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig(), kcTestTranslation(), { provide: KC_MCP_PUBLIC_BASE_URL, useValue: BASE_URL }],
+      });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(KcMcpTokenCardComponent);
+      fixture.componentInstance.access.subscribe((value) => told.push(value));
+      await settle(fixture);
+      http.expectOne(SETTINGS_URL).flush(settings);
+      http.expectOne(TOKENS_URL).flush(tokens);
+      await settle(fixture);
+      return told.at(-1);
+    };
+
+    it('counts the active tokens and those of a scope that needs a confirmation', async () => {
+      expect(await lastAccess([ACTIVE, REVOKED, { ...ACTIVE, id: 'wide', scope: 'write' }])).toEqual({
+        activeTokens: 2,
+        wideTokens: 1,
+        failed: false,
+        insecureAddress: false,
+      });
+    });
+
+    it('says that there is none', async () => {
+      expect(await lastAccess([REVOKED])).toEqual({ activeTokens: 0, wideTokens: 0, failed: false, insecureAddress: false });
+    });
+  });
 });
