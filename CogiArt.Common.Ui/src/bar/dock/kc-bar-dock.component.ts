@@ -6,7 +6,9 @@
  * kcBarDockOverlay). A kc-bar anywhere inside the dock, also in the view of a composer of the app, connects itself: its grip moves the
  * dock (drag, arrow keys; Home and double click reset) and its fold command folds it, so the app wires nothing and only sets showGrip,
  * showFold and canFold on the bar. The row of that bar always stays inside the main content area (KC_FRAME_MAIN_ID; the window where
- * there is none) and is clamped again when the window changes.
+ * there is none) and is clamped again when the window changes and when the dock changes its size (a growing text): near the top it
+ * moves down as far as needed and returns to the chosen place when it shrinks again. The dock reports its height
+ * (KcBarDockSpaceService), so the app frame leaves as much room below the page content (barSpace).
  * Folded, the round button keeps to the bottom end of the main area (the chosen place is kept for the next unfolding). The content
  * stays alive and is only hidden, so a text in it is kept. Unfolding with the button puts the focus into the field of the bar; expand()
  * of the app does not move the focus.
@@ -29,6 +31,7 @@ import {
   Component,
   computed,
   contentChild,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -60,6 +63,7 @@ import { KcBarDockOverlayDirective } from './kc-bar-dock-overlay.directive';
 import { KC_BAR_DOCK_HOME, clampBarDockOffset, dockOverlayPlacementOf, isBarDockHome, isClientWindowPath, shiftBarDockRect } from './kc-bar-dock-position.helper';
 import { KcBarDockPositionService } from './kc-bar-dock-position.service';
 import { KcBarDockRect } from './kc-bar-dock-rect.interface';
+import { KcBarDockSpaceService } from './kc-bar-dock-space.service';
 import { KcBarDockRegistry } from './kc-bar-dock-registry.interface';
 import { KcBarDockSide } from './kc-bar-dock-side.type';
 import { KcBarDock } from './kc-bar-dock.constants';
@@ -89,6 +93,7 @@ export class KcBarDockComponent implements KcBarDockRegistry {
 
   private readonly position = inject(KcBarDockPositionService);
   private readonly collapseState = inject(KcBarDockCollapseService);
+  private readonly space = inject(KcBarDockSpaceService);
   private readonly shellHost = inject(KcShellHostService);
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
@@ -127,6 +132,7 @@ export class KcBarDockComponent implements KcBarDockRegistry {
       this.bar();
       untracked(() => afterNextRender(() => this.refit(), { injector: this.injector }));
     });
+    this.followSize();
   }
 
   attach(bar: KcBarComponent): () => void {
@@ -149,6 +155,7 @@ export class KcBarDockComponent implements KcBarDockRegistry {
 
   refit(): void {
     if (this.shown()) this.place(this.collapsed() ? KC_BAR_DOCK_HOME : this.position.offset());
+    this.reportSpace();
   }
 
   fold(): void {
@@ -215,6 +222,20 @@ export class KcBarDockComponent implements KcBarDockRegistry {
   private resetPosition(): void {
     this.position.reset();
     this.place(KC_BAR_DOCK_HOME);
+  }
+
+  private followSize(): void {
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.refit());
+    observer?.observe(this.hostElement);
+    inject(DestroyRef).onDestroy(() => {
+      observer?.disconnect();
+      this.space.report(null);
+    });
+  }
+
+  private reportSpace(): void {
+    const height = this.shown() ? Math.ceil(this.hostElement.getBoundingClientRect().height) : 0;
+    this.space.report(height > 0 ? height : null);
   }
 
   private bounds(): KcBarDockRect {

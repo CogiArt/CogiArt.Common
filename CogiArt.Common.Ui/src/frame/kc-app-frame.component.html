@@ -188,7 +188,7 @@
     </div>
   </nav>
 
-  <main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
+  <main #main class="kc-frame-main" [id]="mainId" [class.kc-frame-main-bar-space]="barSpace()">
     @if (restriction.restricted()) {
       <p class="kc-frame-restricted alert alert-warning" role="status">{{ restrictedKey() | translate }}</p>
     }

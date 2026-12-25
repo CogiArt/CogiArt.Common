@@ -87,7 +87,7 @@ describe('the app frame', () => {
 
   it('keeps the room below the main area high enough for the floating bar', () => {
     expect(stylesheet).toMatch(
-      /\.kc-frame-main-bar-space\s*\{\s*padding-bottom:\s*calc\(var\(--shellPaddingBlock\) \+ var\(--controlHeight\) \+ 4 \* var\(--spaceMd\)\);/,
+      /\.kc-frame-main-bar-space\s*\{\s*padding-bottom:\s*calc\(var\(--shellPaddingBlock\) \+ var\(--kcBarDockSpace, calc\(var\(--controlHeight\) \+ 4 \* var\(--spaceMd\)\)\)\);/,
     );
     expect(stylesheet).toMatch(/\.kc-frame-main\s*\{[^}]*position:\s*relative/);
   });

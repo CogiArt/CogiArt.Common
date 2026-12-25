@@ -10,6 +10,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   inside it connects itself. Nothing changes for an app that does not use it, except two new keys of the preference store,
   `assistant-bar-offset` and `assistant-bar-collapsed`. An app with its own guard over these keys must know that the library now
   owns them.
+- The dock follows its own size: a growing text never pushes the bar out of the main area, and with `[barSpace]="true"` the app frame
+  leaves as much room below the page content as the dock is high. Without a dock `barSpace` keeps the room for one line, as before.
 
 ## Unreleased (overview blocks)
 

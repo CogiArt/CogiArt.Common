@@ -14,6 +14,7 @@ import { KC_BAR_GRIP_STEP } from '../kc-bar.constants';
 import { KcBarDockAboveDirective } from './kc-bar-dock-above.directive';
 import { KcBarDockContentDirective } from './kc-bar-dock-content.directive';
 import { KcBarDockOverlayDirective } from './kc-bar-dock-overlay.directive';
+import { KcBarDockSpaceService } from './kc-bar-dock-space.service';
 import { KcBarDockComponent } from './kc-bar-dock.component';
 
 const OFFSET_KEY = 'app.assistant-bar-offset';
@@ -64,6 +65,8 @@ describe('KcBarDockComponent', () => {
   let main: HTMLElement;
   let area: Box;
   let row: Box;
+  let hostHeight: number;
+  let watched: { readonly callback: () => void; readonly targets: Set<Element> }[];
 
   const rect = (box: Box, dx = 0, dy = 0): DOMRect => new DOMRect(box.left + dx, box.top + dy, box.width, box.height);
   const dockElement = (): HTMLElement => host.querySelector('kc-bar-dock') as HTMLElement;
@@ -113,8 +116,33 @@ describe('KcBarDockComponent', () => {
     await settle();
   };
 
+  /** What the browser does after a size change: tells every observer that still watches something. */
+  const resized = async (): Promise<void> => {
+    for (const observer of watched) if (observer.targets.size > 0) observer.callback();
+    await settle();
+  };
+  const space = (): number | null => TestBed.inject(KcBarDockSpaceService).height();
+
   beforeEach(() => {
     created.count = 0;
+    hostHeight = 76;
+    watched = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly entry: { callback: () => void; targets: Set<Element> };
+        constructor(callback: () => void) {
+          this.entry = { callback, targets: new Set<Element>() };
+          watched.push(this.entry);
+        }
+        observe(target: Element): void {
+          this.entry.targets.add(target);
+        }
+        disconnect(): void {
+          this.entry.targets.clear();
+        }
+      },
+    );
     globalThis.localStorage.clear();
     area = { left: 100, top: 65, width: 1180, height: 711 };
     row = { left: 250, top: 700, width: 880, height: 60 };
@@ -123,6 +151,7 @@ describe('KcBarDockComponent', () => {
     document.body.appendChild(main);
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this === main) return rect(area);
+      if (this.tagName === 'KC-BAR-DOCK') return rect({ left: area.left, top: 0, width: area.width, height: this.children.length === 0 ? 0 : hostHeight });
       const [dx, dy] = fixture === undefined || host.querySelector('kc-bar-dock') === null ? [0, 0] : offsetOfDock();
       if (this.classList.contains('kc-bar-row')) return rect(row, dx, dy);
       if (this.classList.contains('kc-bar-dock-bubble')) return rect({ left: area.left + area.width - 76, top: row.top, width: 44, height: 44 }, dx, dy);
@@ -132,6 +161,7 @@ describe('KcBarDockComponent', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     host.remove();
     main.remove();
     globalThis.localStorage.clear();
@@ -307,6 +337,60 @@ describe('KcBarDockComponent', () => {
     await settle();
 
     expect(dockElement().classList.contains('kc-bar-dock-over-dialog')).toBe(true);
+  });
+
+  it('stays inside the main area while the text makes the bar grow near the top, and returns when it shrinks', async () => {
+    await create();
+    await drag(0, -620);
+    expect(offsetOfDock()).toEqual([0, -620]);
+
+    row = { left: 250, top: 580, width: 880, height: 180 };
+    await resized();
+
+    expect(row.top + offsetOfDock()[1]).toBe(area.top);
+    expect(globalThis.localStorage.getItem(OFFSET_KEY)).toBe('0,-620');
+
+    row = { left: 250, top: 700, width: 880, height: 60 };
+    await resized();
+
+    expect(offsetOfDock()).toEqual([0, -620]);
+  });
+
+  it('says how much room the bar takes at the end of the page, and follows its height', async () => {
+    await create();
+    expect(space()).toBe(76);
+
+    hostHeight = 196;
+    await resized();
+    expect(space()).toBe(196);
+
+    hostHeight = 67.2;
+    await resized();
+    expect(space()).toBe(68);
+  });
+
+  it('takes no room where it is not shown', async () => {
+    await create({ url: '/panel' });
+    await resized();
+
+    expect(space()).toBeNull();
+  });
+
+  it('gives the room back and stops watching when it goes away', async () => {
+    await create();
+    const service = TestBed.inject(KcBarDockSpaceService);
+
+    fixture.destroy();
+
+    expect(service.height()).toBeNull();
+    expect(watched.every((observer) => observer.targets.size === 0)).toBe(true);
+  });
+
+  it('works in a browser without ResizeObserver', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    await create();
+
+    expect(space()).toBe(76);
   });
 
   it('uses the shared role constant for the role input', () => {

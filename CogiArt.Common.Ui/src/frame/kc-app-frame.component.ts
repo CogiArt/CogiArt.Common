@@ -43,7 +43,7 @@
  * only reports the click
  * @param notificationsOpen - Whether the panel is open; two-way. Escape and a click outside close it
  * @param headerSlot - Own control of the shown page in the header, for example a filter menu; null shows none
- * @param barSpace - True leaves room below the content, so a floating bar covers no page end
+ * @param barSpace - True leaves room below the content, so a floating bar covers no page end; with a kc-bar-dock it is as high as the dock
  * @param profilePicture - Address of the profile picture, shown in the rail instead of the user icon; empty, or a picture that
  * cannot be loaded, shows the icon
  * @param searchMaxLength - Longest text of the search field; null does not limit it
@@ -92,6 +92,7 @@ import { KC_APP_NAME, KC_NOTIFIER } from '../core/kc-tokens';
 import { KcShellNavItem } from '../core/shell/kc-shell-nav-item.interface';
 import { KcUnsavedInputService } from '../core/unsaved-input/kc-unsaved-input.service';
 import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
+import { KcBarDockSpaceService } from '../bar/dock/kc-bar-dock-space.service';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
 import { KcBarRoleName } from '../bar/kc-bar-role.type';
 import { KcAppSwitcherComponent } from './app-switcher/kc-app-switcher.component';
@@ -191,6 +192,8 @@ export class KcAppFrameComponent {
   protected readonly restriction = inject(KcSessionRestrictionService);
   protected readonly restrictedKey = restrictedBannerKey;
   private readonly bridge = inject(KcShellBridgeService);
+  private readonly barDockSpace = inject(KcBarDockSpaceService).height;
+  private readonly main = viewChild<ElementRef<HTMLElement>>('main');
   private readonly houseNav = inject(KcHouseNavService);
   private readonly router = inject(Router);
   private readonly house = this.bridge.hasHouse();
@@ -234,6 +237,7 @@ export class KcAppFrameComponent {
   });
 
   constructor() {
+    this.followBarDock();
     this.joinHouse();
     const config = this.sections;
     if (config.hasUnsavedInput === undefined) return;
@@ -263,6 +267,16 @@ export class KcAppFrameComponent {
 
   protected openHouse(page: 'settings' | 'profile'): void {
     this.houseNav.openHouse(page);
+  }
+
+  /** The room the bar dock takes, as a custom property on the main area; the stylesheet uses it while barSpace is set. */
+  private followBarDock(): void {
+    effect(() => {
+      const style = this.main()?.nativeElement.style;
+      const height = this.barDockSpace();
+      if (height === null) style?.removeProperty('--kcBarDockSpace');
+      else style?.setProperty('--kcBarDockSpace', `${height}px`);
+    });
   }
 
   private joinHouse(): void {

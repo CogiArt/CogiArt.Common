@@ -9,6 +9,7 @@ import { provideRouter, Router } from '@angular/router';
 import { NgbConfig } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
 import { KcSessionRestrictionService } from '../core/session/kc-session-restriction.service';
+import { KcBarDockSpaceService } from '../bar/dock/kc-bar-dock-space.service';
 import { KcBarRole, KcBarRoleName } from '../bar';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
@@ -487,6 +488,21 @@ describe('KcAppFrameComponent', () => {
     expect(one('main').classList).not.toContain('kc-frame-main-bar-space');
     set('barSpace', true);
     expect(one('main').classList).toContain('kc-frame-main-bar-space');
+  });
+
+  it('leaves as much room below as the bar dock says it takes', () => {
+    create();
+    set('barSpace', true);
+    const room = (): string => one('main').style.getPropertyValue('--kcBarDockSpace');
+    expect(room()).toBe('');
+
+    TestBed.inject(KcBarDockSpaceService).report(196);
+    fixture.detectChanges();
+    expect(room()).toBe('196px');
+
+    TestBed.inject(KcBarDockSpaceService).report(null);
+    fixture.detectChanges();
+    expect(room()).toBe('');
   });
 
   it('passes "selected" to the icons that take it, following the open page', async () => {

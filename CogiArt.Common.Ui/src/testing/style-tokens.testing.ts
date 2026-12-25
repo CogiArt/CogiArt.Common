@@ -42,7 +42,9 @@ export const GLOBAL_CUSTOM_PROPERTY_FILES: readonly string[] = [
 // Third-party rules copied unchanged; the icon rules are checked against the installed package instead.
 export const COPIED_STYLE_FILES: readonly string[] = ['src/core/styles/standard-styles/kc-icons.scss'];
 
-export const FOREIGN_CUSTOM_PROPERTIES: readonly ForeignCustomProperty[] = [];
+export const FOREIGN_CUSTOM_PROPERTIES: readonly ForeignCustomProperty[] = [
+  { name: '--kcBarDockSpace', definedIn: 'src/frame/kc-app-frame.component.ts', reason: 'the measured height of the bar dock, set by the app frame' },
+];
 
 export interface NamedStyleException {
   readonly file: string;

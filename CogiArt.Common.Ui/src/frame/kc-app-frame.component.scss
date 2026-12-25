@@ -318,7 +318,7 @@ a.kc-frame-logo {
 }
 
 .kc-frame-main-bar-space {
-  padding-bottom: calc(var(--shellPaddingBlock) + var(--controlHeight) + 4 * var(--spaceMd));
+  padding-bottom: calc(var(--shellPaddingBlock) + var(--kcBarDockSpace, calc(var(--controlHeight) + 4 * var(--spaceMd))));
 }
 
 .kc-frame-footer {
