@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (bar dock)
+
+- **New in `@cogiart/common/bar`: `kc-bar-dock`, the floating frame for an app's input bar** (place, dragging, arrow keys and reset,
+  folding to a round button, remembered per app on this device). Content comes in as templates (`*kcBarDockContent`,
+  `*kcBarDockAbove`, `*kcBarDockOverlay`); it is never shown in a window of the desktop client, nor on `/bar` and `/panel`. A `kc-bar`
+  inside it connects itself. Nothing changes for an app that does not use it, except two new keys of the preference store,
+  `assistant-bar-offset` and `assistant-bar-collapsed`. An app with its own guard over these keys must know that the library now
+  owns them.
+
 ## Unreleased (overview blocks)
 
 - **New entry `@cogiart/common/overview`: the building blocks of an app's overview page**, so every app's start page looks the same:

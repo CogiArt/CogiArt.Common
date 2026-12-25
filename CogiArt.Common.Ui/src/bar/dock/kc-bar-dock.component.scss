@@ -1,0 +1,105 @@
+@use "../../core/styles/layout";
+
+:host {
+  --kcBarDockOverlayGap: var(--spaceMd);
+  position: fixed;
+  inset-inline: layout.$rail-width 0;
+  bottom: layout.$footer-height;
+  z-index: layout.$bar-dock-z-index;
+  display: block;
+  padding: var(--spaceMd) var(--space3xl);
+  pointer-events: none;
+}
+
+:host(.kc-bar-dock-over-dialog) {
+  z-index: layout.$assistant-bar-over-dialog-z-index;
+}
+
+:host(.kc-bar-dock-off) {
+  display: none;
+}
+
+.kc-bar-dock {
+  position: relative;
+  max-width: layout.$assistant-bar-max-width;
+  margin-inline: auto;
+}
+
+.kc-bar-dock-collapsed {
+  display: flex;
+  justify-content: flex-end;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.kc-bar-dock-expanded[hidden] {
+  display: none;
+}
+
+.kc-bar-dock-content {
+  pointer-events: auto;
+}
+
+.kc-bar-dock-above {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--spaceXs);
+  margin-block-end: var(--spaceXs);
+}
+
+.kc-bar-dock-above:empty {
+  display: none;
+}
+
+.kc-bar-dock-overlay {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + var(--kcBarDockOverlayGap));
+  display: flex;
+  flex-direction: column;
+  gap: var(--kcBarDockOverlayGap);
+}
+
+.kc-bar-dock-overlay-below {
+  bottom: auto;
+  top: calc(100% + var(--kcBarDockOverlayGap));
+}
+
+:host ::ng-deep .kc-bar-dock-above > *,
+:host ::ng-deep .kc-bar-dock-overlay > * {
+  pointer-events: auto;
+}
+
+.kc-bar-dock-bubble {
+  pointer-events: auto;
+  width: layout.$assistant-bubble-size;
+  height: layout.$assistant-bubble-size;
+  border: var(--borderWidthHeavy) solid var(--cardBorderColor);
+  border-radius: 50%;
+  background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowRaised);
+}
+
+.kc-bar-role-listen {
+  border-color: var(--kcRoleStripeListen);
+}
+
+.kc-bar-role-write {
+  border-color: var(--kcRoleStripeWrite);
+}
+
+.kc-bar-role-conduct {
+  border-color: var(--kcRoleStripeConduct);
+}
+
+.kc-bar-role-research {
+  border-color: var(--kcRoleStripeResearch);
+}
+
+@media (max-width: layout.$narrow-breakpoint) {
+  :host {
+    inset-inline-start: 0;
+    padding-inline: var(--spaceSm);
+  }
+}

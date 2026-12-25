@@ -44,6 +44,7 @@
  * @param microphonePressed - The microphone button was used (click, Enter or Space), emitted after the speech controller was pressed and never while microphoneLocked; the app can react, for example by focusing its field (the class kc-bar-microphone stays, but the app needs no DOM lookup any more)
  * @param escaped - Escape was pressed within the escape scope while no recording ran and no input-method composition was active; Escape during a recording only cancels it
  * The speech message and the unreachable hint are drawn by the frame itself while ownSpeechMessage is true, next to whatever the app projects into the kcBarStatus slot; outside the client shell the speech message stands below the row, so the field keeps its width.
+ * Inside a kc-bar-dock the bar connects its grip and fold command to the dock by itself; focusField puts the focus into its field.
  * handOut, takeOver and release pass text with its origins between this bar and another one (see KcHandOverService): handOut gives the
  * runs of the field, awaitEnterRelease makes the next Enter send on its release (for an app that shows the bar while Enter may still be held), takeOver appends runs to it and release removes what was handed over.
  * In the bar window of a client shell that announces followsMicrophone the frame reports whether the talk mode is on or off, and on
@@ -66,6 +67,7 @@ import { kcSwitchCommandTarget } from './handover/kc-switch-command.helper';
 import { KcHandOverService } from './handover/kc-hand-over.service';
 import { isCompositionKey } from './kc-bar-composition-key.helper';
 import { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
+import { KC_BAR_DOCK } from './dock/kc-bar-dock.token';
 import { KcBarSubmission } from './kc-bar-submission.interface';
 import { KcBarDictation } from './kc-bar-dictation.interface';
 import { KcBarOrigin } from './provenance/kc-bar-origin.constants';
@@ -218,6 +220,8 @@ export class KcBarComponent {
 
   constructor() {
     inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.busy() || this.awaitingAnswer() || this.handOver.pending()));
+    const dock = inject(KC_BAR_DOCK, { optional: true });
+    if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
     effect(() => {
       if (!this.showGrip()) {
         this.activePointerId = null;
@@ -282,6 +286,10 @@ export class KcBarComponent {
 
   handOut(): readonly KcBarRun[] {
     return this.fieldDirective()?.takeSubmission() ?? [];
+  }
+
+  focusField(): void {
+    this.fieldDirective()?.focus();
   }
 
   awaitEnterRelease(): void {

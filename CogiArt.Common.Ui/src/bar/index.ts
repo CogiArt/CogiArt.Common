@@ -44,6 +44,12 @@ export { KcBarStatusDirective } from './kc-bar-status.directive';
 export { KcBarTrailingDirective } from './kc-bar-trailing.directive';
 export { KcBarTranscriptDirective } from './kc-bar-transcript.directive';
 
+export { KcBarDockComponent } from './dock/kc-bar-dock.component';
+export { KcBarDockContentDirective } from './dock/kc-bar-dock-content.directive';
+export { KcBarDockAboveDirective } from './dock/kc-bar-dock-above.directive';
+export { KcBarDockOverlayDirective } from './dock/kc-bar-dock-overlay.directive';
+export type { KcBarDockSide } from './dock/kc-bar-dock-side.type';
+
 export { KcPanelFrameComponent } from './panel/kc-panel-frame.component';
 export { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './panel/kc-panel-frame.constants';
 

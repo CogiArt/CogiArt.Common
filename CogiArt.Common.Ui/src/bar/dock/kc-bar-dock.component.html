@@ -1,0 +1,33 @@
+@if (shown()) {
+  <div class="kc-bar-dock" [class.kc-bar-dock-collapsed]="collapsed()">
+    @if (collapsed()) {
+      <button
+        #bubble
+        type="button"
+        kcIconCommand
+        class="kc-bar-dock-bubble"
+        [class]="roleStyle().stripeClass"
+        [label]="'bar.circle-open' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
+        aria-expanded="false"
+        (click)="open()"
+      >
+        <ng-container *ngComponentOutlet="roleStyle().icon" />
+      </button>
+    }
+    <div class="kc-bar-dock-expanded" [hidden]="collapsed()">
+      @if (above(); as above) {
+        <div class="kc-bar-dock-above"><ng-container *ngTemplateOutlet="above.template" /></div>
+      }
+      @if (overlay(); as overlay) {
+        <div class="kc-bar-dock-overlay" [class.kc-bar-dock-overlay-below]="overlaySide() === 'below'">
+          <ng-container *ngTemplateOutlet="overlay.template" />
+        </div>
+      }
+      <div #contentBox class="kc-bar-dock-content">
+        @if (content(); as content) {
+          <ng-container *ngTemplateOutlet="content.template" />
+        }
+      </div>
+    </div>
+  </div>
+}
