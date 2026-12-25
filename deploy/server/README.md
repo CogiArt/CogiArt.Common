@@ -235,10 +235,14 @@ The house must have an account already (`owner=own` in the answer of `<house>-ow
 `--confirm`). Without one the command refuses with exit code 3: the app that was set up first sets the password for all, so the one of
 `notes` must not go. From the pairing on only the house signs in; the password, authenticator and recovery codes of `notes` go with the
 first unrestricted sign-in from the house. The AI access (tokens), paired devices and connected apps of `notes` stay; check them in its
-settings. When the run fails or is interrupted before the app says that its owner comes from the house, it turns the setting off again
-and the password holds as before; sessions may have ended. A run that was killed cannot do that, so `/etc/notes/own-door-closed` lies there
-from the stop of the service until the join is done: run the command again, it joins the app or opens its door. An app that was already
-closed by the setting before the first run (a backup from before the house) stays closed when a run fails.
+settings.
+
+When the run fails or is interrupted before the app says that its owner comes from the house, the link it made no longer signs in
+(`--forget-same-server`; settings taken over from the house stay), the setting is turned off again and the password holds as before;
+sessions may have ended. When the link cannot be taken back, or root had linked `notes` before and the pairing had begun, `notes` stays
+closed and the command says how to go on. A run that was killed cannot do that, so `/etc/notes/own-door-closed` lies there from the stop
+of the service until the join is done: run the command again, it joins the app or opens its door. An app that was already closed by the
+setting before the first run (a backup from before the house) stays closed when a run fails.
 
 While the setting is on, `<app>-install-release` installs and rolls back only to releases that list `way-back`: another one would not know
 the setting and would open the app's own door.

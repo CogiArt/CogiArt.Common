@@ -644,8 +644,9 @@ own_door() { # <when>
   grep -q 'signs in with its own password as before' "$out/join.log" || fail "root is not told that the password holds $1"
   ! grep -q 'takes no sign-in' "$out/join.log" || fail "root is told that the app is closed $1"
   [[ ! -e /etc/kcbeta/own-door-closed ]] || fail "the mark of a running join stayed $1"
+  expect "$(sql kcbeta "SELECT count(*) FROM house_link WHERE attested")" "${2:-0}" "links at the app $1"
 }
-for verb in link-to-house link-to-house-late; do
+for verb in link-to-house link-to-house-late link-to-house-unfinished link-to-house-unmarked; do
   env_line kcbeta "Test__Fail=$verb"
   ! join --replace-own-sign-in || fail "a pairing that failed was reported as done ($verb)"
   own_door "after $verb"
@@ -654,7 +655,84 @@ done
 status=0; join || status=$?
 expect "$status" 3 "a run without the word after a failed one"
 # A run that was killed: the next one opens the door again when it cannot join, with the word or without it, also without the house.
-killed_run() { env_drop kcbeta House__SignIn; env_line kcbeta House__SignIn=true; echo own > /etc/kcbeta/own-door-closed; }
+killed_run() { env_drop kcbeta House__SignIn; env_line kcbeta House__SignIn=true; echo "${1:-own}" > /etc/kcbeta/own-door-closed; }
+# held_link <unfinished>: a link at the app as a pairing leaves it.
+held_link() { sql kcbeta "DELETE FROM house_link; INSERT INTO house_link VALUES ('kcsecret-held', 'https://kcalpha.local/connect', true, $1)"; }
+stays_shut() { # <when>
+  at_house || fail "the own door was opened $1"
+  expect "$(beta_owner)" own "the owner $1"
+  expect "$(sql kcbeta "SELECT count(*) FROM house_link WHERE attested")" 1 "links at the app $1"
+  [[ -e /etc/kcbeta/own-door-closed ]] || fail "the mark is gone $1"
+  grep -q 'takes no sign-in' "$out/join.log" || fail "root is not told that the app is closed $1"
+}
+for unfinished in true false; do
+  killed_run "own link-none"
+  held_link "$unfinished"
+  status=0; join || status=$?
+  expect "$status" 3 "the run after one killed while pairing"
+  own_door "after a run killed while pairing (unfinished: $unfinished)"
+  # The command that takes the link back says it did and did not.
+  killed_run "own link-none"
+  held_link "$unfinished"
+  env_line kcbeta Test__Silent=forget-same-server
+  ! join || fail "a link that stayed was reported as done"
+  stays_shut "with a link that could not be taken back (unfinished: $unfinished)"
+  env_drop kcbeta Test__Silent
+  # A link from before the pairing is root's to remove.
+  killed_run "own link-before"
+  held_link "$unfinished"
+  ! join || fail "a run with a link from before was reported as done"
+  stays_shut "with a link from before (unfinished: $unfinished)"
+  grep -q 'kcbeta-owner --forget-same-server' "$out/join.log" || fail "root is not told how to keep the password"
+  kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link from before could not be removed"
+  ! join || fail "a run without the word joined"
+  own_door "after root removed the link from before (unfinished: $unfinished)"
+done
+# A link from before stays while no pairing began, and also when the house offers none; it closes the app once the pairing began.
+env_drop kcbeta House__SignIn
+held_link false
+env_line kcalpha Test__Fail=pair-offer
+! join --replace-own-sign-in || fail "joined without an offer"
+own_door "after a house that offers nothing" 1
+env_drop kcalpha Test__Fail
+env_drop kcbeta House__SignIn
+env_line kcbeta Test__Fail=link-to-house-unfinished
+! join --replace-own-sign-in || fail "a pairing that ended early was reported as done"
+stays_shut "after a pairing in the place of an earlier link"
+env_drop kcbeta Test__Fail
+kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link could not be removed"
+! join || fail "a run without the word joined"
+own_door "after root removed the link"
+# With the setting off no pairing was under way, whatever the mark says: a link stays as it is.
+for begun in link-none link-before; do
+  held_link false
+  echo "own $begun" > /etc/kcbeta/own-door-closed
+  ! join || fail "a run without the word joined"
+  own_door "with the mark $begun and the setting off" 1
+done
+# A release that does not say whether it holds a link: the link of the run goes, one from before keeps the app closed.
+env_line kcbeta Test__Old=house-link-held
+killed_run "own link-none"
+held_link true
+! join || fail "a run without the word joined"
+own_door "after a run killed while pairing, an older release"
+killed_run "own link-before"
+held_link true
+! join || fail "a run without the word joined"
+stays_shut "with a link from before, an older release"
+grep -q 'install a newer release of kcbeta' "$out/join.log" || fail "root is not told that a newer release helps"
+env_drop kcbeta Test__Old
+kcbeta-owner --forget-same-server > /dev/null 2>&1 || fail "the link could not be removed"
+! join || fail "a run without the word joined"
+own_door "with a newer release"
+sql kcbeta "DELETE FROM house_link"
+# An app that cannot tell its state: root hears that it is still closed.
+killed_run
+env_line kcbeta Test__Old=way-back
+! join || fail "went on without the state"
+grep -q 'this run changed nothing' "$out/join.log" || fail "root is not told that this run changed nothing"
+grep -q 'stays closed' "$out/join.log" || fail "root is not told that the app is still closed"
+env_drop kcbeta Test__Old
 killed_run
 status=0; join || status=$?
 expect "$status" 3 "the run without the word after a killed one"

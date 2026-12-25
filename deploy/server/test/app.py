@@ -68,6 +68,7 @@ TABLES = (
     "CREATE TABLE IF NOT EXISTS app_connection(app text PRIMARY KEY, secret text, address text, expires timestamptz);"
     "CREATE TABLE IF NOT EXISTS app_link(app text PRIMARY KEY, revoked boolean, origin text, waiting text, hash text);"
     "CREATE TABLE IF NOT EXISTS house_link(secret text, address text, attested boolean);"
+    "ALTER TABLE house_link ADD COLUMN IF NOT EXISTS unfinished boolean NOT NULL DEFAULT false;"
     "CREATE TABLE IF NOT EXISTS app_owner(origin text);"
     "CREATE TABLE IF NOT EXISTS app_move(number text, done boolean);"
     "CREATE TABLE IF NOT EXISTS house_account(number text, material text);"
@@ -166,7 +167,12 @@ def pairing_command(arguments):
         # The house has stored the link, this app has not.
         if os.environ.get("Test__Fail") == "link-to-house-late":
             sys.exit(1)
-        query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{secret}', '{address}', true);")
+        # Ends with the link stored: before it was taken over, or before the owner was marked.
+        ends = os.environ.get("Test__Fail", "")
+        unfinished = "true" if ends == "link-to-house-unfinished" else "false"
+        query(f"DELETE FROM house_link; INSERT INTO house_link VALUES ('{secret}', '{address}', true, {unfinished});")
+        if ends in ("link-to-house-unfinished", "link-to-house-unmarked"):
+            sys.exit(1)
         if signs_in_at_house():
             query("DELETE FROM app_owner; INSERT INTO app_owner VALUES ('house');")
         say(0, "Paired with the house.")
@@ -196,11 +202,13 @@ def way_back_command(arguments):
             sys.exit(1)
     elif os.environ.get("Test__Old") != "way-back":
         print("owner=" + (query("SELECT origin FROM app_owner;") or "none"))
-        row = query("SELECT secret, address, attested FROM house_link;")
-        secret, address, attested = row.split("|") if row else ("", "", "f")
-        print("house-link=" + ("paired" if attested == "t" else "none"))
+        row = query("SELECT secret, address, attested, unfinished FROM house_link;")
+        secret, address, attested, unfinished = row.split("|") if row else ("", "", "f", "f")
+        print("house-link=" + ("paired" if attested == "t" and unfinished == "f" else "none"))
         print("app-name=" + NAME)
         if arguments == ["--ask-house"]:
+            if os.environ.get("Test__Old") != "house-link-held":
+                print("house-link-held=" + ("yes" if attested == "t" else "no"))
             answer = accepted(address + "/link", secret) if row else "none"
             print("house-answer=" + {True: "holds", False: "ended", None: "unreachable"}.get(answer, "none"))
     sys.exit(0)

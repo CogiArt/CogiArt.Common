@@ -732,7 +732,57 @@ public sealed class SignInLinkedTests
 
         (await StateAsync(_linked, ask: true)).ShouldBe(
             [KcOwnerCommandLine.HouseSettingOn, KcOwnerCommandLine.OwnerNone, KcOwnerCommandLine.HouseLinkNone, AppNameLine,
-                KcOwnerCommandLine.HouseAnswerNone]);
+                KcOwnerCommandLine.HouseLinkNotHeld, KcOwnerCommandLine.HouseAnswerNone]);
+    }
+
+    [TestCase(AppLinkLinkState.Preview, KcOwnerCommandLine.HouseLinkNone)]
+    [TestCase(AppLinkLinkState.Active, KcOwnerCommandLine.HouseLinkPaired)]
+    public async Task A_join_that_ends_early_leaves_no_link_behind(AppLinkLinkState state, string told)
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        await WithLinkedAsync(context => context.Set<AppLinkSource>().ExecuteUpdateAsync(
+            set => set.SetProperty(row => row.State, state).SetProperty(row => row.SameServerLinkId, row => row.LinkId)));
+        var before = await StateAsync(_linked, ask: true);
+        before.ShouldContain(told);
+        before.ShouldContain(KcOwnerCommandLine.HouseLinkHeld);
+        await StartAsync();
+
+        await WithLinkedAsync(async (_, services) =>
+            (await KcPairingCommandLine.RunAsync(
+                services, [KcPairingCommandLine.ForgetSameServerSwitch], TextReader.Null, TextWriter.Null, TextWriter.Null,
+                inputIsRedirected: false, outputIsPipe: false)).ShouldBe(KcPairingCommandLine.SucceededExitCode));
+
+        var after = await StateAsync(_linked, ask: true);
+        after.ShouldContain(KcOwnerCommandLine.HouseLinkNone);
+        after.ShouldContain(KcOwnerCommandLine.HouseLinkNotHeld);
+        (await RefusalAsync()).ShouldBe(SignInStartReasons.NotLinked);
+    }
+
+    [Test]
+    public async Task Marking_the_owner_and_ending_the_sessions_is_one_step()
+    {
+        await _linked.DisposeAsync();
+        _linked = await StartLinkedAsync(atHouseOnServer: true);
+        var code = await OfferedCodeAsync("https://app.example.test");
+        await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE owner_session ADD CONSTRAINT no_end_for_this_test CHECK (revoked_utc IS NULL) NOT VALID"));
+        try
+        {
+            await WithLinkedAsync(async (_, services) =>
+                await Should.ThrowAsync<Exception>(() => services.GetRequiredService<AppLinkPairingService>().PairAsync(code, CancellationToken.None)));
+        }
+        finally
+        {
+            await WithLinkedAsync(context => context.Database.ExecuteSqlRawAsync("ALTER TABLE owner_session DROP CONSTRAINT no_end_for_this_test"));
+        }
+
+        (await OwnerAsync()).SignInAtHouse.ShouldNotBe(true);
+        await WithLinkedAsync(async context =>
+            (await context.Set<OwnerSession>().AsNoTracking().CountAsync(session => session.RevokedUtc == null)).ShouldBe(1));
+
+        await PairShouldEndAsync(await OfferedCodeAsync("https://app.example.test"), AppLinkPairingOutcome.Paired);
+        (await OwnerAsync()).SignInAtHouse.ShouldBe(true);
     }
 
     [Test]

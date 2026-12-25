@@ -8,8 +8,9 @@
 #
 # An app whose owner has a password of its own is refused and nothing changes, unless --replace-own-sign-in says that the house is to
 # take its place. Then the house must have an account already: the app that was set up first sets the password, so without one there the
-# app keeps its own. When such a run fails or is interrupted before the app belongs to the house, it opens the app's own door again;
-# after a run that was killed (JOIN_MARK in lib.sh) the next one does.
+# app keeps its own. When such a run fails or is interrupted before the app belongs to the house, it takes back the link it made and
+# opens the app's own door again; after a run that was killed (JOIN_MARK in lib.sh) the next one does. An app root had linked before
+# stays closed once the pairing has begun, because that link is not this command's to remove.
 #
 # Usage (as root): join-house.sh <app.conf> [--replace-own-sign-in]
 
@@ -50,12 +51,13 @@ stop_commands "$APP" || die "A command of $APP could not be stopped; nothing was
 value_of() { tr -d '\r' <<< "$1" | sed -n "s/^$2=//p" | tail -1; }
 
 # What the app says about itself, and with it the house about the link. A release that does not say all of it is refused.
-setting="" owner="" link="" name="" holds=""
+# held: also a link whose pairing did not end; a release from before that word leaves it empty.
+setting="" owner="" link="" name="" holds="" held=""
 read_state() {
   local answer
   answer="$(owner_of "$APP" --way-back --ask-house)" || return 1
   setting="$(value_of "$answer" house-setting)" owner="$(value_of "$answer" owner)" link="$(value_of "$answer" house-link)"
-  name="$(value_of "$answer" app-name)" holds="$(value_of "$answer" house-answer)"
+  name="$(value_of "$answer" app-name)" holds="$(value_of "$answer" house-answer)" held="$(value_of "$answer" house-link-held)"
   [[ "$setting" =~ ^(on|off)$ && "$owner" =~ ^(none|own|house)$ && "$link" =~ ^(none|paired)$ && -n "$name" && "$name" != -* \
     && "$holds" =~ ^(none|holds|ended|unreachable)$ ]] \
     || { say "The installed release of $APP does not tell all of its state (setting, owner, link, name, answer of the house); a newer one does."; return 1; }
@@ -85,6 +87,27 @@ refuse_without_account() {
 }
 # Set while a run may have closed the own door of an app that had one: see open_again.
 gives_back=0
+# What JOIN_MARK says: "own" until the pairing begins, then whether the app held a link before it.
+readonly UNPAIRED="own" LINK_IS_NEW="own link-none" LINK_WAS_THERE="own link-before"
+begun="$UNPAIRED"
+# Whether no link of an unfinished pairing is left, so that the own door may open. A link from before is never taken away here.
+no_link_left() {
+  case "$begun" in
+    "$UNPAIRED") return 0 ;;
+    "$LINK_IS_NEW")
+      owner_of "$APP" --forget-same-server && read_state && [[ "$owner" == own && "$link" == none && "$held" != yes ]] && return 0
+      say "The connection this run made with $HOUSE_APP could not be taken back, so the own door of $APP was not opened again."
+      ;;
+    *)
+      # Only the plain word: a release without it counts as unknown.
+      [[ "$link" == none && "$held" == no ]] && return 0
+      say "$APP had a connection with $HOUSE_APP before the pairing, so it was not removed and the own door of $APP was not opened again."
+      if [[ -z "$held" ]]; then say "To keep the password of $APP instead: install a newer release of $APP, one that says house-link-held, and run $APP-join-house again."
+      else say "To keep the password of $APP instead: $APP-owner --forget-same-server, then $APP-join-house without a switch opens its own door again."; fi
+      ;;
+  esac
+  return 1
+}
 closed() {
   say "error: $1"
   ((gives_back)) || say_closed
@@ -117,12 +140,15 @@ open_again() {
     rm -f -- "$JOIN_MARK"
     if [[ "$setting" == on && "$link" == paired && "$holds" == holds ]]; then say "$APP is joined to $HOUSE_APP; the run ended before it could say so."
     else say_closed; fi
+  elif ! no_link_left; then
+    say_closed
   elif own_door_shut && ! env_set "$ENV_FILE" "$HOUSE_SIGN_IN_SETTING" false; then
     say "$ENV_FILE could not be written: run $APP-join-house again, or set $HOUSE_SIGN_IN_SETTING=false there and restart $UNIT; then the password of $APP holds as before."
   else
     rm -f -- "$JOIN_MARK"
     say "$APP was not joined and signs in with its own password as before. When the cause is solved, run $APP-join-house --replace-own-sign-in again."
-    [[ "$link" != paired ]] || say "$APP holds a connection with $HOUSE_APP all the same (answer of the house: $holds); the next run replaces it."
+    [[ "$link" != paired && "$held" != yes ]] || say "$APP keeps the connection with $HOUSE_APP it had before."
+    [[ "$begun" != "$LINK_IS_NEW" ]] || say "$HOUSE_APP may still list $APP until the next run, or until you disconnect it there."
   fi
   systemctl reset-failed "$UNIT" 2>/dev/null
   { systemctl start "$UNIT" && healthy; } || say "$UNIT does not get healthy; see journalctl -u $UNIT."
@@ -139,10 +165,16 @@ say_ready() {
     || echo "$HOUSE_APP has no owner yet. Set it up or take it over, then run $APP-join-house once more: a house may end every link when it gets its owner, and $APP is then paired anew."
 }
 
-read_state || die "$APP cannot tell its state; nothing was changed. A database older than the release: start $APP once, then run this again."
+as_it_is() {
+  [[ ! -e "$JOIN_MARK" ]] || echo -n " An earlier run of this command did not join it, so $UNIT may stand still."
+  ! own_door_shut || echo -n " $APP is closed by $HOUSE_SIGN_IN_SETTING in $ENV_FILE and stays closed."
+}
+read_state || die "$APP cannot tell its state; this run changed nothing.$(as_it_is) A database older than the release: start $APP once, then run this again."
 # A run that was killed stopped an app with a password of its own or closed its door: this one joins the app or opens that door again.
 if [[ -e "$JOIN_MARK" ]]; then
   if [[ "$owner" == own ]]; then
+    # A pairing begins only with the setting on; without it the mark says no more about a link than that a run was cut off.
+    [[ "$setting" != on ]] || begun="$(cat "$JOIN_MARK")"
     gives_back=1
     trap open_again EXIT
   else
@@ -174,7 +206,7 @@ had_password=0
 if [[ "$setting" != on ]]; then
   if ((had_password)); then
     # Written before the service stops, so that also after a power failure it is known whose door this is.
-    mark "$JOIN_MARK" "own" || die "$JOIN_MARK could not be written; $APP was not joined."
+    mark "$JOIN_MARK" "$begun" || die "$JOIN_MARK could not be written; $APP was not joined."
     gives_back=1
     trap open_again EXIT
   fi
@@ -202,10 +234,23 @@ fi
 # The code is in no argument, variable, file or log. The house replaces an earlier link of this app, also one the app never stored, and
 # refuses when another app uses the address.
 change "pair $APP with $HOUSE_APP"
+before_pairing="$begun"
+if ((gives_back)) && [[ "$begun" == "$UNPAIRED" ]]; then
+  begins="$LINK_IS_NEW"
+  if [[ "$link" == paired || "$held" == yes ]]; then begins="$LINK_WAS_THERE"
+  elif [[ "$holds" != none ]]; then say "This pairing takes the place of the connection $APP has with $HOUSE_APP from its settings page; when the run fails, connect it there again."; fi
+  mark "$JOIN_MARK" "$begins" || closed "$JOIN_MARK could not be written, so the pairing did not begin."
+  begun="$begins"
+fi
 KC_COMMAND_SECONDS="${KC_COMMAND_SECONDS:-120}"
 export KC_COMMAND_SECONDS
 "/usr/local/sbin/$HOUSE_APP-owner" --pair-offer "$name" --return-origin "https://$(public_host)" < /dev/null \
   | "/usr/local/sbin/$APP-owner" --link-to-house && sides=("${PIPESTATUS[@]}") || sides=("${PIPESTATUS[@]}")
+# 5: no code came in, so the app changed nothing.
+if ((gives_back && sides[1] == 5)); then
+  begun="$before_pairing"
+  mark "$JOIN_MARK" "$begun" || true
+fi
 ((sides[0] == 0)) || closed "$HOUSE_APP offered no pairing (exit code ${sides[0]})."
 ((sides[1] == 0)) || closed "$APP was not paired (exit code ${sides[1]})."
 
