@@ -52,7 +52,7 @@ public class SpeechOwnCloudConsentEndpointTests
         await TestDatabase.ResetAsync();
         _providers = new FakeCloudSpeechProviderSource(Cloud.ProviderId) { Handler = new HttpClientHandler() };
         var store = new FakeSharedSectionStore(new FakeSharedContent());
-        _session = new RestrictedSessionStartupFilter();
+        _session = new RestrictedSessionStartupFilter { SignedIn = true };
         _log = Substitute.For<ISignInEventRepository>();
         _app = Substitute.For<IAppSessionRestriction>();
         _app.OfAsync(Arg.Any<HttpContext>()).Returns(KcSessionRestriction.None);
@@ -135,16 +135,20 @@ public class SpeechOwnCloudConsentEndpointTests
         (await ReadAsync()).GetProperty("recognitionModel").GetString().ShouldBe(LocalModel);
     }
 
-    [Test]
-    public async Task A_session_opened_with_a_recovery_code_agrees_to_nothing_new()
+    [TestCase(0)]
+    [TestCase(60)]
+    public async Task A_session_opened_with_a_recovery_code_agrees_to_nothing_new(int minutes)
     {
         await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
         _providers.Address = MovedAddress;
         _session.Restricted = true;
+        _session.Age = TimeSpan.FromMinutes(minutes);
 
         var response = await _host.Client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });
 
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        response.Headers.Contains(KcRecoveryRestriction.HeaderName).ShouldBeTrue();
+        response.Headers.Contains(KcFreshSignIn.HeaderName).ShouldBeFalse();
         (await ReadAsync()).GetProperty("recognitionModel").GetString().ShouldBe(LocalModel);
     }
 
@@ -155,6 +159,7 @@ public class SpeechOwnCloudConsentEndpointTests
     {
         await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
         _providers.Address = MovedAddress;
+        _session.SignedIn = false;
         _app.OfAsync(Arg.Any<HttpContext>()).Returns(restriction);
 
         var response = await _host.Client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });

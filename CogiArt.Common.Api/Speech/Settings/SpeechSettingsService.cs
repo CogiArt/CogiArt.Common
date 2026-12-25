@@ -121,11 +121,6 @@ public sealed class SpeechSettingsService(
             return UpdateSpeechSettingsResult.RecognitionModelNotAllowed;
         }
 
-        if (!proven && await SendsOutAnewAsync(input, cancellationToken))
-        {
-            return UpdateSpeechSettingsResult.ProofNeeded;
-        }
-
         var agreement = await ChosenCloudModelAsync(input, cancellationToken);
         var agreesAnew = false;
         if (agreement is { } choice)
@@ -140,6 +135,11 @@ public sealed class SpeechSettingsService(
             {
                 return UpdateSpeechSettingsResult.CloudConsentRestricted;
             }
+        }
+
+        if (!proven && await SendsOutAnewAsync(input, cancellationToken))
+        {
+            return UpdateSpeechSettingsResult.ProofNeeded;
         }
 
         await repository.SaveAsync(
