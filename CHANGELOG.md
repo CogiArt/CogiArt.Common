@@ -2,6 +2,17 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (every page in the house)
+
+- **`kc-app-frame` with `sharedInHouse` reports every page**, one without a `symbol` with the general symbol (`notes`); such a page used to be
+  missing from the navigation of the house. The limit of 12 pages counts them too: name the pages of an app accordingly.
+
+## Unreleased (reading aloud keeps signs)
+
+- **Fixed: a list line lost its minus when a sentence was cut before the number** (`- Refund incl. VAT. 500 CHF`). `splitSentences` now keeps
+  the sign (`-`, `*`, `>`) of a line and its first number in one piece, up to the length limit of a piece; such a line is spoken once it is complete.
+- **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only a clear address is left out now.
+
 ## Unreleased (bar dock)
 
 - **New in `@cogiart/common/bar`: `kc-bar-dock`, the floating frame for an app's input bar** (place, dragging, arrow keys and reset,

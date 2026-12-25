@@ -8,7 +8,7 @@
  * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. Apart from the other apps in its head the frame holds no data, and it navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
  * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
- * filter, header control or footer links. An app that says sharedInHouse reports its pages that name a symbol and its settings
+ * filter, header control or footer links. An app that says sharedInHouse reports its pages (one without a symbol gets the general one) and its settings
  * sections, opens them when the shell asks, and leads its settings and profile to the house, whose pages
  * list the sections of the app in front themselves. A section on the app's profile path is reported with the user symbol.
  * In a plain browser with a full session of the shared sign-in the head shows the other apps next to the logo (app-switcher); the frame
@@ -121,6 +121,8 @@ const ENTER_KEY = 'Enter';
 const SELECTED_INPUT = 'selected';
 const QUERY_OR_FRAGMENT = /[?#]/;
 const HOUSE_FAILED_KEY = 'frame.house-failed';
+/** Name of the general symbol, KC_NAV_GENERAL_SYMBOL. */
+const GENERAL_SYMBOL = 'notes';
 const SECTION_SYMBOL = 'settings';
 /** Names a section that lies on the app's profile, so the house lists it on its profile too. */
 const PROFILE_SECTION_SYMBOL = 'user';
@@ -289,13 +291,13 @@ export class KcAppFrameComponent {
     const forget = this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.OPEN_RESULT && message.role === KC_SHELL_HOME) notifier?.error(HOUSE_FAILED_KEY);
       if (message.type !== KcShellMessageType.NAV_OPEN || !this.inHouse() || this.openSection(message.id)) return;
-      const page = this.pages().find((entry) => entry.id === message.id && entry.symbol !== undefined);
+      const page = this.pages().find((entry) => entry.id === message.id);
       if (page !== undefined) void this.router.navigateByUrl(page.path);
     });
     inject(DestroyRef).onDestroy(forget);
     effect(() => {
       if (!this.inHouse()) return;
-      const pages = this.pages().flatMap(({ id, label, symbol }) => (symbol === undefined ? [] : [{ id, label, icon: symbol }]));
+      const pages = this.pages().map(({ id, label, symbol }) => ({ id, label, icon: symbol || GENERAL_SYMBOL }));
       const sections = this.settingsSections().map(({ id, label, symbol, path }) => ({
         id,
         label,

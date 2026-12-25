@@ -81,6 +81,23 @@ describe('the frame with a house', () => {
     expect(TestBed.inject(Router).url).toBe('/letters');
   });
 
+  it.each([undefined, ''])('reports a page without a symbol (%j) with the general one and opens it', async (symbol) => {
+    const plain = { id: 'plain', path: '/profile', label: 'Plain', icon: KcIconNotesComponent, symbol };
+    await setup(withHouse(), { sharedInHouse: true, pages: [...PAGES, plain] });
+
+    expect(reports()).toEqual([
+      {
+        items: [
+          { id: 'letters', label: 'Letters', icon: 'notes' },
+          { id: 'plain', label: 'Plain', icon: 'notes' },
+        ],
+      },
+    ]);
+    shell.post({ kc: 2, type: 'nav-open', id: 'plain' });
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/profile');
+  });
+
   it.each([
     [true, true],
     [false, false],
