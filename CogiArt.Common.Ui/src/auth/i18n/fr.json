@@ -20,7 +20,7 @@
   "auth.house.continue": "Continuer vers « {{name}} »",
   "auth.house.done": "Terminé. Vous pouvez fermer cette fenêtre.",
   "auth.house.going": "Pour vos applications connectées, vous vous connectez à un seul endroit : « {{name}} ». Un clic vous y mène.",
-  "auth.house.going-generic": "Cette application n’a pas de mot de passe propre. Vous vous connectez à un seul endroit, commun à toutes les applications CogiArt.",
+  "auth.house.going-generic": "Cette application n’a pas de mot de passe propre. Vous vous connectez à un seul endroit, que plusieurs applications CogiArt peuvent partager.",
   "auth.house.link-ended": "La connexion avec « {{name}} » a été interrompue. Cette application doit être reconnectée par la personne qui a installé CogiArt ou qui s’en occupe.",
   "auth.house.name": "Connexion commune",
   "auth.house.no-proof": "« {{name}} » ne confirme pas les modifications sensibles pour cette application. Rien n’a été modifié.",

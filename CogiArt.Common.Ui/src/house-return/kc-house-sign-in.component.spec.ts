@@ -51,7 +51,7 @@ describe('KcHouseSignInComponent', () => {
     fixture.detectChanges();
     context.http.expectOne(SOURCE).flush({ name: null, returnOrigin: APP_ORIGIN });
     await settle(fixture);
-    expect(text()).toContain('This app has no password of its own. You sign in at one place that counts for all CogiArt apps.');
+    expect(text()).toContain('This app has no password of its own. You sign in at one place that several CogiArt apps can share.');
 
     await click();
     context.http.expectOne(START).flush({ reason: 'not-linked' }, { status: 409, statusText: 'x' });

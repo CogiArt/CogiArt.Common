@@ -20,7 +20,7 @@
   "auth.house.continue": "Weiter zu «{{name}}»",
   "auth.house.done": "Fertig. Du kannst dieses Fenster schliessen.",
   "auth.house.going": "Du meldest dich für deine verbundenen Apps an einer Stelle an: bei «{{name}}». Ein Klick bringt dich hin.",
-  "auth.house.going-generic": "Diese App hat kein eigenes Passwort. Du meldest dich an einer Stelle an, die für alle CogiArt-Apps gilt.",
+  "auth.house.going-generic": "Diese App hat kein eigenes Passwort. Du meldest dich an einer Stelle an, die mehrere CogiArt-Apps gemeinsam nutzen können.",
   "auth.house.link-ended": "Die Verbindung zu «{{name}}» wurde beendet. Diese App muss neu verbunden werden. Das macht, wer CogiArt eingerichtet hat oder betreut.",
   "auth.house.name": "Gemeinsame Anmeldung",
   "auth.house.no-proof": "«{{name}}» bestätigt für diese App keine heiklen Änderungen. Es wurde nichts geändert.",
