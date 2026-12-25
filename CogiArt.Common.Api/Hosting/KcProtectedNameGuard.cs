@@ -38,7 +38,7 @@ public static partial class KcProtectedNameGuard
             var covered = findings.Count(finding => Covers(exception, finding));
             if (covered != 1)
             {
-                problems.Add($"The exception for {exception.File} ({exception.Code}) fits {covered} calls instead of one.");
+                problems.Add($"The exception for {exception.File} ({exception.SourceText}) fits {covered} calls instead of one.");
             }
         }
 
@@ -48,9 +48,9 @@ public static partial class KcProtectedNameGuard
     }
 
     private static bool Covers(KcProtectedNameException exception, (string File, int Line, string Code) finding) =>
-        !string.IsNullOrWhiteSpace(exception.File) && !string.IsNullOrWhiteSpace(exception.Code)
+        !string.IsNullOrWhiteSpace(exception.File) && !string.IsNullOrWhiteSpace(exception.SourceText)
         && ("/" + finding.File).EndsWith("/" + exception.File, StringComparison.Ordinal)
-        && finding.Code.Contains(exception.Code, StringComparison.Ordinal);
+        && finding.Code.Contains(exception.SourceText, StringComparison.Ordinal);
 
     private static IEnumerable<(string File, int Line, string Code)> Findings(string file, string source)
     {
