@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+export const KC_PAGE_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
+export const KC_PAGE_UPDATE_QUIET_MS = 10 * 1000;
+export const KC_PAGE_UPDATE_TRIED_KEY = 'kc-page-update-tried';
+export const KC_PAGE_UPDATE_FETCH_OPTIONS: RequestInit = { cache: 'no-cache' };
+export const KC_MAIN_SCRIPT_PATTERN = /\/main(-[A-Za-z0-9_-]+)?\.js$/;
+export const KC_SCRIPT_SELECTOR = 'script[src]';
+export const KC_PAGE_FIELD_SELECTOR = 'input, textarea, select';
+export const KC_PAGE_UNTYPED_INPUT_TYPES: ReadonlySet<string> = new Set(['hidden', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'range', 'color']);
+export const KC_PAGE_EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
+export const KC_PAGE_DIALOG_SELECTOR = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal.show';
+export const KC_PAGE_CLOSED_SELECTOR = '[hidden]';
+export const KC_PAGE_SEGMENT_SELECTOR = '[kcbarsegments] > *';
+export const KC_PAGE_DIRTY_CLASS = 'ng-dirty';
+export const KC_PAGE_PRISTINE_CLASS = 'ng-pristine';

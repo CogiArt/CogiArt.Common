@@ -53,11 +53,11 @@
  * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it. While the field has text and there is a button to offer, that line shows only the button (the text stays in its title and for screen readers); in a bar narrower than the narrow breakpoint it does so with an empty field too
  */
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, contentChild, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, contentChild, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcShellBridgeService, KcShellHostService } from '../core';
+import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcPageHoldService, KcShellBridgeService, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
@@ -217,6 +217,7 @@ export class KcBarComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
+    inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.busy() || this.awaitingAnswer() || this.handOver.pending()));
     effect(() => {
       if (!this.showGrip()) {
         this.activePointerId = null;

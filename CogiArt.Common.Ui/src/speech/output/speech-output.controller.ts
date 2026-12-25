@@ -62,6 +62,7 @@ import {
   UiLanguage,
   WriteResult,
 } from '../../core';
+import { KcPageHoldService } from '../../core';
 import { SpeechUseService } from '../shared/speech-use.service';
 import { LanguageService } from '../../language';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
@@ -133,6 +134,7 @@ export class SpeechOutputController {
       if (message.type === KcShellMessageType.FOLDED) this.stop();
     });
     inject(DestroyRef).onDestroy(leaveShell);
+    inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.speaking()));
     this.queue.onIdle(() => this.releaseWhenDone());
     effect(() => {
       const language = this.language.language();

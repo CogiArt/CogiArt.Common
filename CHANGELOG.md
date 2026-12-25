@@ -14,6 +14,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **A page that stays open loads a new version by itself.** `provideCogiArtCommon` does it; no app line is needed. When the page
+  is shown or focused, and every five minutes while shown, it reads its index document past the cache and, when the main script
+  has another name, loads the same address again, once per version. It waits while a text field or editable area was changed, a
+  dialog is open, a recording or an answer runs, a request is pending or a report of unsaved input stands. A field of an Angular
+  form counts only once the form calls it dirty; any other field filled by a binding counts as changed and makes the page wait.
+  An app that holds something the page does not show says so with `KcPageHoldService.hold()`. A release that changes only styles
+  or texts is not noticed.
+
 - **The microphone follows a switch between the apps in the client.** `kc-bar` does it itself; an app that already hands it a
   `SpeechInputController` needs no code. In the bar page `/bar` of a client that announces `followsMicrophone` the bar reports
   whether the talk mode is on or off, and the bar switched to takes that state as a click would (the app's `microphonePressed`
