@@ -57,6 +57,7 @@ internal static class SpeechServiceCollectionExtensions
         services.AddSingleton<SpeechModelInstallRetryHint>();
         services.AddSingleton<SpeechModelInventory>();
         services.AddScoped<SpeechModelInstaller>();
+        services.AddScoped<SpeechModelInstallRequestService>();
         if (!settingsOnly)
         {
             services.AddHostedService<SpeechModelInstallService>();

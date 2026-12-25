@@ -10,7 +10,12 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.Speech.Install;
 
 /// <summary>
-/// One pass of the automatic installation of the speech models. Without a local speech service
+/// One pass of the installation of the speech models. It is the one place that asks the speech service to install: without
+/// <see cref="KcSpeechOptions.AutoInstallModels"/> (the default) it posts only a model the owner asked for
+/// (<see cref="SpeechModelInstallStatus.Request"/>), once per request, and otherwise only lists and ends with
+/// <see cref="SpeechModelInstallState.NotInstalled"/> while a needed model is missing; a service that does not list its models uses up
+/// the open requests, so nothing is downloaded later by itself. The rest of this text describes a pass with the automatic
+/// installation on; an asked-for model is installed by the same rules. Without a local speech service
 /// (<see cref="KcSpeechOptions.LocalSttAvailable"/> off) or with speech switched off nothing is asked and the state is
 /// <see cref="SpeechModelInstallState.NotNeeded"/>. Otherwise the local speech service at the configured address is asked which models
 /// it has, and the needed ones that are missing are installed one after the other, in this order: the chosen recognition model (none
@@ -53,25 +58,31 @@ public sealed class SpeechModelInstaller(
     {
         if (!target.LocalAvailable)
         {
+            status.KeepRequested([]);
             return Report(SpeechModelInstallState.NotNeeded);
         }
 
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
         if (settings.Engine != SpeechEngine.LocalStt)
         {
+            status.KeepRequested([]);
             return Report(SpeechModelInstallState.NotNeeded);
         }
 
         var installed = await client.ListInstalledAsync(target.Address, cancellationToken);
         if (installed is null)
         {
+            status.FailRequested(SpeechModelInstallFailure.Unreachable);
             return Report(SpeechModelInstallState.FailedWillRetry);
         }
 
         status.SetInstalled(installed);
         var present = new HashSet<string>(installed, StringComparer.Ordinal);
         var asked = new HashSet<string>(StringComparer.Ordinal);
-        var needed = new Queue<string>(Needed(settings.RecognitionModel));
+        var all = SpeechModelNeeds.For(settings.RecognitionModel, options.Value.Speech);
+        status.KeepRequested(all.Where(id => !present.Contains(id)));
+        var automatic = options.Value.Speech.AutoInstallModels;
+        var needed = new Queue<string>(all);
         var installKey = options.Value.Speech.HasInstallKey ? options.Value.Speech.InstallKey : null;
         var failed = false;
         var refused = false;
@@ -85,30 +96,47 @@ public sealed class SpeechModelInstaller(
 
             if (status.IsInstallKeyRefused(installKey))
             {
+                status.FailRequested(SpeechModelInstallFailure.NeedsAdminKey);
                 return Report(SpeechModelInstallState.NeedsAdminKey);
             }
 
+            if (!automatic && !status.IsRequested(modelId))
+            {
+                continue;
+            }
+
             Report(SpeechModelInstallState.Installing);
+            status.Begin(modelId);
             var outcome = await InstallAsync(modelId, cancellationToken);
+            status.End();
             switch (outcome)
             {
                 case SpeechModelInstallOutcome.Installed:
                     present.Add(modelId);
                     status.SetInstalled(new HashSet<string>(present, StringComparer.Ordinal));
+                    status.Succeeded(modelId);
                     continue;
                 case SpeechModelInstallOutcome.InProgress:
                     inProgress = true;
                     continue;
                 case SpeechModelInstallOutcome.Unreachable:
-                    return Report(SpeechModelInstallState.FailedWillRetry);
+                    status.Failed(modelId, SpeechModelInstallFailure.Unreachable);
+                    status.FailRequested(SpeechModelInstallFailure.Unreachable);
+                    return Report(automatic ? SpeechModelInstallState.FailedWillRetry : SpeechModelInstallState.NotInstalled);
                 case SpeechModelInstallOutcome.NotAllowed:
                     status.MarkInstallKeyRefused(installKey);
+                    status.Failed(modelId, SpeechModelInstallFailure.NeedsAdminKey);
+                    status.FailRequested(SpeechModelInstallFailure.NeedsAdminKey);
                     return Report(SpeechModelInstallState.NeedsAdminKey);
                 case SpeechModelInstallOutcome.ServiceError:
                     failed = true;
+                    status.Failed(modelId, SpeechModelInstallFailure.ServiceError);
                     break;
                 default:
                     refused = true;
+                    status.Failed(modelId, outcome == SpeechModelInstallOutcome.UnknownModel
+                        ? SpeechModelInstallFailure.UnknownModel
+                        : SpeechModelInstallFailure.Refused);
                     break;
             }
 
@@ -116,6 +144,13 @@ public sealed class SpeechModelInstaller(
             {
                 needed.Enqueue(SpeechModelIds.Recognition);
             }
+        }
+
+        if (!automatic)
+        {
+            return Report(inProgress ? SpeechModelInstallState.Installing
+                : all.All(present.Contains) ? SpeechModelInstallState.Ready
+                : SpeechModelInstallState.NotInstalled);
         }
 
         return Report(failed ? SpeechModelInstallState.FailedWillRetry
@@ -152,25 +187,7 @@ public sealed class SpeechModelInstaller(
         }
 
         status.SetInstalled(installed);
-        return Report(Needed(settings.RecognitionModel).All(installed.Contains) ? SpeechModelInstallState.Ready : blocked);
-    }
-
-    private IEnumerable<string> Needed(string recognitionModel)
-    {
-        if (!SpeechModelIds.IsCloud(recognitionModel))
-        {
-            yield return recognitionModel;
-        }
-
-        if (options.Value.Speech.InstallVoiceModel)
-        {
-            yield return SpeechModelIds.Voice;
-        }
-
-        foreach (var modelId in options.Value.Speech.AdditionalModelIds)
-        {
-            yield return modelId;
-        }
+        return Report(SpeechModelNeeds.For(settings.RecognitionModel, options.Value.Speech).All(installed.Contains) ? SpeechModelInstallState.Ready : blocked);
     }
 
     private async Task<SpeechModelInstallOutcome> InstallAsync(string modelId, CancellationToken cancellationToken)

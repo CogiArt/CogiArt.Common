@@ -225,6 +225,34 @@
       }
     }
 
+    @if (missingModels().length > 0) {
+      <div class="alert alert-warning missing-models" id="kc-speech-models">
+        <p class="missing-title">{{ 'settings.speech.models.title' | translate }}</p>
+        <ul class="missing-list" role="status" aria-live="polite">
+          @for (model of missingModels(); track model.id) {
+            <li [id]="'kc-speech-model-' + model.id">
+              <span class="missing-name">{{ nameKey(model.id) | translate }}</span>
+              <span class="missing-details">{{ 'settings.speech.models.details' | translate: { size: megabytes(model.sizeBytes), source: model.source, licence: model.licence } }}</span>
+              @if (model.state === modelStates.INSTALLING) {
+                <span class="missing-loading">
+                  <fa-icon [icon]="icons.loading" animation="spin" aria-hidden="true" />
+                  {{ 'settings.speech.models.loading' | translate }}
+                </span>
+              } @else if (model.failure) {
+                <span class="error-text missing-failure">{{ failureKey(model.failure) | translate }}</span>
+              }
+            </li>
+          }
+        </ul>
+        <p>{{ 'settings.speech.models.consent' | translate }}</p>
+        @if (installable().length > 0) {
+          <button type="button" class="btn btn-outline-primary" id="kc-speech-models-install" [disabled]="busy()" (click)="onInstallModels()">
+            {{ 'settings.speech.models.install' | translate: installableSize() }}
+          </button>
+        }
+      </div>
+    }
+
     <div class="field">
       <label class="form-label" for="kc-speech-pause">{{ 'settings.speech.pause' | translate }}</label>
       <div class="pause-row">

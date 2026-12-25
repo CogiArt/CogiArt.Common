@@ -73,6 +73,7 @@ public class RecoveryRestrictionRouteGuardTests
         "POST api/session/totp/disable",
         "POST api/session/recovery-codes",
         "POST api/speech/settings/cloud-consent",
+        "POST api/speech/models/install",
             "DELETE api/speech/settings/cloud-consent",
         "POST api/mcp/tokens",
         "DELETE api/mcp/tokens/{tokenId:guid}",

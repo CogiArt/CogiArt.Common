@@ -14,6 +14,7 @@ const KEYS: Readonly<Record<string, string>> = {
   [SpeechFailureKind.MODELS_INSTALL_RETRYING]: SpeechModelKeys.RETRYING,
   [SpeechFailureKind.MODELS_INSTALL_NEEDS_ADMIN_KEY]: SpeechModelKeys.NEEDS_ADMIN_KEY,
   [SpeechFailureKind.MODELS_INSTALL_REFUSED]: SpeechModelKeys.REFUSED,
+  [SpeechFailureKind.MODELS_NOT_INSTALLED]: SpeechModelKeys.MISSING,
 };
 
 export function speechModelInstallKey(kind: string | null | undefined): string | null {

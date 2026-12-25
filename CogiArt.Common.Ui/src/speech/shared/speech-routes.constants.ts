@@ -6,6 +6,7 @@
 export const SpeechRoutes = {
   CLOUD_CONSENT: '/speech/settings/cloud-consent',
   GLOSSARY: '/speech/glossary',
+  MODELS_INSTALL: '/speech/models/install',
   SETTINGS: '/speech/settings',
   STATUS: '/speech/status',
   SYNTHESIZE: '/speech/synthesize',

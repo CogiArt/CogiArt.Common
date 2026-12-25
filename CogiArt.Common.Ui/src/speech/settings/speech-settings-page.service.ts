@@ -6,7 +6,8 @@
  * hide the other; a failure becomes an i18n key, a 401 gives none (the sign-in page takes over). save returns whether it worked, or
  * the i18n key of the refusal (read from the status and the field the API names), or that the session ended (no text then); a
  * save that worked reloads both and tells the voice card (SpeechSettingsRevisionService), a refused one reloads nothing. While the chosen
- * recognition model is not installed yet the state is asked again quietly, so its hint goes away by itself. Provided by the section component, so everything ends with the section.
+ * recognition model is not installed yet, or any model is loading, the state is asked again quietly, so the hint goes away by itself.
+ * installModels sends the owner's yes to download the named models. Provided by the section component, so everything ends with the section.
  * @param settings - The stored settings; null before the first answer
  * @param settingsLoading - True while the settings load
  * @param settingsErrorKey - i18n key of the error text of the last load of the settings; null when it worked
@@ -21,8 +22,8 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { catchError, EMPTY, map, Observable, of, repeat, switchMap, tap } from 'rxjs';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { authFailure } from '../../auth/shared/auth-failure.helper';
-import { HttpStatus, injectErrorHandledByApp, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
-import { SPEECH_MODEL_POLL_MS, SpeechModelInstallState } from '../shared/speech.constants';
+import { HttpStatus, injectErrorHandledByApp, isRecoveryRestricted, KC_WAIT, LoadedResource, statusOf, WriteResult } from '../../core';
+import { SPEECH_MODEL_POLL_MS, SpeechMissingModelState, SpeechModelInstallState } from '../shared/speech.constants';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
 import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
 import { SpeechSettings } from '../shared/speech-settings.interface';
@@ -84,6 +85,11 @@ export class SpeechSettingsPageService {
     return this.written(write, () => this.hostOutdated(CLOUD_HOST_CHANGED_KEY));
   }
 
+  /** The owner's yes to download exactly these models. */
+  installModels(modelIds: readonly string[]): Observable<WriteResult> {
+    return this.written(this.api.installModels(modelIds));
+  }
+
   agree(question: SpeechCloudQuestion): Observable<WriteResult> {
     return this.written(this.api.agreeToCloud(question), () => this.hostOutdated(CLOUD_CONSENT_OUTDATED_KEY));
   }
@@ -113,7 +119,7 @@ export class SpeechSettingsPageService {
           return of<WriteResult>({ errorKey: conflict(), sessionEnded: false });
         }
         const failure = authFailure(error);
-        if (failure.freshSignInRequired || HOUSE_KEYS.includes(failure.errorKey)) return of<WriteResult>({ errorKey: failure.errorKey, sessionEnded: false });
+        if (failure.freshSignInRequired || isRecoveryRestricted(error) || HOUSE_KEYS.includes(failure.errorKey)) return of<WriteResult>({ errorKey: failure.errorKey, sessionEnded: false });
         return of<WriteResult>({
           errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
           sessionEnded: status === HttpStatus.UNAUTHORIZED,
@@ -123,6 +129,10 @@ export class SpeechSettingsPageService {
   }
 
   private modelPending(status: SpeechStatus | null): boolean {
-    return status?.chosenModel === SpeechModelInstallState.INSTALLING || status?.chosenModel === SpeechModelInstallState.FAILED_WILL_RETRY;
+    return (
+      status?.chosenModel === SpeechModelInstallState.INSTALLING ||
+      status?.chosenModel === SpeechModelInstallState.FAILED_WILL_RETRY ||
+      status?.missingModels?.some((model) => model.state === SpeechMissingModelState.INSTALLING) === true
+    );
   }
 }

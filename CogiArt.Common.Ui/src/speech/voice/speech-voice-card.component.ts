@@ -39,6 +39,7 @@ const OUTAGE_REASONS: readonly string[] = [
   SpeechFailureKind.MODELS_INSTALL_RETRYING,
   SpeechFailureKind.MODELS_INSTALL_NEEDS_ADMIN_KEY,
   SpeechFailureKind.MODELS_INSTALL_REFUSED,
+  SpeechFailureKind.MODELS_NOT_INSTALLED,
 ];
 
 @Component({

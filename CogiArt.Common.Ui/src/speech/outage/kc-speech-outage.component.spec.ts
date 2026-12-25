@@ -91,7 +91,7 @@ describe('KcSpeechOutageComponent', () => {
     expect(headline()).toBe('Dictation and reading aloud do not work right now: the speech service is not ready.');
     expect(host.querySelector<HTMLDetailsElement>('kc-speech-outage details')?.open).toBe(false);
     expect(details()).toContain('Speech recognition on this computer is not running.');
-    expect(details()).toContain('The speech models could not be loaded yet');
+    expect(details()).toContain('The speech models are not there yet');
     expect(details()).toContain('Speech output on this computer is not running.');
     expect(text('kc-speech-status')).toBe('Not ready, see the message above.');
     expect(text('kc-voice-status')).toBe('Not ready, see the message above.');
@@ -112,6 +112,6 @@ describe('KcSpeechOutageComponent', () => {
 
     expect(text('kc-speech-status')).toContain('Speech recognition on this computer is not running.');
     expect(text('kc-voice-status')).toContain('Speech output on this computer is not running.');
-    expect(text('kc-speech-model-state')).toContain('The speech models could not be loaded yet');
+    expect(text('kc-speech-model-state')).toContain('The speech models are not there yet');
   });
 });

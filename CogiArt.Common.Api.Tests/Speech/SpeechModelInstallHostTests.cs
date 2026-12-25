@@ -62,7 +62,7 @@ public class SpeechModelInstallHostTests
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[]}", Encoding.UTF8, "application/json") }));
 
         await using var host = await TestHost.StartSpeechAsync(
-            speech => speech.ApiKey = HostApiKey,
+            speech => (speech.ApiKey, speech.AutoInstallModels) = (HostApiKey, true),
             services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
         await WaitForAsync(status, SpeechModelInstallState.NeedsAdminKey);
@@ -78,7 +78,7 @@ public class SpeechModelInstallHostTests
         var stt = InstallingService();
 
         await using var host = await TestHost.StartSpeechAsync(
-            speech => speech.ApiKey = HostApiKey,
+            speech => (speech.ApiKey, speech.AutoInstallModels) = (HostApiKey, true),
             services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
         await WaitForAsync(status, SpeechModelInstallState.Ready);
@@ -96,7 +96,7 @@ public class SpeechModelInstallHostTests
         var stt = InstallingService();
 
         await using var host = await TestHost.StartSpeechAsync(
-            speech => speech.InstallKey = HostInstallKey,
+            speech => (speech.InstallKey, speech.AutoInstallModels) = (HostInstallKey, true),
             services => services.WithModelInstaller().AddHttpClient(LocalSttContract.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => stt));
         var status = host.Services.GetRequiredService<SpeechModelInstallStatus>();
         await WaitForAsync(status, SpeechModelInstallState.Ready);

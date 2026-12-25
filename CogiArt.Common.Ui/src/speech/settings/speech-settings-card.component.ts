@@ -11,7 +11,9 @@
  * never per step: at the server first and in this browser only when the server took it (a refusal puts the slider back); without
  * settings to save to (not loaded, or managed) it is stored in this browser at once. While the settings come from a linked app (managed) every control is read-only
  * and a note says so. A cloud service of those settings this app did not send to before is named with a button to agree; until then the app keeps its own choice; when that app recognises speech locally and this device has no local service, the card says that speech input is off. When Klacks.Stt does not answer, the state says in words
- * that the speech recognition is not running and how the app starts it (speech.status.unreachable, a text of the app). The switch of the AI
+ * that the speech recognition is not running and how the app starts it (speech.status.unreachable, a text of the app). Models the
+ * speech service does not have are listed with size, source and licence and one button that asks to download exactly those; while
+ * they load the row says so, a failed one names why, and the button stays for another attempt. The switch of the AI
  * correction (the default model mends obvious mishearings after the recognition; on by default) is saved at once like the engine,
  * sharing its busy state; a refusal puts the switch back. The switch of the local smoothing of German dictation (off by default) is
  * saved the same way; it is disabled with a note while no local cleanup service is configured (a switch left on stays
@@ -42,7 +44,15 @@ import { SpeechPause } from '../shared/speech-input.constants';
 import { SpeechCloudQuestion } from '../shared/speech-cloud-question.interface';
 import { COMMON_SAVED_KEY, WriteResult, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
-import { CLOUD_RECOGNITION_MODELS, RecognitionModel, SpeechCleanupServiceState, SpeechEngine, SpeechReason } from '../shared/speech.constants';
+import {
+  CLOUD_RECOGNITION_MODELS,
+  RecognitionModel,
+  SpeechCleanupServiceState,
+  SpeechEngine,
+  SpeechMissingModelState,
+  SpeechReason,
+} from '../shared/speech.constants';
+import { missingModelFailureKey, missingModelNameKey, megabytes } from '../shared/speech-missing-model.helper';
 import { recognitionModelHintKey } from '../shared/recognition-model-hint.helper';
 import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
@@ -72,6 +82,14 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly cloudModels = CLOUD_RECOGNITION_MODELS;
   protected readonly pauseLimits = SpeechPause;
   protected readonly cleanupStates = SpeechCleanupServiceState;
+  protected readonly modelStates = SpeechMissingModelState;
+  protected readonly nameKey = missingModelNameKey;
+  protected readonly failureKey = missingModelFailureKey;
+  protected readonly megabytes = megabytes;
+
+  protected readonly missingModels = computed(() => this.page.status()?.missingModels ?? []);
+  protected readonly installable = computed(() => this.missingModels().filter((model) => model.state !== SpeechMissingModelState.INSTALLING));
+  protected readonly installableSize = computed(() => ({ size: megabytes(this.installable().reduce((sum, model) => sum + model.sizeBytes, 0)) }));
 
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
@@ -162,6 +180,12 @@ export class SpeechSettingsCardComponent implements OnInit {
     this.save({ engine: stored.engine, cleanup: input.checked }, after, () => (input.checked = stored.cleanup));
   }
 
+  protected onInstallModels(): void {
+    const ids = this.installable().map((model) => model.id);
+    if (this.busy() || ids.length === 0) return;
+    this.write(() => this.page.installModels(ids), { key: 'auth.step-up.after.install-models' }, () => undefined, undefined, false);
+  }
+
   protected previewPause(value: string): void {
     this.pauseMs.set(clampPauseMs(Number(value)));
   }
@@ -216,7 +240,7 @@ export class SpeechSettingsCardComponent implements OnInit {
     this.write(() => this.page.save(request), after, revert, keep);
   }
 
-  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void): void {
+  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true): void {
     this.kept.drop();
     this.busy.set(true);
     this.errorKey.set(null);
@@ -236,12 +260,12 @@ export class SpeechSettingsCardComponent implements OnInit {
           revert();
           if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
             this.errorKey.set(null);
-            this.kept.keep(() => this.write(send, after, revert, keep), after);
+            this.kept.keep(() => this.write(send, after, revert, keep, confirm), after);
           }
           return;
         }
         keep?.();
-        this.notifier.success?.(COMMON_SAVED_KEY);
+        if (confirm) this.notifier.success?.(COMMON_SAVED_KEY);
       });
   }
 }

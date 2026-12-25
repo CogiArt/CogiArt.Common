@@ -94,6 +94,13 @@ public sealed partial class KcSpeechOptions
         "Speech AdditionalModelIds must hold local model ids of the speech service (lower-case letters, digits, dot, dash or underscore, at most 100 characters, no cloud model).";
 
     /// <summary>
+    /// False (the default): the library never asks the speech service to download a model by itself; it lists and reports what is
+    /// missing, and the owner starts the installation (<c>POST api/speech/models/install</c>). True: the missing models are installed
+    /// by themselves at start and after changes. A server deployed on the automatic installation sets it.
+    /// </summary>
+    public bool AutoInstallModels { get; set; }
+
+    /// <summary>
     /// True (the default) when the library installs the voice model (<c>SpeechModelIds.Voice</c>) on the local speech service, so the
     /// voice output works; an app without voice output sets false, and its voice then reads as not installed while the service does not
     /// list it. The chosen recognition model is always installed (while the local engine applies).

@@ -24,7 +24,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Speech S2: voice output (TTS, voice choice, spoken replies, mute, speech interruption) | `Speech` | `speech` (+ `core` additions) | done, demo proven with a fake voice (no key, no outside call) |
 | LLM: providers, models, sync log, **model per task**, provider lock | `Llm` (+ `LlmSpeech` bridges) | `llm` (+ `core` additions) | done, demo proven with a fake provider (no key leaves the API, no outside call) |
 | Optional areas: speech off (`Speech.Enabled = false`), LLM off (default); theme + language only, or a headless app with the LLM area | `Core` | – (no UI entry needed) | done, API tests prove both hosts (no speech table touched) |
-| Speech S3: model install service (install-only, idempotent, retries with backoff; the speech and voice cards reach ready by themselves) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
+| Speech S3: model install service (install-only, idempotent; by itself only with `AutoInstallModels`, else on the owner's button) | `Speech` | `speech` (voice card polls while installing) | done, demo proven with a fake installing service (no key, no outside call); not yet run against a real Klacks.Stt |
 | MCP: access tokens (hash only, shown once), sign-in on one route with brake and limits, tool dispatcher with explicit hints, jobs (revoke cancels), guard helpers, token card; app extensions result limit, tool source, confirm scopes, call counter (2026-12-19) | `Mcp` | `mcp` | done (extensions: API and UI tests, used by Auditus), demo proven (`scripts/demo-mcp-check.ps1`: two tools, refusals for origin, no token, method, revoked token); run against Claude Code 2.1.352 as a real MCP client (section 8) |
 | Hosting: local/server mode, fail-closed start checks, Unix socket (0660, folder closed to others), proxy trust (socket or private network, never loopback) with leftover warning, public host only, Origin rule, HSTS + security headers, `__Host-` cookies, key-ring and data-path checks | `Hosting` | – | done (default local: host filter, Origin rule and loopback-only binding since 2026-12-18, opt-outs and `AllowLanAccess`; server mode opt-in); demo server profile proven on Windows over TCP (`scripts/demo-server-check.ps1`); socket on Linux, the 0660 mode and a real nginx proven by `deploy/linux-check/` on Ubuntu 24.04 (section 10) |
 | Auth: owner sign-in kit (setup code, password with persistent brake, server-side sessions, TOTP + single-use recovery codes, step-up, sign-in log, sweeper, owner reset CLI), owner-route start check, recovery restriction (fail-closed gate, a2) | `Auth` | `auth` | done, demo proven (`scripts/demo-auth-check.ps1`, `demo-server-check.ps1` server-mode setup with authenticator, headless Edge run; the recovery restriction is proven by API and UI tests only, not in the demo); passkeys deferred (6c, until Auditus switches) |
@@ -485,7 +485,8 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 |---|---|---|
 | `GET api/speech/settings` | Read | never an address or a key |
 | `PUT api/speech/settings` | Write | JSON, at most 16384 bytes; 400 keys `Engine`, `ReplyVoice`, `RecognitionModel` |
-| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel }`; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
+| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel, missingModels? }`; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
+| `POST api/speech/models/install` | Write | `{ modelIds }`, only ids of `missingModels`; 202; 400 `ModelIds`, 409 speech off or no local service; refused to a recovery-code session, proven at the house; see S3 |
 | `POST api/speech/transcribe?language=..&correct=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
 | `GET api/speech/glossary` | Read | `{ builtIn, own }` |
 | `POST api/speech/glossary` | Write | 201 with the entry; 400 `Term`/`Mishearings`, 409 full (100 entries) |
@@ -581,6 +582,14 @@ The app's assistant skills `SetReplyVoice`/`SetSpokenReplies` call `SpeechVoiceS
 the voice before the change and throws `ArgumentException` for a voice outside `SpeechVoiceIds.All`; `SetSpokenRepliesAsync(on)`
 returns the switch before the change); there is no route for them, and the skills, their texts and knowledge stay in the app.
 
+**Nothing is downloaded without a yes.** `o.Speech.AutoInstallModels` is **`false` by default**: the installer then only lists the
+models, the state is `NotInstalled` (kind `ModelsNotInstalled`) while a needed one is missing, and none of its triggers (app start,
+saving the speech settings, the switch for spoken replies, taking shared settings, a changed model list) posts an installation. The
+speech settings card shows the missing models with size, source and licence; its button sends `POST api/speech/models/install`, and
+only those models are posted, **one attempt per request** (a failure is shown in the status as `ServiceError` (Klacks.Stt's
+`download_failed`, also a wrong checksum), `Unreachable`, `NeedsAdminKey`, `Refused` or `UnknownModel`, and is not retried by
+itself). The yes lives in memory: after a restart the owner asks again. A server that shall install by itself sets
+`AutoInstallModels = true` (the demo and the Linux check do); everything below about installing by itself applies to that case.
 Model installation (S3): with the speech area on, `AddCogiArtCommon` registers a hosted service (`SpeechModelInstallService`) that
 installs the models the app needs on Klacks.Stt: the chosen local recognition model (none while a cloud model is chosen), the voice
 model (`InstallVoiceModel`) and `AdditionalModelIds`, in that order, each with one `POST v1/models/{id}` (no body, limit 45 min, only
@@ -727,7 +736,8 @@ What else changes for Auditus when it switches to the library:
 #### UI (`@cogiart/common/speech`)
 
 - Cards: `<kc-speech-settings-card>`, `<kc-speech-glossary-card>`, `<kc-speech-microphone-test-card>`; each provides its own page
-  service. The app places them (Auditus: section "Sprache" of its settings page).
+  service. The app places them (Auditus: section "Sprache" of its settings page). The speech settings card is also the place where
+  missing models are loaded (see S3), so an app without `AutoInstallModels` has to show it.
 - Required app keys `SPEECH_REQUIRED_APP_KEYS`, ten (they name the app's start script, configuration key, example names, where its
   data goes or where its voice runs): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`,
   `settings.speech.glossary.intro`, `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`,

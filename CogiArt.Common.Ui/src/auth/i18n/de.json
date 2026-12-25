@@ -222,6 +222,7 @@
   "auth.step-up.after.connection-secret": "Danach wird der Token von «{{name}}» ersetzt.",
   "auth.step-up.after.correction-off": "Danach wird die KI-Korrektur ausgeschaltet.",
   "auth.step-up.after.correction-on": "Danach wird die KI-Korrektur eingeschaltet.",
+  "auth.step-up.after.install-models": "Danach werden die Sprachmodelle geladen.",
   "auth.step-up.after.model-default": "Danach wird «{{name}}» dein Standardmodell.",
   "auth.step-up.after.model-delete": "Danach wird das Modell «{{name}}» gelöscht.",
   "auth.step-up.after.model-off": "Danach wird das Modell «{{name}}» ausgeschaltet.",

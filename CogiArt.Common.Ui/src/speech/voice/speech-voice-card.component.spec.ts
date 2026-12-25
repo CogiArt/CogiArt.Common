@@ -133,12 +133,12 @@ describe('SpeechVoiceCardComponent', () => {
       [{ ...READY, ready: false, reason: 'VoiceNotInstalled' }, 'The voice is not installed yet. TestApp loads the speech models automatically at the start.', true],
       [
         { ...READY, ready: false, reason: 'ModelsInstalling', models: 'Installing' as const },
-        'Speech models are being loaded … The first start takes a few minutes, then it works by itself.',
+        'Speech models are being loaded … This takes a few minutes.',
         true,
       ],
       [
         { ...READY, ready: false, reason: 'ModelsInstallRetrying', models: 'FailedWillRetry' as const },
-        'The speech models could not be loaded yet (for example without internet). TestApp tries again automatically.',
+        'The speech models are not there yet: the speech service does not answer, or loading did not work. TestApp looks again by itself.',
         true,
       ],
       [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Switch «Speech» on under speech recognition.', true],

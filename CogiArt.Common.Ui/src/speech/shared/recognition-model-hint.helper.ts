@@ -19,6 +19,7 @@ const STATE_KEYS: Readonly<Partial<Record<SpeechModelInstallStateName, (keys: Hi
   [SpeechModelInstallState.FAILED_WILL_RETRY]: keys => keys.RETRYING,
   [SpeechModelInstallState.NEEDS_ADMIN_KEY]: keys => keys.NEEDS_ADMIN_KEY,
   [SpeechModelInstallState.REFUSED]: keys => keys.REFUSED,
+  [SpeechModelInstallState.NOT_INSTALLED]: keys => keys.MISSING,
 };
 
 export function recognitionModelHintKey(chosen: RecognitionModelId, state: SpeechModelInstallStateName | null): string | null {

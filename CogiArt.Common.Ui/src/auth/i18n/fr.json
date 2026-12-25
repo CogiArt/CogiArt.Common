@@ -222,6 +222,7 @@
   "auth.step-up.after.connection-secret": "Ensuite, le jeton de « {{name}} » sera remplacé.",
   "auth.step-up.after.correction-off": "Ensuite, la correction par IA sera désactivée.",
   "auth.step-up.after.correction-on": "Ensuite, la correction par IA sera activée.",
+  "auth.step-up.after.install-models": "Ensuite, les modèles vocaux seront chargés.",
   "auth.step-up.after.model-default": "Ensuite, « {{name}} » deviendra votre modèle par défaut.",
   "auth.step-up.after.model-delete": "Ensuite, le modèle « {{name}} » sera supprimé.",
   "auth.step-up.after.model-off": "Ensuite, le modèle « {{name}} » sera désactivé.",

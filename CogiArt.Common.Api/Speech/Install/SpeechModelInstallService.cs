@@ -10,8 +10,9 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.Speech.Install;
 
 /// <summary>
-/// Installs the models of the local speech service by itself, so speech works after a fresh installation without anyone doing
-/// anything: a pass of <see cref="SpeechModelInstaller"/> runs when the app starts and again until the needed models are there. After a
+/// Runs the passes of <see cref="SpeechModelInstaller"/> (which decides whether anything may be installed): when the app starts and
+/// again until the needed models are there. While a needed model waits for the owner (<c>NotInstalled</c>) it only lists, like after a
+/// refusal. After a
 /// failed pass (no internet, the speech service not up yet, a key that may not install) the next one waits
 /// <see cref="SpeechModelInstallRules.RetryDelay(int, TimeSpan?)"/> (at least the <c>Retry-After</c> the service sent, capped); while the service installs a model for someone else it looks again after
 /// <see cref="SpeechModelInstallRules.RecheckWhileInProgressSeconds"/> seconds without growing that wait; with speech switched off or
@@ -59,6 +60,7 @@ public sealed class SpeechModelInstallService(
                         continue;
                     case SpeechModelInstallState.NeedsAdminKey:
                     case SpeechModelInstallState.Refused:
+                    case SpeechModelInstallState.NotInstalled:
                         failures = 0;
                         if (!await WaitAsync(options.Value.Speech.EffectiveInstallRecheckInterval, stoppingToken))
                         {

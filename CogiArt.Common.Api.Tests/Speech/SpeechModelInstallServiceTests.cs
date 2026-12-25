@@ -56,7 +56,7 @@ public class SpeechModelInstallServiceTests
         _hint = new SpeechModelInstallRetryHint();
         _logs = new LogCapture();
         _listCalls = 0;
-        var options = Options.Create(new CogiArtCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, InstallKey = "admin-key-5d" } });
+        var options = Options.Create(new CogiArtCommonOptions { Speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, InstallKey = "admin-key-5d", AutoInstallModels = true } });
         _options = options;
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(new LoggerFactory([new CapturingLoggerProvider(_logs)]));

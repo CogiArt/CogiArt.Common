@@ -9,6 +9,7 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Speech.Glossary;
+using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Speech.Settings;
@@ -54,7 +55,10 @@ namespace CogiArt.Common.Api.Speech;
 /// the app's JSON options (the app registers <c>JsonStringEnumConverter</c>). The library sets no policy: the app's callback attaches
 /// its own to each endpoint by its <see cref="KcEndpointKind"/>. It maps only when the speech area is on
 /// (<see cref="KcSpeechOptions.Enabled"/>), else it stops with <see cref="KcSpeechOptions.AreaNotEnabledMessage"/>. With
-/// <see cref="KcSpeechOptions.SettingsOnly"/> the transcription and synthesis routes are not mapped.
+/// <see cref="KcSpeechOptions.SettingsOnly"/> the transcription, synthesis and model installation routes are not mapped. <c>POST models/install</c>
+/// takes <c>{ modelIds }</c>, only ids the status shows as missing (400 with the key <c>ModelIds</c> otherwise, 409 while speech is off or
+/// without a local service) and answers 202; a session opened with a recovery code is refused, and while the owner signs in at the
+/// house the proof is given there.
 /// </summary>
 public static class SpeechEndpoints
 {
@@ -119,6 +123,12 @@ public static class SpeechEndpoints
             configure(
                 routes.MapPost(SpeechRoutes.Transcribe, TranscribeAsync)
                     .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
+                KcEndpointKind.Write);
+
+            // The owner's yes to a download: closed to a restricted session, proven at the house like the cloud consent.
+            configure(
+                routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
+                    .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
                 KcEndpointKind.Write);
         }
 
@@ -217,6 +227,24 @@ public static class SpeechEndpoints
     {
         http.Response.Headers[KcRecoveryRestriction.HeaderName] = KcRecoveryRestriction.HeaderValue;
         return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    private static async Task<IResult> InstallModelsAsync(
+        HttpRequest request, SpeechModelInstallRequestService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await ReadJsonBodyAsync<SpeechModelInstallInput>(
+            request, SpeechFieldLimits.MaxSettingsBodyBytes, json.Value, cancellationToken);
+        if (input is null)
+        {
+            return refusal!;
+        }
+
+        return await service.RequestAsync(input.ModelIds, cancellationToken) switch
+        {
+            SpeechModelInstallRequestResult.Accepted => Results.Accepted(),
+            SpeechModelInstallRequestResult.NotAvailable => Results.Problem(statusCode: StatusCodes.Status409Conflict),
+            _ => Refused(SpeechErrorTexts.ModelIdsKey, SpeechErrorTexts.ModelIdsNotOffered),
+        };
     }
 
     private static async Task<IResult> SetSpokenRepliesAsync(
@@ -408,6 +436,7 @@ public static class SpeechEndpoints
             case SpeechFailureKind.ModelsInstallRetrying:
             case SpeechFailureKind.ModelsInstallNeedsAdminKey:
             case SpeechFailureKind.ModelsInstallRefused:
+            case SpeechFailureKind.ModelsNotInstalled:
             case SpeechFailureKind.CloudKeyMissing:
             case SpeechFailureKind.NoLocalService:
                 return Results.Conflict(body);

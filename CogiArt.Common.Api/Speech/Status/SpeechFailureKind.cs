@@ -13,7 +13,8 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// set up, is switched off or has no usable key; <c>CloudFailed</c>: the cloud provider refused, did not answer or answered unusably.
 /// <c>NoLocalService</c>: the app runs without a local speech service (<see cref="KcSpeechOptions.LocalSttAvailable"/>), so there is no voice.
 /// <c>ModelsInstallNeedsAdminKey</c>: a needed model is missing and only the service's admin key could install it (the app has none
-/// or the service refused it); <c>ModelsInstallRefused</c>: the service refused to install a needed model.
+/// or the service refused it); <c>ModelsInstallRefused</c>: the service refused to install a needed model;
+/// <c>ModelsNotInstalled</c>: a needed model is missing until the owner asks for its installation.
 /// </summary>
 public enum SpeechFailureKind
 {
@@ -30,6 +31,7 @@ public enum SpeechFailureKind
     NoLocalService = 10,
     ModelsInstallNeedsAdminKey = 11,
     ModelsInstallRefused = 12,
+    ModelsNotInstalled = 13,
     /// <summary>The provider of the chosen cloud model rests until its address is confirmed.</summary>
     ProviderResting = 13,
 }

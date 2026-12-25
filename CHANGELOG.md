@@ -4,6 +4,15 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (after R3)
 
+- **No speech model is downloaded without an explicit yes.** New switch `KcSpeechOptions.AutoInstallModels`, **default `false`**.
+  - A server that relies on the automatic installation sets `o.Speech.AutoInstallModels = true`; without it a missing model is only
+    listed and reported, and the owner loads it on the speech settings card. Installed models keep working unchanged.
+  - New route `POST api/speech/models/install` `{ modelIds }` (kind `Write`, 202): only ids the status shows as missing; refused to a
+    session opened with a recovery code; proven at the house while the owner signs in there; not mapped with `SettingsOnly`. An app
+    with route inventories (guard tests) adds it.
+  - `GET api/speech/status` may carry `missingModels`. New values `SpeechModelInstallState.NotInstalled` and
+    `SpeechFailureKind.ModelsNotInstalled` (409). Texts that promised an automatic download changed.
+
 - **Texts after the sign-in moved to the house.** Apps with a sign-in of their own keep every text; no route and no right changed.
   - The reason of a restricted session follows its kind (`KcSessionRestrictionService.setKind`, `kcSessionKind`): recovery code, recovery
     code at the house, or emergency link. `SessionStateService` sets it; an app that reads the session itself calls `setKind` with

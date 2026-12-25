@@ -59,3 +59,22 @@
   margin: 0;
   color: var(--colorLabel);
 }
+
+.missing-models {
+  margin-bottom: var(--spaceXl);
+}
+
+.missing-title {
+  font-weight: 600;
+}
+
+.missing-list li {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--spaceMd);
+}
+
+.missing-details {
+  color: var(--colorLabel);
+  overflow-wrap: anywhere;
+}

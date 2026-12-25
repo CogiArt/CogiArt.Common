@@ -22,6 +22,7 @@ export const SpeechModelKeys = {
   RETRYING: 'speech.models.retrying',
   NEEDS_ADMIN_KEY: 'speech.models.needs-admin-key',
   REFUSED: 'speech.models.refused',
+  MISSING: 'speech.models.missing',
 } as const;
 
 export const RecognitionModelKeys = {
@@ -29,6 +30,7 @@ export const RecognitionModelKeys = {
   RETRYING: 'settings.speech.model-retrying',
   NEEDS_ADMIN_KEY: 'settings.speech.model-needs-admin-key',
   REFUSED: 'settings.speech.model-refused',
+  MISSING: 'settings.speech.model-missing',
 } as const;
 
 export const SpeechSaveErrorKeys = {

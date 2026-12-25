@@ -1,10 +1,13 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Speech.Cloud;
+using CogiArt.Common.Api.Speech.Install;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Speech.Shared;
 using CogiArt.Common.Api.Speech.Shared.Consent;
 using CogiArt.Common.Api.Speech.Stt;
+using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Speech.Status;
 
@@ -24,6 +27,7 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// <param name="inventory">Refreshes the installed models</param>
 /// <param name="shared">The settings taken from a linked source</param>
 /// <param name="consent">What of them waits for the owner's consent</param>
+/// <param name="options">Says which models the app needs; without them none is reported as missing</param>
 public sealed class SpeechStatusService(
     ISpeechSettingsRepository repository,
     LocalSpeechTarget target,
@@ -32,14 +36,46 @@ public sealed class SpeechStatusService(
     SpeechModelInstallStatus models,
     SpeechModelInventory inventory,
     SharedSpeechReader shared,
-    SharedSpeechConsentService? consent = null)
+    SharedSpeechConsentService? consent = null,
+    IOptions<CogiArtCommonOptions>? options = null)
 {
     public async Task<SpeechStatus> GetAsync(CancellationToken cancellationToken)
     {
         var stored = await repository.FindAsync(cancellationToken);
         var status = await StatusOfAsync(target.Resolve(stored), stored?.Engine == SpeechEngine.None, cancellationToken);
         var waiting = consent is not null && (await consent.PendingAsync(cancellationToken)).Any(question => question.Kind == SpeechCloudKinds.Recognition);
-        return status with { PauseMs = stored?.SpeechPauseMs, CloudConsentNeeded = waiting };
+        return status with { PauseMs = stored?.SpeechPauseMs, CloudConsentNeeded = waiting, MissingModels = Missing(target.Resolve(stored), status) };
+    }
+
+    // A cloud choice still needs the voice of the local service; a service that does not answer says nothing about its models.
+    private IReadOnlyList<SpeechMissingModel>? Missing(EffectiveSpeechSettings settings, SpeechStatus status)
+    {
+        if (options?.Value.Speech is not { SettingsOnly: false } speech || !target.LocalAvailable
+            || settings.Engine != SpeechEngine.LocalStt || !models.Listed
+            || status.Reason is SpeechFailureKind.Unreachable)
+        {
+            return null;
+        }
+
+        var missing = SpeechModelNeeds.Offered(settings.RecognitionModel, speech)
+            .Where(id => !models.Installed.Contains(id))
+            .Select(id => MissingModel(id, speech.AutoInstallModels))
+            .ToList();
+        return missing.Count == 0 ? null : missing;
+    }
+
+    private SpeechMissingModel MissingModel(string id, bool automatic)
+    {
+        var pinned = SpeechModelNeeds.Describe(id);
+        var loading = models.IsRequested(id) || models.InstallingModel == id
+            || (automatic && models.Current == SpeechModelInstallState.Installing);
+        var failure = loading ? null
+            : models.Current == SpeechModelInstallState.NeedsAdminKey ? SpeechModelInstallFailure.NeedsAdminKey
+            : models.FailureOf(id);
+        var state = loading ? SpeechMissingModelState.Installing
+            : failure is null ? SpeechMissingModelState.Missing
+            : SpeechMissingModelState.Failed;
+        return new SpeechMissingModel(id, pinned.SizeBytes, pinned.Source, pinned.Licence, state, failure);
     }
 
     private async Task<SpeechStatus> StatusOfAsync(EffectiveSpeechSettings settings, bool switchedOff, CancellationToken cancellationToken)

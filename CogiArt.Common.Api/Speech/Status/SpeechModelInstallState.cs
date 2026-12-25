@@ -3,7 +3,7 @@
 namespace CogiArt.Common.Api.Speech.Status;
 
 /// <summary>
-/// Where the automatic installation of the speech models stands. <c>Installing</c>: not yet known to be complete (also before the
+/// Where the installation of the speech models stands. <c>NotInstalled</c>: a needed model is missing and nothing loads it until the owner asks for it (<c>KcSpeechOptions.AutoInstallModels</c> off). <c>Installing</c>: not yet known to be complete (also before the
 /// first check after a start) or a model is being downloaded; <c>Ready</c>: the speech service lists the chosen recognition model and the voice;
 /// <c>FailedWillRetry</c>: the speech service did not answer or refused an installation, the app tries again by itself;
 /// <c>NotNeeded</c>: speech is switched off; <c>NeedsAdminKey</c>: a needed model is missing and the app has no installation key, or
@@ -19,4 +19,5 @@ public enum SpeechModelInstallState
     NotNeeded = 3,
     NeedsAdminKey = 4,
     Refused = 5,
+    NotInstalled = 6,
 }

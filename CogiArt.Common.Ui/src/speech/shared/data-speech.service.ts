@@ -2,7 +2,7 @@
 
 /**
  * HTTP client of the speech routes below the app's API base (KC_API_BASE), through the app's HttpClient: the settings (read and
- * save), the status of the recognition, the transcription, the voice and its status, and the switch for spoken
+ * save), the status of the recognition, the transcription, the voice and its status, the request to install missing models and the switch for spoken
  * replies of this app. transcribe sends the raw WAV bytes as the body (no multipart, no
  * JSON) with the media type audio/wav and the language as a query parameter; with correct it also asks for the AI correction (the
  * query parameter correct=true; the server decides whether it runs, falls back to the recognised text on its own and says in
@@ -49,6 +49,10 @@ export class DataSpeechService {
 
   withdrawCloud(question: SpeechCloudQuestion): Observable<void> {
     return this.http.delete<void>(`${this.apiBase}${SpeechRoutes.CLOUD_CONSENT}`, { body: question });
+  }
+
+  installModels(modelIds: readonly string[]): Observable<void> {
+    return this.http.post<void>(`${this.apiBase}${SpeechRoutes.MODELS_INSTALL}`, { modelIds });
   }
 
   setSpokenReplies(spokenReplies: boolean): Observable<void> {

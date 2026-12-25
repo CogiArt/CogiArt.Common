@@ -268,6 +268,61 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('models the speech service does not have', () => {
+    const INSTALL_URL = '/api/speech/models/install';
+    const VOICE = {
+      id: 'supertonic-3-int8',
+      sizeBytes: 128_774_318,
+      source: 'github.com/k2-fsa/sherpa-onnx',
+      licence: 'BigScience OpenRAIL-M (Supertone)',
+      state: 'Missing',
+      failure: null,
+    } as const;
+    const RECOGNITION = { ...VOICE, id: 'parakeet-tdt-0.6b-v3-int8', sizeBytes: 488_251_891, licence: 'CC-BY-4.0 (NVIDIA)' } as const;
+    const missing = (...missingModels: NonNullable<SpeechStatus['missingModels']>): SpeechStatus => ({ ...READY, chosenModel: 'NotInstalled', missingModels });
+    const install = (): HTMLButtonElement => field<HTMLButtonElement>('kc-speech-models-install');
+    const rowText = (id: string): string => textOf(host.querySelector<HTMLElement>(`[id="kc-speech-model-${id}"]`) as HTMLElement);
+
+    it('shows nothing while every model is there', async () => {
+      await create();
+
+      expect(field('kc-speech-models')).toBeNull();
+    });
+
+    it('names each missing model with size, source and licence and asks before anything is loaded', async () => {
+      await create(LOCAL, missing(RECOGNITION, VOICE));
+
+      expect(rowText(VOICE.id)).toContain('129 MB from github.com/k2-fsa/sherpa-onnx');
+      expect(rowText(RECOGNITION.id)).toContain('CC-BY-4.0 (NVIDIA)');
+      expect(textOf(install())).toBe('Load models (617 MB)');
+    });
+
+    it('asks for exactly the models shown, then says they are loading without a toast', async () => {
+      await create(LOCAL, missing(RECOGNITION, VOICE));
+
+      install().click();
+      await settle(fixture);
+      const request = http.expectOne(INSTALL_URL);
+      expect(request.request.body).toEqual({ modelIds: [RECOGNITION.id, VOICE.id] });
+      request.flush(null, { status: 202, statusText: 'Accepted' });
+      await settle(fixture);
+      http.expectOne(SETTINGS_URL).flush(LOCAL);
+      http.expectOne(STATUS_URL).flush(missing({ ...RECOGNITION, state: 'Installing' }, { ...VOICE, state: 'Installing' }));
+      await settle(fixture);
+
+      expect(textOf(field('kc-speech-models'))).toContain('Loading');
+      expect(install()).toBeNull();
+      expect(notifier.success).not.toHaveBeenCalled();
+    });
+
+    it('names a checksum or download failure and offers another attempt', async () => {
+      await create(LOCAL, missing({ ...RECOGNITION, state: 'Failed', failure: 'ServiceError' }));
+
+      expect(rowText(RECOGNITION.id)).toContain('checksum');
+      expect(install()).not.toBeNull();
+    });
+  });
+
   describe('the card', () => {
     it('has the title, one sentence on privacy and no browser engine', async () => {
       await create();

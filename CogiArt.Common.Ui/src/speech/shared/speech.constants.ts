@@ -17,6 +17,8 @@ export const RecognitionModel = {
   CLOUD_GROQ: 'cloud-groq',
 } as const;
 
+export const VOICE_MODEL_ID = 'supertonic-3-int8';
+
 export const CLOUD_RECOGNITION_MODELS = [
   { id: RecognitionModel.CLOUD_OPENAI, name: 'OpenAI (GPT Transcribe)' },
   { id: RecognitionModel.CLOUD_MISTRAL, name: 'Mistral (Voxtral Mini Transcribe 3)' },
@@ -46,6 +48,7 @@ export const SpeechFailureKind = {
   MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
   MODELS_INSTALL_NEEDS_ADMIN_KEY: 'ModelsInstallNeedsAdminKey',
   MODELS_INSTALL_REFUSED: 'ModelsInstallRefused',
+  MODELS_NOT_INSTALLED: 'ModelsNotInstalled',
   CLOUD_KEY_MISSING: 'CloudKeyMissing',
   CLOUD_FAILED: 'CloudFailed',
 } as const;
@@ -57,6 +60,21 @@ export const SpeechModelInstallState = {
   NOT_NEEDED: 'NotNeeded',
   NEEDS_ADMIN_KEY: 'NeedsAdminKey',
   REFUSED: 'Refused',
+  NOT_INSTALLED: 'NotInstalled',
+} as const;
+
+export const SpeechMissingModelState = {
+  MISSING: 'Missing',
+  INSTALLING: 'Installing',
+  FAILED: 'Failed',
+} as const;
+
+export const SpeechModelFailure = {
+  SERVICE_ERROR: 'ServiceError',
+  UNREACHABLE: 'Unreachable',
+  NEEDS_ADMIN_KEY: 'NeedsAdminKey',
+  REFUSED: 'Refused',
+  UNKNOWN_MODEL: 'UnknownModel',
 } as const;
 
 export const SynthesisFailure = {
@@ -66,6 +84,7 @@ export const SynthesisFailure = {
   MODELS_INSTALL_RETRYING: 'ModelsInstallRetrying',
   MODELS_INSTALL_NEEDS_ADMIN_KEY: 'ModelsInstallNeedsAdminKey',
   MODELS_INSTALL_REFUSED: 'ModelsInstallRefused',
+  MODELS_NOT_INSTALLED: 'ModelsNotInstalled',
   BUSY: 'Busy',
   UNREACHABLE: 'Unreachable',
   REFUSED: 'Refused',

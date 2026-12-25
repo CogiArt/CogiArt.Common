@@ -263,6 +263,7 @@ public class SpeechSettingsEndpointTests
             "POST api/speech/settings/cloud-consent Write",
             "DELETE api/speech/settings/cloud-consent Write",
             "POST api/speech/transcribe Write",
+            "POST api/speech/models/install Write",
             "GET api/speech/status Read",
             "GET api/speech/glossary Read",
             "POST api/speech/glossary Write",
@@ -274,7 +275,7 @@ public class SpeechSettingsEndpointTests
         ]);
         _host.SpeechKinds.ShouldBe(
         [
-            KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Read, KcEndpointKind.Read,
+            KcEndpointKind.Read, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Write, KcEndpointKind.Read, KcEndpointKind.Read,
             KcEndpointKind.Write,
             KcEndpointKind.Destructive, KcEndpointKind.Destructive, KcEndpointKind.Write, KcEndpointKind.Read, KcEndpointKind.Write,
         ]);

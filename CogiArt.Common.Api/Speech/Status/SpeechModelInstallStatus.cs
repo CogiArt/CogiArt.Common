@@ -19,6 +19,96 @@ public sealed class SpeechModelInstallStatus
     private volatile int _current = (int)SpeechModelInstallState.Installing;
     private volatile IReadOnlySet<string> _installed = new HashSet<string>(StringComparer.Ordinal);
     private volatile string? _refusedInstallKey;
+    private readonly Lock _lock = new();
+    private readonly HashSet<string> _requested = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SpeechModelInstallFailure> _failures = new(StringComparer.Ordinal);
+    private volatile string? _installing;
+    private volatile bool _listed;
+
+    /// <summary>True once the speech service listed its models in this process.</summary>
+    public bool Listed => _listed;
+
+    /// <summary>The model the installer is loading now.</summary>
+    public string? InstallingModel => _installing;
+
+    /// <summary>Notes the owner's yes for these models: one attempt each.</summary>
+    /// <param name="modelIds">The models to install</param>
+    public void Request(IEnumerable<string> modelIds)
+    {
+        lock (_lock)
+        {
+            foreach (var id in modelIds)
+            {
+                _requested.Add(id);
+                _failures.Remove(id);
+            }
+        }
+    }
+
+    /// <param name="modelId">A model</param>
+    /// <returns>True while the owner's yes for it is not used up</returns>
+    public bool IsRequested(string modelId)
+    {
+        lock (_lock)
+        {
+            return _requested.Contains(modelId);
+        }
+    }
+
+    /// <param name="modelId">A model</param>
+    /// <returns>Why its last installation failed; null when none did</returns>
+    public SpeechModelInstallFailure? FailureOf(string modelId)
+    {
+        lock (_lock)
+        {
+            return _failures.TryGetValue(modelId, out var failure) ? failure : null;
+        }
+    }
+
+    internal void Begin(string modelId) => _installing = modelId;
+
+    internal void End() => _installing = null;
+
+    internal void Succeeded(string modelId)
+    {
+        lock (_lock)
+        {
+            _requested.Remove(modelId);
+            _failures.Remove(modelId);
+        }
+    }
+
+    internal void Failed(string modelId, SpeechModelInstallFailure failure)
+    {
+        lock (_lock)
+        {
+            _requested.Remove(modelId);
+            _failures[modelId] = failure;
+        }
+    }
+
+    /// <summary>Uses up every open yes with this failure: a pass that could not install them must not do so later by itself.</summary>
+    internal void FailRequested(SpeechModelInstallFailure failure)
+    {
+        lock (_lock)
+        {
+            foreach (var id in _requested)
+            {
+                _failures[id] = failure;
+            }
+
+            _requested.Clear();
+        }
+    }
+
+    /// <summary>Drops the open yes of every model that is no longer needed or is there now.</summary>
+    internal void KeepRequested(IEnumerable<string> stillMissing)
+    {
+        lock (_lock)
+        {
+            _requested.IntersectWith(stillMissing);
+        }
+    }
 
     public SpeechModelInstallState Current => (SpeechModelInstallState)_current;
 
@@ -40,7 +130,11 @@ public sealed class SpeechModelInstallStatus
     public void Set(SpeechModelInstallState state) => _current = (int)state;
 
     /// <param name="modelIds">All models the speech service has now</param>
-    public void SetInstalled(IReadOnlySet<string> modelIds) => _installed = modelIds;
+    public void SetInstalled(IReadOnlySet<string> modelIds)
+    {
+        _installed = modelIds;
+        _listed = true;
+    }
 
     /// <summary>The model to recognise with now: the chosen one when it is installed, otherwise Parakeet.</summary>
     /// <param name="chosen">The recognition model that applies</param>
@@ -49,17 +143,18 @@ public sealed class SpeechModelInstallStatus
     /// <summary>Where the chosen recognition model stands; one that was chosen a moment ago is on its way.</summary>
     /// <param name="chosen">The recognition model that applies</param>
     public SpeechModelInstallState StateOf(string chosen) =>
-        _installed.Contains(chosen)
-            ? SpeechModelInstallState.Ready
-            : Current is SpeechModelInstallState.FailedWillRetry or SpeechModelInstallState.NeedsAdminKey or SpeechModelInstallState.Refused
-                ? Current
-                : SpeechModelInstallState.Installing;
+        _installed.Contains(chosen) ? SpeechModelInstallState.Ready
+        : IsRequested(chosen) ? SpeechModelInstallState.Installing
+        : Current is SpeechModelInstallState.FailedWillRetry or SpeechModelInstallState.NeedsAdminKey
+            or SpeechModelInstallState.Refused or SpeechModelInstallState.NotInstalled
+            ? Current
+            : SpeechModelInstallState.Installing;
 
     /// <summary>
     /// The kind to report for a failure of the speech service: a refusal or a missing voice while the models are being installed is
     /// <see cref="SpeechFailureKind.ModelsInstalling"/>, after a failed installation <see cref="SpeechFailureKind.ModelsInstallRetrying"/>,
     /// without an accepted installation key <see cref="SpeechFailureKind.ModelsInstallNeedsAdminKey"/>, after a refusal for good
-    /// <see cref="SpeechFailureKind.ModelsInstallRefused"/>;
+    /// <see cref="SpeechFailureKind.ModelsInstallRefused"/>, while nothing loads it <see cref="SpeechFailureKind.ModelsNotInstalled"/>;
     /// any other kind, any kind once the models are ready, and any kind of a model that is installed (while another one is not)
     /// stays as it is.
     /// </summary>
@@ -72,12 +167,19 @@ public sealed class SpeechModelInstallStatus
             return kind;
         }
 
+        // The owner just asked for it: it is on its way, before the installer's next pass says so.
+        if (IsRequested(modelId))
+        {
+            return SpeechFailureKind.ModelsInstalling;
+        }
+
         return Current switch
         {
             SpeechModelInstallState.Installing => SpeechFailureKind.ModelsInstalling,
             SpeechModelInstallState.FailedWillRetry => SpeechFailureKind.ModelsInstallRetrying,
             SpeechModelInstallState.NeedsAdminKey => SpeechFailureKind.ModelsInstallNeedsAdminKey,
             SpeechModelInstallState.Refused => SpeechFailureKind.ModelsInstallRefused,
+            SpeechModelInstallState.NotInstalled => SpeechFailureKind.ModelsNotInstalled,
             _ => kind,
         };
     }

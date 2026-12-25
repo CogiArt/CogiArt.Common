@@ -45,7 +45,7 @@ public class SpeechModelInstallerTests
         _status = new SpeechModelInstallStatus();
         _time = new ManualTimeProvider(Now);
         _logs = new LogCapture();
-        _speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, ApiKey = ApiKey, InstallKey = InstallKey };
+        _speech = new KcSpeechOptions { LocalSttUrl = TestSpeechTarget.LocalAddress, ApiKey = ApiKey, InstallKey = InstallKey, AutoInstallModels = true };
     }
 
     [Test]

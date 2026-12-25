@@ -14,6 +14,7 @@ public static class SpeechRoutes
     public const string Glossary = "api/speech/glossary";
     public const string GlossaryEntry = Glossary + "/{id:guid}";
     public const string Synthesize = "api/speech/synthesize";
+    public const string ModelsInstall = "api/speech/models/install";
     public const string Voice = "api/speech/voice";
     public const string SpokenReplies = Voice + "/spoken-replies";
 }

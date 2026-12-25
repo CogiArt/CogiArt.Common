@@ -222,6 +222,7 @@
   "auth.step-up.after.connection-secret": "Poi il token di «{{name}}» verrà sostituito.",
   "auth.step-up.after.correction-off": "Poi la correzione con IA verrà disattivata.",
   "auth.step-up.after.correction-on": "Poi la correzione con IA verrà attivata.",
+  "auth.step-up.after.install-models": "Poi i modelli vocali verranno caricati.",
   "auth.step-up.after.model-default": "Poi «{{name}}» diventerà il tuo modello predefinito.",
   "auth.step-up.after.model-delete": "Poi il modello «{{name}}» verrà eliminato.",
   "auth.step-up.after.model-off": "Poi il modello «{{name}}» verrà disattivato.",
