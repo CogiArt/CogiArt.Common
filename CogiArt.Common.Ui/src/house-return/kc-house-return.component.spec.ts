@@ -139,16 +139,16 @@ describe('KcHouseReturnComponent', () => {
     await finish(body, status);
 
     expect(text()).toContain(expected);
-    expect(text()).not.toContain('emergency code');
+    expect(text()).not.toContain('recovery code');
   });
 
   it('explains an emergency sign-in only when finishing fails', async () => {
     await create(`#kc1=${ATTEMPT}.${RELEASE}.restricted`);
-    expect(text()).not.toContain('emergency code');
+    expect(text()).not.toContain('recovery code');
 
     await finish({ reason: 'start-again' }, 409);
 
-    expect(text()).toContain('emergency code');
+    expect(text()).toContain('recovery code');
   });
 
   describe('opened for a proof', () => {
@@ -210,7 +210,7 @@ describe('KcHouseReturnComponent', () => {
 
     it.each<[number, object | null, string]>([
       [401, null, 'You are not signed in'],
-      [403, { reason: 'restricted' }, 'emergency code'],
+      [403, { reason: 'restricted' }, 'recovery code'],
       [409, { reason: 'not-linked' }, 'not connected'],
     ])('says why the proof cannot start: %i', async (status, body, expected) => {
       await start();
