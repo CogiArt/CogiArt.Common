@@ -30,6 +30,25 @@
   padding-inline-start: var(--space2xl);
 }
 
+.md-numbers {
+  list-style: none;
+}
+
+.md-marker {
+  display: inline-block;
+  min-width: var(--space2xl);
+  margin-inline-start: calc(-1 * var(--space2xl));
+}
+
+.md-rule {
+  margin: var(--spaceMd) 0;
+}
+
+.md-language {
+  margin: 0;
+  font-size: var(--fontSizeLabel);
+}
+
 .md-code,
 .md-pre {
   font-family: var(--fontFamilyMono);

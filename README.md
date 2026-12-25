@@ -42,7 +42,7 @@ Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
 ### Assistant answers (`@cogiart/common/markdown`)
 
-`<kc-markdown [text]="answer" />` shows an answer of an assistant: paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, also while it streams in. Text reaches the page by interpolation only (no HTML, links or images). Give the flex or grid boxes around it `min-width: 0`, so a wide table scrolls inside them.
+`<kc-markdown [text]="answer" />` shows an answer of an assistant: paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, also while it streams in. It never changes the content: only clear markers disappear, in doubt a line stays as written; the address of a link or image stands as plain text behind its text. Text reaches the page by interpolation only (no HTML, links or images). Give the flex or grid boxes around it `min-width: 0`, so a wide table scrolls inside them.
 
 ### Bar origins (decision 2026-12-20)
 

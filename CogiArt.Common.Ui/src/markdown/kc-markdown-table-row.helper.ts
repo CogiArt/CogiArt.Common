@@ -2,8 +2,9 @@
 
 /**
  * Reads single lines of a Markdown table: the cells of a row and the alignments of a delimiter row. A pipe after a backslash is
- * part of its cell, the pipes at the start and the end of a row are optional. A table has at most MAX_COLUMNS columns, so that
- * padding short rows cannot make the output grow out of proportion to the text.
+ * part of its cell, the pipes at the start and the end of a row are optional. A delimiter cell has a colon or at least
+ * three hyphens, since a single hyphen may stand for an empty value. A table has at most MAX_COLUMNS columns, so that padding
+ * short rows cannot make the output grow out of proportion to the text.
  */
 import { KcMarkdownColumnAlign } from './kc-markdown-column-align.type';
 
@@ -12,7 +13,7 @@ export const MAX_COLUMNS = 32;
 const PIPE = '|';
 const ESCAPE = '\\';
 const COLON = ':';
-const DELIMITER_CELL = /^:?-+:?$/;
+const DELIMITER_CELL = /^(?::-+:?|-+:|-{3,})$/;
 
 export const splitKcMarkdownRow = (line: string): string[] | null => {
   const row = line.trim();

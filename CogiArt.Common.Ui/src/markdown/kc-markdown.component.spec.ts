@@ -40,9 +40,9 @@ describe('KcMarkdownComponent', () => {
     expect(tags('p')).toEqual(['Heute', 'Erste Zeile\nzweite Zeile']);
     expect(host.querySelector('p.md-heading')?.textContent).toBe('Heute');
     expect(tags('ul > li')).toEqual(['eins', 'zwei']);
-    expect(tags('ol > li')).toEqual(['drei', 'vier']);
+    expect(tags('ol > li')).toEqual(['3. drei', '4. vier']);
     expect(host.querySelector('ol')?.getAttribute('start')).toBe('3');
-    expect(host.textContent).toBe('HeuteErste Zeile\nzweite Zeileeinszweidreivier');
+    expect(host.textContent).toBe('HeuteErste Zeile\nzweite Zeileeinszwei3. drei4. vier');
   });
 
   it('shows a code block as literal text', async () => {
@@ -113,8 +113,8 @@ describe('KcMarkdownComponent', () => {
     expect(host.querySelector('script, img, a, svg, iframe, [onerror], [onload], [href], [src]')).toBeNull();
     expect(host.textContent).toContain('<script>alert(1)</script>');
     expect(host.textContent).toContain('click');
-    expect(host.textContent).not.toContain('javascript:');
-    expect(host.textContent).not.toContain('evil.test/x.png');
+    expect(host.textContent).toContain('click (javascript:alert(4))');
+    expect(host.textContent).toContain('pic (https://evil.test/x.png)');
   });
 
   it('grows in place while an answer streams in and shows an unclosed marker as text until it closes', async () => {

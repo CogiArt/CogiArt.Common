@@ -5,14 +5,20 @@
       <ul class="md-list">@for (item of block.items; track $index) {<li><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ul>
     }
     @case ('numbers') {
-      <ol class="md-list" [attr.start]="block.start">@for (item of block.items; track $index) {<li><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ol>
+      <ol class="md-list md-numbers" [attr.start]="block.start">@for (item of block.items; track $index) {<li><span class="md-marker">{{ block.markers?.[$index] + ' ' }}</span><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ol>
     }
     @case ('code') {
+      @if (block.language) {
+        <p class="md-language">{{ block.language }}</p>
+      }
       <pre class="md-pre">{{ block.items[0][0].text }}</pre>
+    }
+    @case ('rule') {
+      <hr class="md-rule" />
     }
     @case ('table') {
       @if (block.table; as table) {
-        <div class="md-table-scroll" kcMarkdownScrollFocus><table class="md-table"><thead><tr>@for (cell of table.header; track $index) {<th scope="col" [class]="'md-align-' + table.aligns[$index]"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: cell }" /></th>}</tr></thead><tbody>@for (row of table.rows; track $index) {<tr>@for (cell of row; track $index) {<td [class]="'md-align-' + table.aligns[$index]"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: cell }" /></td>}</tr>}</tbody></table></div>
+        <div class="md-table-scroll" kcMarkdownScrollFocus><table class="md-table"><thead><tr>@for (cell of table.header; track $index) {<th scope="col" [class]="'md-align-' + table.aligns[$index]"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: cell }" /></th>}</tr></thead><tbody>@for (row of table.rows; track $index) {<tr>@for (cell of row; track $index) {<td [class]="'md-align-' + (table.aligns[$index] ?? 'start')"><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: cell }" /></td>}</tr>}</tbody></table></div>
       }
     }
     @case ('heading') {

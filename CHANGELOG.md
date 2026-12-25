@@ -2,6 +2,18 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (Markdown keeps the content)
+
+- **Fixed: `kc-markdown` / `parseKcMarkdown` changed the content of some texts.** Now only clear markers disappear, in doubt a line stays as
+  written. Stars need a word boundary outside (`5*3*2`, `a**2`, `*.txt` and `**/bin/**` stay), `file[1](v2).txt` is no link, `>` stays,
+  `+` is never a bullet, and `- ` or `* ` before a number, a currency or a short word with a number stays text. Every numbered item shows
+  its number as written. Items without text, surplus table cells, the text after a code fence and indentation stay visible. A delimiter
+  row of a table needs a colon or three hyphens per cell.
+- **The address of a link or image is shown as plain text behind its text**, `text (address)`; still nothing can be clicked or is loaded.
+- For an app that reads the blocks itself: new block kind `rule` (`---`, `***`; its item is the line), new fields `markers` (the number of
+  each item of a numbered list as written; `start` is only the first one) and `language` (code block); a table row can have more cells than
+  the header. Tests that expect the old display need an update.
+
 ## Unreleased (overview blocks)
 
 - **New entry `@cogiart/common/overview`: the building blocks of an app's overview page**, so every app's start page looks the same:
