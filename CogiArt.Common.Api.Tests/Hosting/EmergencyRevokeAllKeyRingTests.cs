@@ -126,6 +126,36 @@ public class EmergencyRevokeAllKeyRingTests
         error.ShouldStartWith("The command failed");
     }
 
+    // The control of the test above: without the command the same call writes a key into the empty folder.
+    [Test]
+    public async Task Without_the_command_the_same_protection_writes_a_key()
+    {
+        await using var services = AppSessionsServices(new FakeAppSessions());
+        var keys = KeyFolder();
+
+        services.GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose).Protect(Purpose);
+
+        KeyFolder().ShouldNotBe(keys);
+    }
+
+    // The limit of KcCommandKeyRingCheck.AllowNoNewKey: the framework has copied the setting once Data Protection is built.
+    [Test]
+    public async Task Data_protection_built_before_the_command_can_still_write_a_key()
+    {
+        var app = new FakeAppSessions { AcceptsEmergencyLink = true };
+        await using var services = AppSessionsServices(app);
+        var session = await SeedLinksAsync(services);
+        app.Rows.Add(new FakeAppSession(session, false, DateTime.UtcNow, DateTime.UtcNow.AddHours(1), emergency: true));
+        var protector = services.GetRequiredService<IDataProtectionProvider>().CreateProtector(Purpose);
+        app.OnEmergencyEnd = () => protector.Protect(Purpose);
+        var keys = KeyFolder();
+
+        var (exitCode, error) = await RevokeAllAsync(services);
+
+        exitCode.ShouldBe(KcOwnerCommandLine.SucceededExitCode, error);
+        KeyFolder().ShouldNotBe(keys);
+    }
+
     private static void LinkedSide(CogiArtCommonOptions options)
     {
         options.Llm.Enabled = true;

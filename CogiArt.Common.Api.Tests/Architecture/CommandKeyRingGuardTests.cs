@@ -27,16 +27,21 @@ public partial class CommandKeyRingGuardTests
     [Test]
     public void Every_command_line_class_runs_the_shared_key_ring_check()
     {
-        var commands = RepositoryPaths.LibrarySourceFiles()
-            .Where(path => path.EndsWith(CommandFileSuffix, StringComparison.Ordinal)
-                || File.ReadAllText(path).Contains(CommandMember, StringComparison.Ordinal))
-            .ToList();
+        var sources = RepositoryPaths.LibrarySourceFiles().ToDictionary(RepositoryPaths.Relative, File.ReadAllText);
 
-        KnownCommands.ShouldBeSubsetOf(commands.Select(path => Path.GetFileName(path)!).ToArray());
-        commands.Where(path => Path.GetFileName(path) != TheCheckItself)
-            .Where(path => !File.ReadAllText(path).Contains(SharedCheckCall, StringComparison.Ordinal))
-            .Select(RepositoryPaths.Relative)
-            .ShouldBeEmpty();
+        KnownCommands.ShouldBeSubsetOf(Commands(sources).Select(path => Path.GetFileName(path)!).ToArray());
+        CommandsWithoutTheCheck(sources).ShouldBeEmpty();
+    }
+
+    // Why the rule by file stays beside the lists of switches: a command class without a switch of its own appears in no list.
+    [Test]
+    public void A_command_line_class_without_a_new_switch_is_found_by_its_file_only()
+    {
+        const string path = "Probe/ProbeCommandLine.cs";
+        const string text = "public static bool IsRequested(string[] args) => args is [KcOwnerCommandLine.ResetSwitch];";
+
+        SwitchLiteral().Matches(text).ShouldBeEmpty();
+        CommandsWithoutTheCheck(new Dictionary<string, string> { [path] = text }).ShouldBe([path]);
     }
 
     [Test]
@@ -62,6 +67,14 @@ public partial class CommandKeyRingGuardTests
             reason.ShouldNotBeNullOrWhiteSpace();
         }
     }
+
+    private static IEnumerable<string> Commands(IReadOnlyDictionary<string, string> sources) => sources
+        .Where(source => source.Key.EndsWith(CommandFileSuffix, StringComparison.Ordinal)
+            || source.Value.Contains(CommandMember, StringComparison.Ordinal))
+        .Select(source => source.Key);
+
+    private static IEnumerable<string> CommandsWithoutTheCheck(IReadOnlyDictionary<string, string> sources) => Commands(sources)
+        .Where(path => Path.GetFileName(path) != TheCheckItself && !sources[path].Contains(SharedCheckCall, StringComparison.Ordinal));
 
     [GeneratedRegex("\"(--[a-z][a-z0-9-]*)\"")]
     private static partial Regex SwitchLiteral();
