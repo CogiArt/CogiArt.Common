@@ -32,9 +32,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Fixed: a list line lost its minus when a sentence was cut before the number** (`- Refund incl. VAT. 500 CHF`). `splitSentences` now keeps
   the sign (`-`, `*`, `>`) of a line and its first number in one piece, up to the length limit of a piece; such a line is spoken once it is complete.
-- **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only a clear address is left out now;
-  `/h`, `/kg/d`, `/notes/12` (a path without a GUID or a query), an anchor or a colour such as `#ff0000`, a query alone and `Tel:` with
-  a capital are spoken as written, and so is text behind the marks of a code fence that is more than a language.
+- **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only an internet address
+  (`http://`, `https://`, `www.`, `mailto:`, `tel:`) is left out now; everything else, `/kg/d`, `/notes/12`, `#chapter` or a file name, is
+  spoken as written, and so is text behind the marks of a code fence that is more than a language.
 
 ## Unreleased (bar dock)
 

@@ -60,7 +60,7 @@ public class TtsTextSanitizerTests
     [Test]
     public void Images_keep_their_alt_text_and_rules_go()
     {
-        TtsTextSanitizer.Sanitize("![Logo](a.png)\n---\n__stark__").ShouldBe("Logo\n\nstark");
+        TtsTextSanitizer.Sanitize("![Logo](https://example.com/a.png)\n---\n__stark__").ShouldBe("Logo\n\nstark");
     }
 
     [Test]
@@ -112,6 +112,14 @@ public class TtsTextSanitizerTests
     [TestCase("[100 CHF](./.5%)")]
     [TestCase("[Lösung](?x=5)")]
     [TestCase("[Posten](#dringend)")]
+    [TestCase("[Seite](/notes/0f8fad5b-d9cb-469f-a165-70867728950e)")]
+    [TestCase("[Seite](/settings/general?tab=voice)")]
+    [TestCase("[Seite](/bilder/plan.png)")]
+    [TestCase("[Seite](../docs/page)")]
+    [TestCase("[Seite](bericht.pdf)")]
+    [TestCase("![Seite](bild.png)")]
+    [TestCase("[Seite](/notes/123)")]
+    [TestCase("[Seite](#kapitel)")]
     [TestCase("[Posten](#position-3)")]
     [TestCase("[Posten](#nr3)")]
     [TestCase("[Posten](#pos-3)")]
@@ -164,12 +172,7 @@ public class TtsTextSanitizerTests
     [TestCase("[Seite](mailto:info@example.com)")]
     [TestCase("[Seite](tel:0440000000)")]
     [TestCase("[Seite](www.example.com)")]
-    [TestCase("[Seite](/notes/0f8fad5b-d9cb-469f-a165-70867728950e)")]
-    [TestCase("[Seite](/settings/general?tab=voice)")]
-    [TestCase("[Seite](/bilder/plan.png)")]
-    [TestCase("[Seite](../docs/page)")]
-    [TestCase("[Seite](bericht.pdf)")]
-    [TestCase("![Seite](bild.png)")]
+    [TestCase("![Seite](https://example.com/bild.png)")]
     public void A_clear_address_is_not_spoken(string text)
     {
         TtsTextSanitizer.Sanitize(text).ShouldBe("Seite");

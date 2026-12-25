@@ -9,9 +9,9 @@ namespace CogiArt.Common.Api.Speech.Synthesis;
 /// characters (e.g. "###" spoken as "Raute"): code fences, images and links (their labels stay), inline code, bold and italic,
 /// headings, quotes, rules, list bullets, table separator rows and pipes; three or more line breaks shrink to two. Only clear markers
 /// go: stars in a calculation or a path, a hyphen, star or quote sign at the start of a line with a digit or a currency sign, a plus and
-/// code between fences on one line stay. The brackets behind a label count as an address only when they clearly hold one (a scheme, www., a relative
-/// path, a path with a GUID or a query, or the name of a picture or page); anything else, like "[Contract](No.3)", "[80 CHF](/night/2)"
-/// or "[Item](#no-3)", is read as written. A fence line goes only when nothing but a language follows the marks.
+/// code between fences on one line stay. The brackets behind a label go only when they hold an internet address (http://, https://, www.,
+/// mailto:, tel:); anything else, like "[Contract](No.3)" or "[Page](/notes/123)", is read as written. A fence line goes only when nothing
+/// but a language follows the marks.
 /// </summary>
 public static partial class TtsTextSanitizer
 {
@@ -21,14 +21,7 @@ public static partial class TtsTextSanitizer
 
     private const string AfterStars = @"(?=$|\s|[)\]}""'…\-–—!\p{Pi}\p{Pf}]|[.,:;?](?![\p{L}\p{N}*]))";
 
-    private const string AddressRest = @"[^)\s\[]*";
-
-    private const string IdSegment = @"/(?i:[0-9a-f]{8}-[0-9a-f-]{27})(?=[)/?#])";
-
-    private const string AppPath = @"(?:/[a-z][a-z0-9_-]*)+(?:" + IdSegment + @"|\?[a-z][a-z0-9_-]*=)";
-
-    private const string LinkAddress = @"\((?:(?i:[a-z][a-z0-9+.-]*://|www\.)|(?:mailto|tel):|\.{1,2}/(?:\.\./)*[a-z]|" + AppPath + @"|"
-        + AddressRest + @"\.(?i:png|jpe?g|gif|webp|svg|pdf|html?|md)(?=[)?#]))" + AddressRest + @"\)";
+    private const string LinkAddress = @"\((?:(?i:https?://|www\.)|(?:mailto|tel):)[^)\s\[]*\)";
 
     /// <param name="text">The raw markdown text of the answer</param>
     public static string Sanitize(string text)
