@@ -13,7 +13,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (every page in the house)
 
 - **`kc-app-frame` with `sharedInHouse` reports every page**, one without a `symbol` with the general symbol (`notes`); such a page used to be
-  missing from the navigation of the house. The limit of 12 pages counts them too: name the pages of an app accordingly.
+  missing from the navigation of the house. They count for the limit of 12 pages, and their ids follow the same rules: lower case letters,
+  digits and hyphens, unique among pages and settings sections. A report that breaks one of these rules is not sent at all.
 
 ## Unreleased (reading aloud keeps signs)
 

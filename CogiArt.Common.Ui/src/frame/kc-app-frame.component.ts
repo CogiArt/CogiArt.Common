@@ -301,7 +301,7 @@ export class KcAppFrameComponent {
       const sections = this.settingsSections().map(({ id, label, symbol, path }) => ({
         id,
         label,
-        icon: symbol ?? (path === this.profilePath() ? PROFILE_SECTION_SYMBOL : SECTION_SYMBOL),
+        icon: symbol || (path === this.profilePath() ? PROFILE_SECTION_SYMBOL : SECTION_SYMBOL),
         group: KC_SHELL_NAV_SETTINGS_GROUP,
       }) as const);
       const items = [...pages, ...sections];

@@ -192,7 +192,7 @@ describe('the frame with a house', () => {
 
   describe('the one settings page', () => {
     const SECTIONS = [
-      { id: 'dictation', path: '/settings', fragment: 'dictation', label: 'Dictation' },
+      { id: 'dictation', path: '/settings', fragment: 'dictation', label: 'Dictation', symbol: '' },
       { id: 'style', path: '/settings', fragment: 'style', label: 'Style', symbol: 'notes' },
     ];
 
