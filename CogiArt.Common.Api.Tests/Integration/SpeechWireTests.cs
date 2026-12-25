@@ -154,7 +154,7 @@ public class SpeechWireTests
     [Test]
     public async Task The_outbound_body_of_a_synthesis_holds_the_prepared_text_and_no_token()
     {
-        await SpeakAsync("**Wichtig:** NAME-0001 schrieb an [NAME-0001](/x).", "de");
+        await SpeakAsync("**Wichtig:** NAME-0001 schrieb an [NAME-0001](/x/1).", "de");
 
         using var document = JsonDocument.Parse(_service.Requests.Single().Body!);
         var input = document.RootElement.GetProperty("input").GetString()!;
