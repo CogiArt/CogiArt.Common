@@ -34,14 +34,14 @@ describe('parseKcMarkdown', () => {
   });
 
   it('nests bold inside italic and keeps markers inside code literal', () => {
-    expect(parseKcMarkdown('*a **b** c*')).toEqual([
-      paragraph(italic('a '), { text: 'b', bold: true, italic: true, code: false }, italic(' c')),
+    expect(parseKcMarkdown('*aa **b** c*')).toEqual([
+      paragraph(italic('aa '), { text: 'b', bold: true, italic: true, code: false }, italic(' c')),
     ]);
     expect(parseKcMarkdown('`**x**`')).toEqual([paragraph(code('**x**'))]);
   });
 
   it('shows bold italic between three stars', () => {
-    expect(parseKcMarkdown('a ***b c*** d')).toEqual([paragraph(plain('a '), { text: 'b c', bold: true, italic: true, code: false }, plain(' d'))]);
+    expect(parseKcMarkdown('aa ***b c*** d')).toEqual([paragraph(plain('aa '), { text: 'b c', bold: true, italic: true, code: false }, plain(' d'))]);
   });
 
   it('keeps unclosed and empty markers as text', () => {
@@ -121,7 +121,7 @@ describe('parseKcMarkdown', () => {
       paragraph(plain('See the '), bold('guide'), plain(' (javascript:alert(1)) and logo (https://x.test/a.png).')),
     ]);
     expect(parseKcMarkdown('[a](b c) [x] [](y)')).toEqual([paragraph(plain('[a](b c) [x] [](y)'))]);
-    expect(parseKcMarkdown('[a](b.x(c)) and [d](e.x(f)')).toEqual([paragraph(plain('a (b.x(c)) and [d](e.x(f)'))]);
+    expect(parseKcMarkdown('[a](/b(c)) and [d](/e(f)')).toEqual([paragraph(plain('a (/b(c)) and [d](/e(f)'))]);
   });
 
   it('keeps HTML as literal text', () => {
@@ -161,17 +161,37 @@ describe('parseKcMarkdown', () => {
 
     expect(growthWhenFourfold(noisy, 10000)).toBeLessThan(linearOnly);
     expect(growthWhenFourfold(addresses, 2500)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold((repeats) => '[a](('.repeat(repeats), 10000)).toBeLessThan(linearOnly);
     expect(growthWhenFourfold((repeats) => '*3 **a ***b `c`d '.repeat(repeats), 10000)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold((repeats) => '- 5 x\n'.repeat(repeats), 10000)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold((repeats) => `-${' '.repeat(repeats)}5 *${' '.repeat(repeats)}*3`, 20000)).toBeLessThan(linearOnly);
+    expect(growthWhenFourfold((repeats) => `+${' '.repeat(repeats)}5 *${' '.repeat(repeats)}*3`, 20000)).toBeLessThan(linearOnly);
   }, 120000);
+
+  it('takes no longer for 64 KB of link starts than for the same text in small pieces', () => {
+    const pieces = 128;
+    const timeOf = (text: string, times: number): number => {
+      const started = performance.now();
+      for (let round = 0; round < times; round++) parseKcMarkdown(text);
+      return performance.now() - started;
+    };
+    for (const start of ['[a](', '[a]((((']) {
+      const piece = start.repeat(Math.floor(512 / start.length));
+      const times = Array.from({ length: 5 }, () => [timeOf(piece, pieces), timeOf(piece.repeat(pieces), 1)]);
+      expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(3);
+    }
+  }, 60000);
+
+  it('shows the sign of an item with a digit or a currency sign anywhere, and a bullet for the others of the same list', () => {
+    expect(parseKcMarkdown('- Miete\n- Skonto 20\n* €\n- Rest\n  7')).toEqual([
+      { kind: 'bullets', items: [[plain('Miete')], [plain('Skonto 20')], [plain('€')], [plain('Rest\n7')]], start: 1, markers: ['', '-', '*', '-'] },
+    ]);
+  });
 
   describe('tables', () => {
     const rowTexts = (text: string): string[][] =>
       (parseKcMarkdown(text)[0].table?.rows ?? []).map((row) => row.map((cell) => cell.map((run) => run.text).join('')));
 
     it('reads header, alignments and body rows with inline formatting in the cells', () => {
-      expect(parseKcMarkdown('| a | b | c | d |\n|---|:--|:-:|--:|\n| **x** | `y` | *z* | [w](u.x) |')).toEqual([
+      expect(parseKcMarkdown('| a | b | c | d |\n|---|:--|:-:|--:|\n| **x** | `y` | *z* | [w](/u) |')).toEqual([
         {
           kind: 'table',
           items: [],
@@ -179,7 +199,7 @@ describe('parseKcMarkdown', () => {
           table: {
             aligns: ['start', 'start', 'center', 'end'],
             header: [[plain('a')], [plain('b')], [plain('c')], [plain('d')]],
-            rows: [[[bold('x')], [code('y')], [italic('z')], [plain('w (u.x)')]]],
+            rows: [[[bold('x')], [code('y')], [italic('z')], [plain('w (/u)')]]],
           },
         },
       ]);
@@ -233,7 +253,7 @@ describe('parseKcMarkdown', () => {
       expect(rows).toBe(2);
     });
 
-    it('parses long tables and many would-be delimiter rows in time', () => {
+    it('parses long tables, long lists and many would-be delimiter rows in time', () => {
       const timeOf = (text: string): number => {
         const started = performance.now();
         parseKcMarkdown(text);
@@ -242,7 +262,8 @@ describe('parseKcMarkdown', () => {
       const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|---'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
       const mismatched = (repeats: number): string => '|a|b|\n|---|\n'.repeat(repeats);
       const surplus = (repeats: number): string => `|a|\n|---|\n${'|x|y|z\n'.repeat(repeats)}`;
-      for (const [build, repeats] of [[table, 2000], [mismatched, 10000], [surplus, 5000]] as const) {
+      const list = (repeats: number): string => '- 5 x\n- y\n'.repeat(repeats);
+      for (const [build, repeats] of [[table, 2000], [mismatched, 10000], [surplus, 5000], [list, 10000]] as const) {
         const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(4 * repeats))]);
         expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(8);
       }

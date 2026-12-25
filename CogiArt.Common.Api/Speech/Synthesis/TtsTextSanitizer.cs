@@ -7,10 +7,20 @@ namespace CogiArt.Common.Api.Speech.Synthesis;
 /// <summary>
 /// Strips markdown formatting from an answer before text-to-speech synthesis so the voice reads the content instead of formatting
 /// characters (e.g. "###" spoken as "Raute"): code fences, images and links (their labels stay), inline code, bold and italic,
-/// headings, quotes, rules, list bullets, table separator rows and pipes; three or more line breaks shrink to two.
+/// headings, quotes, rules, list bullets, table separator rows and pipes; three or more line breaks shrink to two. Only clear markers
+/// go: stars in a calculation or a path, a hyphen, star or quote sign at the start of a line with a digit or a currency sign, a plus and
+/// code between fences on one line stay.
 /// </summary>
 public static partial class TtsTextSanitizer
 {
+    private const string LineWithoutNumber = @"(?![^\n]*[\p{N}\p{Sc}])";
+
+    private const string StarBoundary = @"(?<![^\s(„‚""'\p{Pi}\p{Pf}–—])(?:(?=\*+\p{L}\p{L})|(?<!(?:[\p{N})]|(?<!\p{L})\p{L})\s*))";
+
+    private const string AfterStars = @"(?=$|\s|[)\]}""'…\-–—!\p{Pi}\p{Pf}]|[.,:;?](?![\p{L}\p{N}*]))";
+
+    private const string LinkAddress = @"\((?=[^)\s]*[/.:#?@])(?=[^)\s]*\p{L})[^)\s]*\)";
+
     /// <param name="text">The raw markdown text of the answer</param>
     public static string Sanitize(string text)
     {
@@ -23,7 +33,9 @@ public static partial class TtsTextSanitizer
         result = ImageRegex().Replace(result, "$1");
         result = LinkRegex().Replace(result, "$1");
         result = InlineCodeRegex().Replace(result, "$1");
-        result = BoldItalicRegex().Replace(result, "$2");
+        result = BoldRegex().Replace(result, "$2");
+        result = ItalicRegex().Replace(result, "$1");
+        result = UnpairedBoldRegex().Replace(result, string.Empty);
         result = DoubleUnderscoreRegex().Replace(result, "$1");
         result = HeadingRegex().Replace(result, string.Empty);
         result = BlockquoteRegex().Replace(result, string.Empty);
@@ -36,34 +48,40 @@ public static partial class TtsTextSanitizer
         return result.Trim();
     }
 
-    [GeneratedRegex(@"^\s*```[^\n]*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*```[^\n`]*$", RegexOptions.Multiline)]
     private static partial Regex CodeFenceRegex();
 
-    [GeneratedRegex(@"!\[([^\]]*)\]\([^)]*\)")]
+    [GeneratedRegex(@"!\[([^\[\]]*)\]" + LinkAddress)]
     private static partial Regex ImageRegex();
 
-    [GeneratedRegex(@"\[([^\]]+)\]\([^)]*\)")]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}\])])\[([^\[\]]+)\]" + LinkAddress)]
     private static partial Regex LinkRegex();
 
     [GeneratedRegex("`([^`]*)`")]
     private static partial Regex InlineCodeRegex();
 
-    [GeneratedRegex(@"(\*{1,3})(.+?)\1", RegexOptions.Singleline)]
-    private static partial Regex BoldItalicRegex();
+    [GeneratedRegex(StarBoundary + @"(\*{2,3})(?=[^\s*/\\.,;:!?)])((?:[^*\n]|\*(?!\*))+)(?<=[^\s/\\])\1(?!\*)" + AfterStars)]
+    private static partial Regex BoldRegex();
 
-    [GeneratedRegex(@"__(.+?)__", RegexOptions.Singleline)]
+    [GeneratedRegex(StarBoundary + @"(?<![""'])\*(?=[^\s*/\\.,;:!?)\-_])([^*\n]+)(?<=[^\s/\\])\*(?!\*|-\S|[.,:;?][{\[.?])" + AfterStars)]
+    private static partial Regex ItalicRegex();
+
+    [GeneratedRegex(StarBoundary + @"\*{2,3}(?=[^\s*/\\.,;:!?)])|(?<=[^\s*/\\,(])(?<!(?:\p{N}|(?<!\p{L})\p{L})(?=\*+\s*(?:\p{N}|\p{L}(?!\p{L}))))\*{2,3}" + AfterStars)]
+    private static partial Regex UnpairedBoldRegex();
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}_])__(.+?)__(?![\p{L}\p{N}_])", RegexOptions.Singleline)]
     private static partial Regex DoubleUnderscoreRegex();
 
-    [GeneratedRegex(@"^\s{0,3}#{1,6}\s+", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s{0,3}(?:#(?!\s+[\d|])|#{2,6})\s+", RegexOptions.Multiline)]
     private static partial Regex HeadingRegex();
 
-    [GeneratedRegex(@"^\s*>\s?", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*>\s?" + LineWithoutNumber, RegexOptions.Multiline)]
     private static partial Regex BlockquoteRegex();
 
     [GeneratedRegex(@"^\s*([-*_]\s?){3,}\s*$", RegexOptions.Multiline)]
     private static partial Regex HorizontalRuleRegex();
 
-    [GeneratedRegex(@"^\s*[-*+]\s+", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^\s*[-*](?:[^\S\n]+" + LineWithoutNumber + @"(?!\||[-*](?:\s|$))|[^\S\n]*$)", RegexOptions.Multiline)]
     private static partial Regex ListBulletRegex();
 
     [GeneratedRegex(@"^\s*\|?[\s:|-]+\|\s*$", RegexOptions.Multiline)]

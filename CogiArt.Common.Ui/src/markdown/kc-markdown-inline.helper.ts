@@ -3,11 +3,11 @@
 /**
  * Reads the inline markers of an answer, line by line: **bold**, *italic*, ***bold italic***, `code`, [text](address) and
  * ![alt](address). Only the marker characters ever disappear, and only when they are clearly markers; in doubt they stay text.
- * Stars: outside there must be a word boundary, inside a word (or a quote, a sign, a symbol), so 5*3*2, 5 *3* 2, *.txt and
+ * Stars: outside there must be a word boundary, inside a word (or a quote, a sign, a symbol), so 5*3*2, 5 *3* 2, (a+b) *c* d, *.txt and
  * a path between double stars stay as they are; the closing marker is the next run of as many stars, else there is no pair. Backticks: single ones
  * with no letter or digit outside; what is between them is literal. A link or image shows its text and behind it the address in
- * round brackets, as plain text; an address has a letter and one of / . : # ? @, no white space and at most MAX_ADDRESS_LENGTH
- * characters, so list[0](5) is no link. No pair reaches over a line break. Every search stops at the next candidate or after a
+ * round brackets, as plain text; an address looks like one (scheme, path, mail address or domain), has no white space, no [ and at most
+ * MAX_ADDRESS_LENGTH characters, so list[0](5) is no link. No pair reaches over a line break. Every search stops at the next candidate or after a
  * bounded length, so the time grows with the length of the text only.
  */
 import { KcMarkdownLinkMatch } from './kc-markdown-link-match.interface';
@@ -34,7 +34,7 @@ const PLAIN: RunStyle = { bold: false, italic: false, code: false };
 const WHITE_SPACE = /\s/;
 const WORD = /[\p{L}\p{N}]/u;
 const LETTER = /\p{L}/u;
-const ADDRESS_MARK = /[/.:#?@]/;
+const ADDRESS = /^[/#?.]|^[a-z][a-z\d+.-]*:|@|\.\p{L}{2,}(?:[/?#:]|$)/iu;
 const NO_LINK_AFTER = /[\p{L}\p{N}\])\\]/u;
 const BEFORE_OPENING = /[\s(„‚"'\p{Pi}\p{Pf}–—]/u;
 const INNER_START = /[\p{L}\p{N}\p{S}\p{Pi}\p{Pf}(„‚"'#@&§¿¡…_\-–—]/u;
@@ -42,7 +42,11 @@ const INNER_END_OF_PATH = /[\s/\\]/;
 const AFTER_CLOSING = /[\s.,;:!?)\]}"'…\-–—\p{Pi}\p{Pf}]/u;
 const JOINING = /[.,:;?]/;
 const JOINED = /[\p{L}\p{N}*]/u;
+const WORD_START = /^\p{L}{2}/u;
 const FACTOR = /[\p{N})]/u;
+const QUOTATION = /["']/;
+const PATTERN_START = /[-_]/;
+const PATTERN_REST = /^(?:-\S|[.,:;?][{[.?])/;
 
 const matches = (pattern: RegExp, char: string | undefined): boolean => char !== undefined && pattern.test(char);
 
@@ -80,12 +84,12 @@ const linkAt = (line: string, open: number): KcMarkdownLinkMatch | null => {
   const start = index + LABEL_TO_ADDRESS.length;
   let depth = 0;
   for (index = start; index < line.length && (line[index] !== CLOSE_PAREN || depth > 0); index++) {
-    if (WHITE_SPACE.test(line[index]) || index - start > MAX_ADDRESS_LENGTH) return null;
+    if (WHITE_SPACE.test(line[index]) || line[index] === OPEN_BRACKET || index - start > MAX_ADDRESS_LENGTH) return null;
     if (line[index] === OPEN_PAREN) depth++;
     if (line[index] === CLOSE_PAREN) depth--;
   }
   const address = line.slice(start, index);
-  if (index >= line.length || !LETTER.test(address) || !ADDRESS_MARK.test(address)) return null;
+  if (index >= line.length || !LETTER.test(address) || !ADDRESS.test(address)) return null;
   return { label, address, end: index + 1 };
 };
 
@@ -125,16 +129,18 @@ const canOpen = (mask: string, open: number, stars: number): boolean => {
   if (code === undefined) return false;
   const inner = String.fromCodePoint(code);
   if (!INNER_START.test(inner) || (open > 0 && !BEFORE_OPENING.test(mask[open - 1]))) return false;
-  if (LETTER.test(inner)) return true;
+  if (stars === ITALIC_STARS && (PATTERN_START.test(inner) || matches(QUOTATION, mask[open - 1]))) return false;
+  if (WORD_START.test(mask.slice(open + stars, open + stars + 2))) return true;
   let before = open - 1;
   while (before >= 0 && WHITE_SPACE.test(mask[before])) before--;
-  return !matches(FACTOR, mask[before]);
+  return !matches(FACTOR, mask[before]) && !(matches(LETTER, mask[before]) && !matches(LETTER, mask[before - 1]));
 };
 
 const canClose = (mask: string, close: number, stars: number): boolean => {
   if (INNER_END_OF_PATH.test(mask[close - 1])) return false;
   const after = mask[close + stars];
   if (after === undefined) return true;
+  if (stars === ITALIC_STARS && PATTERN_REST.test(mask.slice(close + stars, close + stars + 2))) return false;
   return AFTER_CLOSING.test(after) && !(JOINING.test(after) && matches(JOINED, mask[close + stars + 1]));
 };
 

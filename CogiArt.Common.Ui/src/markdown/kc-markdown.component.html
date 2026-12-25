@@ -2,7 +2,7 @@
 @for (block of blocks(); track $index) {
   @switch (block.kind) {
     @case ('bullets') {
-      <ul class="md-list">@for (item of block.items; track $index) {<li><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ul>
+      <ul class="md-list">@for (item of block.items; track $index) {<li [class.md-marked]="block.markers?.[$index]">@if (block.markers?.[$index]; as marker) {<span class="md-marker">{{ marker + ' ' }}</span>}<ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ul>
     }
     @case ('numbers') {
       <ol class="md-list md-numbers" [attr.start]="block.start">@for (item of block.items; track $index) {<li><span class="md-marker">{{ block.markers?.[$index] + ' ' }}</span><ng-container [ngTemplateOutlet]="runs" [ngTemplateOutletContext]="{ $implicit: item }" /></li>}</ol>

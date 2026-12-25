@@ -4,8 +4,9 @@
  * Reads the small Markdown subset of an assistant answer into blocks of plain text runs, so the page can show it without ever
  * treating a character as markup. It never changes the content: only clear markers disappear, in doubt a line stays as written.
  * Blocks: paragraphs (cut at blank lines; line breaks and indentation stay in the text), headings (# to ###### and a space; a
- * single # before a digit is text), bulleted lists (- or * and a space; + is never a bullet, and - or * before a number, a
- * currency, a short word with a number or a pipe is text, it may be a minus or an empty value), numbered lists (digits, . or ) and a space; every item keeps
+ * single # before a digit or a pipe is text), bulleted lists (- or * and a space; + is never a bullet; an item with a digit or a
+ * currency sign anywhere shows its - or * as written instead of a bullet, since it may be a minus; before a pipe or a further - or
+ * * the line is text), numbered lists (digits, . or ) and a space; every item keeps
  * its marker as written), rules (exactly --- or ***), code blocks between fences of three or more backticks (an open fence runs to
  * the end, so a streamed block is code at once; the text after the opening fence is kept as the language). Quote markers (>) stay
  * text. An item without text stays an item. Indented items of the same kind are flattened into their list (a nested list of the
@@ -30,16 +31,23 @@ const CARRIAGE_RETURN = /\r\n?/g;
 const OPENING_FENCE = /^\s*(`{3,})([^`]*)$/;
 const CLOSING_FENCE = /^\s*(`{3,})\s*$/;
 const HORIZONTAL_RULE = /^\s*(?:---|\*\*\*)\s*$/;
-const HEADING = /^\s{0,3}(?:#(?!\s+\d)|#{2,6})\s+(\S.*)$/s;
-const BULLET = /^\s*[-*]\s+(\S.*)?$/s;
+const HEADING = /^\s{0,3}(?:#(?!\s+[\d|])|#{2,6})\s+(\S.*)$/s;
+const BULLET = /^\s*([-*])\s+(\S.*)?$/s;
 const NUMBERED = /^\s*(\d{1,9}[.)])\s+(\S.*)?$/s;
-const NO_BULLET_ITEM = /^\||^[^\p{L}\p{N}\p{Sc}]*(?:[\p{N}\p{Sc}]|(?:CHF|EUR|USD|GBP|JPY|SFR|FR)(?!\p{L})|\p{L}{1,4}\.?\s*\p{N})/iu;
+const NO_BULLET_ITEM = /^(?:\||[-*](?:\s|$))/;
+const NUMBER_OR_CURRENCY = /[\p{N}\p{Sc}]/u;
 const INDENTED = /^\s+\S/;
 
-const bulletItem = (line: string): string | null => {
+const bulletOf = (line: string): { item: string; sign: string } | null => {
   const bullet = line.match(BULLET);
-  const item = bullet?.[1] ?? '';
-  return bullet && !NO_BULLET_ITEM.test(item) ? item : null;
+  const item = bullet?.[2] ?? '';
+  return bullet && !NO_BULLET_ITEM.test(item) ? { item, sign: bullet[1] } : null;
+};
+
+const markersOf = (open: KcMarkdownOpenBlock): readonly string[] | undefined => {
+  if (open.kind !== 'bullets') return open.markers;
+  const signs = open.items.map((item, index) => (NUMBER_OR_CURRENCY.test(item) ? (open.markers?.[index] ?? '') : ''));
+  return signs.some((sign) => sign !== '') ? signs : undefined;
 };
 
 const toBlock = (open: KcMarkdownOpenBlock): KcMarkdownBlock | null => {
@@ -50,7 +58,8 @@ const toBlock = (open: KcMarkdownOpenBlock): KcMarkdownBlock | null => {
   if (open.kind === 'rule') return { kind: 'rule', items: [[{ text: open.items[0], ...PLAIN }]], start: FIRST_NUMBER };
   if (open.kind === 'paragraph' && open.items[0] === '') return null;
   const block: KcMarkdownBlock = { kind: open.kind, items: open.items.map((item) => readKcMarkdownRuns(item.trimEnd())), start: open.start };
-  return open.markers ? { ...block, markers: open.markers } : block;
+  const markers = markersOf(open);
+  return markers ? { ...block, markers } : block;
 };
 
 class BlockReader {
@@ -107,14 +116,14 @@ class BlockReader {
       this.pushBlock({ kind: 'rule', items: [line.trim()], start: FIRST_NUMBER });
       return;
     }
-    const bullet = bulletItem(line);
-    if (bullet !== null) {
-      this.addItem('bullets', bullet);
+    const bullet = bulletOf(line);
+    if (bullet) {
+      this.addItem('bullets', bullet.item, bullet.sign, FIRST_NUMBER);
       return;
     }
     const numbered = line.match(NUMBERED);
     if (numbered) {
-      this.addItem('numbers', numbered[2] ?? '', numbered[1]);
+      this.addItem('numbers', numbered[2] ?? '', numbered[1], parseInt(numbered[1], 10));
       return;
     }
     const list = this.inList() ? this.open : null;
@@ -155,7 +164,8 @@ class BlockReader {
   }
 
   private addRow(line: string): boolean {
-    if (bulletItem(line) !== null || [OPENING_FENCE, NUMBERED, HEADING].some((other) => other.test(line))) return false;
+    const bullet = bulletOf(line);
+    if ((bullet && !NUMBER_OR_CURRENCY.test(bullet.item)) || [OPENING_FENCE, NUMBERED, HEADING].some((other) => other.test(line))) return false;
     const cells = splitKcMarkdownRow(line);
     if (!cells) return false;
     const missing = Math.max(0, this.table!.header.length - cells.length);
@@ -163,14 +173,14 @@ class BlockReader {
     return true;
   }
 
-  private addItem(kind: KcMarkdownBlockKind, item: string, marker?: string): void {
+  private addItem(kind: KcMarkdownBlockKind, item: string, marker: string, start: number): void {
     if (this.open?.kind === kind) {
       this.open.items.push(item);
-      if (marker) this.open.markers?.push(marker);
+      this.open.markers?.push(marker);
       return;
     }
     this.close();
-    this.open = marker ? { kind, items: [item], start: parseInt(marker, 10), markers: [marker] } : { kind, items: [item], start: FIRST_NUMBER };
+    this.open = { kind, items: [item], start, markers: [marker] };
   }
 
   private inList(): boolean {

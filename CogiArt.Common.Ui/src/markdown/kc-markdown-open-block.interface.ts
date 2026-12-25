@@ -5,7 +5,7 @@
  * @param kind - What the block is
  * @param items - The raw text of each item; every other block has exactly one
  * @param start - The number of the first item of a numbered list; 1 for every other block
- * @param markers - The number of each item as written; only a numbered list has them
+ * @param markers - The marker of each item as written (number, - or *); only a list has them
  * @param language - The text after the opening fence of a code block
  */
 import { KcMarkdownBlockKind } from './kc-markdown-block-kind.type';
