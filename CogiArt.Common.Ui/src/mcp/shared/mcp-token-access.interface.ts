@@ -2,7 +2,7 @@
 
 /**
  * What a page needs to show outside a folded token card. activeTokens is null while the list is not known; wideTokens counts the
- * active tokens of a scope that needs a confirmation; failed says that the list could not be read.
+ * active tokens of another scope than the default one; failed says that the list could not be read.
  */
 export interface McpTokenAccess {
   readonly activeTokens: number | null;

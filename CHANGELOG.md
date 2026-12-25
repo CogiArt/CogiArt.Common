@@ -15,7 +15,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
     the latest run stay visible; while no default model is chosen, tasks without a model are named and get the only ready model with one
     click.
   - Speech: an app can put `<kc-speech-outage />` at the top of its speech section; it then tells an outage once and the cards point to it.
-  - `<kc-mcp-token-card>` emits `access` (active tokens, tokens of a confirmed scope, list not readable, unencrypted address) for a page
+  - `<kc-mcp-token-card>` emits `access` (active tokens, tokens of another scope than the default one, list not readable, unencrypted address) for a page
     that folds the card.
 
 - **`<app>-owner` refuses what it does not know.** The command on the server hands on only the commands of the library and of the move of

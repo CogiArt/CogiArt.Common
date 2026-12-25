@@ -16,7 +16,7 @@
  * the scope itself). Under the shown token a hint says that a copied token may stay in the clipboard history of the system. A scope the
  * API lists in confirmScopes shows a warning and a checkbox that must be ticked before the token is created (the API refuses it
  * otherwise); such tokens carry a warning icon in the list. When the API counts calls (callCountWindowDays), each token shows its count.
- * @param access - Emits what stays visible when a page folds the card: how many tokens are active (and of a confirmed scope),
+ * @param access - Emits what stays visible when a page folds the card: how many tokens are active (and of another scope than the default one),
  * whether the list could not be read, and whether the address is unencrypted
  * @param showSnippets - False leaves out the library's connection examples (for an app with its own guide); the plain-http warning stays
  * @param label - The text of the field "Name"
@@ -139,11 +139,12 @@ export class KcMcpTokenCardComponent implements OnInit {
   constructor() {
     this.destroyRef.onDestroy(() => this.clearCopiedTimer());
     effect(() => {
-      const answered = this.page.tokensAnswered();
+      const defaultScope = this.page.settings()?.defaultScope ?? null;
+      const answered = this.page.tokensAnswered() && this.page.settings() !== null;
       const active = this.page.tokens().filter((token) => token.state === ACTIVE_STATE);
       const access: McpTokenAccess = {
         activeTokens: answered ? active.length : null,
-        wideTokens: active.filter((token) => this.isConfirmScope(token.scope ?? null)).length,
+        wideTokens: answered && defaultScope !== null ? active.filter((token) => (token.scope ?? defaultScope) !== defaultScope).length : 0,
         failed: !answered && this.page.errorKey() !== null,
         insecureAddress: this.insecureAddress,
       };

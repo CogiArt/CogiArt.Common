@@ -623,7 +623,11 @@ describe('KcMcpTokenCardComponent', () => {
       return told.at(-1);
     };
 
-    it('counts the active tokens and those of a scope that needs a confirmation', async () => {
+    it('counts a scope other than the default one as wide, also where no scope needs a confirmation', async () => {
+      expect(await lastAccess([ACTIVE, { ...ACTIVE, id: 'wide', scope: 'write' }], SETTINGS)).toMatchObject({ activeTokens: 2, wideTokens: 1 });
+    });
+
+    it('counts the active tokens and those of another scope than the default one', async () => {
       expect(await lastAccess([ACTIVE, REVOKED, { ...ACTIVE, id: 'wide', scope: 'write' }])).toEqual({
         activeTokens: 2,
         wideTokens: 1,
