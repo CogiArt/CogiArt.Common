@@ -18,9 +18,12 @@ import { KcIconNotesComponent } from '../icons/kc-icon-notes.component';
 import { KC_SECTIONS_CONFIG } from '../app-sections/kc-sections-config.token';
 import { KC_HELD_ON_APP_SWITCH } from './kc-held-on-app-switch.token';
 import { kcAppSwitcherItems } from './kc-app-switcher-items.helper';
+import { KC_SWITCHER_AT_HOUSE } from './kc-switcher-at-house.token';
+import { parseKcHouseAppEntries } from './parse-kc-house-app-entries.helper';
 import { parseKcAppEntries } from './parse-kc-app-entries.helper';
 
 const ROUTE = '/api/app-link/sign-in/apps';
+const HOUSE_ROUTE = '/api/app-link/clients/apps';
 const PAGES = [{ id: 'letters', path: '/letters', label: 'Letters', icon: KcIconNotesComponent }];
 const LISTENER = { name: 'Listener', role: 'listen', origin: 'https://listener.example.com' };
 const CONDUCTOR = { name: 'Conductor', role: 'conduct', origin: 'https://conductor.example.com:8443' };
@@ -39,7 +42,7 @@ describe('the switcher in the app frame', () => {
     fixture.detectChanges();
   };
 
-  const setup = async ({ hosted = false, kind = KcSessionKindValue.HOUSE as (typeof KcSessionKindValue)[keyof typeof KcSessionKindValue], restricted = false, role = 'write' as string | null } = {}): Promise<void> => {
+  const setup = async ({ hosted = false, kind = KcSessionKindValue.HOUSE as (typeof KcSessionKindValue)[keyof typeof KcSessionKindValue], restricted = false, role = 'write' as string | null, atHouse = false } = {}): Promise<void> => {
     shell = fakeShell(hosted ? 2 : null, hosted);
     TestBed.configureTestingModule({
       providers: [
@@ -51,6 +54,7 @@ describe('the switcher in the app frame', () => {
         { provide: DOCUMENT, useValue: documentWithShell(shell) },
         { provide: KC_SECTIONS_CONFIG, useValue: { hasUnsavedInput: () => unsaved } },
         { provide: KC_HELD_ON_APP_SWITCH, useValue: () => held },
+        { provide: KC_SWITCHER_AT_HOUSE, useValue: atHouse },
       ],
     });
     useEnglish();
@@ -285,6 +289,92 @@ describe('the switcher in the app frame', () => {
     expect(shell.navigations).toEqual([]);
   });
 
+  describe('on a page of the house itself', () => {
+    const setupHouse = async (options: Parameters<typeof setup>[0] = {}): Promise<void> => {
+      await setup({ kind: KcSessionKindValue.OWN, role: null, atHouse: true, ...options });
+      fixture.componentRef.setInput('logoLabel', 'House');
+      fixture.componentRef.setInput('plain', true);
+      await settle();
+    };
+    const answerHouse = async (apps: readonly unknown[]): Promise<void> => {
+      http.expectOne({ method: 'GET', url: HOUSE_ROUTE }).flush({ apps });
+      await settle();
+    };
+    const goTo = async (url: string): Promise<void> => {
+      await TestBed.inject(Router).navigateByUrl(url);
+      await settle();
+    };
+    const marked = (): (string | null)[] => Array.from(host.querySelectorAll('.kc-app-switcher-current'), (sign) => sign.getAttribute('aria-label'));
+
+    it('lists the connected apps in the usual order right after the logo and marks the house last on the settings', async () => {
+      await setupHouse();
+      await goTo('/settings');
+      await answerHouse([CONDUCTOR, LISTENER]);
+
+      http.expectNone(ROUTE);
+      expect(labels()).toEqual(['Open Listener', 'Open Conductor', 'Shared settings (House)']);
+      expect(marked()).toEqual(['Shared settings (House)']);
+      expect(signs()[2].querySelector('kc-icon-setting')).not.toBeNull();
+      expect(signs()[2].getAttribute('aria-current')).toBe('page');
+      expect(host.querySelector('header')?.children[1]).toBe(switcher());
+      expect(link('Listener').getAttribute('href')).toBe('https://listener.example.com/settings');
+    });
+
+    it('marks nothing on the profile, where the gear leads to the settings by the router', async () => {
+      await setupHouse();
+      await goTo('/profile');
+      await answerHouse([LISTENER]);
+
+      expect(marked()).toEqual([]);
+      expect(link('Listener').getAttribute('href')).toBe('https://listener.example.com/');
+      link('House').click();
+      await settle();
+      expect(TestBed.inject(Router).url).toBe('/settings');
+      expect(shell.navigations).toEqual([]);
+      expect(marked()).toEqual(['Shared settings (House)']);
+    });
+
+    it('asks about unsaved input before an app opens', async () => {
+      await setupHouse();
+      await answerHouse([LISTENER]);
+      unsaved = true;
+      link('Listener').click();
+      await press('.cancel-btn');
+      expect(shell.navigations).toEqual([]);
+
+      link('Listener').click();
+      await press('.btn-danger');
+      expect(shell.navigations).toEqual(['https://listener.example.com/']);
+    });
+
+    it.each([
+      ['inside the client shell', { hosted: true }],
+      ['in a restricted session', { restricted: true }],
+    ])('asks nothing and shows nothing %s', async (_name, options) => {
+      await setupHouse(options);
+
+      http.expectNone(HOUSE_ROUTE);
+      http.expectNone(ROUTE);
+      expect(switcher()).toBeNull();
+    });
+
+    it('shows nothing for an empty list', async () => {
+      await setupHouse();
+      await answerHouse([]);
+
+      expect(switcher()).toBeNull();
+    });
+
+    it.each([401, 403, 404, 500])('shows nothing and says nothing when the house answers %i', async (status) => {
+      await setupHouse();
+      http.expectOne(HOUSE_ROUTE).flush(null, { status, statusText: 'no' });
+      await settle();
+
+      expect(switcher()).toBeNull();
+      expect(host.querySelector('[role=alert]')).toBeNull();
+    });
+  });
+
   describe('gear and picture of an app whose shared pages are in the house', () => {
     const foot = (id: string): HTMLAnchorElement => host.querySelector<HTMLAnchorElement>(`#kc-frame-nav-${id}`)!;
     const hrefs = (): (string | null)[] => ['profile', 'settings'].map((id) => foot(id).getAttribute('href'));
@@ -400,6 +490,24 @@ describe('parseKcAppEntries', () => {
     expect(parseKcAppEntries({ apps: [{ name: ' A ', role: 3, origin: CONDUCTOR.origin }] })).toEqual([
       { name: 'A', role: null, origin: CONDUCTOR.origin },
     ]);
+  });
+});
+
+describe('parseKcHouseAppEntries', () => {
+  const local = { name: 'Local', role: 'write', origin: 'http://127.0.0.1:5100' };
+  const read = (apps: readonly unknown[], page: string | undefined) => parseKcHouseAppEntries({ apps }, page);
+
+  it('takes http to this computer only while the page itself runs that way', () => {
+    expect(read([local, LISTENER], 'http://localhost:5000')).toEqual([local, LISTENER]);
+    for (const page of ['https://house.example.com', 'https://localhost:5000', 'http://house.example.com', undefined]) {
+      expect(read([local, LISTENER], page), page).toEqual([LISTENER]);
+    }
+  });
+
+  it('leaves out http to another computer, scripts, paths, the page itself and an app that calls itself the house', () => {
+    const origins = ['http://a.example.com', 'javascript:alert(1)', 'https://a.example.com/x', 'http://localhost:5000'];
+
+    expect(read([...origins.map((origin) => ({ ...local, origin })), HOUSE], 'http://localhost:5000')).toEqual([]);
   });
 });
 

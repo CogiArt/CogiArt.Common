@@ -1,12 +1,16 @@
 <nav class="kc-app-switcher" [attr.aria-label]="'frame.apps' | translate">
   <ul class="kc-app-switcher-list">
     @for (item of items(); track item.id) {
-      @let label = (item.current ? 'frame.apps-current' : item.house ? 'frame.apps-house' : 'frame.apps-open') | translate: { name: item.name };
+      @let label = (item.house ? 'frame.apps-house' : item.current ? 'frame.apps-current' : 'frame.apps-open') | translate: { name: item.name };
       <li class="kc-app-switcher-entry">
         @if (item.current) {
-          <span class="kc-app-switcher-sign kc-app-switcher-current" [class]="item.styleClass" role="img" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom">
+          <span class="kc-app-switcher-sign kc-app-switcher-current" [class]="item.styleClass" role="img" [attr.aria-current]="item.house ? 'page' : null" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom">
             <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
           </span>
+        } @else if (item.route; as route) {
+          <a class="kc-app-switcher-sign" [routerLink]="route" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom">
+            <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />
+          </a>
         } @else {
           <a class="kc-app-switcher-sign" [href]="item.href" [attr.aria-label]="label" [ngbTooltip]="label" container="body" placement="bottom" (click)="switcher.open($event, item.href)">
             <ng-container [ngTemplateOutlet]="sign" [ngTemplateOutletContext]="{ $implicit: item }" />

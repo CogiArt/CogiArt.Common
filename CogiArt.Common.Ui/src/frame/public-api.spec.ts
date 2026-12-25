@@ -13,6 +13,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KC_NAV_SYMBOLS',
   'KcHouseNavService',
   'KC_SECTIONS_CONFIG',
+  'KC_SWITCHER_AT_HOUSE',
   'KcAppFrameComponent',
   'KcAppSectionsComponent',
   'KcSectionJumpService',

@@ -21,7 +21,7 @@
       </div>
     }
     @if (switcher.offered()) {
-      <kc-app-switcher class="kc-frame-switcher" [entries]="switcher.entries()" [ownName]="logoLabel() || appName" [ownRole]="role()" [inSettings]="inSettings()" />
+      <kc-app-switcher class="kc-frame-switcher" [entries]="switcher.entries()" [ownName]="logoLabel() || appName" [ownRole]="role()" [inSettings]="inSettings()" [settingsPath]="settingsPath()" />
     }
     @if (showSearch() && !plainHead()) {
       <div class="kc-frame-search container-search input-group" role="search" [class.kc-frame-concealed]="searchHidden()" [attr.inert]="searchHidden() ? '' : null" [attr.aria-label]="'frame.search-region' | translate">

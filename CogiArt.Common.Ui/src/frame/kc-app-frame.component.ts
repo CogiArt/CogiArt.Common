@@ -14,6 +14,7 @@
  * In a plain browser with a full session of the shared sign-in the head shows the other apps next to the logo (app-switcher); the frame
  * asks the app's server for them itself, the app passes in nothing for it. The gear and the picture of an app that says sharedInHouse
  * lead to the house there too, once the server named it; until then, and without it, to the app's own pages.
+ * The frame of the house shows its connected apps the same way once the house provides KC_SWITCHER_AT_HOUSE.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon. None (the house) keeps the frame neutral
  * @param logo - Component that replaces the role icon in the ring; null keeps the role icon

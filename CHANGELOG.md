@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (switcher in the house, reading aloud keeps signs)
+
+- **The switcher also shows on the pages of the house itself**, in a plain browser with a full session and at least one connected app, never
+  inside the client. The house provides `KC_SWITCHER_AT_HOUSE` (true) at or above its `kc-app-frame`; the frame then asks
+  `GET api/app-link/clients/apps`. The gear is marked on the shared settings, nothing is marked on the profile. Nothing changes for an app.
+- **Fixed: a list line lost its minus when a sentence was cut before the number** (`- Refund incl. VAT. 500 CHF`). `splitSentences` now keeps
+  the sign (`-`, `*`, `>`) of a line and its first number in one piece, up to the length limit of a piece; such a line is spoken once it is complete.
+- **Fixed: `[Contract](No.3)` counted as a link when read aloud, and `No.3` was left out.** Only a clear address is left out now.
+
 ## Unreleased (Markdown keeps the content)
 
 - **Fixed: `kc-markdown` / `parseKcMarkdown` changed the content of some texts.** Now only clear markers disappear, in doubt a line stays as

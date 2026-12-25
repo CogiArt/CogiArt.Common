@@ -2,7 +2,7 @@
 
 /**
  * The other apps for the frame it is provided in. It asks once per frame, and only in a plain browser, with a full session of an app
- * whose owner signs in at the house; otherwise, and after any failure, there is nothing to switch to and nobody is told.
+ * whose owner signs in at the house, or of the house itself (KC_SWITCHER_AT_HOUSE); otherwise, and after any failure, there is nothing to switch to and nobody is told.
  * A click on another app or the house asks about unsaved input as leaving a page does, and about what the app holds beyond its pages
  * (KC_HELD_ON_APP_SWITCH), and then opens it in the same tab; with a modifier key the browser opens the link in a tab of its own.
  * @param entries - What the server named
@@ -23,6 +23,7 @@ import { DataAppSwitcherService } from './data-app-switcher.service';
 import { KcAppEntry } from './kc-app-entry.interface';
 import { KC_HOUSE_ROLE, KC_MIN_APPS_TO_SWITCH } from './kc-app-switcher.constants';
 import { KC_HELD_ON_APP_SWITCH } from './kc-held-on-app-switch.token';
+import { KC_SWITCHER_AT_HOUSE } from './kc-switcher-at-house.token';
 
 const OWN_APP = 1;
 
@@ -37,9 +38,11 @@ export class KcAppSwitcherService {
   private readonly question = inject(KcLeaveQuestionService);
   private readonly unsaved = injectKcUnsavedState();
   private readonly held = inject(KC_HELD_ON_APP_SWITCH);
+  private readonly atHouse = inject(KC_SWITCHER_AT_HOUSE);
+  private readonly sessionKind = this.atHouse ? KcSessionKindValue.OWN : KcSessionKindValue.HOUSE;
   private readonly named = signal<readonly KcAppEntry[]>([]);
   private readonly mayAsk = computed(
-    () => !this.hosted() && kcSessionKind() === KcSessionKindValue.HOUSE && !this.restriction.restricted(),
+    () => !this.hosted() && kcSessionKind() === this.sessionKind && !this.restriction.restricted(),
   );
   private asked = false;
 
@@ -68,9 +71,8 @@ export class KcAppSwitcherService {
   private ask(): void {
     if (this.asked) return;
     this.asked = true;
-    this.injector
-      .get(DataAppSwitcherService)
-      .apps()
+    const api = this.injector.get(DataAppSwitcherService);
+    (this.atHouse ? api.houseApps() : api.apps())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (entries) => this.named.set(entries), error: () => this.named.set([]) });
   }

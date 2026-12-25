@@ -20,11 +20,16 @@ function entryOf(value: unknown): KcAppEntry[] {
   return [{ name: name.trim(), role: typeof role === 'string' ? role : null, origin: cleanOrigin }];
 }
 
-export function parseKcAppEntries(answer: unknown): readonly KcAppEntry[] {
+/** Every entry with a name and a clean origin, http to this computer included; the caller decides whether that may count. */
+export function readKcAppEntries(answer: unknown): readonly KcAppEntry[] {
   const apps: unknown = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>)['apps'] : null;
-  if (!Array.isArray(apps)) return [];
-  const entries = apps.flatMap(entryOf);
-  const isHttps = (entry: KcAppEntry): boolean => entry.origin.startsWith(HTTPS);
+  return Array.isArray(apps) ? apps.flatMap(entryOf) : [];
+}
+
+export const isKcHttpsEntry = (entry: KcAppEntry): boolean => entry.origin.startsWith(HTTPS);
+
+export function parseKcAppEntries(answer: unknown): readonly KcAppEntry[] {
+  const entries = readKcAppEntries(answer);
   const house = entries.find((entry) => entry.role === KC_HOUSE_ROLE);
-  return house === undefined || isHttps(house) ? entries.filter(isHttps) : entries;
+  return house === undefined || isKcHttpsEntry(house) ? entries.filter(isKcHttpsEntry) : entries;
 }

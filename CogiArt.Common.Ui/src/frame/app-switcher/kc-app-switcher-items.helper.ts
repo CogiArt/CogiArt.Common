@@ -21,6 +21,11 @@ const isKnownRole = (role: string | null): role is KnownRole => role !== null &&
 
 const rankOf = (role: string | null): number => (isKnownRole(role) ? ROLE_ORDER.indexOf(role) : ROLE_ORDER.length);
 
+const sorted = (apps: readonly { role: string | null; item: KcAppSwitcherItem }[]): readonly KcAppSwitcherItem[] =>
+  [...apps]
+    .sort((left, right) => rankOf(left.role) - rankOf(right.role) || left.item.name.localeCompare(right.item.name))
+    .map(({ item }) => item);
+
 const letterOf = (name: string): string => Array.from(name.trim())[0]?.toLocaleUpperCase() ?? KC_UNNAMED_APP_LETTER;
 
 function itemOf(entry: KcAppEntry, inSettings: boolean): KcAppSwitcherItem {
@@ -34,6 +39,7 @@ function itemOf(entry: KcAppEntry, inSettings: boolean): KcAppSwitcherItem {
     icon: house ? KcIconSettingComponent : (style?.icon ?? null),
     letter: letterOf(entry.name),
     styleClass: style?.stripeClass ?? '',
+    route: null,
     href: entry.origin + (house || inSettings ? KC_SWITCH_SETTINGS_PATH : KC_SWITCH_START_PATH),
   };
 }
@@ -43,10 +49,27 @@ export function kcAppSwitcherItems(
   entries: readonly KcAppEntry[],
   inSettings: boolean,
 ): readonly KcAppSwitcherItem[] {
-  const apps = [
+  const apps = sorted([
     { role: own.role, item: { ...itemOf({ ...own, origin: '' }, false), id: OWN_ID, current: true, href: '' } },
     ...entries.filter((entry) => entry.role !== KC_HOUSE_ROLE).map((entry) => ({ role: entry.role, item: itemOf(entry, inSettings) })),
-  ].sort((left, right) => rankOf(left.role) - rankOf(right.role) || left.item.name.localeCompare(right.item.name));
+  ]);
   const house = entries.filter((entry) => entry.role === KC_HOUSE_ROLE).map((entry) => itemOf(entry, inSettings));
-  return [...apps.map(({ item }) => item), ...house];
+  return [...apps, ...house];
+}
+
+/**
+ * The same entries on a page of the house: no app is the own one, and the house is marked on its settings only.
+ * @param name - The name of the house
+ * @param entries - The apps connected to it
+ * @param inSettings - The page is the shared settings
+ * @param settingsPath - The route of the shared settings
+ */
+export function kcHouseSwitcherItems(
+  name: string,
+  entries: readonly KcAppEntry[],
+  inSettings: boolean,
+  settingsPath: string,
+): readonly KcAppSwitcherItem[] {
+  const house = { ...itemOf({ name, role: KC_HOUSE_ROLE, origin: '' }, inSettings), id: OWN_ID, current: inSettings, route: settingsPath, href: '' };
+  return [...sorted(entries.map((entry) => ({ role: entry.role, item: itemOf(entry, inSettings) }))), house];
 }
