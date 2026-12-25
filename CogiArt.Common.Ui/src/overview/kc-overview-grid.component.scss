@@ -1,0 +1,13 @@
+$small-min-width: 200px;
+$wide-min-width: 460px;
+
+:host {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, $small-min-width), 1fr));
+  gap: var(--spaceXl);
+  margin-bottom: var(--spaceXl);
+}
+
+:host(.wide) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, $wide-min-width), 1fr));
+}
