@@ -100,7 +100,7 @@ public static class SpeechEndpoints
                     Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
                     return Results.NoContent();
                 })
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenWhereSignedIn(),
             KcEndpointKind.Write);
 
         configure(
@@ -126,7 +126,7 @@ public static class SpeechEndpoints
                     .WithMetadata(new RequestSizeLimitAttribute(SpeechRules.MaxAudioBytes)).AllowRecoveryRestrictedSession(),
                 KcEndpointKind.Write);
 
-            // The owner's yes to a download: closed to a restricted session, proven at the house like the cloud consent.
+            // The owner's yes to a download: closed to a restricted session, and proven at the house.
             configure(
                 routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
                     .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
@@ -193,7 +193,7 @@ public static class SpeechEndpoints
 
         var http = request.HttpContext;
         var mayAgree = await KcRecoveryRestriction.OfAsync(http) == KcSessionRestriction.None;
-        var result = await service.UpdateAsync(input, mayAgree, !await KcFreshSignIn.AsksAtHouseAsync(http), cancellationToken);
+        var result = await service.UpdateAsync(input, mayAgree, !await KcFreshSignIn.AsksAsync(http), cancellationToken);
         if (result == UpdateSpeechSettingsResult.ProofNeeded)
         {
             if (await KcFreshSignIn.RefusalAsync(http) is { } unproven)

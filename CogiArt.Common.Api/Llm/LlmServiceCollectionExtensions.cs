@@ -53,7 +53,6 @@ internal static class LlmServiceCollectionExtensions
         services.AddScoped<LlmTaskModelService>();
         services.AddSingleton<LlmChoiceGate>();
         services.AddScoped<LlmEffectiveModelsReader>();
-        services.AddScoped<LlmOutgoingCheck>();
         services.AddScoped<ConnectivityProbeLlmProviderClient>();
         services.AddScoped<LlmProviderDiscoveryService>();
         services.AddScoped<ILlmModelEndpointClient, ModelEndpointLlmProviderClient>();

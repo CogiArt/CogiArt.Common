@@ -15,12 +15,19 @@ namespace CogiArt.Common.Api.Llm.Outgoing;
 /// </summary>
 /// <param name="reader">Reads the settings as they are</param>
 /// <param name="registry">The tasks the app declared</param>
-internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskRegistry registry)
+/// <param name="speechOnly">Looks only at the tasks that correct dictated texts, which never take the default model; else at the default
+/// model and every task</param>
+internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskRegistry registry, bool speechOnly)
 {
     private const string UnknownNewModel = "";
 
     internal async Task<bool> OfDefaultAsync(string modelId, CancellationToken cancellationToken)
     {
+        if (speechOnly)
+        {
+            return false;
+        }
+
         var settings = await reader.ReadAsync(cancellationToken);
         return Model(settings, modelId) is not { } chosen
             || (!chosen.IsDefault && IsAnew(Destination(settings, settings.UsableDefault), Destination(settings, chosen)));
@@ -31,6 +38,11 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
     /// <param name="cancellationToken">Cancels the reads</param>
     internal async Task<bool> OfTaskAsync(string taskKey, string? modelId, CancellationToken cancellationToken)
     {
+        if (speechOnly && !LlmTaskKeys.IsSpeechTask(taskKey))
+        {
+            return false;
+        }
+
         if (modelId is null)
         {
             return await AnyAsync(settings => settings.Choices.Remove(taskKey), cancellationToken);
@@ -150,7 +162,11 @@ internal sealed class LlmOutgoingCheck(LlmEffectiveModelsReader reader, LlmTaskR
 
     // The default model first, then every task in its order: the same places before and after.
     private List<LlmDestination?> Destinations(LlmEffectiveModels settings) =>
-        [Destination(settings, settings.UsableDefault), .. registry.Tasks.Select(task => Destination(settings, settings.EffectiveFor(task.Key)))];
+        [
+            speechOnly ? null : Destination(settings, settings.UsableDefault),
+            .. registry.Tasks.Where(task => !speechOnly || LlmTaskKeys.IsSpeechTask(task.Key))
+                .Select(task => Destination(settings, settings.EffectiveFor(task.Key))),
+        ];
 
     private static LlmDestination? Destination(LlmEffectiveModels settings, LlmModelSetting? model) =>
         model is not null && settings.ProviderOf(model) is { } provider

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -13,7 +14,7 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.Llm.Audit;
 
 /// <summary>
-/// With the own proof on, the AI changes that need none (a provider switched on, the default model, a task model) are logged and
+/// With the own proof on, the AI changes that need none (a local provider switched on, the default model, most task models) are logged and
 /// written to the sign-in log, so the owner can see them. Does nothing otherwise.
 /// </summary>
 internal static class LlmUnprovenChangeLog
@@ -24,7 +25,7 @@ internal static class LlmUnprovenChangeLog
     internal static async Task RecordAsync(HttpContext http)
     {
         var auth = http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth;
-        if (!auth.Enabled || !auth.OwnProofPerAction)
+        if (!auth.Enabled || !auth.OwnProofPerAction || KcFreshSignIn.IsProven(http))
         {
             return;
         }

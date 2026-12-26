@@ -9,6 +9,17 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **New on `kc-panel-frame`:** the slot `kcPanelActions` for the app's own icon commands, and `newDisabled`, `showClose`, `showNotice`
   and `follow`. A held Escape no longer closes. The bin command now reads "New conversation" and turns red on hover.
 
+## Unreleased (fresh sign-in for cloud services)
+
+- **With the Auth area the API asks for a fresh sign-in before** a cloud speech model is chosen (or speech is switched on again with one,
+  or the AI correction with a model on the internet), before the first choice of an internet model for the correction of dictated texts,
+  before `POST api/speech/settings/cloud-consent`, and before
+  an own AI provider on the internet is switched on again: 403 with `X-Kc-Fresh-Sign-In: required`, as when a provider is added; with
+  `Auth.OwnProofPerAction` the own proof. Switching off, removing and withdrawing need none. The library's settings cards show the step; a
+  page of the app that calls these routes itself has to offer it. The speech and AI routes must be pinned to the Auth scheme, like the
+  other owner routes. An app whose own `ISpeechCorrectionModelResolver` takes another task or the default model asks for the fresh sign-in
+  on that choice itself.
+
 ## Unreleased (page that shows several apps)
 
 - **New: `Hosting.FrameOrigins`**, the origins of a page that shows several apps together. They write with the app's cookies; signing in,
