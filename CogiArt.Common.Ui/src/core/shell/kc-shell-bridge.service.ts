@@ -168,10 +168,10 @@ export class KcShellBridgeService {
     const message = parseShellMessage(data);
     if (message === null) return;
     if (message.type === KcShellMessageType.ROLES) {
-      this.selfValue.set(isKcShellAppRole(message.self) ? message.self : null);
+      // In the one bar this page's app is the one the frame says is in front; a role list names the frame's house as itself.
+      if (!this.oneBar()) this.selfValue.set(isKcShellAppRole(message.self) ? message.self : null);
       this.rolesValue.set(message.roles);
     }
-    // In the one bar this page's app is the one the frame says is in front.
     if (message.type === KcShellMessageType.FRONT && this.oneBar()) this.selfValue.set(message.role);
     if (message.type === KcShellMessageType.NAV) this.navValue.set(message);
     this.listeners.forEach((listener) => listener(message));

@@ -3,6 +3,7 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { FakeShell, fakeShell } from '../../testing/fake-shell.testing';
+import { KC_SHELL_FRAME_PROPERTY, KC_SHELL_MARKER, KC_SHELL_ONE_BAR_PROPERTY } from './kc-shell.constants';
 import { KcShellBridgeService } from './kc-shell-bridge.service';
 import { KcUnsavedInputService } from '../unsaved-input/kc-unsaved-input.service';
 
@@ -87,6 +88,21 @@ describe('KcShellBridgeService', () => {
     expect(bridge.self()).toBe('write');
     expect(bridge.roles()).toEqual([{ role: 'listen', name: 'Alpha', state: 'answers', handover: true }]);
     expect(shell.navigations.at(-1)).toBe('/__shell/roles');
+  });
+
+  it('takes its own role in the one bar from the front only, never from a role list', () => {
+    const shell = fakeShell();
+    shell.view[KC_SHELL_MARKER] = { contract: 2, [KC_SHELL_FRAME_PROPERTY]: true, [KC_SHELL_ONE_BAR_PROPERTY]: true };
+    const bridge = create(shell);
+    bridge.start();
+
+    shell.post({ kc: 2, type: 'front', role: 'listen' });
+    shell.post({ ...roles, self: 'home' });
+
+    expect(bridge.self()).toBe('listen');
+    expect(bridge.roles()).toHaveLength(1);
+    shell.post(roles);
+    expect(bridge.self()).toBe('listen');
   });
 
   it('hands messages to subscribers until they leave, and ignores unknown ones', () => {
