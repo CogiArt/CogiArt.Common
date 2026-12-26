@@ -71,6 +71,26 @@
   box-shadow: none;
 }
 
+// Narrow, an error takes a line of its own above the row's commands, in full.
+@container (max-width: 479px) {
+  .kc-bar-row:has(> .kc-bar-flag-error) {
+    flex-wrap: wrap;
+  }
+
+  .kc-bar-row > .kc-bar-flag.kc-bar-flag-error {
+    order: -1;
+    flex-basis: 100%;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
+// The field keeps a width one can write in, whatever stands beside it.
+:host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > textarea.kc-bar-field.kc-bar-field,
+:host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > input.kc-bar-field.kc-bar-field {
+  min-inline-size: min(calc(var(--space6xl) * 4), 40%);
+}
+
 :host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field:focus-visible,
 :host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field:focus-visible {
   outline: var(--focusRingWidth) solid var(--colorFocus);
@@ -121,22 +141,31 @@
   display: block;
 }
 
+// Asked for with the microphone: the sentence and its button. The client's bar window is one row high, so they stand in the row,
+// before the microphone, and the commands that are not needed to read them or to type make room until one types.
 .kc-bar-speech-line {
-  display: flex;
-  flex: 0 1000 auto;
-  align-items: center;
-  min-width: calc(var(--space6xl) * 4);
-  max-width: 45%;
-}
-
-.kc-bar-speech-line.kc-bar-speech-line-compact {
-  flex: none;
+  flex: 0 0 min(28rem, 60%);
   min-width: 0;
-  max-width: none;
+  font-size: var(--fontSizeSmall);
 }
 
-.kc-bar-row-multiline > .kc-bar-speech-line {
-  min-height: var(--controlHeight);
+@container (min-width: 480px) {
+  :host ::ng-deep .kc-bar-row:has(> .kc-bar-speech-line) > :not(.kc-bar-role-icon, .kc-bar-field, .kc-bar-speech-line, .kc-bar-microphone-wrap, .kc-bar-stop) {
+    display: none;
+  }
+}
+
+// Narrow, they take a line of their own below the commands.
+@container (max-width: 479px) {
+  .kc-bar-row:has(> .kc-bar-speech-line) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .kc-bar-speech-line {
+    order: 1;
+    flex: 1 0 100%;
+  }
 }
 
 .kc-bar-level {
@@ -161,12 +190,13 @@
   color: var(--colorInactive);
 }
 
+// A long message gives way before the field does: it is cut, and the title and the screen reader have all of it.
 .kc-bar-flag {
-  flex: 0 1 auto;
+  flex: 0 100 auto;
   display: inline-flex;
   align-items: center;
   gap: var(--spaceXs);
-  min-width: 0;
+  min-width: var(--space6xl);
   max-width: 45%;
   overflow: hidden;
   color: var(--colorLabel);
@@ -397,17 +427,6 @@
   .kc-bar-items-line .kc-bar-item {
     column-gap: var(--space2xs);
     padding-inline: var(--spaceXs);
-  }
-}
-
-@container (max-width: #{layout.$shell-bar-width}) {
-  .kc-bar-speech-line {
-    min-width: 0;
-  }
-
-  .kc-bar-speech-line.kc-bar-speech-line-action {
-    flex: none;
-    max-width: none;
   }
 }
 

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KcFrameChat } from './kc-frame-chat.interface';
 import { KcFrameConfirm } from './kc-frame-confirm.interface';
 import { KcFrameToast } from './kc-frame-toast.interface';
 import { KcFrameReport } from './kc-frame-report.interface';
@@ -13,6 +14,8 @@ export interface KcFrameStart {
   readonly base: string;
   /** Set for an app shown inside another app's page: its router leaves the address of the browser alone. */
   readonly quiet?: boolean;
+  /** With quiet: the page the app starts on, since there is no address it could read it from. */
+  readonly path?: string;
   readonly apiBase: string;
   readonly assetBase: string;
   readonly nonce: string;
@@ -24,6 +27,8 @@ export interface KcFrameStart {
   readonly toast?: (toast: KcFrameToast) => void;
   /** Ends when the window is gone or the person came back; what changed is read from the server again. */
   readonly confirm?: (request: KcFrameConfirm) => Promise<void>;
+  /** Given in the frame's chat window, where the app's chat page is shown alone. */
+  readonly chat?: KcFrameChat;
   /** The app's own address, where what the frame refuses is changed; missing when the frame does not know it. */
   readonly ownAddress?: string;
 }

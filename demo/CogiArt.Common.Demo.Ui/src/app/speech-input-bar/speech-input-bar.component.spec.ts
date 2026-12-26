@@ -143,9 +143,11 @@ describe('SpeechInputBarComponent', () => {
   it('local_speech_service_not_reachable_shows_the_library_hint_with_the_model_choice', async () => {
     await render(VOICE, { engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' });
 
+    element().querySelector<HTMLButtonElement>('.kc-bar-microphone')?.click();
+    fixture.detectChanges();
+
     const hint = element().querySelector('kc-speech-local-unreachable-hint');
-    expect(hint).not.toBeNull();
-    expect(hint?.textContent).toContain(DEMO_APP_NAME);
+    expect(hint?.textContent).toContain('Speech recognition is not answering');
     expect(hint?.querySelector('button')).not.toBeNull();
   });
 

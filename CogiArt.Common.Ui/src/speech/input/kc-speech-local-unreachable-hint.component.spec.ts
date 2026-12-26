@@ -21,12 +21,12 @@ describe('KcSpeechLocalUnreachableHintComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('says the local speech service of the app is not reachable and that a cloud model can be chosen, never that it switches', () => {
+  it('says in plain words that speech recognition does not answer and typing works, never that a cloud service would help', () => {
     const text = textOf(render().querySelector('[role="status"]'));
 
-    expect(text).toContain('TestApp');
-    expect(text).toMatch(/local speech service/i);
-    expect(text).toMatch(/cloud model/i);
+    expect(text).toContain('Speech recognition is not answering');
+    expect(text).toContain('You can keep typing');
+    expect(text).not.toMatch(/cloud/i);
     expect(text).not.toMatch(/automatic|switched to|falls back/i);
   });
 
@@ -34,7 +34,7 @@ describe('KcSpeechLocalUnreachableHintComponent', () => {
     const openSpeechSettings = vi.fn();
     const button = render({ openSpeechSettings }).querySelector<HTMLButtonElement>('button');
 
-    expect(textOf(button)).toBe('Choose model');
+    expect(textOf(button)).toBe('Open speech settings');
     button?.click();
 
     expect(openSpeechSettings).toHaveBeenCalledTimes(1);

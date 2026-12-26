@@ -34,5 +34,8 @@ export type KcShellMessage =
   | { readonly type: 'appearance'; readonly theme: string; readonly language: string }
   | { readonly type: 'open'; readonly page: 'settings' | 'profile'; readonly section: KcShellRoleName | null; readonly top: number }
   | { readonly type: 'open'; readonly page: 'item'; readonly section: KcShellRoleName | null; readonly item: string }
+  /** To the text window of a frame (contract 2 §11.2): the wire says `open` too, but names a `role` and no section. */
+  | { readonly type: 'frame-open'; readonly role: KcShellRoleName; readonly page: 'start' | 'settings' | 'profile' }
+  | { readonly type: 'frame-open'; readonly role: KcShellRoleName; readonly page: 'item'; readonly item: string }
   | { readonly type: 'open-result'; readonly role: KcShellPlaceName | null; readonly status: 'failed'; readonly reason: string | null }
   | { readonly type: 'switch-result'; readonly to: KcShellRoleName | null; readonly status: 'failed'; readonly reason: string | null };

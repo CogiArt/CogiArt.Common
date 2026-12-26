@@ -11,6 +11,12 @@ import { Injectable } from '@angular/core';
 export class KcQuietLocationStrategy extends LocationStrategy {
   private url = '';
 
+  /** The page the app starts on. */
+  startAt(url: string): this {
+    this.url = url;
+    return this;
+  }
+
   override path(): string {
     return this.url;
   }

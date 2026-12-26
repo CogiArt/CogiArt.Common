@@ -25,18 +25,24 @@ const KC_OUTER_BAR_HEIGHT = '--kcOuterBarHeight';
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
   templateUrl: './kc-outer-bar.component.html',
   styleUrl: './kc-outer-bar.component.scss',
-  host: { '(dragover)': 'onDragOver($event)', '(drop)': 'onDrop($event)' },
+  host: { '(dragover)': 'onDragOver($event)', '(dragleave)': 'onDragLeave($event)', '(drop)': 'onDrop($event)', '[class.kc-outer-bar-dragging]': 'dragging()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcOuterBarComponent {
   readonly state = input<KcFrameBarState | null, object | null>(null, { transform: (reported) => reported as KcFrameBarState | null });
   /** Which app the state is from; each has a field of its own. */
   readonly app = input('');
+  /** Whether the chat window is shown; null where the app in front has none, and then there is no button for it. */
+  readonly conversation = input<boolean | null>(null);
+  readonly conversationToggled = output<void>();
   readonly asked = output<KcFrameBarCommand>();
 
   private readonly field = viewChild(KcBarFieldDirective);
   private readonly element = viewChild<ElementRef<HTMLTextAreaElement>>('text');
   private readonly document = inject(DOCUMENT);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** A file the app takes is being dragged over the bar. */
+  protected readonly dragging = signal(false);
   /** The field an input method is composing in. */
   protected readonly composing = signal<HTMLTextAreaElement | null>(null);
   /** The number of the last change told to the app, and the field it was made in. */
@@ -109,9 +115,17 @@ export class KcOuterBarComponent {
     // Otherwise a dropped file would replace the page; the app's own drop area does not reach this bar.
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = this.takesFiles(event) ? 'copy' : 'none';
+    this.dragging.set(this.takesFiles(event));
+  }
+
+  /** Moving from one part of the bar to another leaves it too, as far as the event goes. */
+  protected onDragLeave(event: DragEvent): void {
+    const to = event.relatedTarget;
+    if (!(to instanceof Node) || !this.host.contains(to)) this.dragging.set(false);
   }
 
   protected onDrop(event: DragEvent): void {
+    this.dragging.set(false);
     if (!this.carriesFiles(event)) return;
     event.preventDefault();
     const files = [...(event.dataTransfer?.files ?? [])];

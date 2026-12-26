@@ -15,13 +15,15 @@
  * @param failureParams - The values of that text (the name of the other app)
  * @param availableRoles - The roles a text can go to, this page's own first, for guessRole; empty before the shell listed them
  * @param switchableRoles - The roles the shell can switch to without a text: every answering one, this page's own first, also
- *   without handover; empty unless the shell announces switchesRole. An app switches with an empty field and sends a move otherwise
+ *   without handover; empty unless the shell announces switchesRole or has one bar (oneBar), where a switch never takes text
+ *   along. An app switches with an empty field and sends a move otherwise
  * @param pressRole - The role symbol was used: an empty field (after a running recording) or a target that takes no text switches
  *   the role (result switched, the text stays here), otherwise the text is moved; a shell that cannot switch always moves
  * @param switchTo - Loads the switch address for one of switchableRoles; the shell cancels it and reports only a failure, which
  *   appears in failureKey and failureParams
  */
 import { ApplicationRef, computed, effect, EnvironmentInjector, inject, Injectable, signal } from '@angular/core';
+import { KC_SHELL_FRONT_PATH, KC_SHELL_FRONT_ROLE_PARAM } from '../../core/shell/kc-shell.constants';
 import { isKcShellAppRole, KcShellBridgeService, KcShellHandOverMode, KcShellHandOverModeName, KcShellHandOverStatus, KcShellMessageType, KcShellRoleState } from '../../core';
 import { SpeechInputController } from '../../speech/input/speech-input.controller';
 import { KcBarRoleName } from '../kc-bar-role.type';
@@ -60,6 +62,8 @@ export class KcHandOverService {
     const self = this.bridge.self();
     const roles = this.bridge.roles();
     if (!isKcShellAppRole(self) || roles === null) return [];
+    // The one bar of a frame hands nothing over: what was begun stays with its app.
+    if (this.bridge.oneBar()) return [self];
     const own = roles.find((entry) => entry.role === self);
     const others = own?.handover === false ? [] : roles.filter((entry) => entry.role !== self && entry.handover && entry.state === KcShellRoleState.ANSWERS);
     return [self, ...others.map((entry) => entry.role).filter(isKcShellAppRole)];
@@ -68,7 +72,7 @@ export class KcHandOverService {
   readonly switchableRoles = computed<readonly KcBarRoleName[]>(() => {
     const self = this.bridge.self();
     const roles = this.bridge.roles();
-    if (!isKcShellAppRole(self) || roles === null || !this.bridge.switchesRole()) return [];
+    if (!isKcShellAppRole(self) || roles === null || !(this.bridge.switchesRole() || this.bridge.oneBar())) return [];
     const others = roles.filter((entry) => entry.role !== self && entry.state === KcShellRoleState.ANSWERS);
     return [self, ...others.map((entry) => entry.role).filter(isKcShellAppRole)];
   });
@@ -82,7 +86,7 @@ export class KcHandOverService {
   switchTo(to: KcBarRoleName): void {
     if (this.running() || to === this.bridge.self() || !this.switchableRoles().includes(to)) return;
     this.clearFailure();
-    this.bridge.navigate(`${KC_SWITCH_PATH}?${KC_SWITCH_TO_PARAM}=${to}`);
+    this.bridge.navigate(this.bridge.oneBar() ? `${KC_SHELL_FRONT_PATH}?${KC_SHELL_FRONT_ROLE_PARAM}=${to}` : `${KC_SWITCH_PATH}?${KC_SWITCH_TO_PARAM}=${to}`);
   }
 
   async pressRole(source: KcHandOverSource, to: KcBarRoleName, targetName?: string): Promise<KcHandOverOutcome> {
@@ -90,7 +94,7 @@ export class KcHandOverService {
     if (this.running()) return KcHandOverReasons.BUSY;
     if (to !== this.bridge.self() && this.switchableRoles().includes(to)) {
       const takesNoText = this.bridge.roles()?.find((entry) => entry.role === to)?.handover === false;
-      const empty = takesNoText ? true : await this.fieldEmpty(source);
+      const empty = takesNoText || this.bridge.oneBar() ? true : await this.fieldEmpty(source);
       if (typeof empty !== 'boolean') {
         this.fail(empty, to, targetName);
         return empty;

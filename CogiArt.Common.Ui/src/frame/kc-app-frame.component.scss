@@ -221,10 +221,6 @@ a.kc-frame-logo {
   width: $bell-size;
   height: $bell-size;
   border-radius: 50%;
-
-  &.kc-frame-bell-problem {
-    color: var(--standartRedColor);
-  }
 }
 
 .kc-frame-sign-out {
@@ -264,11 +260,6 @@ a.kc-frame-logo {
   font-weight: 600;
   line-height: 18px;
   text-align: center;
-}
-
-.kc-frame-bell-problem .kc-frame-badge {
-  background-color: var(--alertDangerText);
-  color: var(--alertDangerBackground);
 }
 
 .kc-frame-nav {

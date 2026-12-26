@@ -44,15 +44,8 @@ describe('the app frame', () => {
     }
   });
 
-  it.each([...blocks.keys()])('keeps the problem bell and its count readable in the %s theme', (theme) => {
-    expect(contrast(colour('--standartRedColor', theme), colour(HEADER_BACKGROUND, theme))).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
-    expect(contrast(colour('--alertDangerBackground', theme), colour('--alertDangerText', theme))).toBeGreaterThanOrEqual(TEXT_RATIO);
-  });
-
-  it('paints the count of the problem bell in the danger pair of the theme', () => {
-    expect(stylesheet).toMatch(
-      /\.kc-frame-bell-problem \.kc-frame-badge \{\s*background-color:\s*var\(--alertDangerText\);\s*color:\s*var\(--alertDangerBackground\);/,
-    );
+  it('gives the bell and its count no colour of their own for a problem: the head looks the same in every app', () => {
+    expect(stylesheet).not.toContain('kc-frame-bell-problem');
   });
 
   it('keeps every role colour in the token file an app with its own global styles can take', () => {

@@ -38,7 +38,8 @@
  * @param filterValue - Chosen value of the filter; two-way
  * @param filterLabel - Accessible name of the filter; empty uses "Filter"
  * @param notificationCount - Number on the bell; 0 shows none
- * @param notificationProblem - True paints the bell and its number in the error colour
+ * @param notificationProblem - True only adds to the bell's spoken name that there is a problem; the bell looks the same, and the panel's entry says what it is
+ * @param notificationIncomplete - True says in the bell's spoken name that the number does not cover everything
  * @param notificationPanel - Content of the panel under the bell; its implicit context value closes the panel. Without it the bell
  * only reports the click
  * @param notificationsOpen - Whether the panel is open; two-way. Escape and a click outside close it
@@ -178,6 +179,7 @@ export class KcAppFrameComponent {
   readonly notificationPanel = input<TemplateRef<unknown> | null>(null);
   readonly headerSlot = input<TemplateRef<unknown> | null>(null);
   readonly notificationProblem = input(false);
+  readonly notificationIncomplete = input(false);
   readonly notificationsOpen = model(false);
   readonly barSpace = input(false);
   readonly profilePicture = input('');

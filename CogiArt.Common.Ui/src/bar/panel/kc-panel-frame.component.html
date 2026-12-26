@@ -4,6 +4,11 @@
   </span>
   <span class="kc-panel-role-name">{{ roleName() }}</span>
   <ng-content select="[kcPanelActions]" />
+  @if (chat?.showAll) {
+    <button type="button" class="kc-panel-all" kcIconCommand [label]="'bar.all-conversations' | translate" (click)="chat!.showAll!()">
+      <fa-icon [icon]="allIcon" aria-hidden="true" />
+    </button>
+  }
   @if (showNew()) {
     <button type="button" class="kc-panel-new" kcIconCommand tone="danger" [label]="'bar.panel-new' | translate" [disabled]="newDisabled()" (click)="clear()">
       <fa-icon [icon]="icons.clear" aria-hidden="true" />
