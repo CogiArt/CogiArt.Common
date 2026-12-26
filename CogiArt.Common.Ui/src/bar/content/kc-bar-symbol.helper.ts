@@ -2,13 +2,14 @@
 
 /** The symbols a button of KcBarContent may name. */
 import { IconDefinition } from '@fortawesome/angular-fontawesome';
-import { faEllipsis, faGear, faPaperclip, faQuoteRight, faFileLines, faRightToBracket, faRotateRight, faVolumeXmark, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faCheck, faEllipsis, faGear, faPaperclip, faQuoteRight, faFileLines, faRightToBracket, faRotateRight, faVolumeXmark, faXmark } from '@fortawesome/free-solid-svg-icons';
 
 const SYMBOLS: ReadonlyMap<string, IconDefinition> = new Map([
   ['settings', faGear],
   ['silence', faVolumeXmark],
   ['attach', faPaperclip],
   ['verbatim', faQuoteRight],
+  ['confirm', faCheck],
   ['format', faFileLines],
   ['sign-in', faRightToBracket],
   ['retry', faRotateRight],
