@@ -22,7 +22,7 @@ const UI_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = join(UI_ROOT, 'src');
 const I18N = 'i18n';
 const JSON_EXTENSION = '.json';
-const KEY_PREFIXES: readonly string[] = ['theme', 'profile', 'settings', 'speech', 'common', 'errors', 'assistant', 'ai-settings', 'mcp-settings', 'auth', 'devices', 'mcp-client', 'bar', 'frame', 'app-link', 'reload'];
+const KEY_PREFIXES: readonly string[] = ['theme', 'profile', 'settings', 'speech', 'common', 'errors', 'assistant', 'ai-settings', 'mcp-settings', 'auth', 'devices', 'mcp-client', 'bar', 'frame', 'app-link', 'reload', 'confirm'];
 const REQUIRED_APP_KEYS: readonly string[] = [...APPEARANCE_REQUIRED_APP_KEYS, ...SPEECH_REQUIRED_APP_KEYS, ...LLM_REQUIRED_APP_KEYS, ...MCP_REQUIRED_APP_KEYS, ...DEVICES_REQUIRED_APP_KEYS, ...MCP_CLIENT_REQUIRED_APP_KEYS];
 const OPTIONAL_APP_KEYS: readonly string[] = [...MCP_CLIENT_OPTIONAL_APP_KEYS, ...SPEECH_OPTIONAL_APP_KEYS];
 const NOT_LIBRARY_CODE: readonly string[] = [...BUILD_OUTPUT_FOLDERS, 'testing', 'guards', 'test-host'];
@@ -57,7 +57,7 @@ export function keysInSource(source: string): string[] {
 
 describe('i18n catalogue of the library', () => {
   it('finds the areas with language files', () => {
-    expect(areas).toEqual(['app-link', 'appearance', 'auth', 'bar', 'core', 'devices', 'frame', 'llm', 'mcp', 'mcp-client', 'reload', 'speech', 'theme']);
+    expect(areas).toEqual(['app-link', 'appearance', 'auth', 'bar', 'confirm', 'core', 'devices', 'frame', 'llm', 'mcp', 'mcp-client', 'reload', 'speech', 'theme']);
   });
 
   describe.each(areas)('area %s', (area) => {
