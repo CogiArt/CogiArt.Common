@@ -80,10 +80,8 @@ public class AppRulesBeforeProofGuardTests
     [
         "DELETE api/llm/models/{modelId}", "DELETE api/llm/providers/{providerId}", "POST api/llm/models/sync", "POST api/llm/providers",
         "POST api/llm/providers/{providerId}/models/sync", "PUT api/llm/models/{modelId}/default", "PUT api/llm/models/{modelId}/enabled",
-        "PUT api/llm/tasks/{taskKey}", "POST api/mcp-client/connections",
-        "POST api/speech/settings/cloud-consent", "PUT api/llm/providers/{providerId}", "PUT api/mcp-client/connections/{connectionId:guid}",
-        "PUT api/mcp-client/connections/{connectionId:guid}/endpoint", "PUT api/mcp-client/connections/{connectionId:guid}/token",
-        "PUT api/mcp-client/tools/{toolId:guid}/policy", "PUT api/speech/settings",
+        "PUT api/llm/tasks/{taskKey}",
+        "POST api/speech/settings/cloud-consent", "PUT api/llm/providers/{providerId}", "PUT api/speech/settings",
     ];
 
     [TestCase(false, false)]
@@ -115,7 +113,7 @@ public class AppRulesBeforeProofGuardTests
         await using var app = Build(linked, ownProof: true);
         string[] ofTheLink = linked
             ? ["POST api/app-link/source/adopt", "POST api/app-link/source/apply", "POST api/app-link/source/confirm-host"]
-            : ["POST api/app-link/clients/{clientId:guid}/shared-settings"];
+            : [];
 
         ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.Metadata.GetMetadata<KcPasskeyProofMetadata>() is not null)

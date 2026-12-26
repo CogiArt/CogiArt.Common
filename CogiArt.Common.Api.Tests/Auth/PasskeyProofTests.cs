@@ -57,6 +57,7 @@ public class PasskeyProofTests
     private const string Options = "/" + AuthRoutes.PasskeyOptions;
     private const string Challenge = "/" + AuthRoutes.PasskeyProof;
     private const string LinkCodes = "/" + AppLinkRoutes.Codes;
+    private const string SharedSettings = "/api/app-link/clients/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings";
     private const string SignInRight = "/api/app-link/clients/6f9619ff-8b86-d011-b42d-00c04fc964ff/sign-in";
     private const string Bound = "/api/test/bound";
     private const string Open = "/api/test/open";
@@ -629,6 +630,7 @@ public class PasskeyProofTests
 
     [TestCase("POST", LinkCodes)]
     [TestCase("PUT", SignInRight)]
+    [TestCase("POST", SharedSettings)]
     public async Task Lasting_access_is_given_with_password_and_code(string method, string path)
     {
         await AddAsync();
@@ -686,7 +688,7 @@ public class PasskeyProofTests
         taking.Where(route => route.StartsWith(AuthRoutes.State, StringComparison.Ordinal)).ShouldBeEmpty();
         endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null).Select(Route)
             .Where(route => !route.StartsWith(AuthRoutes.State, StringComparison.Ordinal) && "/" + route != Unmarked)
-            .Except(taking).ShouldBe([AppLinkRoutes.Codes, SignInRoutes.Right], ignoreOrder: true);
+            .Except(taking).ShouldBe([AppLinkRoutes.Codes, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right], ignoreOrder: true);
         KcWriteKinds.Unclassified(_host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints)
             .Where(route => route.Contains(AuthRoutes.Passkeys, StringComparison.Ordinal)).ShouldBeEmpty();
     }

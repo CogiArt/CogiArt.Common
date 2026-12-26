@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth.Web;
@@ -52,14 +51,14 @@ public static class McpClientEndpoints
             service.ListAsync(cancellationToken)), scheme, configure);
         Read(endpoints.MapGet(McpClientRoutes.Tools, ToolsAsync), scheme, configure);
         Read(endpoints.MapGet(McpClientRoutes.Audit, AuditAsync), scheme, configure);
-        Write(endpoints.MapPost(McpClientRoutes.Connections, AddAsync), scheme, configure).RequireFreshOwnerSignIn().AllowPasskeyProof();
-        Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure).AllowPasskeyProof();
-        Write(endpoints.MapPut(McpClientRoutes.Endpoint, ChangeEndpointAsync), scheme, configure).RequireFreshOwnerSignIn().AllowPasskeyProof();
-        Write(endpoints.MapPut(McpClientRoutes.Token, ReplaceTokenAsync), scheme, configure).RequireFreshOwnerSignIn().AllowPasskeyProof();
+        Write(endpoints.MapPost(McpClientRoutes.Connections, AddAsync), scheme, configure).RequireFreshOwnerSignIn();
+        Write(endpoints.MapPut(McpClientRoutes.Connection, UpdateAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
+        Write(endpoints.MapPut(McpClientRoutes.Endpoint, ChangeEndpointAsync), scheme, configure).RequireFreshOwnerSignIn();
+        Write(endpoints.MapPut(McpClientRoutes.Token, ReplaceTokenAsync), scheme, configure).RequireFreshOwnerSignIn();
         Write(endpoints.MapDelete(McpClientRoutes.Connection, DeleteAsync).RequireOwnPage(), scheme, configure);
         Write(endpoints.MapPost(McpClientRoutes.Test, TestAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         Write(endpoints.MapPost(McpClientRoutes.Refresh, RefreshAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
-        Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure).AllowPasskeyProof();
+        Write(endpoints.MapPut(McpClientRoutes.Policy, SetPolicyAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, configure);
         return endpoints;
     }
 

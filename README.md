@@ -1197,9 +1197,10 @@ passkeys have a brake of their own per session.
 
 A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`. A passkey confirms one change; what lets an
 app, a program or a device in for longer is given with password and code: a link code (`POST api/app-link/codes`), connecting with a source (`POST api/app-link/source`),
-the sign-in right of an app, an MCP token, the pairing code of a device, and `POST api/app-link/sign-in/approve-fresh`, whose yes counts for
+the sign-in right of an app, sharing the settings with it, an MCP token, the pairing code of a device, adding or changing a tool connection,
+its address or token, allowing one of its tools, and `POST api/app-link/sign-in/approve-fresh`, whose yes counts for
 a time in the linked app. The library's other routes for a change take one: AI providers and models, speech settings and the consent to a cloud
-service, tool connections and their tools, sharing the settings with an app that is linked already, and applying, adopting and confirming what a source sent.
+service, and applying, adopting and confirming what a source sent.
 An app marks its own routes by the same rule. The password, the authenticator, the recovery codes and the passkeys themselves are never
 changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
 code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The sign-in

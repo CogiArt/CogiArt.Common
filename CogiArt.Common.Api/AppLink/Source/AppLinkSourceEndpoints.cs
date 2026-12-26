@@ -7,7 +7,6 @@ using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Auth;
-using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
@@ -75,7 +74,6 @@ public static class AppLinkSourceEndpoints
         var share = endpoints.MapPost(AppLinkRoutes.ClientSharedSettings, ShareSettingsAsync);
         Owner(share, ownerScheme, KcEndpointKind.SecretWrite, configure);
         AppLinkOwnerRoutes.DemandFreshSignIn(share, freshSignIn);
-        share.AllowPasskeyProof();
         Owner(endpoints.MapDelete(AppLinkRoutes.ClientSharedSettings, StopSharingSettingsAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).WithWriteKind(KcWriteKind.Program).AllowAnonymous();

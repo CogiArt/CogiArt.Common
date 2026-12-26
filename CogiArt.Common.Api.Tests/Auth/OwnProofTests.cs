@@ -635,7 +635,10 @@ public class OwnProofTests
 
     // Given with password and code, as the sign-in itself.
     private static readonly string[] LastingAccess =
-        [AppLinkRoutes.Codes, AppLinkRoutes.Source, SignInRoutes.Right, McpRoutes.Tokens, DevicesRoutes.PairingCode, SignInRoutes.ApproveFresh];
+    [
+        AppLinkRoutes.Codes, AppLinkRoutes.Source, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right, SignInRoutes.ApproveFresh,
+        McpRoutes.Tokens, DevicesRoutes.PairingCode, McpClientRoutes.Connections, McpClientRoutes.Endpoint, McpClientRoutes.Token,
+    ];
 
     [TestCase(false, false)]
     [TestCase(true, false)]
