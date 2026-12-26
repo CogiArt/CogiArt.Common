@@ -1,0 +1,53 @@
+@use './legal-card';
+
+.kc-legal-window {
+  @include legal-card.backdrop;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  display: flex;
+  padding: var(--spaceXl);
+}
+
+.kc-legal-window-card {
+  @include legal-card.card;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 44rem;
+  max-height: 100%;
+  margin: auto;
+}
+
+.kc-legal-window-cross {
+  align-self: flex-end;
+  margin: var(--spaceXs) var(--spaceXs) 0 0;
+  padding: 0 var(--spaceMd);
+  border: 0;
+  background: transparent;
+  color: var(--standartTextColor);
+  font-size: var(--fontSizeHeadline);
+  line-height: 1.2;
+}
+
+.kc-legal-window-cross:focus-visible,
+.kc-legal-window-body:focus-visible {
+  outline: var(--focusRingWidth) solid var(--colorFocus);
+  outline-offset: calc(-1 * var(--focusRingWidth));
+}
+
+.kc-legal-window-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.kc-legal-window-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--spaceMd) var(--spaceXl);
+}

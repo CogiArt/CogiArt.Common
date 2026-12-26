@@ -1,0 +1,11 @@
+<div class="kc-legal-window" role="dialog" aria-modal="true" [attr.aria-labelledby]="labelledBy()" [attr.aria-label]="label() || null" tabindex="-1" (keydown.escape)="closeOnEscape($event)">
+  <div class="kc-legal-window-card">
+    <button type="button" class="kc-legal-window-cross" [attr.aria-label]="'common.close' | translate" #cross (click)="closed.emit()">&times;</button>
+    <div #body class="kc-legal-window-body" tabindex="0">
+      <ng-content />
+    </div>
+    <div class="kc-legal-window-foot">
+      <button type="button" class="btn btn-primary kc-legal-window-close" (click)="closed.emit()">{{ 'common.close' | translate }}</button>
+    </div>
+  </div>
+</div>

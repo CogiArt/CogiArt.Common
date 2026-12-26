@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (legal pages)
+
+- **New entry `@cogiart/common/legal`: one look and structure for the legal pages of the apps.** `kc-legal-page` renders a title and
+  sections (paragraphs, lists, links) from translation keys the app names; `kc-legal-window` shows a page in a window over the app
+  (cross, button and Escape close it). The library brings no words about a publisher and no picture: the app keeps its texts in its own
+  language files and sets `--kcLegalPhoto` to its own photo, or none. Nothing changes for an app that does not use them.
+
 ## Unreleased (own page and the app's rules)
 
 - **With `Hosting.FrameOrigins` set, `POST api/session/notices/seen` is done on the app's own page**: 403 with

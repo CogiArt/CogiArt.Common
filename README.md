@@ -3018,6 +3018,32 @@ still ends in a 500 (owner retries).
   call runs `Ok` in a new session on the new instance (a reading tool; a writing tool in the same cases: see "Outcome unknown"). Not covered: a stateful server spread over
   several instances behind a load balancer.
 
+## Legal pages (`@cogiart/common/legal`)
+
+Imprint, privacy and pages like them look the same in every app; the words stay with the app. An app names its sections by
+translation keys and hands them to `kc-legal-page`; texts keep their line breaks and take the values of `params`.
+
+```ts
+readonly sections: readonly KcLegalSection[] = [
+  { titleKey: 'imprint.contact-title', blocks: [{ kind: 'text', key: 'imprint.contact-address' }] },
+  { blocks: [{ kind: 'links', links: [{ id: 'imprint-back-link', labelKey: 'licence.back', path: '/' }] }] },
+];
+```
+
+```html
+<!-- At its own address: a card over the backdrop. -->
+<kc-legal-page alone titleKey="imprint.title" [sections]="sections" />
+
+<!-- Over the app: the window draws the backdrop and the card. -->
+<kc-legal-window pageKey="imprint" [label]="'imprint.title' | translate" (closed)="close()">
+  <kc-legal-page titleKey="imprint.title" [sections]="sections" />
+</kc-legal-window>
+```
+
+The photo behind the card is the app's: in its global styles `:root { --kcLegalPhoto: url('…'); }`. Without it the window colour
+shows. The close command uses the library's `common.close`; all other words are the app's, in whatever languages it ships.
+The window does not trap the Tab key.
+
 ## Development
 
 ```
