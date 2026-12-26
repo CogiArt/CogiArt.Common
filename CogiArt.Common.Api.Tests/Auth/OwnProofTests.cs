@@ -19,6 +19,7 @@ using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
@@ -648,6 +649,8 @@ public class OwnProofTests
             .ShouldBeEmpty("a route that demands a proof needs an action text in kc-own-proof-routes.constants.ts");
         foreach (var endpoint in demanding)
         {
+            (endpoint.Metadata.GetMetadata<KcPasskeyProofMetadata>() is not null).ShouldBe(
+                !endpoint.RoutePattern.RawText!.TrimStart('/').StartsWith(AuthRoutes.State, StringComparison.Ordinal), endpoint.RoutePattern.RawText);
             var path = "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "\\{[^}]+\\}", "6f9619ff-8b86-d011-b42d-00c04fc964ff");
             var method = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0];
             var answer = await SendAsync(new HttpMethod(method), path, BodyFor(path));

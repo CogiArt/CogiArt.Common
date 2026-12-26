@@ -58,7 +58,7 @@ public sealed class KcAppLinkOptions
         "The proof at the source is off: set options.AppLink.FreshProofEnabled = true.";
 
     public const string FreshProofWithoutOwnProofMessage =
-        "AppLink.FreshProofEnabled needs AppLink.SourceEnabled and Auth.OwnProofPerAction: the proof is password and code, every time.";
+        "AppLink.FreshProofEnabled needs AppLink.SourceEnabled and Auth.OwnProofPerAction: the proof is given anew every time.";
 
     public const string MissingEventsMessage =
         "The AppLink source needs the app's IAppLinkEvents, which alarms the owner when an app connects; register it before AddCogiArtCommon.";

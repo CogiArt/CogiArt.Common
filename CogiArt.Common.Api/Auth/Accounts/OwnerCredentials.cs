@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using Microsoft.EntityFrameworkCore;
@@ -30,7 +31,7 @@ internal static class OwnerCredentials
         && await context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc)).AnyAsync(session => session.Id == sessionId, CancellationToken.None);
 
     /// <summary>
-    /// Removes the owner's sign-in in this app (password hash, authenticator, recovery codes), marks the owner as coming from the house and
+    /// Removes the owner's sign-in in this app (password hash, authenticator, recovery codes, passkeys), marks the owner as coming from the house and
     /// raises the number. Only while the own door is closed, and only when there is something to remove; the row, access tokens, devices
     /// and connected apps stay. Only inside a transaction that holds the lock.
     /// </summary>
@@ -58,6 +59,11 @@ internal static class OwnerCredentials
         }
 
         await codes.ExecuteDeleteAsync(none);
+        if (context.Model.FindEntityType(typeof(OwnerPasskey)) is not null)
+        {
+            await context.Set<OwnerPasskey>().ExecuteDeleteAsync(none);
+        }
+
         await RaiseAsync(context);
         return true;
     }

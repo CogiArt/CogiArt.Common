@@ -111,7 +111,8 @@ public sealed class AuthThrottleRepository<TContext>(TContext context) : IAuthTh
     {
         var stored = await context.Set<AuthThrottleEntry>()
             .Where(entry => entry.Key.StartsWith(AuthThrottleCounters.StepUpKeyPrefix)
-                || entry.Key.StartsWith(AuthThrottleCounters.PasswordChangeKeyPrefix))
+                || entry.Key.StartsWith(AuthThrottleCounters.PasswordChangeKeyPrefix)
+                || entry.Key.StartsWith(AuthThrottleCounters.PasskeyKeyPrefix))
             .Select(entry => entry.Key)
             .ToListAsync(cancellationToken);
         if (stored.Count == 0)
@@ -123,7 +124,7 @@ public sealed class AuthThrottleRepository<TContext>(TContext context) : IAuthTh
             .ToListAsync(cancellationToken);
         var keep = alive.SelectMany(id => new[]
         {
-            AuthThrottleCounters.SessionStepUpKey(id), AuthThrottleCounters.SessionPasswordChangeKey(id),
+            AuthThrottleCounters.SessionStepUpKey(id), AuthThrottleCounters.SessionPasswordChangeKey(id), AuthThrottleCounters.SessionPasskeyKey(id),
         }).ToHashSet(StringComparer.Ordinal);
         var ended = stored.Where(key => !keep.Contains(key)).ToList();
         return await context.Set<AuthThrottleEntry>().Where(entry => ended.Contains(entry.Key)).ExecuteDeleteAsync(cancellationToken);

@@ -9,7 +9,8 @@ namespace CogiArt.Common.Api.Auth.OwnProof;
 
 /// <summary>
 /// Reads the proof of a request: exactly one <c>Authorization</c> header of at most <see cref="OwnProofTexts.MaxHeaderLength"/>
-/// characters, the scheme <see cref="OwnProofTexts.Scheme"/> and the base64url of <c>{"password","code"}</c>. Nothing is logged.
+/// characters, the scheme <see cref="OwnProofTexts.Scheme"/> and the base64url of <c>{"password","code"}</c> or
+/// <c>{"passkey"}</c>. Nothing is logged.
 /// </summary>
 internal static class OwnProofHeader
 {

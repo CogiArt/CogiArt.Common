@@ -9,6 +9,14 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **New on `kc-panel-frame`:** the slot `kcPanelActions` for the app's own icon commands, and `newDisabled`, `showClose`, `showNotice`
   and `follow`. A held Escape no longer closes. The bin command now reads "New conversation" and turns red on hover.
 
+## Unreleased (passkeys as own proof)
+
+- **New: `Auth.PasskeyOrigin`** lets the owner confirm an action with a passkey in place of password and code, together with
+  `Auth.OwnProofPerAction`. Off by default. It needs `CogiArtCommonAreas.Passkeys` and a migration of the app; nobody else gets a new table.
+  Routes of the app take a passkey with `.AllowPasskeyProof()`. See the README, "Passkeys as own proof".
+- The header of an own proof may hold 6 KB instead of 1 KB.
+- The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it with what it brings.
+
 ## Unreleased (fresh sign-in for cloud services)
 
 - **With the Auth area the API asks for a fresh sign-in before** a cloud speech model is chosen (or speech is switched on again with one,

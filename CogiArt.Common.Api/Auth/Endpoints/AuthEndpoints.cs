@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
@@ -59,7 +60,26 @@ public static class AuthEndpoints
             .WithMetadata(KcOwnProofExemptMetadata.Instance);
         Fresh(endpoints.MapPost(AuthRoutes.TotpDisable, SecondFactorEndpoints.DisableAsync), auth.SchemeName, configure, flood);
         Fresh(endpoints.MapPost(AuthRoutes.RecoveryCodes, SecondFactorEndpoints.RenewRecoveryCodesAsync), auth.SchemeName, configure, flood);
+        if (auth.PasskeyOrigin is not null)
+        {
+            MapPasskeys(endpoints, auth.SchemeName, configure, flood);
+        }
+
         return endpoints;
+    }
+
+    private static void MapPasskeys(
+        IEndpointRouteBuilder endpoints, string scheme, Action<RouteHandlerBuilder, KcAuthEndpointKind>? configure, KcAuthFloodGate flood)
+    {
+        Owner(endpoints.MapGet(AuthRoutes.Passkeys, PasskeyEndpoints.ListAsync), scheme, KcAuthEndpointKind.OwnerRead, configure);
+        Fresh(endpoints.MapPost(AuthRoutes.PasskeyOptions, PasskeyEndpoints.StartAddingAsync), scheme, configure, flood);
+        Fresh(endpoints.MapPost(AuthRoutes.Passkeys, PasskeyEndpoints.AddAsync), scheme, configure, flood)
+            .WithMetadata(KcOwnProofExemptMetadata.Instance);
+        Fresh(endpoints.MapDelete(AuthRoutes.Passkey, PasskeyEndpoints.RemoveAsync), scheme, configure, flood);
+        var challenges = endpoints.ServiceProvider.GetRequiredService<PasskeyFloodGate>().Gate;
+        Owner(endpoints.MapPost(AuthRoutes.PasskeyProof, PasskeyEndpoints.StartProofAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure, challenges)
+            .RefusedAtHouse()
+            .RequireOwnPage();
     }
 
     internal static RouteHandlerBuilder Anonymous(

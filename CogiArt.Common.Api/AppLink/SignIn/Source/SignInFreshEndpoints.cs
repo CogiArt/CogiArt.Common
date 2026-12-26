@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Hosting;
@@ -15,7 +16,7 @@ namespace CogiArt.Common.Api.AppLink.SignIn.Source;
 
 /// <summary>
 /// Maps the two answers of the owner to a linked app's request for a proof: <see cref="SignInRoutes.ApproveFresh"/>, which demands
-/// password and code every time, and <see cref="SignInRoutes.Refuse"/>. Both accept the owner's session scheme only, unlike
+/// the owner's own proof every time, and <see cref="SignInRoutes.Refuse"/>. Both accept the owner's session scheme only, unlike
 /// <see cref="SignInRoutes.Approve"/>, which asks no more than a session and says so itself.
 /// </summary>
 public static class SignInFreshEndpoints
@@ -35,7 +36,7 @@ public static class SignInFreshEndpoints
         AppLinkOwnerRoutes.Require(endpoints, options, ownerScheme, KcAppLinkFreshSignIn.LibraryAuth);
         // The proof is asked for in the handler, after everything else that could refuse the request.
         SignInRightEndpoints.Owner(
-            endpoints.MapPost(SignInRoutes.ApproveFresh, ApproveAsync).WithMetadata(KcFreshSignInMetadata.Instance), ownerScheme,
+            endpoints.MapPost(SignInRoutes.ApproveFresh, ApproveAsync).WithMetadata(KcFreshSignInMetadata.Instance).AllowPasskeyProof(), ownerScheme,
             KcEndpointKind.SecretWrite, configure);
         SignInRightEndpoints.Owner(
             endpoints.MapPost(SignInRoutes.Refuse, RefuseAsync).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Write,

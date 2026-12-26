@@ -1161,7 +1161,7 @@ Facts from PC 1 (2026-12-17): Dictor has ONE row in `llm_setting` (`id = 1`, che
 #### Own proof per action (`Auth.OwnProofPerAction`, default off)
 
 For a place whose settings count for other apps. Every request that otherwise needs a fresh sign-in (step-up) needs a proof of
-its own instead: `Authorization: KcProof <base64url of {"password","code"}>`, exactly one header of at most 1 KB, checked after
+its own instead: `Authorization: KcProof <base64url of {"password","code"}>`, exactly one header of at most 6 KB, checked after
 every other refusal of the route (recovery restriction, the app's own filters, a flood limit of 30 per minute and address) through
 the step-up brake; a code works once; the sign-in time is not renewed. Answers carry `X-Kc-Fresh-Sign-In: proof` and
 `Cache-Control: no-store`: 403 no proof, 422 wrong, 429 locked, 409 `authenticatorRequired` (only setting up an authenticator
@@ -1175,6 +1175,29 @@ backend); it sends a proof only to the page's own origin and refuses redirects. 
 Server requirements (acceptance points):
 - the service **never** sits behind HTTP Basic authentication in the proxy (it would take the `Authorization` header);
 - the proxy **does not log** the `Authorization` header (check the `log_format` of nginx and any debug logging).
+
+#### Passkeys as own proof (`Auth.PasskeyOrigin`, default off)
+
+With `Auth.OwnProofPerAction` the owner may confirm an action with a passkey in place of password and code. It is no way to sign in.
+
+1. `o.Auth.PasskeyOrigin`: the exact address of the app's own page, `https://<name>` or in the local mode `http://localhost:<port>`.
+   Passkeys do not work under an IP address, `127.0.0.1` included, and a passkey counts for this one address only.
+2. `CogiArtCommonAreas.Passkeys` in `ApplyCogiArtCommonConfigurations`, then a migration of the app for the table `owner_passkey`.
+3. The page needs `Permissions-Policy: publickey-credentials-create=(self), publickey-credentials-get=(self)` when it sends that header.
+
+Routes (closed for a restricted session; with `Hosting.FrameOrigins` the writing ones on the app's own page only): `GET api/session/passkeys`; `POST api/session/passkeys/options`
+(password and code), then `POST api/session/passkeys` within 2 minutes; `DELETE api/session/passkeys/{id}` (password and code). At most 20.
+
+To confirm: `POST api/session/passkeys/proof` with `{"method","path","bodySha256"}` gives a challenge for exactly that request, once and for
+2 minutes; then the request itself with `Authorization: KcProof <base64url of {"passkey":{"challengeId","credential"}}>` and exactly the
+bytes that were hashed (at most 1 MB). The 403 without a proof says `X-Kc-Passkey: offered` when the route takes a passkey and one is
+stored. 422 `passkeyRefused`: it does not count for this request; 403 `passwordAndCodeRequired`: this route takes no passkey. Failed
+passkeys have a brake of their own per session.
+
+A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`; the routes of the library that ask for the
+proof have it. The password, the authenticator, the recovery codes and the passkeys themselves are never changed with a passkey. The
+owner reset removes them, a new password keeps them. Adding and removing are written to the sign-in log (`PasskeyAdded`,
+`PasskeyRemoved`); the library sends no notice of its own.
 
 #### AppLink: a model service on the same computer
 
@@ -2046,7 +2069,7 @@ services answer without a sign-in: the demo therefore refuses the server mode un
 
 One owner per installation signs in with a password, optionally (local mode) or necessarily (server mode) with an authenticator
 app (TOTP, RFC 6238) and single-use recovery codes. Ported from Auditus `3e584f76` (login, setup code, sessions, brake, sign-in log,
-TOTP, step-up, owner reset) without app names. Passkeys are **not** part of the library (6c deferred, see below).
+TOTP, step-up, owner reset) without app names. Signing in with a passkey is **not** part of the library; confirming an action with one is, see "Passkeys as own proof".
 
 #### API
 
@@ -2335,7 +2358,7 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
 
 #### Not verified / residual risks
 
-- Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Auditus keeps its live passkey sign-in; Dictor and the master agent use the password + TOTP and MCP tokens. When Auditus switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+- Signing in with a passkey (6c) deferred (2026-12-18, PC 1 and PC 2); confirming one action with a passkey is in the library. Auditus keeps its live passkey sign-in; Dictor and the master agent use the password + TOTP and MCP tokens. When Auditus switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session . That port is built only when the switch needs it. The owner can still overturn this.
 - Auditus take-over: proven with data its code produced, not with a copy of a live Auditus database; the DPAPI/certificate wrap of
   its key files and the foreign keys of its own tables into the Auth tables were not run through the library; the session cookie and
   token-hash format and the meaning of existing `auth_throttle` rows were not compared (at worst, open sessions end and counters

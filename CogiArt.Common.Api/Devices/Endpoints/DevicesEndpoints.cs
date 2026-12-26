@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
@@ -56,7 +57,8 @@ public static class DevicesEndpoints
         AuthEndpoints.Owner(endpoints.MapGet(DevicesRoutes.PairingCode, (DeviceService service) => service.CodeStatus()),
             scheme, KcAuthEndpointKind.OwnerRead, configure).AllowRecoveryRestrictedSession();
         AuthEndpoints.Owner(endpoints.MapPost(DevicesRoutes.PairingCode, CreateCodeAsync), scheme, KcAuthEndpointKind.OwnerWrite, configure)
-            .RequireFreshOwnerSignIn();
+            .RequireFreshOwnerSignIn()
+            .AllowPasskeyProof();
         AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.PairingCode, CancelCodeAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Owner(endpoints.MapPut(DevicesRoutes.Device, RenameAsync).WithWriteKind(KcWriteKind.Ordinary), scheme, KcAuthEndpointKind.OwnerWrite, configure);
         AuthEndpoints.Owner(endpoints.MapDelete(DevicesRoutes.Device, RevokeAsync).RequireOwnPage(), scheme, KcAuthEndpointKind.OwnerWrite, configure);

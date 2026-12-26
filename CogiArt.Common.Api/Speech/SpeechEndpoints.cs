@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -82,7 +83,7 @@ public static class SpeechEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
@@ -100,7 +101,7 @@ public static class SpeechEndpoints
                     Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
                     return Results.NoContent();
                 })
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenWhereSignedIn(),
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenWhereSignedIn().AllowPasskeyProof(),
             KcEndpointKind.Write);
 
         configure(
