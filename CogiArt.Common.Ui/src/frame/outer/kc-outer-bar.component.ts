@@ -7,7 +7,7 @@
  * @param state - What the app in front reports; null draws no bar
  * @param asked - What the app in front is asked to do
  */
-import { ChangeDetectionStrategy, Component, effect, input, output, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, ElementRef, input, output, untracked, viewChild } from '@angular/core';
 import { KcBarDockComponent } from '../../bar/dock/kc-bar-dock.component';
 import { KcBarDockContentDirective } from '../../bar/dock/kc-bar-dock-content.directive';
 import { KcBarFieldDirective } from '../../bar/field/kc-bar-field.directive';
@@ -27,7 +27,13 @@ export class KcOuterBarComponent {
   readonly asked = output<KcFrameBarCommand>();
 
   private readonly field = viewChild(KcBarFieldDirective);
-  protected readonly speech = kcRemoteSpeech(this.state, (type) => this.asked.emit({ type }));
+  protected readonly speech = kcRemoteSpeech(this.state, (type) => {
+    // Dictated words go where the caret is, so the app learns it before it records.
+    const field = this.field();
+    if (field !== undefined && (type === 'microphone' || type === 'talk')) this.changed(this.element().nativeElement, field.runs());
+    this.asked.emit({ type });
+  });
+  private readonly element = viewChild.required<ElementRef<HTMLTextAreaElement>>('text');
 
   constructor() {
     effect(() => {

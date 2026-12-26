@@ -14,6 +14,9 @@
       [microphoneLocked]="shown.microphoneLocked"
       [showConversation]="false"
       [speech]="shown.speech === null ? null : speech"
+      [showGrip]="true"
+      [showFold]="true"
+      [canFold]="shown.speech === null || shown.speech.phase === 'idle'"
       [content]="shown.content"
       (contentCommand)="asked.emit({ type: 'content', command: $event })"
       (roleIconPressed)="asked.emit({ type: 'roleIcon' })"
@@ -23,6 +26,7 @@
     >
       <textarea
         #field
+        #text
         class="form-control"
         rows="1"
         kcBarGrow
