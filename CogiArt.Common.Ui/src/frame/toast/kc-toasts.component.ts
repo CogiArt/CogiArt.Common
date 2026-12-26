@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Draws the toasts of KcToastService at the top right, never over the input bar: where the bar stands low the toasts end above
- * it, where it was moved high they start below it. A message leaves after 3 seconds, a hint after 8, an alarm stays until it is
+ * Draws the toasts of KcToastService at the top right, never over the head of the frame or the input bar: they start below the head;
+ * where the bar stands low they end above it, where it was moved high they start below it. A message leaves after 3 seconds, a hint after 8, an alarm stays until it is
  * closed; the time waits while the pointer or the focus is on a toast. Message and hint are said as a status, an alarm as an
  * alert. A toast of an app that is not in front carries that app's symbol beside the symbol of its kind.
  */
@@ -18,6 +18,7 @@ import { KcToast } from './kc-toast.interface';
 import { KcToastService } from './kc-toast.service';
 
 const BAR = '.kc-bar-dock';
+const HEAD = '.kc-frame-header';
 const TOP = 75;
 const GAP = 8;
 
@@ -43,7 +44,7 @@ export class KcToastsComponent {
   protected readonly kindKeys = KC_TOAST_KIND_KEYS;
 
   constructor() {
-    afterEveryRender(() => this.keepClearOfBar());
+    afterEveryRender(() => this.keepClear());
   }
 
   protected symbol(toast: KcToast) {
@@ -69,18 +70,24 @@ export class KcToastsComponent {
     toast.action?.run();
   }
 
-  private keepClearOfBar(): void {
+  private keepClear(): void {
     if (this.toasts().length === 0) return;
     const height = this.document.defaultView?.innerHeight ?? 0;
-    const bar = [...this.document.querySelectorAll(BAR)]
-      .filter((found) => !this.host.nativeElement.contains(found))
-      .map((found) => found.getBoundingClientRect())
-      .find((rect) => rect.height > 0);
+    const bar = this.shown(BAR);
+    // On a narrow screen the head breaks into several lines, and the app switch stands in them.
+    const head = this.shown(HEAD);
     const high = bar !== undefined && bar.top + bar.height / 2 < height / 2;
-    const top = high ? Math.round(bar.bottom) + GAP : TOP;
+    const top = Math.max(TOP, head === undefined ? 0 : Math.round(head.bottom) + GAP, high ? Math.round(bar.bottom) + GAP : 0);
     const end = bar === undefined || high ? height : Math.round(bar.top);
     const style = this.host.nativeElement.style;
     style.top = `${top}px`;
     style.maxHeight = `${Math.max(0, end - top - GAP)}px`;
+  }
+
+  private shown(selector: string): DOMRect | undefined {
+    return [...this.document.querySelectorAll(selector)]
+      .filter((found) => !this.host.nativeElement.contains(found))
+      .map((found) => found.getBoundingClientRect())
+      .find((rect) => rect.height > 0);
   }
 }
