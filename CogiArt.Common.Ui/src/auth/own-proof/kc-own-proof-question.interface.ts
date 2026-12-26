@@ -3,7 +3,7 @@
 import { KcOwnProofAction } from './kc-own-proof-action.interface';
 
 export interface KcOwnProofQuestion {
-  readonly mode: 'confirm' | 'locked' | 'no-authenticator';
+  readonly mode: 'confirm' | 'passkey' | 'whole-page' | 'locked' | 'no-authenticator';
   readonly action: KcOwnProofAction | null;
   readonly errorKey: string | null;
 }

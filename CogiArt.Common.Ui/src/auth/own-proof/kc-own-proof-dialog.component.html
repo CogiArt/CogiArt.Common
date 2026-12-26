@@ -48,6 +48,36 @@
           </div>
         }
       }
+      @case ('passkey') {
+        @if (question().action; as action) {
+          <p class="action" id="kc-own-proof-action">{{ action.text | translate: { target: action.target, client: ('devices.app.client-name' | translate) } }}</p>
+          @if (action.host) {
+            <p class="host" id="kc-own-proof-host">{{ action.host }}</p>
+          }
+          @if (action.lines?.length) {
+            <ul id="kc-own-proof-lines">
+              @for (line of action.lines; track line) {
+                <li>{{ line | translate }}</li>
+              }
+            </ul>
+          }
+        }
+        @if (otherAddress(); as address) {
+          <p id="kc-own-proof-address">{{ 'auth.proof.passkey-address' | translate: { address: address } }}</p>
+        } @else if (unsupported) {
+          <p id="kc-own-proof-unsupported">{{ 'auth.proof.passkey-unsupported' | translate }}</p>
+        } @else {
+          <p>{{ 'auth.proof.passkey-hint' | translate }}</p>
+        }
+        @if (!smallWindow) {
+          <button type="button" class="btn btn-link" id="kc-own-proof-password-instead" (click)="activeModal.close('password')">
+            {{ 'auth.proof.password-instead' | translate }}
+          </button>
+        }
+      }
+      @case ('whole-page') {
+        <p id="kc-own-proof-whole-page">{{ 'auth.proof.whole-page' | translate }}</p>
+      }
       @case ('locked') {
         <p>{{ 'auth.proof.locked' | translate }}</p>
       }
@@ -63,8 +93,13 @@
   </div>
   <div class="modal-footer">
     <button type="button" class="btn cancel-btn" id="kc-own-proof-cancel" (click)="activeModal.dismiss()">
-      {{ (question().mode === 'confirm' ? 'common.cancel' : 'common.close') | translate }}
+      {{ (question().mode === 'confirm' || question().mode === 'passkey' ? 'common.cancel' : 'common.close') | translate }}
     </button>
+    @if (question().mode === 'passkey') {
+      <button type="button" class="btn btn-primary" id="kc-own-proof-passkey" [disabled]="!passkeyReady()" (click)="usePasskey()">
+        {{ 'auth.step-up.confirm' | translate }}
+      </button>
+    }
     @if (question().mode === 'confirm') {
       <button type="submit" class="btn btn-primary" id="kc-own-proof-submit" [disabled]="password() === '' || !authenticatorKnown()">
         {{ (question().action?.button ?? 'auth.step-up.confirm') | translate: { client: ('devices.app.client-name' | translate) } }}

@@ -1,0 +1,80 @@
+@if (!absent()) {
+  <section class="card" aria-labelledby="kc-passkey-title">
+    <div class="card-head">
+      <h3 class="container-header" id="kc-passkey-title">{{ 'auth.passkey.title' | translate }}</h3>
+    </div>
+    <div class="container-line"></div>
+    <div class="card-body">
+      <p class="note" id="kc-passkey-intro">{{ 'auth.passkey.intro' | translate }}</p>
+      <p class="note" id="kc-passkey-recovery">{{ 'auth.passkey.recovery' | translate }}</p>
+
+      @if (loadFailed()) {
+        <div class="alert alert-danger load-error" id="kc-passkey-load-error" role="alert">
+          <p class="error-text">{{ 'auth.passkey.failed' | translate }}</p>
+          <button type="button" class="btn btn-secondary" id="kc-passkey-reload" (click)="load()">{{ 'auth.reload' | translate }}</button>
+        </div>
+      }
+
+      @if (list(); as current) {
+        @if (current.items.length === 0) {
+          <p class="state" id="kc-passkey-none">{{ 'auth.passkey.none' | translate }}</p>
+        } @else {
+          <ul class="passkeys">
+            @for (passkey of current.items; track passkey.id) {
+              <li>
+                <div>
+                  <span class="name">{{ passkey.name }}</span>
+                  <span class="note">{{ 'auth.passkey.created' | translate: { date: (passkey.createdUtc | kcTimestamp: language()) } }}</span>
+                  <span class="note">
+                    @if (passkey.lastUsedUtc; as used) {
+                      {{ 'auth.passkey.used' | translate: { date: (used | kcTimestamp: language()) } }}
+                    } @else {
+                      {{ 'auth.passkey.never-used' | translate }}
+                    }
+                  </span>
+                </div>
+                <button type="button" class="btn btn-danger remove" [disabled]="busy()" (click)="remove(passkey)">
+                  {{ 'auth.passkey.remove' | translate }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (otherAddress(); as address) {
+          <p class="note" id="kc-passkey-address">{{ 'auth.passkey.address' | translate: { address: address } }}</p>
+        } @else if (unsupported) {
+          <p class="note" id="kc-passkey-unsupported">{{ 'auth.passkey.unsupported' | translate }}</p>
+        } @else if (full()) {
+          <p class="note" id="kc-passkey-full">{{ 'auth.passkey.limit' | translate }}</p>
+        } @else {
+          <div class="field">
+            <label class="form-label" for="kc-passkey-name">{{ 'auth.passkey.name' | translate }}</label>
+            <input
+              class="form-control"
+              type="text"
+              id="kc-passkey-name"
+              autocomplete="off"
+              [maxLength]="nameMax"
+              [value]="name()"
+              [disabled]="busy()"
+              (input)="name.set(inputValue($event))"
+              (keydown.enter)="add()"
+            />
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn-primary" id="kc-passkey-add" [disabled]="busy() || name().trim() === ''" (click)="add()">
+              {{ 'auth.passkey.add' | translate }}
+            </button>
+          </div>
+        }
+      }
+
+      <div class="field-error" id="kc-passkey-error" role="alert" aria-live="assertive">
+        @if (errorKey(); as key) {
+          <p class="error-text">{{ key | translate }}</p>
+        }
+      </div>
+    </div>
+  </section>
+}
