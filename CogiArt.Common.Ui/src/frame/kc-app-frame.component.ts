@@ -189,6 +189,8 @@ export class KcAppFrameComponent {
   readonly plain = input(false);
   /** True for a frame around several apps: it looks the same on every page, so no page makes it plain. */
   readonly steady = input(false);
+  /** True while nobody is signed in: no sign-out button and no place of the navigation is marked. */
+  readonly signedOut = input(false);
   readonly sharedInHouse = input(false);
   readonly settingsSections = input<readonly KcFrameSettingsSection[]>([]);
   readonly foreignPages = input<readonly KcShellNavItem[]>([]);

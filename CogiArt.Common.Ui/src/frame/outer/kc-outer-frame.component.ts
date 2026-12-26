@@ -33,8 +33,9 @@ import { KcOuterApp } from './kc-outer-app.interface';
     </ng-template>
     <kc-app-frame
       [steady]="true"
-      [role]="shell()?.role ?? null"
-      [logoLabel]="shell()?.title ?? ''"
+      [signedOut]="signedOut()"
+      [role]="shell()?.role ?? frontApp()?.role ?? null"
+      [logoLabel]="shell()?.title ?? frontApp()?.title ?? ''"
       [logoPath]="overview()"
       [pages]="pages()"
       [profilePath]="address(shell()?.profilePath ?? '/profile')"
@@ -73,6 +74,8 @@ export class KcOuterFrameComponent {
   readonly legalLinks = input<readonly KcFrameLink[]>([]);
   /** True on a page that is not the app's working place (settings, profile, legal): search and filter keep their room, unseen. */
   readonly quietHead = input(false);
+  readonly signedOut = input(false);
+  protected readonly frontApp = computed(() => this.apps().find((app) => app.id === this.front()));
   readonly appSelected = output<string>();
 
   /** What each app last showed in the head: a page of it that names no bell, or a quiet page no search, keeps it. */

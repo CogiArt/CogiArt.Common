@@ -428,6 +428,16 @@ a.kc-frame-logo {
     max-width: calc(100vw - #{$switcher-neighbours} - 2 * var(--spaceLg) - 4 * var(--spaceSm));
   }
 
+  /* Around several apps a hidden search or filter keeps its room on a wide screen, not on a phone. */
+  .kc-frame-steady .kc-frame-search.kc-frame-concealed,
+  .kc-frame-steady .kc-frame-filter.kc-frame-concealed {
+    display: none;
+  }
+
+  .kc-frame-steady .kc-frame-header:has(.kc-frame-search.kc-frame-concealed) .kc-frame-actions {
+    margin-inline-start: auto;
+  }
+
   .kc-frame-slot,
   .kc-frame-filter {
     order: 3;

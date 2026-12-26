@@ -1,4 +1,4 @@
-<div class="kc-frame" [class.kc-frame-outside]="outside" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
+<div class="kc-frame" [class.kc-frame-steady]="steady()" [class.kc-frame-outside]="outside" [class]="roleStyle()?.stripeClass ?? 'kc-bar-role-neutral'">
   @if (!outside) {
   <header class="kc-frame-header">
     @if (logoIcon() && logoPath(); as start) {
@@ -91,19 +91,21 @@
           }
         </div>
       }
-      <button
-        type="button"
-        class="kc-frame-sign-out"
-        [disabled]="signOutBusy()"
-        [attr.aria-busy]="signOutBusy() ? 'true' : null"
-        [attr.aria-label]="'frame.sign-out' | translate"
-        [ngbTooltip]="'frame.sign-out' | translate"
-        container="body"
-        placement="bottom-end"
-        (click)="signOutSelected.emit()"
-      >
-        <kc-icon-sign-out />
-      </button>
+      @if (!signedOut()) {
+        <button
+          type="button"
+          class="kc-frame-sign-out"
+          [disabled]="signOutBusy()"
+          [attr.aria-busy]="signOutBusy() ? 'true' : null"
+          [attr.aria-label]="'frame.sign-out' | translate"
+          [ngbTooltip]="'frame.sign-out' | translate"
+          container="body"
+          placement="bottom-end"
+          (click)="signOutSelected.emit()"
+        >
+          <kc-icon-sign-out />
+        </button>
+      }
     </div>
   </header>
 
@@ -126,10 +128,10 @@
           class="kc-frame-nav-link"
           [id]="'kc-frame-nav-' + page.id"
           [routerLink]="page.path"
-          routerLinkActive="kc-frame-nav-active"
+          [routerLinkActive]="signedOut() ? '' : 'kc-frame-nav-active'"
           [routerLinkActiveOptions]="{ exact: page.path === rootPath }"
           #active="routerLinkActive"
-          ariaCurrentWhenActive="page"
+          [ariaCurrentWhenActive]="signedOut() ? false : 'page'"
           [attr.aria-label]="page.label"
           [ngbTooltip]="page.label"
           container="body"
@@ -153,8 +155,8 @@
           class="kc-frame-nav-link"
           [id]="'kc-frame-nav-' + fixed.PROFILE.id"
           [routerLink]="profilePath()"
-          routerLinkActive="kc-frame-nav-active"
-          ariaCurrentWhenActive="page"
+          [routerLinkActive]="signedOut() ? '' : 'kc-frame-nav-active'"
+          [ariaCurrentWhenActive]="signedOut() ? false : 'page'"
           [attr.aria-label]="'frame.profile' | translate"
           [ngbTooltip]="'frame.profile' | translate"
           container="body"
@@ -176,8 +178,8 @@
         class="kc-frame-nav-link"
         [id]="'kc-frame-nav-' + fixed.SETTINGS.id"
         [routerLink]="settingsPath()"
-        routerLinkActive="kc-frame-nav-active"
-        ariaCurrentWhenActive="page"
+        [routerLinkActive]="signedOut() ? '' : 'kc-frame-nav-active'"
+        [ariaCurrentWhenActive]="signedOut() ? false : 'page'"
         [attr.aria-label]="'frame.settings' | translate"
         [ngbTooltip]="'frame.settings' | translate"
         container="body"

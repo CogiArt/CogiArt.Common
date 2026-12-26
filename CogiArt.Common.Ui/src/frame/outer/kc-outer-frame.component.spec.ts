@@ -89,6 +89,17 @@ describe('KcOuterFrameComponent', () => {
     }
   });
 
+  it('keeps the logo of the app in front while signed out, without a sign-out button or a marked place', async () => {
+    const { fixture, host } = await create(2);
+    await TestBed.inject(Router).navigateByUrl('/');
+    fixture.componentRef.setInput('shell', null);
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+
+    expect(host.querySelector('.kc-frame-logo svg')).not.toBeNull();
+    expect(host.querySelectorAll('.kc-frame-sign-out, .kc-frame-nav-active, .kc-frame-nav [aria-current]').length).toBe(0);
+  });
+
   it('offers a switch only with more than one app', async () => {
     const { host } = await create(1);
     expect(host.querySelectorAll('.kc-outer-app, .kc-frame-slot').length).toBe(0);
