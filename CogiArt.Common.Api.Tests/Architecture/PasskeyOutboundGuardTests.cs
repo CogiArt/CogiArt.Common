@@ -2,7 +2,7 @@
 
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Passkeys;
-using CogiArt.Common.Api.Hosting;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using Fido2NetLib;
 using Microsoft.AspNetCore.Builder;

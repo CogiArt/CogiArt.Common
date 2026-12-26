@@ -287,7 +287,7 @@ public class PasskeyProofTests
     [Test]
     public async Task An_algorithm_without_its_native_library_is_refused_and_the_app_goes_on()
     {
-        Should.Throw<Exception>(() => SignatureAlgorithm.Ed25519.ToString()).ShouldBeAssignableTo<TypeInitializationException>();
+        Should.Throw<Exception>(() => SignatureAlgorithm.Ed25519.ToString()).ShouldBeAssignableTo<PlatformNotSupportedException>();
         await AddAsync();
         await SqlAsync($"UPDATE owner_passkey SET public_key = '\\x{Convert.ToHexString(SoftwarePasskey.Ed25519Key())}'");
 
