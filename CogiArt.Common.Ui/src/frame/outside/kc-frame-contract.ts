@@ -24,6 +24,7 @@ export type KcFrameAction =
   | { readonly type: 'search'; readonly value: string; readonly submit: boolean }
   | { readonly type: 'filter'; readonly value: string }
   | { readonly type: 'bell' }
-  | { readonly type: 'signOut' };
+  | { readonly type: 'signOut' }
+  | { readonly type: 'bar'; readonly command: object };
 
 export type KcFrameMount = (element: HTMLElement, start: KcFrameStart) => Promise<KcFrameHandle>;

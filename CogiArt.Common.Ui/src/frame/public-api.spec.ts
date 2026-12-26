@@ -45,6 +45,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'kcStartApp',
   'kcFrameUrl',
   'KcOuterFrameComponent',
+  'KcOuterBarComponent',
   'KcFrameFrontService',
   'KcAppLoaderService',
   'KC_FRAME_IMPORT',

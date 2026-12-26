@@ -38,6 +38,9 @@ describe('KcAppFrameComponent with the frame outside', () => {
     expect(host.querySelectorAll('header, .kc-frame-nav, footer').length).toBe(0);
     expect(host.querySelector('.page-content')?.textContent).toBe('Body');
     expect(reports.at(-1)).toMatchObject({ role: 'write', title: 'Notes', pages: [{ id: 'drafts', label: 'Drafts', path: '/drafts', symbol: 'notes' }] });
+    // Actions meant for something else in the app never sign the person out.
+    act({ type: 'bar', command: { type: 'draft' } });
+    expect(fixture.componentInstance.signedOut).toBe(false);
     act({ type: 'signOut' });
     expect(fixture.componentInstance.signedOut).toBe(true);
     fixture.destroy();

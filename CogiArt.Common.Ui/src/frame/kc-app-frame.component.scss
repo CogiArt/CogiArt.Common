@@ -337,6 +337,11 @@ a.kc-frame-logo {
   padding: var(--shellPaddingBlock) var(--shellPaddingInline);
 }
 
+// A frame outside that draws the input bar says how much of the page its bar covers.
+.kc-frame-outside .kc-frame-main {
+  margin-bottom: var(--kcOuterBarHeight, 0);
+}
+
 .kc-frame-main-bar-space {
   padding-bottom: calc(var(--shellPaddingBlock) + var(--kcBarDockSpace, calc(var(--controlHeight) + 4 * var(--spaceMd))));
 }

@@ -19,6 +19,8 @@ export interface KcFrameStart {
   readonly report: (report: KcFrameReport) => void;
   /** Whether another app of the frame holds something a reload of the page would lose. */
   readonly othersUnsaved: () => boolean;
+  /** Given when the frame draws the input bar itself; an app that knows nothing of it keeps its own. The state is the bar's (KcFrameBarState). */
+  readonly bar?: (state: object | null) => void;
   readonly toast?: (toast: KcFrameToast) => void;
   /** Ends when the window is gone or the person came back; what changed is read from the server again. */
   readonly confirm?: (request: KcFrameConfirm) => Promise<void>;

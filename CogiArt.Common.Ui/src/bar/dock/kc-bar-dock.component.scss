@@ -15,6 +15,11 @@
   z-index: layout.$assistant-bar-over-dialog-z-index;
 }
 
+// Above the bar a frame outside draws for this one.
+:host(.kc-bar-dock-remote) {
+  bottom: calc(#{layout.$footer-height} + var(--kcOuterBarHeight, 0px));
+}
+
 :host(.kc-bar-dock-off) {
   display: none;
 }
