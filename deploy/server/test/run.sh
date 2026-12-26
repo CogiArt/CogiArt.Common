@@ -924,6 +924,72 @@ expect "$(beta_link)" none "the link after the way back"
 joined "after a way back"
 expect "$(beta_owner)" house "the owner after joining again"
 
+step "the window of the house: --check changes nothing, a house that refuses it gets everything back, on, twice, off"
+# Everything a window touches; the order of the lines of a settings file is not part of it.
+window_files() {
+  sort /etc/kcalpha/kcalpha.env; sort /etc/kcbeta/kcbeta.env
+  ls /etc/caddy/sites /etc/kcalpha /etc/systemd/system/kcbeta.service.d 2>/dev/null || true
+  getfacl -cp /run/kcalpha /run/kcbeta
+}
+window() { kcalpha-frame "$@" > "$out/window.log" 2>&1; }
+window_failed() { cat "$out/window.log" >&2; fail "$1"; }
+at_window() { curl -sk --max-time 10 --resolve "kcwindow.local:443:$1" -o "$out/body" -w '%{http_code}' "https://kcwindow.local$2"; }
+house_reaches_app() { runuser -u kcalpha -- curl -fs --unix-socket /run/kcbeta/api.sock http://x/health >/dev/null 2>&1; }
+[[ -x /usr/local/sbin/kcalpha-frame && ! -e /usr/local/sbin/kcbeta-frame ]] || fail "the command is not where it belongs"
+files="$(window_files)" began="$(starts kcalpha) $(starts kcbeta)"
+window --check --on kcwindow.local kcbeta || window_failed "check mode"
+grep -q '^would: set Alpha__Frame__Enabled=true' "$out/window.log" || window_failed "check mode does not announce the settings"
+! grep -q '^change: ' "$out/window.log" || window_failed "check mode changed something"
+expect "$(window_files) $(starts kcalpha) $(starts kcbeta)" "$files $began" "check mode"
+! window --on kcbeta.local kcbeta || fail "the window took the host of an app"
+expect "$(window_files)" "$files" "a refused host"
+# The stand-in house does not start its window without ServerPreview, which the command does not set.
+! window --on kcwindow.local kcbeta || fail "a house that refuses the window was reported as done"
+grep -q 'not ready for the server mode' "$out/window.log" || window_failed "the message of the house is not shown"
+grep -q 'Everything is taken back' "$out/window.log" || window_failed "root is not told that everything is taken back"
+expect "$(window_files)" "$files" "after a house that refused the window"
+expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the apps after a house that refused the window"
+! house_reaches_app || fail "the house kept its way to the app's socket"
+env_line kcalpha Alpha__Frame__ServerPreview=true
+systemctl restart kcalpha
+healthy_house() { for _ in $(seq 30); do [[ "$(web kcalpha /health)" != 200 ]] || return 0; sleep 1; done; fail "the house is not healthy"; }
+healthy_house
+files="$(window_files)"
+window --on kcwindow.local kcbeta || window_failed "the window was not switched on"
+sleep 2
+expect "$(at_window 127.0.0.1 /apps/Ratio/hello)" 200 "a request through the window"
+expect "$(cat "$out/body")" "reached /hello" "the window reaches the app's socket"
+expect "$(at_window "$own" /apps/Ratio/hello)" 403 "the window from another address"
+expect "$(at_window 127.0.0.1 /mcp)" 403 "a blocked path of the house at the window"
+expect "$(web kcalpha /hello)" 200 "the house beside the window"
+expect "$(cat "$out/body")" "reached /hello" "the house's own host reaches the house"
+curl -sk --max-time 10 --resolve kcwindow.local:443:127.0.0.1 -D "$out/headers" -o /dev/null https://kcwindow.local/
+grep -qi '^strict-transport-security: max-age=31536000' "$out/headers" || fail "no Strict-Transport-Security at the window"
+grep -qx 'Beta__Hosting__FrameOrigins__0=https://kcwindow.local' /etc/kcbeta/kcbeta.env || fail "the app does not know the window"
+on_files="$(window_files)" began="$(starts kcalpha) $(starts kcbeta)"
+window --on kcwindow.local kcbeta || window_failed "switching on twice"
+! grep -q '^change: ' "$out/window.log" || window_failed "the second run changed something"
+expect "$(window_files) $(starts kcalpha) $(starts kcbeta)" "$on_files $began" "switching on twice"
+! window --on other.local kcbeta || fail "a window that is on took another name"
+bash "$scripts/setup.sh" "$here/kcalpha.conf" kcalpha.local > "$out/window-setup.log" 2>&1 || fail "setup beside the window"
+expect "$(at_window 127.0.0.1 /apps/Ratio/hello)" 200 "the window after another setup"
+window --off || window_failed "the window was not switched off"
+expect "$(window_files)" "$files" "after --off"
+! house_reaches_app || fail "the house kept its way to the app's socket after --off"
+expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the apps after --off"
+
+step "an app that leaves the house loses its access and frame origin"
+window --on kcwindow.local kcbeta || window_failed "the window was not switched on again"
+systemctl reset-failed kcbeta 2>/dev/null || true
+kcbeta-way-back --confirm > "$out/way-back.log" 2>&1 || { cat "$out/way-back.log" >&2; fail "the way back beside the window"; }
+! grep -q 'FrameOrigins' /etc/kcbeta/kcbeta.env || fail "the frame origin stayed"
+! house_reaches_app || fail "the house kept its way to the socket of an app that left"
+window --off || window_failed "the window without the app was not switched off"
+env_drop kcalpha Alpha__Frame__ServerPreview
+systemctl restart kcalpha
+healthy_house
+joined "after the window"
+
 step "a joined app changes to a release that lists way-back, and back, and the setting stays"
 before="$(readlink -f /opt/kcbeta/current)"
 cp -p /opt/kcbeta/previous "$out/previous.aside" 2>/dev/null || rm -f "$out/previous.aside"

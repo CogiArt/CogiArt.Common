@@ -12,10 +12,12 @@
 # the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
 # right after it answered received; Test__Slow is a verb that waits while its pipe is open; Test__Catch makes a hanging verb answer SIGTERM
 # with exit code 0; Test__Lie is a verb that only says it is done; with Test__BreakOnSpeech the service does not start while it has the
-# address of a speech service.
+# address of a speech service. With Alpha__Frame__Enabled=true it serves the house's window on a second socket, which passes
+# /apps/<name>/<path> on to that app's socket, and it does not start without Alpha__Frame__ServerPreview=true.
 
 import datetime
 import hashlib
+import http.client
 import http.server
 import json
 import os
@@ -28,6 +30,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -526,6 +529,37 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return "socket"
 
 
+class Window(Handler):
+    def do_GET(self):
+        parts = self.path.split("/", 3)
+        if len(parts) < 4 or parts[1] != "apps":
+            self.answer(200, "the window")
+            return
+        connection = http.client.HTTPConnection("app", timeout=5)
+        try:
+            connection.sock = socket.socket(socket.AF_UNIX)
+            connection.sock.connect(os.environ[f"Alpha__Frame__Apps__{parts[2]}__Socket"])
+            connection.request("GET", "/" + parts[3])
+            answer = connection.getresponse()
+            self.answer(answer.status, answer.read().decode())
+        except (KeyError, OSError):
+            self.answer(502, "no way to the app")
+        finally:
+            connection.close()
+
+
+def listen(address, handler):
+    if os.path.exists(address):
+        os.remove(address)
+    listening = socketserver.ThreadingUnixStreamServer(address, handler)
+    os.chmod(address, 0o660)
+    return listening
+
+
+window = os.environ.get("Alpha__Frame__Enabled") == "true"
+if window and os.environ.get("Alpha__Frame__ServerPreview") != "true":
+    print("The frame is not ready for the server mode.", file=sys.stderr)
+    sys.exit(1)
 query("")
 if os.environ.get("Test__BreakOnSpeech") and os.environ.get("Speech__LocalSttUrl"):
     sys.exit(1)
@@ -537,8 +571,7 @@ if psql("-f", os.path.join(here, "migrate.sql")) != 0 or os.path.exists(os.path.
 if os.path.exists(f"/etc/{NAME}/sign-in-at-house") and not query("SELECT 1 FROM app_move;"):
     with open(f"/etc/{NAME}/sign-in-at-house") as written:
         query(f"INSERT INTO app_move VALUES ('{written.read().strip()}', true);")
-if os.path.exists(path):
-    os.remove(path)
-server = socketserver.ThreadingUnixStreamServer(path, Handler)
-os.chmod(path, 0o660)
-server.serve_forever()
+if window:
+    frame = listen(os.environ["Alpha__Frame__Socket"], Window)
+    threading.Thread(target=frame.serve_forever, daemon=True).start()
+listen(path, Handler).serve_forever()
