@@ -329,6 +329,18 @@
   color: var(--colorLabel);
 }
 
+/* A pasted block in the column: its label on a line of its own, so the text keeps the width beside the remove button. */
+.kc-bar-items:not(.kc-bar-items-line) > .kc-bar-item-pasted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spaceSm);
+  align-content: start;
+
+  .kc-bar-item-label {
+    grid-column: 1 / -1;
+  }
+}
+
 .kc-bar-items-more {
   flex: none;
   font-size: var(--fontSizeSmall);
@@ -397,6 +409,17 @@
     gap: var(--space2xs);
     padding: var(--spaceXs) var(--spaceMd);
     border-radius: var(--kcBarRadiusNarrow);
+  }
+
+  /* Beside the field there is no width left for closed blocks, so they take a line of their own above it. */
+  .kc-bar-row:has(> .kc-bar-items:not(.kc-bar-items-line)) {
+    flex-wrap: wrap;
+  }
+
+  .kc-bar-row > .kc-bar-items:not(.kc-bar-items-line) {
+    order: -1;
+    flex-basis: 100%;
+    max-width: 100%;
   }
 
   .kc-bar-row > button:not(.kc-bar-data-button),
