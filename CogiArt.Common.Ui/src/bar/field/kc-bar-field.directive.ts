@@ -87,6 +87,8 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly talkEnd = output<void>();
   readonly talkCancel = output<void>();
   readonly textRestored = output<string>();
+  /** The person changed the text in a bar drawn elsewhere for this field, see kcBarRemote. */
+  readonly remoteInput = output<void>();
   readonly sendRequested = output<void>();
 
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;

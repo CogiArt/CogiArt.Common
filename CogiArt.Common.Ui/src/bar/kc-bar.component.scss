@@ -1,30 +1,8 @@
 @use "../core/styles/layout";
 
-/* The frame draws this bar: only what the app itself placed in it stays to be seen. */
-:host(.kc-bar-remote) .kc-bar-row {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-:host(.kc-bar-remote) .kc-bar-row > *,
-:host(.kc-bar-remote) .kc-bar-chips,
-:host(.kc-bar-remote) .kc-bar-status-below,
-:host(.kc-bar-remote) .kc-bar-speech-message-below,
-:host(.kc-bar-remote) ::ng-deep .kc-bar-row > .kc-bar-field.kc-bar-field {
+/* The frame draws this bar: nothing of the app's own is seen; what it offers comes as content. */
+:host(.kc-bar-remote.kc-bar-remote) {
   display: none;
-}
-
-// The app's own controls stand alone then, so each carries the card the bar gave them.
-:host(.kc-bar-remote) ::ng-deep .kc-bar-row > [kcbarfieldactions],
-:host(.kc-bar-remote) ::ng-deep .kc-bar-row > [kcbarstatus],
-:host(.kc-bar-remote) ::ng-deep [kcbarbelow]:not(:empty) {
-  border-radius: var(--radiusLg);
-  background-color: var(--backgroundColorCard);
-  box-shadow: var(--shadowRaised);
 }
 
 :host {

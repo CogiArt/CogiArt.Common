@@ -22,24 +22,31 @@
       (roleIconPressed)="asked.emit({ type: 'roleIcon' })"
       (stopRequested)="asked.emit({ type: 'stop' })"
       (escaped)="asked.emit({ type: 'escape' })"
-      (submitted)="asked.emit({ type: 'submit', runs: $event.runs })"
+      (submitted)="submit($event.runs)"
     >
-      <textarea
-        #field
-        #text
-        class="form-control"
-        rows="1"
-        kcBarGrow
-        [attr.aria-label]="shown.label"
-        [attr.placeholder]="shown.placeholder"
-        [attr.maxlength]="shown.maxLength"
-        [disabled]="shown.disabled"
-        [kcBarField]="field.value"
-        [kcBarForeign]="shown.divert ? 'divert' : 'keep'"
-        [kcBarTalk]="bar.holdToTalk()"
-        (textChange)="changed(field, $event.runs)"
-        (foreignDiverted)="asked.emit({ type: 'foreign', insertion: $event })"
-      ></textarea>
+      @for (id of [app()]; track id) {
+        <textarea
+          #field
+          #text
+          class="form-control"
+          rows="1"
+          kcBarGrow
+          [attr.aria-label]="shown.label"
+          [attr.placeholder]="shown.placeholder"
+          [attr.maxlength]="shown.maxLength"
+          [disabled]="shown.disabled"
+          [kcBarField]="field.value"
+          [kcBarForeign]="shown.divert ? 'divert' : 'keep'"
+          [kcBarTalk]="bar.holdToTalk()"
+          (textChange)="changed(field, $event.runs)"
+          (foreignDiverted)="foreign($event)"
+          (compositionstart)="composing.set(true)"
+          (compositionend)="composing.set(false)"
+          (blur)="composing.set(false)"
+          (keydown.control.enter)="modifiedEnter($event)"
+          (keydown.meta.enter)="modifiedEnter($event)"
+        ></textarea>
+      }
     </kc-bar>
   </kc-bar-dock>
 }

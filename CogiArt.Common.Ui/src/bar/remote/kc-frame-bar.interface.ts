@@ -14,6 +14,8 @@ import type { KcFrameBarSpeech } from './kc-frame-bar-speech.interface';
 export type { KcFrameBarSpeech } from './kc-frame-bar-speech.interface';
 
 export interface KcFrameBarState {
+  /** The number of the last change from the frame the app has taken up; a frame keeps its field while this is behind. */
+  readonly seen: number;
   readonly role: KcBarRoleName;
   readonly roleName: string;
   readonly roleSwitchable: boolean;
@@ -35,9 +37,9 @@ export interface KcFrameBarState {
 }
 
 export type KcFrameBarCommand =
-  | { readonly type: 'draft'; readonly runs: readonly KcBarRun[]; readonly start: number; readonly end: number }
-  | { readonly type: 'foreign'; readonly insertion: KcBarForeignInsertion }
-  | { readonly type: 'submit'; readonly runs: readonly KcBarRun[] }
+  | { readonly type: 'draft'; readonly seq: number; readonly runs: readonly KcBarRun[]; readonly start: number; readonly end: number }
+  | { readonly type: 'foreign'; readonly seq: number; readonly insertion: KcBarForeignInsertion }
+  | { readonly type: 'submit'; readonly seq: number; readonly runs: readonly KcBarRun[] }
   | { readonly type: 'stop' | 'roleIcon' | 'escape' }
   | { readonly type: 'content'; readonly command: KcBarCommand }
   | { readonly type: 'microphone' | 'talk' | 'endTalk' | 'cancelTalk' };

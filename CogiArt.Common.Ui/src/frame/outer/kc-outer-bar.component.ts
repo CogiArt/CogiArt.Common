@@ -8,11 +8,12 @@
  * @param asked - What the app in front is asked to do
  */
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, input, output, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, afterRenderEffect, Component, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { KcBarDockSpaceService } from '../../bar/dock/kc-bar-dock-space.service';
 import { KcBarDockComponent } from '../../bar/dock/kc-bar-dock.component';
 import { KcBarDockContentDirective } from '../../bar/dock/kc-bar-dock-content.directive';
 import { KcBarFieldDirective } from '../../bar/field/kc-bar-field.directive';
+import { KcBarForeignInsertion } from '../../bar/field/kc-bar-foreign-insertion.interface';
 import { KcBarComponent } from '../../bar/kc-bar.component';
 import { KcFrameBarCommand, KcFrameBarState } from '../../bar/remote/kc-frame-bar.interface';
 import { kcRemoteSpeech } from './kc-remote-speech';
@@ -24,21 +25,32 @@ const KC_OUTER_BAR_HEIGHT = '--kcOuterBarHeight';
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
   templateUrl: './kc-outer-bar.component.html',
   styleUrl: './kc-outer-bar.component.scss',
+  host: { '(dragover)': 'refuseFiles($event)', '(drop)': 'refuseFiles($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcOuterBarComponent {
   readonly state = input<KcFrameBarState | null, object | null>(null, { transform: (reported) => reported as KcFrameBarState | null });
+  /** Which app the state is from; each has a field of its own. */
+  readonly app = input('');
   readonly asked = output<KcFrameBarCommand>();
 
   private readonly field = viewChild(KcBarFieldDirective);
+  private readonly element = viewChild<ElementRef<HTMLTextAreaElement>>('text');
+  private readonly document = inject(DOCUMENT);
+  protected readonly composing = signal(false);
+  /** The number of the last change told to the app, and the field it was made in. */
+  private sent: { field: KcBarFieldDirective | null; seq: number } = { field: null, seq: 0 };
+  private seq = 0;
+  private mirroring = false;
+  /** The field the person sent from, until the cursor is back in it. */
+  private sentFrom: { field: KcBarFieldDirective; disabled: boolean } | null = null;
   protected readonly speech = kcRemoteSpeech(this.state, (type) => {
     // Dictated words go where the caret is, so the app learns it before it records.
     const field = this.field();
-    if (field !== undefined && (type === 'microphone' || type === 'talk')) this.changed(this.element().nativeElement, field.runs());
+    const element = this.element()?.nativeElement;
+    if (field !== undefined && element !== undefined && (type === 'microphone' || type === 'talk')) this.changed(element, field.runs());
     this.asked.emit({ type });
   });
-  private readonly element = viewChild.required<ElementRef<HTMLTextAreaElement>>('text');
-
   constructor() {
     // The apps run in their own instances, so the room this bar takes reaches them as a property of the page.
     const page = inject(DOCUMENT).documentElement.style;
@@ -52,12 +64,63 @@ export class KcOuterBarComponent {
     effect(() => {
       const state = this.state();
       const field = this.field();
-      if (state === null || field === undefined) return;
-      untracked(() => field.mirror(state.runs));
+      // An input method owns the field while it composes, and an answer older than the field's last change would take keys back.
+      if (state === null || field === undefined || this.composing() || (field === this.sent.field && state.seen < this.sent.seq)) return;
+      untracked(() => {
+        this.mirroring = true;
+        field.mirror(state.runs);
+        this.mirroring = false;
+      });
+    });
+    afterRenderEffect(() => {
+      const disabled = this.state()?.disabled === true;
+      const field = this.field();
+      untracked(() => this.returnCursor(field, disabled));
     });
   }
 
   protected changed(element: HTMLTextAreaElement, runs: KcFrameBarState['runs']): void {
-    this.asked.emit({ type: 'draft', runs, start: element.selectionStart, end: element.selectionEnd });
+    if (this.mirroring) return;
+    this.asked.emit({ type: 'draft', seq: this.next(), runs, start: element.selectionStart, end: element.selectionEnd });
+  }
+
+  protected foreign(insertion: KcBarForeignInsertion): void {
+    this.asked.emit({ type: 'foreign', seq: this.next(), insertion });
+  }
+
+  protected submit(runs: KcFrameBarState['runs']): void {
+    const field = this.field();
+    if (field !== undefined) this.sentFrom = { field, disabled: false };
+    this.asked.emit({ type: 'submit', seq: this.next(), runs });
+  }
+
+  protected modifiedEnter(event: Event): void {
+    const state = this.state();
+    const field = this.field();
+    if (field === undefined || state?.content.field?.modifierSends !== true) return;
+    event.preventDefault();
+    if (state.canSend && !state.busy) this.submit(field.takeSubmission());
+  }
+
+  /** A file dropped on the field would otherwise replace the page; the app's own drop area does not reach this bar. */
+  protected refuseFiles(event: DragEvent): void {
+    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  }
+
+  private next(): number {
+    this.sent = { field: this.field() ?? null, seq: ++this.seq };
+    return this.seq;
+  }
+
+  private returnCursor(field: KcBarFieldDirective | undefined, disabled: boolean): void {
+    const sent = this.sentFrom;
+    if (sent === null) return;
+    if (sent.field !== field) this.sentFrom = null;
+    else if (disabled) sent.disabled = true;
+    else if (sent.disabled) {
+      this.sentFrom = null;
+      const active = this.document.activeElement;
+      if (active === null || active === this.document.body) field.focus();
+    }
   }
 }

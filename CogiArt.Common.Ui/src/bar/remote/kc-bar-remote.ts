@@ -24,10 +24,15 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   const { bar } = parts;
   const element = (): HTMLInputElement | HTMLTextAreaElement | null => bar.rowElement().querySelector('.kc-bar-field');
   let told = '';
+  let seen = 0;
+  // The field's own attributes change without any signal of the bar, for example when the app disables it.
+  let watched: Element | null = null;
+  const watch = new MutationObserver(() => report());
 
   const state = (field: KcBarFieldDirective, input: HTMLInputElement | HTMLTextAreaElement): KcFrameBarState => {
     const speech = bar.speech();
     return {
+      seen,
       role: bar.role(),
       roleName: bar.roleName(),
       roleSwitchable: bar.roleSwitchable(),
@@ -68,6 +73,11 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
     const input = element();
     if (!bar.remote() || field === undefined || input === null) return;
     field.kcBarField();
+    if (watched !== input) {
+      watched = input;
+      watch.disconnect();
+      watch.observe(input, { attributes: true, attributeFilter: ['disabled', 'placeholder', 'aria-label', 'maxlength'] });
+    }
     const next = state(field, input);
     const text = JSON.stringify(next);
     if (text === told) return;
@@ -79,9 +89,11 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   const run = (command: KcFrameBarCommand): void => {
     const field = parts.field();
     if (!active() || field === undefined) return;
+    if ('seq' in command) seen = command.seq;
     switch (command.type) {
       case 'draft':
         field.mirror(command.runs, command.start, command.end);
+        field.remoteInput.emit();
         break;
       case 'foreign':
         field.mirror(command.insertion.afterRuns);
@@ -126,6 +138,7 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   });
   inject(DestroyRef).onDestroy(() => {
     stop();
+    watch.disconnect();
     if (active()) outside.bar!(null);
   });
   return active.asReadonly();

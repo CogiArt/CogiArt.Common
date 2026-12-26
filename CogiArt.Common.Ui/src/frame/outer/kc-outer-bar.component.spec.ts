@@ -39,15 +39,18 @@ const words = (runs: readonly KcBarRun[]) => runs.map((run) => [run.origin, run.
   providers: [{ provide: KC_FRAME_OUTSIDE, useFactory: () => next.side.outside }],
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
   template: `<kc-bar-dock role="conduct" roleName="r">
-    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" (contentCommand)="removed.push($event.key)" (submitted)="send($event)">
+    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)">
       <label for="f-{{ name }}">Ask {{ name }}</label>
-      <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
+      <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" [disabled]="busy()" (remoteInput)="typedThere = typedThere + 1" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
     </kc-bar>
   </kc-bar-dock>`,
 })
 class AppComponent {
   readonly name = next.name;
   readonly draft = signal('');
+  readonly busy = signal(false);
+  readonly modifierSends = signal(false);
+  typedThere = 0;
   readonly blocks = signal<readonly string[]>([]);
   readonly sent: KcBarSubmission[] = [];
 
@@ -57,7 +60,7 @@ class AppComponent {
   }
   readonly removed: string[] = [];
   readonly canSend = computed(() => this.draft() !== '' || this.blocks().length > 0);
-  readonly content = computed(() => ({ items: this.blocks().map((text, index) => ({ key: String(index), kind: 'pasted' as const, text })) }));
+  readonly content = computed(() => ({ field: { modifierSends: this.modifierSends() }, items: this.blocks().map((text, index) => ({ key: String(index), kind: 'pasted' as const, text })) }));
 
   readonly message: (readonly [string, string])[] = [];
 
@@ -78,10 +81,15 @@ describe('a bar the frame draws for the app in front', () => {
       apps.forEach((app) => app.fixture.detectChanges());
       TestBed.tick();
       await Promise.resolve();
-      frame.componentRef.setInput('state', apps[front].side.state());
-      frame.detectChanges();
+      show_();
     }
   };
+  const show_ = (state = apps[front].side.state()): void => {
+    frame.componentRef.setInput('app', String(front));
+    frame.componentRef.setInput('state', state);
+    frame.detectChanges();
+  };
+  const app = () => apps[0].fixture.componentInstance;
   const field = (): HTMLTextAreaElement => (frame.nativeElement as HTMLElement).querySelector('textarea')!;
   const type = async (text: string): Promise<void> => {
     field().dispatchEvent(beforeInput('insertText', text));
@@ -184,5 +192,89 @@ describe('a bar the frame draws for the app in front', () => {
     frame.detectChanges();
 
     expect((frame.nativeElement as HTMLElement).querySelector('kc-bar')).toBeNull();
+  });
+
+  /** One key, without giving the app or the frame time to answer. */
+  const key = (text: string): void => {
+    field().dispatchEvent(beforeInput('insertText', text));
+    field().value += text;
+    field().dispatchEvent(inputEvent('insertText', text));
+  };
+  const appAnswers = async (): Promise<void> => {
+    apps[0].fixture.detectChanges();
+    TestBed.tick();
+    await Promise.resolve();
+  };
+
+  it('keeps a key typed while the app’s answer to the key before was still on its way', async () => {
+    key('a');
+    await appAnswers();
+    const late = apps[0].side.state();
+    key('b');
+    show_(late);
+    TestBed.tick();
+
+    expect(field().value).toBe('ab');
+    key('c');
+    await settle();
+
+    expect([field().value, app().draft()]).toEqual(['abc', 'abc']);
+  });
+
+  it('writes nothing into the field while an input method composes', async () => {
+    field().dispatchEvent(new CompositionEvent('compositionstart'));
+    field().value = 'に';
+    app().draft.set('from the program');
+    await settle();
+
+    expect(field().value).toBe('に');
+  });
+
+  it('gives each app a field of its own, so no undo step leads into another app’s text', async () => {
+    const first = field();
+    await type('for a');
+    await show(1);
+
+    expect(field()).not.toBe(first);
+    await type('for b');
+    await press();
+    expect(apps[1].fixture.componentInstance.sent.length).toBe(1);
+  });
+
+  it('tells the app that the person typed, as its own field would', async () => {
+    await type('x');
+
+    expect(app().typedThere).toBe(1);
+  });
+
+  it('sends with Ctrl+Enter only where the app asks for it', async () => {
+    const control = async (): Promise<void> => {
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+      await settle();
+    };
+    await type('words');
+    await control();
+    expect(app().sent.length).toBe(0);
+
+    app().modifierSends.set(true);
+    await settle();
+    await control();
+
+    expect(app().sent.length).toBe(1);
+  });
+
+  it('takes the cursor back into the field once it may be written again after sending', async () => {
+    document.body.append(frame.nativeElement);
+    field().focus();
+    await type('words');
+    await press();
+    app().busy.set(true);
+    await settle();
+    field().blur();
+    app().busy.set(false);
+    await settle();
+
+    expect(document.activeElement).toBe(field());
+    (frame.nativeElement as HTMLElement).remove();
   });
 });
