@@ -578,6 +578,31 @@ describe('KcHandOverService', () => {
       expect(service.failureKey()).toBe('bar.switch-not-switched');
     });
 
+    describe('in the one bar of a frame', () => {
+      const ready = async (): Promise<void> => {
+        const fake = fakeShell(2, true);
+        fake.view['__KC_SHELL__'] = Object.freeze({ contract: 2, frame: true, oneBar: true, confirm: true });
+        setup(fake);
+        await settle(300);
+        shell.navigations.length = 0;
+        await listRoles('conduct', all);
+        shell.post({ kc: 2, type: 'front', role: 'write' });
+        await settle();
+      };
+
+      it('switches by the frame’s address, keeps the text where it is and hands nothing over', async () => {
+        await ready();
+        type('Where');
+
+        expect(service.availableRoles()).toEqual(['write']);
+        expect(service.switchableRoles()).toEqual(['write', 'listen']);
+        await expect(service.pressRole(host.bar(), 'listen')).resolves.toBe('switched');
+
+        expect(shell.navigations).toEqual(['/__shell/front?role=listen']);
+        expect(element.value).toBe('Where');
+      });
+    });
+
     describe('pressRole', () => {
       const both = [entry('listen'), entry('write'), entry('conduct', 'answers', false)];
       const ready = async (switchesRole: unknown = true): Promise<void> => {

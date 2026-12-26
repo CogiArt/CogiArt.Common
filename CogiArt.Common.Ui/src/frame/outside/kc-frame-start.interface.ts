@@ -14,6 +14,8 @@ export interface KcFrameStart {
   readonly base: string;
   /** Set for an app shown inside another app's page: its router leaves the address of the browser alone. */
   readonly quiet?: boolean;
+  /** With quiet: the page the app starts on, since there is no address it could read it from. */
+  readonly path?: string;
   readonly apiBase: string;
   readonly assetBase: string;
   readonly nonce: string;

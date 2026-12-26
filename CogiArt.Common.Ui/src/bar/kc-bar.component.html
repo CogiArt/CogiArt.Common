@@ -65,7 +65,7 @@
       [class]="'kc-bar-flag kc-bar-flag-' + line.kind"
       [class.kc-bar-flag-wraps]="line.wraps"
       [attr.role]="line.quiet ? null : line.kind === 'error' ? 'alert' : 'status'"
-      [attr.title]="line.title ?? null"
+      [attr.title]="line.title ?? line.text"
     >
       <ng-container *ngTemplateOutlet="statusText; context: { $implicit: line }" />
     </span>

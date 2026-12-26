@@ -71,6 +71,12 @@
   box-shadow: none;
 }
 
+// The field keeps a width one can write in, whatever stands beside it.
+:host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > textarea.kc-bar-field.kc-bar-field,
+:host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > input.kc-bar-field.kc-bar-field {
+  min-inline-size: min(calc(var(--space6xl) * 4), 40%);
+}
+
 :host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field:focus-visible,
 :host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field:focus-visible {
   outline: var(--focusRingWidth) solid var(--colorFocus);
@@ -161,12 +167,13 @@
   color: var(--colorInactive);
 }
 
+// A long message gives way before the field does: it is cut, and the title and the screen reader have all of it.
 .kc-bar-flag {
-  flex: 0 1 auto;
+  flex: 0 100 auto;
   display: inline-flex;
   align-items: center;
   gap: var(--spaceXs);
-  min-width: 0;
+  min-width: var(--space6xl);
   max-width: 45%;
   overflow: hidden;
   color: var(--colorLabel);
