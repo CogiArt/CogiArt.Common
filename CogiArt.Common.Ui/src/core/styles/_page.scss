@@ -141,6 +141,11 @@
   padding-top: var(--spaceXl);
   padding-inline-end: var(--space2xl);
 
+  /* The commands stay together at the end. */
+  .own-page-command {
+    margin-inline-start: auto;
+  }
+
   .container-header {
     display: flex;
     align-items: center;
