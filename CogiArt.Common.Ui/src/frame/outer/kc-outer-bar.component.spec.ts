@@ -114,10 +114,10 @@ describe('a bar the frame draws for the app in front', () => {
     await settle();
   });
 
-  it('keeps the app’s own dock unseen and labels its field as the app does', async () => {
-    const own = (apps[0].fixture.nativeElement as HTMLElement).querySelector('kc-bar-dock')!;
+  it('marks the app’s own bar as drawn elsewhere and labels its field as the app does', async () => {
+    const own = (apps[0].fixture.nativeElement as HTMLElement).querySelector('kc-bar')!;
 
-    expect(own.classList).toContain('kc-bar-dock-remote');
+    expect(own.classList).toContain('kc-bar-remote');
     expect(field().getAttribute('aria-label')).toBe('Ask a');
   });
 

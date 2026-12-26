@@ -1,5 +1,23 @@
 @use "../core/styles/layout";
 
+/* The frame draws this bar: only what the app itself placed in it stays to be seen. */
+:host(.kc-bar-remote) .kc-bar-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:host(.kc-bar-remote) .kc-bar-row > *,
+:host(.kc-bar-remote) .kc-bar-chips,
+:host(.kc-bar-remote) .kc-bar-status-below,
+:host(.kc-bar-remote) .kc-bar-speech-message-below,
+:host(.kc-bar-remote) ::ng-deep .kc-bar-row > .kc-bar-field.kc-bar-field {
+  display: none;
+}
+
 :host {
   display: block;
   container-type: inline-size;
