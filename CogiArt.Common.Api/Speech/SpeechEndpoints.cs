@@ -87,22 +87,23 @@ public static class SpeechEndpoints
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
-        configure(
-            routes.MapPost(SpeechRoutes.CloudConsent, async (
-                    SpeechCloudQuestion answer, HttpContext http, SharedSpeechConsentService service,
-                    CancellationToken cancellationToken) =>
+        var consent = routes.MapPost(SpeechRoutes.CloudConsent, async (
+                SpeechCloudQuestion answer, HttpContext http, SharedSpeechConsentService service,
+                CancellationToken cancellationToken) =>
+            {
+                if (!await service.ConsentAsync(answer, cancellationToken))
                 {
-                    if (!await service.ConsentAsync(answer, cancellationToken))
-                    {
-                        return Results.Conflict();
-                    }
+                    return Results.Conflict();
+                }
 
-                    await CloudConsentLog.RecordAsync(http);
-                    Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
-                    return Results.NoContent();
-                })
-                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenWhereSignedIn().AllowPasskeyProof(),
-            KcEndpointKind.Write);
+                await CloudConsentLog.RecordAsync(http);
+                Log(http).LogInformation("Cloud use agreed: {Kind} at {Host}", answer.Kind, answer.Host);
+                return Results.NoContent();
+            })
+            .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes));
+        configure(consent, KcEndpointKind.Write);
+        // After the app's own rules, so a request they refuse never asks for a proof.
+        consent.ProvenWhereSignedIn().AllowPasskeyProof();
 
         configure(
             routes.MapDelete(SpeechRoutes.CloudConsent, async (
