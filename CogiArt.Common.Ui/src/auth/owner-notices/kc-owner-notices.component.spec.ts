@@ -4,6 +4,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { KcSessionRestrictionService } from '../../core';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { settle, textOf } from '../../testing/dom.testing';
 import { AuthTestContext, configureAuthTest } from '../shared/auth-test-setup.testing';
 import { OWNER_NOTICE_KEYS } from '../shared/owner-notice-keys.constants';
@@ -170,5 +171,32 @@ describe('KcOwnerNoticesComponent', () => {
     await start(null);
 
     expect(textOf(host)).toContain('could not be loaded');
+  });
+
+  it('inside a frame has no button and no way of its own, leads to the own page and goes once it was seen there', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    try {
+      context = configureAuthTest(KcOwnerNoticesComponent, [
+        provideRouter([]),
+        { provide: KC_OWNER_NOTICE_PLACES, useValue: PLACES },
+        { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100' } },
+      ]);
+      http = context.http;
+      fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+      host = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      http.expectOne(URL).flush({ ...NONE, notices: [NOTICE] });
+      fixture.detectChanges();
+
+      expect(button()).toBeNull();
+      expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['http://localhost:5100/']);
+
+      vi.advanceTimersByTime(0);
+      http.expectOne(URL).flush(NONE);
+      fixture.detectChanges();
+      expect(textOf(host)).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

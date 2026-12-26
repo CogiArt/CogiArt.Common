@@ -10,21 +10,26 @@
             : (notice.occurredUtc | kcTimestamp: language());
           <li class="notice">
             <p class="text">{{ texts.what | translate: { name: notice.name, time: time } }} {{ texts.act | translate }}</p>
-            <div class="actions">
-              @if (placeOf(notice.kind); as place) {
-                <a class="btn btn-secondary btn-sm place" [routerLink]="place.path" [queryParams]="place.queryParams" [fragment]="place.fragment">{{
-                  texts.way! | translate
-                }}</a>
-              }
-              @if ($last && !restricted()) {
-                <button type="button" class="btn btn-secondary btn-sm" id="kc-owner-notices-seen" [disabled]="busy()" (click)="seen(current)">
-                  {{ 'auth.notices.seen' | translate }}
-                </button>
-              }
-            </div>
+            @if (!inFrame) {
+              <div class="actions">
+                @if (placeOf(notice.kind); as place) {
+                  <a class="btn btn-secondary btn-sm place" [routerLink]="place.path" [queryParams]="place.queryParams" [fragment]="place.fragment">{{
+                    texts.way! | translate
+                  }}</a>
+                }
+                @if ($last && !restricted()) {
+                  <button type="button" class="btn btn-secondary btn-sm" id="kc-owner-notices-seen" [disabled]="busy()" (click)="seen(current)">
+                    {{ 'auth.notices.seen' | translate }}
+                  </button>
+                }
+              </div>
+            }
           </li>
         }
       </ul>
+      @if (inFrame) {
+        <kc-own-page-note page="/" />
+      }
       @if (current.further > 0) {
         <p class="further">
           {{ 'auth.notices.further' | translate: { count: current.further, time: (current.oldestUtc | kcTimestamp: language()) } }}
