@@ -27,11 +27,7 @@ import { safeWebAddress } from '../../core/web-address/safe-web-address.helper';
       }
     </p>
   `,
-  styles: `
-    .kc-own-page-note {
-      margin: var(--spaceMd) 0 0;
-    }
-  `,
+  styleUrl: './kc-own-page-note.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcOwnPageNoteComponent {
