@@ -885,41 +885,29 @@ public class PasskeyProofTests
     public async Task In_the_server_mode_the_origin_is_the_public_one(string origin, bool starts)
     {
         await _host.DisposeAsync();
-        Task<AuthTestHost> Start() => AuthTestHost.StartAsync<PasskeyTestDbContext>(
-            auth =>
-            {
-                auth.OwnProofPerAction = true;
-                auth.PasskeyOrigin = origin;
-                auth.SetupCodeFile = Path.Combine(Path.GetTempPath(), "kc-passkey-setup-" + Guid.NewGuid().ToString("N"));
-            },
-            _time,
-            common: options =>
-            {
-                options.Hosting.Mode = KcHostingMode.Server;
-                options.Hosting.PublicOrigin = "https://App.example.org/";
-            },
-            serverMode: true);
-
         if (starts)
         {
-            _host = await Start();
+            _host = await StartAsync(origin, server: true);
         }
         else
         {
-            (await Should.ThrowAsync<Exception>(Start)).ToString().ShouldContain(KcAuthOptions.PasskeyOriginNotPublicOriginMessage);
+            (await Should.ThrowAsync<Exception>(() => StartAsync(origin, server: true))).ToString().ShouldContain(KcAuthOptions.PasskeyOriginNotPublicOriginMessage);
         }
     }
 
-    private Task<AuthTestHost> StartAsync(string? origin) => AuthTestHost.StartAsync<PasskeyTestDbContext>(
+    private Task<AuthTestHost> StartAsync(string? origin, bool server = false) => AuthTestHost.StartAsync<PasskeyTestDbContext>(
         auth =>
         {
             auth.OwnProofPerAction = true;
             auth.PasskeyOrigin = origin;
+            auth.SetupCodeFile = server ? Path.Combine(Path.GetTempPath(), "kc-passkey-" + Guid.NewGuid().ToString("N"), "code.txt") : null;
         },
         _time,
         logs: _logs,
         common: options =>
         {
+            options.Hosting.Mode = server ? KcHostingMode.Server : KcHostingMode.Local;
+            options.Hosting.PublicOrigin = server ? "https://App.example.org/" : null;
             options.Llm.Enabled = true;
             options.Llm.SecretPurpose = TestHost.TestSecretPurpose;
             options.AppLink.SourceEnabled = true;
@@ -942,7 +930,8 @@ public class PasskeyProofTests
             services.WithoutModelInstaller().AddCogiArtCommonLibrarySourcePorts();
             services.AddCogiArtCommonSignInSource<PasskeyTestDbContext>();
             services.AddSingleton<IOwnerSecurityNotices>(_notices);
-        });
+        },
+        serverMode: server);
 
     private async Task AddAsync() => await ShouldBeAsync(await TryAddAsync(_passkey, Origin, RpId), HttpStatusCode.Created);
 

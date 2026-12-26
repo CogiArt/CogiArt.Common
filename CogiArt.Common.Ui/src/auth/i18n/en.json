@@ -127,7 +127,7 @@
   "auth.notices.passkey-added": "The passkey “{{name}}” was added ({{time}}).",
   "auth.notices.passkey-added-act": "If this was not you, remove it under the passkeys, change your password and sign out everywhere.",
   "auth.notices.passkey-removed": "The passkey “{{name}}” was removed ({{time}}).",
-  "auth.notices.passkey-removed-act": "This also happens when you sign in with a recovery code or reset the sign-in. If this was not you, change your password and sign out everywhere.",
+  "auth.notices.passkey-removed-act": "This also happens when you sign in with a recovery code, reset the sign-in or use the shared sign-in for the first time. If this was not you, change your password and sign out everywhere.",
   "auth.notices.seen": "Seen",
   "auth.notices.title": "Please check",
   "auth.notices.to-ai": "Open AI settings",

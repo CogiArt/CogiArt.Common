@@ -1195,17 +1195,17 @@ bytes that were hashed (at most 1 MB). The 403 without a proof says `X-Kc-Passke
 stored. 422 `passkeyRefused`: it does not count for this request; 403 `passwordAndCodeRequired`: this route takes no passkey. Failed
 passkeys have a brake of their own per session.
 
-A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`. A passkey confirms one change; what gives
-lasting access is given with password and code: a link code (`POST api/app-link/codes`), connecting with a source (`POST api/app-link/source`),
+A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`. A passkey confirms one change; what lets an
+app, a program or a device in for longer is given with password and code: a link code (`POST api/app-link/codes`), connecting with a source (`POST api/app-link/source`),
 the sign-in right of an app, an MCP token, the pairing code of a device, and `POST api/app-link/sign-in/approve-fresh`, whose yes counts for
 a time in the linked app. The library's other routes for a change take one: AI providers and models, speech settings and the consent to a cloud
-service, tool connections and their tools, sharing the settings with a linked app, and applying, adopting and confirming what a source sent.
+service, tool connections and their tools, sharing the settings with an app that is linked already, and applying, adopting and confirming what a source sent.
 An app marks its own routes by the same rule. The password, the authenticator, the recovery codes and the passkeys themselves are never
 changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
 code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The sign-in
 with a recovery code also ends every other session; the code, the passkeys and the sessions change together or not at all. The first sign-in at the house removes them
 as well, with its row. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in
-log (`PasskeyAdded`, `PasskeyRemoved`) and told to the owner as a security notice of the same name, one for each passkey, also when a way
+log (`PasskeyAdded`, `PasskeyRemoved`) and told to the owner as a security notice of the same name that names the passkey, also when a way
 back in removes them. Before a new password the dialog of the own proof says that the passkeys stay and where to remove them.
 
 A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks for password and code. Where the passkey does not work

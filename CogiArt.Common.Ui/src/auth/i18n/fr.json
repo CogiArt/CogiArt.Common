@@ -127,7 +127,7 @@
   "auth.notices.passkey-added": "La clé d’accès « {{name}} » a été ajoutée ({{time}}).",
   "auth.notices.passkey-added-act": "Si ce n’était pas vous, retirez-la dans les clés d’accès, changez votre mot de passe et déconnectez-vous partout.",
   "auth.notices.passkey-removed": "La clé d’accès « {{name}} » a été retirée ({{time}}).",
-  "auth.notices.passkey-removed-act": "Cela arrive aussi lorsque vous vous connectez avec un code de récupération ou réinitialisez la connexion. Si ce n’était pas vous, changez votre mot de passe et déconnectez-vous partout.",
+  "auth.notices.passkey-removed-act": "Cela arrive aussi lorsque vous vous connectez avec un code de récupération, réinitialisez la connexion ou utilisez la connexion commune pour la première fois. Si ce n’était pas vous, changez votre mot de passe et déconnectez-vous partout.",
   "auth.notices.seen": "Lu",
   "auth.notices.title": "À vérifier",
   "auth.notices.to-ai": "Voir les réglages de l’IA",

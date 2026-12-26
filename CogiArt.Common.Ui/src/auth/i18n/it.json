@@ -127,7 +127,7 @@
   "auth.notices.passkey-added": "La passkey «{{name}}» è stata aggiunta ({{time}}).",
   "auth.notices.passkey-added-act": "Se non sei stato tu, rimuovila tra le passkey, cambia la password ed esci ovunque.",
   "auth.notices.passkey-removed": "La passkey «{{name}}» è stata rimossa ({{time}}).",
-  "auth.notices.passkey-removed-act": "Succede anche quando accedi con un codice di recupero o reimposti l’accesso. Se non sei stato tu, cambia la password ed esci ovunque.",
+  "auth.notices.passkey-removed-act": "Succede anche quando accedi con un codice di recupero, reimposti l’accesso o usi per la prima volta l’accesso comune. Se non sei stato tu, cambia la password ed esci ovunque.",
   "auth.notices.seen": "Letto",
   "auth.notices.title": "Da controllare",
   "auth.notices.to-ai": "Apri le impostazioni IA",

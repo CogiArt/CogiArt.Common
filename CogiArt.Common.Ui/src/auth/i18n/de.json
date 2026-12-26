@@ -127,7 +127,7 @@
   "auth.notices.passkey-added": "Der Passkey «{{name}}» wurde hinzugefügt ({{time}}).",
   "auth.notices.passkey-added-act": "Warst du das nicht, entferne ihn bei den Passkeys, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.passkey-removed": "Der Passkey «{{name}}» wurde entfernt ({{time}}).",
-  "auth.notices.passkey-removed-act": "Das geschieht auch, wenn du dich mit einem Wiederherstellungscode anmeldest oder die Anmeldung zurücksetzt. Warst du das nicht, ändere dein Passwort und melde dich überall ab.",
+  "auth.notices.passkey-removed-act": "Das geschieht auch, wenn du dich mit einem Wiederherstellungscode anmeldest, die Anmeldung zurücksetzt oder dich zum ersten Mal über die gemeinsame Anmeldung anmeldest. Warst du das nicht, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.seen": "Gelesen",
   "auth.notices.title": "Bitte prüfen",
   "auth.notices.to-ai": "Zu den KI-Einstellungen",
