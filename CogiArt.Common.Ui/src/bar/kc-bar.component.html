@@ -85,9 +85,6 @@
       }
     }
   }
-  @if (hintLine()) {
-    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" singleLine [id]="hintId" />
-  }
   <ng-content select="[kcBarSegments]" />
   @if (view().items.length > 0) {
     <ol #itemList class="kc-bar-items" [attr.id]="content().itemsId" [class.kc-bar-items-line]="view().line" [class.kc-bar-items-wide]="content().itemsWide">
@@ -139,6 +136,9 @@
     <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
   }
   <ng-content select="[kcBarFieldActions]" />
+  @if (hintLine()) {
+    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" singleLine [id]="hintId" />
+  }
   @if (microphoneShown()) {
     <span
       class="kc-bar-microphone-wrap"

@@ -141,17 +141,31 @@
   display: block;
 }
 
-// Asked for with the microphone: the sentence and its button on a line of their own below the commands.
-.kc-bar-row:has(> .kc-bar-speech-line) {
-  flex-wrap: wrap;
-  row-gap: 0;
-}
-
+// Asked for with the microphone: the sentence and its button. The client's bar window is one row high, so they stand in the row,
+// before the microphone, and the commands that are not needed to read them or to type make room until one types.
 .kc-bar-speech-line {
-  order: 1;
-  flex: 1 0 100%;
+  flex: 0 0 min(28rem, 60%);
   min-width: 0;
   font-size: var(--fontSizeSmall);
+}
+
+@container (min-width: 480px) {
+  :host ::ng-deep .kc-bar-row:has(> .kc-bar-speech-line) > :not(.kc-bar-role-icon, .kc-bar-field, .kc-bar-speech-line, .kc-bar-microphone-wrap, .kc-bar-stop) {
+    display: none;
+  }
+}
+
+// Narrow, they take a line of their own below the commands.
+@container (max-width: 479px) {
+  .kc-bar-row:has(> .kc-bar-speech-line) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .kc-bar-speech-line {
+    order: 1;
+    flex: 1 0 100%;
+  }
 }
 
 .kc-bar-level {
