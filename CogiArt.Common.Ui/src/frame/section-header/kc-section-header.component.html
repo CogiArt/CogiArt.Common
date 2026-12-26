@@ -1,17 +1,17 @@
 <h2 class="section-heading">
-  @if (expanded() === null) {
+  @if (state() === null) {
     <span class="section-header" [class]="roleClass()"><ng-container *ngTemplateOutlet="label" /></span>
   } @else {
     <button
       type="button"
       class="section-header section-toggle"
       [class]="roleClass()"
-      [attr.aria-expanded]="expanded()"
+      [attr.aria-expanded]="state()"
       [attr.aria-controls]="controls() || null"
-      (click)="toggled.emit()"
+      (click)="toggle()"
     >
       <ng-container *ngTemplateOutlet="label" />
-      <fa-icon class="section-arrow" [icon]="expanded() ? angleDown : angleRight" aria-hidden="true" />
+      <fa-icon class="section-arrow" [icon]="state() ? angleDown : angleRight" aria-hidden="true" />
     </button>
   }
 </h2>

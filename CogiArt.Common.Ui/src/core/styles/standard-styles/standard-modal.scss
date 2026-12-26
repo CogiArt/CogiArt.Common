@@ -27,3 +27,20 @@
   align-items: center;
   gap: var(--spaceLg) var(--spaceXl);
 }
+
+/* A dialog is never higher than its window: head and foot stay in sight, only the body scrolls. */
+.modal-content {
+  max-height: calc(100vh - 2 * var(--space5xl));
+}
+
+.modal-content > *,
+.modal-content > * > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.modal-content .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}

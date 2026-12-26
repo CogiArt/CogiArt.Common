@@ -24,6 +24,8 @@
   "frame.search": "Cerca",
   "frame.search-region": "Ricerca",
   "frame.sections-all-apps": "Per tutte le app",
+  "frame.sections-collapse-all": "Chiudi tutte le sezioni",
+  "frame.sections-expand-all": "Apri tutte le sezioni",
   "frame.sections-failed": "Impossibile aprire {{name}}. Riprova.",
   "frame.sections-failed-unavailable": "Impossibile aprire {{name}} perché non risponde.",
   "frame.sections-general": "Generale",

@@ -71,3 +71,20 @@
 .section-arrow {
   margin-inline-start: auto;
 }
+
+:host(.section-folding) {
+  margin: 0;
+  padding-top: var(--space6xl);
+
+  .section-header {
+    letter-spacing: var(--letterSpacingCaps);
+    text-transform: uppercase;
+    color: var(--colorWorkplaceHeadline);
+    opacity: 0.6;
+
+    &:hover,
+    &:focus-visible {
+      opacity: 0.9;
+    }
+  }
+}

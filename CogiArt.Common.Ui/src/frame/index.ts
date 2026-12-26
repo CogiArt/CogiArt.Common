@@ -8,6 +8,7 @@ export * from './section-header/kc-section-header.component';
 export * from './settings-card/kc-settings-card.component';
 export * from './app-switcher/kc-held-on-app-switch.token';
 export * from './kc-frame.constants';
+export * from './kc-fold-all.constants';
 export * from './kc-frame-filter-option.interface';
 export * from './kc-frame-link.interface';
 export * from './kc-frame-page.interface';

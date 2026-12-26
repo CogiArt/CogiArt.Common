@@ -20,6 +20,9 @@
  * (the speech tasks) is never named.
  * The header holds a search field ("Name eingeben" with an attached magnifier button, kc-list-search) that filters the list by model name in
  * this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
+ * Inside a frame (windowAt set) adding opens the small window of the server's address; updating, the default model, the switch and
+ * deleting open the own page.
+ * @param windowAt - The server whose window takes the protected steps; null does them here
  * @param busyModelId - The model whose action is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last action or update; null when it worked
  * @param syncing - True while a model update runs
@@ -35,6 +38,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -49,11 +53,16 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KcIconStarComponent } from '../../../core/icons';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { LlmLimits } from '../../shared/llm-limits.constants';
 import { filterByName } from '../../shared/filter-by-name.helper';
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
+import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles } from '../../shared/llm-dialog.constants';
+import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
+import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
+import { KC_LLM_NEW_REFERENCE, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
 import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
@@ -62,9 +71,6 @@ import { KcLlmModelAddDialogComponent } from '../model-add-dialog/model-add-dial
 import { MODEL_ICONS } from '../model-icons.constants';
 import { KcLlmModelSyncResultDialogComponent } from '../model-sync-result-dialog/model-sync-result-dialog.component';
 
-const KEEPS_INPUT = { staticBackdrop: true, keyboard: false };
-const ADD_DIALOG_TITLE_ID = 'kc-model-add-title';
-const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 const DELETE_TITLE_KEY = 'ai-settings.model.delete-title';
 const DELETE_MESSAGE_KEY = 'ai-settings.model.delete-message';
 const DELETE_CONFIRM_KEY = 'ai-settings.model.delete';
@@ -94,10 +100,14 @@ export class KcLlmModelsCardComponent {
   private readonly hooks = inject(KC_LLM_HOOKS);
   private readonly syncButton = viewChild<ElementRef<HTMLButtonElement>>('syncButton');
 
+  readonly windowAt = input<string | null>(null);
+  private readonly ask = kcLlmWindowAsker(this.host);
+  private readonly openOwnPage = kcOwnPageOpener();
   protected readonly syncing = this.page.modelSyncRunning;
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
+  protected readonly searchAbove = LlmLimits.SEARCH_ABOVE_ENTRIES;
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));
@@ -151,6 +161,10 @@ export class KcLlmModelsCardComponent {
 
   protected switchModel(model: LlmModel): void {
     if (this.switchBlocked(model) || this.syncing()) return;
+    if (this.windowAt() !== null) {
+      this.openOwnPage();
+      return;
+    }
     this.sendSwitch(model, !model.isEnabled);
   }
 
@@ -162,6 +176,10 @@ export class KcLlmModelsCardComponent {
 
   protected sync(): void {
     if (this.syncing() || this.busyModelId() !== null) return;
+    if (this.windowAt() !== null) {
+      this.openOwnPage();
+      return;
+    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.page
@@ -171,12 +189,21 @@ export class KcLlmModelsCardComponent {
   }
 
   protected add(): void {
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.MODEL_ADD, KC_LLM_NEW_REFERENCE, () => this.page.load());
+      return;
+    }
     this.actionErrorKey.set(null);
     this.kept.drop();
-    this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
+    this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });
   }
 
   protected makeDefault(model: LlmModel): void {
+    if (this.windowAt() !== null) {
+      this.openOwnPage();
+      return;
+    }
     if (!this.syncing()) this.sendDefault(model);
   }
 
@@ -192,6 +219,10 @@ export class KcLlmModelsCardComponent {
   }
 
   protected remove(model: LlmModel): void {
+    if (this.windowAt() !== null) {
+      this.openOwnPage();
+      return;
+    }
     if (this.syncing() || !this.begin(model)) return;
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
@@ -243,7 +274,7 @@ export class KcLlmModelsCardComponent {
   private showResult(result: ModelSyncResult): void {
     const dialog = this.dialogs.open(KcLlmModelSyncResultDialogComponent, {
       injector: this.injector,
-      titleId: SYNC_DIALOG_TITLE_ID,
+      titleId: LlmDialogTitles.MODEL_SYNC,
       size: KC_LARGE_DIALOG,
       configure: (shown) => shown.configure(result),
     });

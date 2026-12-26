@@ -18,6 +18,34 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **UI:** inside the frame around the apps `kcOwnProofInterceptor` asks nothing, the demand goes to the caller. Before a new password
   (`KC_OWN_PROOF_ACTIONS.passwordChange`) the dialog says that the passkeys stay.
 
+## Unreleased (cards like the web app)
+
+- Providers and models cards offer their search only above 8 entries; discovering providers is a magnifier.
+- A provider row shows the address; where a provider is moved into the explanation "what goes to the providers" (only a provider on
+  the own computer says so in the row too). The star sentence moved into the explanation of the models card.
+- Selects and sliders in settings cards have a white field, a fine rim, a chevron and a quiet slider bar.
+- **`[kcOpensElsewhere]`:** inside a frame the fields of the speech and linked apps cards are no longer disabled; they look as usual,
+  are announced as read only and a press opens the own page.
+- Dialogs keep head and foot in sight, only their body scrolls.
+
+## Unreleased (settings cards inside a frame)
+
+- **`windowAt` on the providers, models and speech settings cards, the AI section and the linked apps card:** set it (the server the
+  frame asks, e.g. `home`) when the page stands inside a frame around several apps. Protected steps of providers and "add model" then
+  open the frame's small window (`KC_FRAME_OUTSIDE.confirm`), everything else that writes opens the own page. The server must serve the
+  window's page `modal/<kind>` with **`kc-llm-window-step`** (kinds `KcLlmWindowSteps`). Without `windowAt` nothing changes.
+- **Cards of the grid `page.card-grid` carry no inline margin any more**, so all are equally wide.
+- **Hidden card titles without style overrides:** `headingHidden` on `kc-settings-card` and the microphone test card,
+  `taskHeadingHidden` on the AI section. The title stays for screen readers; drop `::ng-deep` rules that hid it.
+
+## Unreleased (folding sections of a settings page)
+
+- **`kc-section-header` can fold by itself:** `<kc-section-header [heading] foldKey="app.section" controls="id" #fold="kcFold" />` and
+  `<div id="id" [hidden]="!fold.open()">`. Sections start open, nothing is stored; `unfold()` before a jump. With a fold key the title is
+  in capitals. Without one the header is as before.
+- **`kc-page-title` with `[foldAll]="true"`** shows two commands that open and close every such section of the visible page, also of
+  another bundle in the same document (`KC_FOLD_ALL_EVENT`, detail `{ open: boolean }`).
+
 ## Unreleased (one look for the chat window)
 
 - **`kc-panel-frame` looks like the chat window of the listening app**: its own border and floating shadow, no role stripe, the role icon in

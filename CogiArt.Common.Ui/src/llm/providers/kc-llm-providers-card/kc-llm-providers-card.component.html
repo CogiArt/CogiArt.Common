@@ -1,7 +1,9 @@
 <section class="card" aria-labelledby="kc-providers-title">
   <div class="card-head">
     <h3 class="container-header" id="kc-providers-title">{{ 'ai-settings.provider.title' | translate }}</h3>
-    <kc-list-search inputId="kc-providers-search" (termChange)="term.set($event)" />
+    @if (page.providers().length > searchAbove) {
+      <kc-list-search inputId="kc-providers-search" (termChange)="term.set($event)" />
+    }
     @if (!page.providerSettingsLocked()) {
       <span class="head-commands">
         <button kcIconCommand type="button" class="discover-providers" [label]="'ai-settings.provider.discover' | translate" (click)="discover()">
@@ -31,7 +33,15 @@
       [explainTopic]="'ai-processing'"
       [title]="'ai-settings.provider.privacy-title' | translate"
       [text]="'ai-settings.provider.privacy' | translate"
-    />
+    >
+      @if (page.providers().length > 0) {
+        <ul class="locations">
+          @for (provider of page.providers(); track provider.providerId) {
+            <li><span class="location-name">{{ provider.providerName }}</span>: {{ locationKey(provider) | translate }}</li>
+          }
+        </ul>
+      }
+    </kc-explanation>
 
     @if (page.providerSettingsLocked()) {
       <p class="locked-note">{{ 'ai-settings.provider.locked' | translate }}</p>
@@ -72,12 +82,9 @@
       <li class="row provider-row">
         <span class="row-text">
           <span class="name">{{ provider.providerName }}</span>
-          <small class="location" [class.address]="!provider.baseUrl">{{ locationKey(provider) | translate }}</small>
-          @if (provider.baseUrl) {
-            <details class="provider-details">
-              <summary>{{ 'ai-settings.provider.details' | translate }}</summary>
-              <small class="address">{{ displayAddress(provider.baseUrl) }}</small>
-            </details>
+          <small class="address">{{ provider.baseUrl ? displayAddress(provider.baseUrl) : ('ai-settings.provider.address-none' | translate) }}</small>
+          @if (locationKey(provider) === localKey) {
+            <small class="location">{{ localKey | translate }}</small>
           }
           @if (provider.isShared) {
             <small class="managed-note">

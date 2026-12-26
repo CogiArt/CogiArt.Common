@@ -8,6 +8,7 @@ import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { Mock } from 'vitest';
 import { KC_LLM_HOOKS } from '../../../core';
 import { KcConfirmDialogComponent } from '../../../core/dialog';
+import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
@@ -42,7 +43,7 @@ describe('KcLlmProvidersCardComponent', () => {
   let http: HttpTestingController;
   let offerAfterAiStep: ReturnType<typeof vi.fn>;
 
-  const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = []): Promise<void> => {
+  const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = [], outside?: object): Promise<void> => {
     offerAfterAiStep = vi.fn();
     TestBed.configureTestingModule({
       imports: [KcLlmProvidersCardComponent],
@@ -53,6 +54,7 @@ describe('KcLlmProvidersCardComponent', () => {
         kcTestTranslation(),
         { provide: KC_LLM_HOOKS, useValue: { afterAiStep: offerAfterAiStep } },
         kcTestConfig({ notifier }),
+        ...(outside ? [{ provide: KC_FRAME_OUTSIDE, useValue: outside }] : []),
       ],
     });
     useEnglish();
@@ -247,6 +249,21 @@ describe('KcLlmProvidersCardComponent', () => {
     expect(textOf(edit)).toBe('');
   });
 
+  it('asks for the small window instead of deleting when a window takes the protected steps', async () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    await open([providerOf({ providerId: 'other', providerName: 'Other' })], [], { confirm });
+    fixture.componentRef.setInput('windowAt', 'home');
+    await settle(fixture);
+    const { modalOpen } = mockModal(Promise.resolve(true));
+
+    trashOf(rows()[0]).click();
+    await afterClick();
+
+    expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'provider-delete', ref: 'other' });
+    expect(modalOpen).not.toHaveBeenCalled();
+    flushReloads([], []);
+  });
+
   describe('the search by name', () => {
     const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
     const names = (): string[] => rows().map((row) => textOf(row.querySelector('.name')));
@@ -254,7 +271,14 @@ describe('KcLlmProvidersCardComponent', () => {
       providerOf({ providerId: 'openai', providerName: 'OpenAI' }),
       providerOf({ providerId: 'groq', providerName: 'Groq' }),
       providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' }),
+      ...Array.from({ length: 6 }, (_, index) => providerOf({ providerId: `extra-${index}`, providerName: `Extra ${index}` })),
     ];
+
+    it('is not offered for a short list', async () => {
+      await open(THREE.slice(0, 8));
+
+      expect(search()).toBeNull();
+    });
 
     it('sits in the header with the placeholder, a magnifier button and the discover command beside it', async () => {
       await open(THREE);
@@ -296,7 +320,7 @@ describe('KcLlmProvidersCardComponent', () => {
 
       typeInto(search(), '');
       await settle(fixture);
-      expect(rows().length).toBe(3);
+      expect(rows().length).toBe(9);
       expect(host.querySelector('.no-match')).toBeNull();
     });
   });
@@ -438,7 +462,7 @@ describe('KcLlmProvidersCardComponent', () => {
       expect(discover.getAttribute('title')).toBe('Discover providers');
       expect(discover.getAttribute('aria-label')).toBe('Discover providers');
       expect(textOf(discover)).toBe('');
-      expect(discover.querySelector('svg')?.getAttribute('data-icon')).toBe('compass');
+      expect(discover.querySelector('svg')?.getAttribute('data-icon')).toBe('magnifying-glass');
       expect(discover.classList.contains('icon-command')).toBe(true);
       expect(discover.disabled).toBe(false);
       expect(discover.nextElementSibling).toBe(host.querySelector('.card-head button.add-provider'));
@@ -740,6 +764,8 @@ describe('KcLlmProvidersCardComponent', () => {
     const empty = providerOf({ providerId: 'anthropic', providerName: 'Anthropic', hasApiKey: false });
     const local = providerOf({ providerId: 'ollama', providerName: 'Ollama', requiresApiKey: false, hasApiKey: false });
     const unused = providerOf({ providerId: 'lmstudio', providerName: 'LM Studio', requiresApiKey: false, hasApiKey: false, isEnabled: false });
+    // Enough further entries for the card to offer its search.
+    const longList = Array.from({ length: 7 }, (_, index) => providerOf({ providerId: `spare-${index}`, providerName: `Spare ${index}`, hasApiKey: false }));
     const others = (): HTMLDetailsElement => host.querySelector('details.other-providers') as HTMLDetailsElement;
     const names = (scope: Element): string[] => Array.from(scope.querySelectorAll('li.provider-row .name'), (name) => textOf(name));
 
@@ -755,7 +781,7 @@ describe('KcLlmProvidersCardComponent', () => {
     });
 
     it('draws no empty list when a search finds only something in the closed part', async () => {
-      await open([shared, empty]);
+      await open([shared, empty, ...longList]);
 
       typeInto(host.querySelector('#kc-providers-search') as HTMLInputElement, 'anthr');
       await settle(fixture);
@@ -764,7 +790,7 @@ describe('KcLlmProvidersCardComponent', () => {
     });
 
     it('opens the closed part for a search that finds something in it', async () => {
-      await open([shared, empty]);
+      await open([shared, empty, ...longList]);
 
       typeInto(host.querySelector('#kc-providers-search') as HTMLInputElement, 'anthr');
       await settle(fixture);
@@ -810,24 +836,31 @@ describe('KcLlmProvidersCardComponent', () => {
   });
 
   describe('where a provider is', () => {
+    const listed = (): string => textOf(host.querySelector('.locations li'));
+
     it.each([
-      ['http://localhost:11434/v1/', 'On the computer TestApp runs on'],
       ['http://192.168.1.20:11434/v1/', 'On another computer in your network'],
       ['https://api.deepseek.com/v1/', 'Outside the computer TestApp runs on'],
-    ])('says it without unfolding for %s and keeps the address in the details', async (baseUrl, text) => {
+    ])('shows %s in the row and says where it is in the explanation', async (baseUrl, text) => {
       await open([providerOf({ baseUrl })]);
 
-      expect(textOf(rows()[0].querySelector('.location'))).toBe(text);
-      expect(rows()[0].querySelector('.location')?.closest('details')).toBeNull();
-      const details = rows()[0].querySelector('details.provider-details') as HTMLDetailsElement;
-      expect(details.open).toBe(false);
-      expect(textOf(details.querySelector('.address'))).toBe(baseUrl);
+      expect(textOf(rows()[0].querySelector('.address'))).toBe(baseUrl);
+      expect(rows()[0].querySelector('.location')).toBeNull();
+      expect(listed()).toContain(text);
+    });
+
+    it('also says in the row that a provider is on this computer', async () => {
+      await open([providerOf({ baseUrl: 'http://localhost:11434/v1/' })]);
+
+      expect(textOf(rows()[0].querySelector('.location'))).toBe('On the computer TestApp runs on');
+      expect(listed()).toContain('On the computer TestApp runs on');
     });
 
     it('says that there is no address', async () => {
       await open([providerOf({ baseUrl: null })]);
 
-      expect(textOf(rows()[0].querySelector('.location'))).toBe('no address');
+      expect(textOf(rows()[0].querySelector('.address'))).toBe('no address');
+      expect(listed()).toContain('no address');
     });
   });
 });

@@ -141,6 +141,11 @@
   padding-top: var(--spaceXl);
   padding-inline-end: var(--space2xl);
 
+  /* The commands stay together at the end. */
+  .own-page-command {
+    margin-inline-start: auto;
+  }
+
   .container-header {
     display: flex;
     align-items: center;
@@ -152,6 +157,36 @@
 }
 
 @mixin settings-card-body {
+  /* Selects and sliders of a settings card: white field, fine rim, a chevron, a slider on a quiet bar. */
+  select.form-select {
+    border-color: var(--cardBorderColor);
+    background-image: var(--selectChevronImage);
+    background-position:
+      right calc(var(--spaceLg) + var(--spaceSm)) center,
+      right var(--spaceLg) center;
+    background-size: var(--spaceSm) var(--spaceSm);
+  }
+
+  input.form-range {
+    background-color: var(--standartTextBackgroundReadOnly);
+
+    &::-webkit-slider-runnable-track {
+      background-color: transparent;
+    }
+
+    &::-moz-range-track {
+      background-color: transparent;
+    }
+
+    &::-webkit-slider-thumb {
+      background-color: var(--accentColor);
+    }
+
+    &::-moz-range-thumb {
+      background-color: var(--accentColor);
+    }
+  }
+
   flex: 1;
   min-height: 0;
   padding: var(--spaceLg) var(--cardInset) var(--space3xl);
@@ -216,6 +251,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: var(--spaceLg);
+
+  // Every card is as wide as the others: none takes an inline margin of its own, e.g. from a class that indents a page.
+  > * {
+    margin-inline: 0 !important;
+  }
 }
 
 @mixin card-grid-item {

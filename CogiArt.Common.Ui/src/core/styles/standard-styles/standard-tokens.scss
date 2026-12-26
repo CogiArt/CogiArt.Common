@@ -55,6 +55,9 @@
 
   --selectArrowImage: conic-gradient(from -45deg at 50% 100%, var(--controlArrowColor) 90deg, transparent 0);
   --selectArrowSize: 10px 5px;
+  --selectChevronImage:
+    linear-gradient(45deg, transparent 42%, var(--controlArrowColor) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--controlArrowColor) 42% 58%, transparent 58%);
 }
 
 /// On a phone the page edge and the card inset are narrower, so the content keeps the width (same breakpoint as the shell).

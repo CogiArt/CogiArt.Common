@@ -1,2 +1,6 @@
 <h1 class="page-title" [attr.id]="headingId() || null">{{ heading() }}</h1>
-<span class="kc-page-title-commands"><ng-content select="[kcPageTitleCommands]" /></span>
+<span class="kc-page-title-commands"><ng-content select="[kcPageTitleCommands]" />@if (foldAll()) {<button kcIconCommand type="button" class="expand-all" [label]="'frame.sections-expand-all' | translate" (click)="fold(true)">
+    <fa-icon [icon]="expandAllIcon" aria-hidden="true" />
+  </button><button kcIconCommand type="button" class="collapse-all" [label]="'frame.sections-collapse-all' | translate" (click)="fold(false)">
+    <fa-icon [icon]="collapseAllIcon" aria-hidden="true" />
+  </button>}</span>

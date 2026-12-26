@@ -36,6 +36,10 @@ describe('the looks every app shares', () => {
     expect(read('llm', 'page', 'kc-llm-settings-section', 'kc-llm-settings-section.component.scss')).toContain('@include page.card-grid;');
   });
 
+  it('keeps every card of the grid equally wide, whatever class a card carries', () => {
+    expect(read('core', 'styles', '_page.scss')).toMatch(/@mixin card-grid \{[^@]*> \* \{\s*margin-inline: 0 !important;/);
+  });
+
   it.each(['standard-search-input.scss', 'standard-button.scss', 'modal-buttons.scss', 'standard-bootstrap-accents.scss'])(
     'paints the filled buttons of %s in the colour of the role, not in the primary or accent colour',
     (file) => {

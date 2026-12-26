@@ -249,9 +249,16 @@ describe('KcLlmModelsCardComponent', () => {
 
   describe('the search by name', () => {
     const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
+    const MANY = [...MODELS, ...Array.from({ length: 8 }, (_, index) => ({ ...MODELS[0], modelId: `extra-${index}`, modelName: `Extra ${index}`, isDefault: false }))];
+
+    it('is not offered for a short list', async () => {
+      await open();
+
+      expect(search()).toBeNull();
+    });
 
     it('sits in the header beside the commands and filters the models by name', async () => {
-      await open();
+      await open(MANY);
 
       expect(search().placeholder).toBe('Enter name');
       expect(host.querySelector('.card-head .sync-models')).not.toBeNull();
@@ -262,7 +269,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('says when nothing matches', async () => {
-      await open();
+      await open(MANY);
 
       typeInto(search(), 'gemini');
       await settle(fixture);
