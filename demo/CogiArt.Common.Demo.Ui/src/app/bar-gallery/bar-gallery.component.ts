@@ -3,7 +3,7 @@
 /**
  * The bar gallery page of the demo: the real kc-bar in its three roles (listen, write, conduct) stacked under each other, with every button, dummy text, the field of the multiline bar focused, one switchable role icon and the reset of
  * border and background an app gives its field, in the theme of the address. The narrow variant limits the page to a phone width. With the hint the speech
- * stand-in is unreachable, so each microphone is locked and its hint popover is opened through the bar's own hover mechanism (a mouseenter on the microphone wrap). It is the page the screenshot
+ * stand-in is unreachable, so each microphone is locked and its hint popover is opened by a press on it; the press does not travel on, since a press elsewhere would close the hint of the other bars. It is the page the screenshot
  * gate (npm run bar-gallery) photographs; a bar is not reported done before its pictures were looked at.
  * @param params - The settings read from the address: theme (light or dark), whether the microphone hint state is shown and whether the page is narrow
  */
@@ -14,7 +14,7 @@ import { BAR_GALLERY_ENTRIES, BAR_GALLERY_PAGE_ID, BAR_GALLERY_PANEL_ANSWERS, BA
 import { BarGalleryParams } from './bar-gallery-params.interface';
 import { createBarGallerySpeech } from './bar-gallery-speech.fake';
 
-const MICROPHONE_WRAP = '.kc-bar-microphone-wrap';
+const MICROPHONE = '.kc-bar-microphone';
 const MULTILINE_FIELD = '.kc-bar-row-multiline textarea';
 
 @Component({
@@ -40,7 +40,7 @@ export class BarGalleryComponent {
     afterNextRender(() => {
       this.host.querySelector<HTMLTextAreaElement>(MULTILINE_FIELD)?.focus();
       if (!this.params().hint) return;
-      for (const wrap of Array.from(this.host.querySelectorAll(MICROPHONE_WRAP))) wrap.dispatchEvent(new MouseEvent('mouseenter'));
+      for (const microphone of Array.from(this.host.querySelectorAll<HTMLButtonElement>(MICROPHONE))) microphone.dispatchEvent(new MouseEvent('click', { bubbles: false }));
     });
   }
 }
