@@ -61,12 +61,14 @@ export class KcOwnProofDialogComponent {
   protected readonly code = signal('');
   protected readonly codeWanted = signal(true);
   protected readonly authenticatorKnown = signal(false);
+  protected readonly passkeysStay = signal(false);
   protected readonly inputValue = inputValue;
 
   configure(question: KcOwnProofQuestion): void {
     this.question.set(question);
     focusAfterRender(this.injector, this.root, question.mode === 'confirm' ? 'input' : 'button');
     if (question.mode === 'confirm') this.readAuthenticator();
+    if (question.mode === 'confirm' && question.action?.passkeysStay) this.readPasskeys();
     if (question.mode === 'passkey') this.readAddress();
   }
 
@@ -103,6 +105,17 @@ export class KcOwnProofDialogComponent {
           else this.passkeyReady.set(this.available);
         },
         error: () => this.addressUnknown(),
+      });
+  }
+
+  private readPasskeys(): void {
+    this.passkeys
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ items }) => this.passkeysStay.set(items.length > 0),
+        // An app without passkeys has no such route.
+        error: () => undefined,
       });
   }
 

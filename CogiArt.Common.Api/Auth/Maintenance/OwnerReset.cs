@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.Devices.Pairing;
 using CogiArt.Common.Api.Devices.Store;
@@ -31,8 +32,10 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// <param name="context">The app's database context</param>
 /// <param name="pairingCodes">Forgets open pairing codes of devices</param>
 /// <param name="options">The Auth settings</param>
+/// <param name="notifier">Tells the owner, after the commit, which passkeys were removed</param>
 public sealed class OwnerReset<TContext>(
-    TContext context, IPairingCodeRevoker? pairingCodes = null, IOptions<CogiArtCommonOptions>? options = null) : IOwnerReset
+    TContext context, IPairingCodeRevoker? pairingCodes = null, IOptions<CogiArtCommonOptions>? options = null,
+    OwnerSecurityNotifier? notifier = null) : IOwnerReset
     where TContext : DbContext
 {
     private const string DatabaseNameFormat = "{0} on {1}";
@@ -95,7 +98,7 @@ public sealed class OwnerReset<TContext>(
             await AppLinkLifecycle.ResetAsync(context, occurredUtc);
         }
 
-        await PasskeyRemoval.RemoveAllAsync(context, occurredUtc, method: null, device: null);
+        var removedPasskeys = await PasskeyRemoval.RemoveAllAsync(context, occurredUtc, method: null, device: null);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);
@@ -133,6 +136,11 @@ public sealed class OwnerReset<TContext>(
             {
                 context.Entry(marked).State = EntityState.Detached;
             }
+        }
+
+        if (notifier is not null)
+        {
+            await notifier.TellEachAsync(OwnerSecurityNoticeKind.PasskeyRemoved, removedPasskeys);
         }
 
         return existed;

@@ -10,4 +10,6 @@ export interface KcOwnProofAction {
   /** Shown on a line of its own: the freely chosen name never says where data goes. */
   readonly host?: string;
   readonly lines?: readonly string[];
+  /** Says that the passkeys stay as they are, when there are any. */
+  readonly passkeysStay?: boolean;
 }

@@ -1181,7 +1181,8 @@ Server requirements (acceptance points):
 With `Auth.OwnProofPerAction` the owner may confirm an action with a passkey in place of password and code. It is no way to sign in.
 
 1. `o.Auth.PasskeyOrigin`: the exact address of the app's own page, `https://<name>` or in the local mode `http://localhost:<port>`.
-   Passkeys do not work under an IP address, `127.0.0.1` included, and a passkey counts for this one address only.
+   Passkeys do not work under an IP address, `127.0.0.1` included, and a passkey counts for this one address only. In the server mode it
+   has to be `Hosting.PublicOrigin`, in lower case and without a slash at the end; otherwise the app does not start.
 2. `CogiArtCommonAreas.Passkeys` in `ApplyCogiArtCommonConfigurations`, then a migration of the app for the table `owner_passkey`.
 3. The page needs `Permissions-Policy: publickey-credentials-create=(self), publickey-credentials-get=(self)` when it sends that header.
 
@@ -1194,14 +1195,18 @@ bytes that were hashed (at most 1 MB). The 403 without a proof says `X-Kc-Passke
 stored. 422 `passkeyRefused`: it does not count for this request; 403 `passwordAndCodeRequired`: this route takes no passkey. Failed
 passkeys have a brake of their own per session.
 
-A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`; the routes of the library that ask for the
-proof have it, except `POST api/app-link/sign-in/approve-fresh`: a passkey confirms one action, and that yes counts for a time in the linked
-app, so it is given with password and code. The password, the authenticator, the recovery codes and the passkeys themselves are never
+A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`. A passkey confirms one change; what gives
+lasting access is given with password and code: a link code (`POST api/app-link/codes`), connecting with a source (`POST api/app-link/source`),
+the sign-in right of an app, an MCP token, the pairing code of a device, and `POST api/app-link/sign-in/approve-fresh`, whose yes counts for
+a time in the linked app. The library's other routes for a change take one: AI providers and models, speech settings and the consent to a cloud
+service, tool connections and their tools, sharing the settings with a linked app, and applying, adopting and confirming what a source sent.
+An app marks its own routes by the same rule. The password, the authenticator, the recovery codes and the passkeys themselves are never
 changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
 code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The sign-in
 with a recovery code also ends every other session; the code, the passkeys and the sessions change together or not at all. The first sign-in at the house removes them
 as well, with its row. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in
-log (`PasskeyAdded`, `PasskeyRemoved`); the library sends no notice of its own.
+log (`PasskeyAdded`, `PasskeyRemoved`) and told to the owner as a security notice of the same name, one for each passkey, also when a way
+back in removes them. Before a new password the dialog of the own proof says that the passkeys stay and where to remove them.
 
 A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks for password and code. Where the passkey does not work
 there, its dialog offers "Confirm on the whole page" as soon as the app provides `KC_OWN_PROOF_WHOLE_PAGE`; for the confirmation page that
@@ -1674,8 +1679,8 @@ wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie
 
 **A page that shows several apps together:** its origin stands in `Hosting:FrameOrigins` of every app it shows (exact, default empty:
 nothing changes), and in none of the other lists. It writes with the app's cookies, except for the steps that are done on the app's own
-page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, and everything that needs a fresh sign-in or
-sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on), and what takes a stored key or token away
+page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, marking the notices of
+`OwnerNotices` as seen, and everything that needs a fresh sign-in or sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on), and what takes a stored key or token away
 for good: deleting an AI provider (with or without a key) or its key, a tool connection, an access token, a paired device or a linked
 app. Taking something away asks for no password. Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
 origin or an entry of `AllowedCookieOrigins`. Any other request, also one without `Origin`, gets 403 with `X-Kc-Fresh-Sign-In: own-page`,
@@ -2448,8 +2453,8 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`); an app with sessions of its own also gets the notices about its house, see below. No other event is
-told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
+address (`AiAddressChanged`), and that a passkey was added or removed (`PasskeyAdded`, `PasskeyRemoved`); an app with sessions of its own also
+gets the notices about its house, see below. No other event is told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
 it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
 seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it
 and show it until the owner has seen it. An app that keeps its own table for it needs a migration of its own.
@@ -2458,7 +2463,8 @@ and show it until the owner has seen it. An app that keeps its own table for it 
 
 1. `options.OwnerNotices.Enabled = true` in the `AddCogiArtCommon` callback and `CogiArtCommonAreas.OwnerNotices` in
    `ApplyCogiArtCommonConfigurations`; then a migration of the app for the table `owner_notice`.
-2. `app.MapCogiArtCommonOwnerNotices(configure)`: `GET api/session/notices` (Read) and `POST api/session/notices/seen` (Write).
+2. `app.MapCogiArtCommonOwnerNotices(configure)`: `GET api/session/notices` (Read) and `POST api/session/notices/seen` (Write;
+   `OwnPage`).
 3. `<kc-owner-notices />` (`KcOwnerNoticesComponent` from `@cogiart/common/auth`) at the top of the page after the sign-in. It shows
    nothing without an open notice. The texts of all kinds are in the library.
 

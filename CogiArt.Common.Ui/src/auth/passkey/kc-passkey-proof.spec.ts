@@ -105,18 +105,23 @@ describe('kcOwnProofInterceptor with a passkey', () => {
     controller().verify();
   });
 
-  it('inside the frame offers no passkey, asks nothing and calls no passkey route', async () => {
+  it.each([
+    ['with a passkey on offer', 403, null, OFFERED],
+    ['without one', 403, null, { 'X-Kc-Fresh-Sign-In': 'proof' }],
+    ['without an authenticator', 409, 'authenticatorRequired', { 'X-Kc-Fresh-Sign-In': 'proof' }],
+    ['while it is locked', 429, null, { 'X-Kc-Fresh-Sign-In': 'proof' }],
+  ] as [string, number, string | null, Record<string, string>][])('inside the frame asks nothing and calls no passkey route %s', async (_, status, title, headers) => {
     inFrame = true;
     smallWindow = false;
     setup();
     const seen: { failure?: HttpErrorResponse } = {};
     send(seen);
 
-    await refuse(403, null, OFFERED);
+    await refuse(status, title, headers);
     await settle();
 
     expect(asked).toEqual([]);
-    expect(seen.failure?.status).toBe(403);
+    expect(seen.failure?.status).toBe(status);
     controller().verify();
   });
 

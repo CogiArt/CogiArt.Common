@@ -129,10 +129,10 @@ public static class SpeechEndpoints
                 KcEndpointKind.Write);
 
             // The owner's yes to a download: closed to a restricted session, and proven at the house.
-            configure(
-                routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
-                    .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
-                KcEndpointKind.Write);
+            var install = routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes));
+            configure(install, KcEndpointKind.Write);
+            install.ProvenAtHouse();
         }
 
         configure(

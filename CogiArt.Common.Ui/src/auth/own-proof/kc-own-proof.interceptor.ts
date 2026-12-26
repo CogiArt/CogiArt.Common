@@ -3,8 +3,8 @@
 /**
  * Answers the API's demand for an own proof: asks for password and code in a dialog and sends the same request once more with them.
  * Where the API says a passkey is offered, the dialog only confirms or cancels and the request is proven with a passkey bound to its
- * method, path and body; a small window then never asks for password and code. Inside the frame around the apps there is no passkey:
- * such a demand goes to the caller, the proof is given on the own page.
+ * method, path and body; a small window then never asks for password and code. Inside the frame around the apps nothing is
+ * asked: every such demand goes to the caller, the proof is given on the own page.
  * A wrong answer asks again, a cancel gives the caller the first refusal. The proof only goes to the page's own origin, over the
  * fetch backend with redirects refused (XMLHttpRequest would follow them unseen, so nothing is sent there). An app of a place with
  * the own proof registers it with withInterceptors; it never acts on other answers.
@@ -111,7 +111,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
     const needsPassword = usedPasskey && error.status === HttpStatus.FORBIDDEN && problemTitle(error.error) === PASSWORD_REQUIRED_TITLE;
     const refused = usedPasskey && error.status === UNPROCESSABLE && problemTitle(error.error) === PASSKEY_REFUSED_TITLE;
     if (!offered && !own && !needsPassword && !refused) return throwError(() => error);
-    if (offered && inFrame) return throwError(() => error);
+    if (inFrame) return throwError(() => error);
     const noAuthenticator = error.status === HttpStatus.CONFLICT && problemTitle(error.error) === AUTHENTICATOR_REQUIRED_TITLE;
     const locked = error.status === HttpStatus.TOO_MANY_REQUESTS;
     if (noAuthenticator || locked) {

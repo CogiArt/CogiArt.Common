@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
@@ -54,6 +53,10 @@ internal static class AppLinkOwnerRoutes
         });
     }
 
+    /// <summary>
+    /// Takes password and code only: what gives another app access is never confirmed with a passkey alone. A route that changes something
+    /// once adds <c>AllowPasskeyProof</c> itself.
+    /// </summary>
     internal static void DemandFreshSignIn(RouteHandlerBuilder builder, KcAppLinkFreshSignIn freshSignIn)
     {
         if (freshSignIn.PolicyName is { } policy)
@@ -64,7 +67,7 @@ internal static class AppLinkOwnerRoutes
         }
         else
         {
-            builder.RequireFreshOwnerSignIn().AllowPasskeyProof();
+            builder.RequireFreshOwnerSignIn();
         }
     }
 

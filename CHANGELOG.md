@@ -2,6 +2,22 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (own page and the app's rules)
+
+- **With `Hosting.FrameOrigins` set, `POST api/session/notices/seen` is done on the app's own page**: 403 with
+  `X-Kc-Fresh-Sign-In: own-page` from anywhere else. `<kc-owner-notices />` already leads there. Reading stays open to the frame.
+- `POST api/speech/models/install` and `DELETE api/app-link/source` answer with the app's own rules first and ask for the proof after them.
+
+## Unreleased (passkeys: which routes, which address, notices)
+
+- **A passkey confirms one change; lasting access is given with password and code:** `POST api/app-link/codes`, `POST api/app-link/source`,
+  `PUT api/app-link/clients/{clientId}/sign-in`, `POST api/mcp/tokens` and `POST api/devices/pairing-code` take no passkey. The README names the routes that do.
+- **In the server mode `Auth.PasskeyOrigin` has to be `Hosting.PublicOrigin`**; otherwise the app does not start.
+- **New kinds of security notices: `PasskeyAdded` and `PasskeyRemoved`** with the name of the passkey. `<kc-owner-notices />` has their texts;
+  an app with its own `IOwnerSecurityNotices` or page adds a text for both.
+- **UI:** inside the frame around the apps `kcOwnProofInterceptor` asks nothing, the demand goes to the caller. Before a new password
+  (`KC_OWN_PROOF_ACTIONS.passwordChange`) the dialog says that the passkeys stay.
+
 ## Unreleased (one look for the chat window)
 
 - **`kc-panel-frame` looks like the chat window of the listening app**: its own border and floating shadow, no role stripe, the role icon in

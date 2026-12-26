@@ -19,6 +19,9 @@
             </ul>
           }
         }
+        @if (passkeysStay()) {
+          <p id="kc-own-proof-passkeys-stay">{{ 'auth.proof.passkeys-stay' | translate }}</p>
+        }
         <div class="field">
           <label class="form-label" for="kc-own-proof-password">{{ 'auth.password' | translate }}</label>
           <input

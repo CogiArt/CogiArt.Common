@@ -18,12 +18,19 @@ internal static class PasskeyRemoval
     /// <param name="occurredUtc">The moment</param>
     /// <param name="method">The way back in, when one applies</param>
     /// <param name="device">The device and address of the request; null for a command on the computer</param>
-    internal static async Task RemoveAllAsync(DbContext context, DateTime occurredUtc, OwnerAuthMethod? method, SignInDevice? device)
+    /// <returns>The names of the removed passkeys, for the notices after the commit</returns>
+    internal static async Task<IReadOnlyList<string>> RemoveAllAsync(DbContext context, DateTime occurredUtc, OwnerAuthMethod? method, SignInDevice? device)
     {
-        if (context.Model.FindEntityType(typeof(OwnerPasskey)) is null
-            || await context.Set<OwnerPasskey>().ExecuteDeleteAsync(CancellationToken.None) == 0)
+        if (context.Model.FindEntityType(typeof(OwnerPasskey)) is null)
         {
-            return;
+            return [];
+        }
+
+        var names = await context.Set<OwnerPasskey>().OrderBy(passkey => passkey.CreatedUtc).Select(passkey => passkey.Name)
+            .ToListAsync(CancellationToken.None);
+        if (await context.Set<OwnerPasskey>().ExecuteDeleteAsync(CancellationToken.None) == 0)
+        {
+            return [];
         }
 
         var entry = new SignInEvent
@@ -46,5 +53,7 @@ internal static class PasskeyRemoval
         {
             context.Entry(entry).State = EntityState.Detached;
         }
+
+        return names;
     }
 }

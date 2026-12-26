@@ -5,6 +5,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,8 +28,10 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="logger">Told when a sign-out had to leave the waiting link codes</param>
 /// <param name="options">The Auth settings: whether the owner signs in at the house</param>
+/// <param name="notifier">Tells the owner, after the commit, which passkeys were removed</param>
 public sealed class OwnerSessionRepository<TContext>(
-    TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null, IOptions<CogiArtCommonOptions>? options = null)
+    TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null, IOptions<CogiArtCommonOptions>? options = null,
+    OwnerSecurityNotifier? notifier = null)
     : IOwnerSessionRepository
     where TContext : DbContext
 {
@@ -55,10 +58,11 @@ public sealed class OwnerSessionRepository<TContext>(
         }
 
         var now = session.CreatedUtc;
+        IReadOnlyList<string> removedPasskeys = [];
         if (!session.RecoveryRestricted)
         {
             await AppLinkLifecycle.OwnerSignedInAsync(context, now);
-            await EndOwnSignInAsync(session, now);
+            removedPasskeys = await EndOwnSignInAsync(session, now);
         }
 
         if (replacedSessionId is { } replaced)
@@ -69,11 +73,13 @@ public sealed class OwnerSessionRepository<TContext>(
 
         if (recoveryCodeId is { } code)
         {
-            if (!await RecoveryCodeUse.TryUseAsync(context, code, now, new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp)))
+            var device = new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp);
+            if (await RecoveryCodeUse.TryUseAsync(context, code, now, device) is not { } removed)
             {
                 return false;
             }
 
+            removedPasskeys = removed;
             await Sessions.Where(row => row.RevokedUtc == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
             await AppLinkLifecycle.EndWaitingCodesAsync(context);
@@ -109,19 +115,27 @@ public sealed class OwnerSessionRepository<TContext>(
             context.Entry(session).State = EntityState.Detached;
         }
 
+        if (notifier is not null)
+        {
+            await notifier.TellEachAsync(OwnerSecurityNoticeKind.PasskeyRemoved, removedPasskeys);
+        }
+
         return true;
     }
 
     // From the first session of the house on, the house alone signs in. Not only the active sessions: after the clock was turned back an
     // ended one would count again.
-    private async Task EndOwnSignInAsync(OwnerSession session, DateTime nowUtc)
+    private async Task<IReadOnlyList<string>> EndOwnSignInAsync(OwnerSession session, DateTime nowUtc)
     {
-        if (session.AuthMethod == OwnerAuthMethod.Linked
-            && await OwnerCredentials.RemoveOwnSignInAsync(context, options?.Value.Auth.SignInAtHouse == true, session))
+        if (session.AuthMethod != OwnerAuthMethod.Linked
+            || await OwnerCredentials.RemoveOwnSignInAsync(context, options?.Value.Auth.SignInAtHouse == true, session) is not { } removedPasskeys)
         {
-            await Sessions.Where(row => row.RevokedUtc == null && row.AuthMethod != OwnerAuthMethod.Linked)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, nowUtc), CancellationToken.None);
+            return [];
         }
+
+        await Sessions.Where(row => row.RevokedUtc == null && row.AuthMethod != OwnerAuthMethod.Linked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, nowUtc), CancellationToken.None);
+        return removedPasskeys;
     }
 
     public Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>
