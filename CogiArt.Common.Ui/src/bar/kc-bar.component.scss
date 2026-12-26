@@ -168,7 +168,7 @@
   color: var(--colorInvalid);
 }
 
-@media (max-width: 479px) {
+@container (max-width: 479px) {
   .kc-bar-flag.kc-bar-flag-wraps {
     flex: none;
     max-width: 7rem;

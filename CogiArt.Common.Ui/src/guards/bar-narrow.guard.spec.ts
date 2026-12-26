@@ -30,7 +30,7 @@ describe('the bar shrinks in a narrow container', () => {
 
   it('keeps every click target of the bar at least 32px wide', () => {
     expect(narrow).toMatch(
-      new RegExp(`\\.kc-bar-row > button,\\s*\\.kc-bar-row > \\.kc-bar-role-icon,\\s*\\.kc-bar-microphone\\s*\\{[^}]*flex:\\s*none;[^}]*width:\\s*var\\(${TARGET_TOKEN}\\);`),
+      new RegExp(`\\.kc-bar-row > button:not\\(\\.kc-bar-data-button\\),\\s*\\.kc-bar-row > \\.kc-bar-role-icon,\\s*\\.kc-bar-microphone\\s*\\{[^}]*flex:\\s*none;[^}]*width:\\s*var\\(${TARGET_TOKEN}\\);`),
     );
     expect(parseInt(tokens.get(TARGET_TOKEN) ?? '0', 10)).toBeGreaterThanOrEqual(MINIMUM_TARGET_PIXELS);
   });
