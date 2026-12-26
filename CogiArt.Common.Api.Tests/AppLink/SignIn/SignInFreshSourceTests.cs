@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Json;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -8,7 +9,9 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
@@ -63,6 +66,35 @@ public sealed class SignInFreshSourceTests
         yes.ReturnAddress.ShouldBe(_link.ReturnOrigin + "/from-house");
         (await CollectAsync(attempt, verifier, yes.Release!)).Kind.ShouldBe(SignInResultKind.Alive);
         (await CollectAsync(attempt, verifier, yes.Release!)).Kind.ShouldBe(SignInResultKind.Ended);
+    }
+
+    [Test]
+    public async Task A_yes_to_a_linked_app_is_given_with_password_and_code_also_where_a_passkey_is_kept()
+    {
+        await _house.DisposeAsync();
+        await TestDatabase.ResetAsync();
+        _house = await SignInProofHouse.StartAsync(_time, _logs, passkeyOrigin: "http://localhost:5210");
+        _link = await SignInTestLink.CreateAsync(_house.Host.App);
+        await _house.UseAsync(async (context, _) =>
+        {
+            context.Add(new OwnerPasskey
+            {
+                Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, CredentialId = [1], PublicKey = [1], UserHandle = [1], Name = "Laptop",
+                CreatedUtc = _time.GetUtcNow().UtcDateTime,
+            });
+            await context.SaveChangesAsync();
+        });
+        var (request, _, _) = await AnnouncedAsync();
+        var passkey = OwnProofTexts.Scheme + " " + Base64Url.EncodeToString("""{"passkey":{"challengeId":"AQ","credential":{}}}"""u8);
+
+        using var bare = await _house.ApproveFreshAsync(request, null);
+        ShouldAsk(bare, HttpStatusCode.Forbidden);
+        bare.Headers.Contains(OwnProofTexts.PasskeyHeaderName).ShouldBeFalse();
+        using var refused = await _house.ApproveFreshAsync(request, passkey);
+        ShouldAsk(refused, HttpStatusCode.Forbidden);
+        (await refused.Content.ReadAsStringAsync()).ShouldContain(OwnProofTexts.PasswordAndCodeRequiredTitle);
+
+        (await _house.AnswerAsync(request, _house.NextProof())).Status.ShouldBe(SignInApproveStatuses.Done);
     }
 
     [Test]

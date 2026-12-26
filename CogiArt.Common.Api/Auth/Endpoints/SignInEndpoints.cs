@@ -26,7 +26,8 @@ namespace CogiArt.Common.Api.Auth.Endpoints;
 /// <c>rc:global</c> behind a right password (<c>rc:shadow</c> behind a wrong one). The password and the second factor are both always
 /// checked, so a wrong and a right password do the same work; a code is used up only behind a right password. Every wrong secret answers
 /// 401 alike. A right code is stored as used atomically (a code or a recovery
-/// code works once). Then a new session opens (the session of the cookie the request came with is revoked), the counters of the way are
+/// code works once), a recovery code together with the session it opens. Then a new session opens (the session of the cookie the request
+/// came with is revoked), the counters of the way are
 /// cleared, the address is remembered as known-good and the cookie is set. An owner with an authenticator never gets a session from the
 /// password alone. The sign-out revokes the session of a valid cookie, deletes the cookie and is always 204.
 /// </summary>
@@ -86,11 +87,13 @@ public static class SignInEndpoints
         var check = hasher.Verify(owner.PasswordHash, input!.Password!);
         var wrongPassword = check == OwnerPasswordCheck.Wrong;
         var secondFactorPassed = false;
+        Guid? recoveryCodeId = null;
         if (needsCode)
         {
-            var (passed, wayScopes) = await SecondFactorPassedAsync(owner, input, recoveryWay, !wrongPassword, secondFactor, factors, throttle, device, now);
+            var (passed, codeId, wayScopes) = await SecondFactorPassedAsync(owner, input, recoveryWay, !wrongPassword, secondFactor, factors, throttle, now);
             reservation = reservation with { LockedScopes = [.. reservation.LockedScopes, .. wayScopes] };
             secondFactorPassed = passed;
+            recoveryCodeId = codeId;
         }
         if (wrongPassword)
         {
@@ -114,8 +117,13 @@ public static class SignInEndpoints
             await owners.SavePasswordHashAsync(owner.PasswordHash, hasher.Hash(input.Password!));
         }
 
-        if (await OpenSessionAsync(context, issuer, recorder, owner.CredentialVersion, SignInEventKind.SignIn, method, device, replaced, recoveryWay) is { } failed)
+        if (await OpenSessionAsync(context, issuer, recorder, owner.CredentialVersion, SignInEventKind.SignIn, method, device, replaced, recoveryWay, recoveryCodeId) is { } failed)
         {
+            if (recoveryWay)
+            {
+                await recorder.RecordFailureAsync(SignInEventKind.SecondFactorRefused, method, device, null, reservation);
+            }
+
             return failed;
         }
 
@@ -145,12 +153,13 @@ public static class SignInEndpoints
     }
 
     /// <summary>Opens the session, sets the cookie and records the success.</summary>
-    /// <returns>Null when the session was opened; 401 when the credential version changed meanwhile or a restricted session found no place</returns>
+    /// <returns>Null when the session was opened; 401 when the credential version changed or the recovery code was used
+    /// meanwhile, or a restricted session found no place</returns>
     internal static async Task<IResult?> OpenSessionAsync(
         HttpContext context, OwnerSessionIssuer issuer, SignInEventRecorder recorder, long verifiedCredentialVersion, SignInEventKind kind,
-        OwnerAuthMethod method, SignInDevice device, Guid? replaced, bool recoveryRestricted = false)
+        OwnerAuthMethod method, SignInDevice device, Guid? replaced, bool recoveryRestricted = false, Guid? recoveryCodeId = null)
     {
-        var opened = await issuer.OpenAsync(verifiedCredentialVersion, method, device, replaced, recoveryRestricted);
+        var opened = await issuer.OpenAsync(verifiedCredentialVersion, method, device, replaced, recoveryRestricted, recoveryCodeId);
         if (opened is null)
         {
             return Results.Unauthorized();
@@ -165,12 +174,13 @@ public static class SignInEndpoints
     /// Fail closed, and the same work behind a wrong and a right password: the authenticator code is matched (its step stored as used only
     /// behind a right password, so it works once and a wrong password never uses it up), or every unused recovery code is checked against
     /// the typed one and the recovery way counted (on <c>rc:global</c> behind a right password, on <c>rc:shadow</c> behind a wrong one;
-    /// while <c>rc:global</c> is locked every attempt fails alike). A recovery code is marked used only behind a right password.
+    /// while <c>rc:global</c> is locked every attempt fails alike). A recovery code is only matched
+    /// here: it is used up together with the session it opens.
     /// </summary>
-    /// <returns>Whether the second factor passed, and the scopes a count locked</returns>
-    private static async Task<(bool Passed, IReadOnlyList<AuthThrottleScope> LockedScopes)> SecondFactorPassedAsync(
+    /// <returns>Whether the second factor passed, the recovery code it passed with, and the scopes a count locked</returns>
+    private static async Task<(bool Passed, Guid? RecoveryCodeId, IReadOnlyList<AuthThrottleScope> LockedScopes)> SecondFactorPassedAsync(
         OwnerAccount owner, LoginInput input, bool recoveryWay, bool passwordRight, OwnerSecondFactor secondFactor,
-        IOwnerSecondFactorRepository factors, IAuthThrottleRepository throttle, SignInDevice device, DateTime now)
+        IOwnerSecondFactorRepository factors, IAuthThrottleRepository throttle, DateTime now)
     {
         if (recoveryWay)
         {
@@ -178,12 +188,12 @@ public static class SignInEndpoints
             IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
             IReadOnlyList<AuthThrottleCounter> shadow = [AuthThrottleCounters.RecoveryPathShadow];
             var wayReservation = await throttle.ReserveAsync(passwordRight ? path : shadow, passwordRight ? shadow : path, now);
-            var used = passwordRight && wayReservation.RetryAfter is null && stored is not null && await factors.TryUseRecoveryCodeAsync(stored.Id, now, device);
-            return (used, wayReservation.LockedScopes);
+            var passed = passwordRight && wayReservation.RetryAfter is null ? stored?.Id : null;
+            return (passed is not null, passed, wayReservation.LockedScopes);
         }
 
         var step = secondFactor.MatchTotp(owner, input.Code, now);
         var accepted = passwordRight && owner.HasTotp && step is not null && await factors.TryAcceptTotpStepAsync(step.Value);
-        return (accepted, []);
+        return (accepted, null, []);
     }
 }

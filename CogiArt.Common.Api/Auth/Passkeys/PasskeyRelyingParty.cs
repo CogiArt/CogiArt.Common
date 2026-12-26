@@ -164,8 +164,6 @@ public sealed class PasskeyRelyingParty(IOptions<CogiArtCommonOptions> options, 
         });
     }
 
-    private static bool IsRefusal(Exception exception) =>
-        exception is Fido2VerificationException or JsonException or FormatException or ArgumentException or InvalidOperationException
-            // Also an algorithm this computer has no native library for; the two that are asked for need none.
-            or NotSupportedException or CryptographicException or System.Formats.Cbor.CborContentException;
+    // Whatever the answer makes the package throw is a refusal, also an algorithm this computer has no native library for.
+    private static bool IsRefusal(Exception exception) => exception is not (OperationCanceledException or OutOfMemoryException);
 }

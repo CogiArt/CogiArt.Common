@@ -3,8 +3,8 @@
 namespace CogiArt.Common.Api.Auth.Passkeys;
 
 /// <summary>
-/// How a change of the owner's passkeys ended: done; the most passkeys are kept already, or this one is known; no such passkey; or the
-/// session ended or the sign-in changed since the request was proven.
+/// How a change of the owner's passkeys ended: done; the most passkeys are kept already, or this one is known; no such passkey; the
+/// session ended or the sign-in changed since the request was proven; or the owner came back in with a recovery code since the challenge.
 /// </summary>
 public enum PasskeyChange
 {
@@ -12,4 +12,5 @@ public enum PasskeyChange
     LimitReached,
     NotFound,
     Moved,
+    ChallengeEnded,
 }

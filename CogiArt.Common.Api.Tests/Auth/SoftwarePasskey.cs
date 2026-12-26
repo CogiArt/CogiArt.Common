@@ -44,10 +44,15 @@ internal sealed class SoftwarePasskey : IDisposable
 
     public string? UserHandle { get; set; }
 
+    /// <summary>What a registration sends as the public key; the real one when null.</summary>
+    public byte[]? PublicKey { get; init; }
+
     /// <param name="optionsJson">The registration options the server sent</param>
     /// <param name="origin">The origin the browser reports</param>
     /// <param name="rpId">The host the authenticator signs for</param>
-    public JsonObject Register(string optionsJson, string origin, string rpId)
+    /// <param name="format">The attestation format the answer names</param>
+    /// <param name="statement">Writes the attestation statement; an empty map without it</param>
+    public JsonObject Register(string optionsJson, string origin, string rpId, string format = "none", Action<CborWriter>? statement = null)
     {
         UserHandle = JsonDocument.Parse(optionsJson).RootElement.GetProperty("user").GetProperty("id").GetString();
         var clientData = ClientData("webauthn.create", ChallengeOf(optionsJson), origin);
@@ -55,10 +60,18 @@ internal sealed class SoftwarePasskey : IDisposable
         var writer = new CborWriter(CborConformanceMode.Lax);
         writer.WriteStartMap(3);
         writer.WriteTextString("fmt");
-        writer.WriteTextString("none");
+        writer.WriteTextString(format);
         writer.WriteTextString("attStmt");
-        writer.WriteStartMap(0);
-        writer.WriteEndMap();
+        if (statement is null)
+        {
+            writer.WriteStartMap(0);
+            writer.WriteEndMap();
+        }
+        else
+        {
+            statement(writer);
+        }
+
         writer.WriteTextString("authData");
         writer.WriteByteString(authData);
         writer.WriteEndMap();
@@ -129,7 +142,7 @@ internal sealed class SoftwarePasskey : IDisposable
             BinaryPrimitives.WriteUInt16BigEndian(length, (ushort)CredentialId.Length);
             data.AddRange(length);
             data.AddRange(CredentialId);
-            data.AddRange(CoseKey());
+            data.AddRange(PublicKey ?? CoseKey());
         }
 
         return [.. data];

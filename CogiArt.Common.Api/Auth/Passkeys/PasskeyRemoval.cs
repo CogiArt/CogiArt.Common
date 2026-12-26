@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace CogiArt.Common.Api.Auth.Passkeys;
 
 /// <summary>
-/// Removes every passkey of the owner when they come back in on a recovery way, and writes one <see cref="SignInEventKind.PasskeyRemoved"/>
+/// Removes every passkey of the owner when they come back in on a recovery way or the house takes over the
+/// sign-in, and writes one <see cref="SignInEventKind.PasskeyRemoved"/>
 /// row when there was one. Runs inside the transaction of the caller, so the way back and the removal hold together. An app without the
 /// table has nothing to remove.
 /// </summary>

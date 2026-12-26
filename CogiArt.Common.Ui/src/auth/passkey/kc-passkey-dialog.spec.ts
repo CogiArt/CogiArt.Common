@@ -12,7 +12,7 @@ describe('KcOwnProofDialogComponent with a passkey offered', () => {
   let fixture: ComponentFixture<KcOwnProofDialogComponent>;
   let host: HTMLElement;
 
-  const create = async (smallWindow: boolean, address: string): Promise<void> => {
+  const create = async (smallWindow: boolean, address: string | null): Promise<void> => {
     const context = configureAuthTest(KcOwnProofDialogComponent, [
       { provide: NgbActiveModal, useValue: { close: vi.fn(), dismiss: vi.fn() } },
       { provide: KC_OWN_PROOF_SMALL_WINDOW, useValue: smallWindow },
@@ -22,7 +22,9 @@ describe('KcOwnProofDialogComponent with a passkey offered', () => {
     host = fixture.nativeElement as HTMLElement;
     fixture.componentInstance.configure({ mode: 'passkey', action: null, errorKey: null });
     await settle(fixture);
-    context.http.expectOne('/api/session/passkeys').flush({ address, maxPasskeys: 5, items: [] });
+    const list = context.http.expectOne('/api/session/passkeys');
+    if (address === null) list.flush(null, { status: 503, statusText: 'no' });
+    else list.flush({ address, maxPasskeys: 5, items: [] });
     await settle(fixture);
   };
   const confirm = (): HTMLButtonElement => host.querySelector('#kc-own-proof-passkey') as HTMLButtonElement;
@@ -49,5 +51,13 @@ describe('KcOwnProofDialogComponent with a passkey offered', () => {
 
     expect(host.querySelector('#kc-own-proof-address')?.textContent).toContain('haus.example');
     expect(confirm().disabled).toBe(true);
+  });
+
+  it.each([null, ''])('offers no passkey while its address is not known (%s)', async (address) => {
+    await create(false, address);
+
+    expect(confirm().disabled).toBe(true);
+    expect(host.querySelector('#kc-own-proof-error')).not.toBeNull();
+    expect(host.querySelector('#kc-own-proof-password-instead')).not.toBeNull();
   });
 });

@@ -34,9 +34,10 @@ public static class SignInFreshEndpoints
         }
 
         AppLinkOwnerRoutes.Require(endpoints, options, ownerScheme, KcAppLinkFreshSignIn.LibraryAuth);
-        // The proof is asked for in the handler, after everything else that could refuse the request.
+        // The proof is asked for in the handler, after everything else that could refuse the request. No passkey: it confirms one action,
+        // and this yes counts for a time in the linked app.
         SignInRightEndpoints.Owner(
-            endpoints.MapPost(SignInRoutes.ApproveFresh, ApproveAsync).WithMetadata(KcFreshSignInMetadata.Instance).AllowPasskeyProof(), ownerScheme,
+            endpoints.MapPost(SignInRoutes.ApproveFresh, ApproveAsync).WithMetadata(KcFreshSignInMetadata.Instance), ownerScheme,
             KcEndpointKind.SecretWrite, configure);
         SignInRightEndpoints.Owner(
             endpoints.MapPost(SignInRoutes.Refuse, RefuseAsync).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(), ownerScheme, KcEndpointKind.Write,

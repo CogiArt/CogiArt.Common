@@ -39,11 +39,12 @@ public static class PasskeyEndpoints
             return Results.Unauthorized();
         }
 
+        var waysBack = await passkeys.CountWaysBackAsync(http.RequestAborted);
         var known = await passkeys.ListAsync(http.RequestAborted);
         return known.Count >= PasskeyDefaults.MaxPasskeys
             ? LimitReached()
             : Challenge(
-                challenges, time, json, session.Id, OwnProofGate.CredentialVersionOf(http, owner), null,
+                challenges, time, json, session.Id, OwnProofGate.CredentialVersionOf(http, owner), waysBack, null,
                 relyingParty.CreateRegistrationOptions(known));
     }
 
@@ -72,8 +73,7 @@ public static class PasskeyEndpoints
         if (challenges.Take(input.ChallengeId, session.Id, null) is not { } challenge
             || await relyingParty.VerifyRegistrationAsync(challenge.OptionsJson, input.Credential, cancellationToken) is not { } verified)
         {
-            await events.RecordAsync(SignInEventKind.PasskeyAdded, SignInEventOutcome.Failed, OwnerAuthMethod.Passkey, device, session.Id);
-            return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: OwnProofTexts.PasskeyRefusedTitle);
+            return await RefusedAsync(events, device, session.Id);
         }
 
         var passkey = new OwnerPasskey
@@ -87,11 +87,13 @@ public static class PasskeyEndpoints
             Name = name,
             CreatedUtc = time.GetUtcNow().UtcDateTime,
         };
-        switch (await passkeys.AddAsync(passkey, challenge.CredentialVersion, session.Id))
+        switch (await passkeys.AddAsync(passkey, challenge.CredentialVersion, challenge.WaysBack, session.Id))
         {
             case PasskeyChange.Done:
                 await events.RecordAsync(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, device, session.Id);
                 return Results.Json(ItemOf(passkey), json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created);
+            case PasskeyChange.ChallengeEnded:
+                return await RefusedAsync(events, device, session.Id);
             case PasskeyChange.LimitReached:
                 return LimitReached();
             default:
@@ -140,22 +142,29 @@ public static class PasskeyEndpoints
             return Results.Unauthorized();
         }
 
+        var waysBack = await passkeys.CountWaysBackAsync(cancellationToken);
         var known = await passkeys.ListAsync(cancellationToken);
         return known.Count == 0
             ? Results.NotFound()
             : Challenge(
-                challenges, time, json, session.Id, owner.CredentialVersion, PasskeyAction.Of(input!.Method!, input.Path!, input.BodySha256),
+                challenges, time, json, session.Id, owner.CredentialVersion, waysBack, PasskeyAction.Of(input!.Method!, input.Path!, input.BodySha256),
                 relyingParty.CreateAssertionOptions(known));
     }
 
     private static IResult Challenge(
         PasskeyChallengeStore challenges, TimeProvider time, IOptions<JsonOptions> json, Guid sessionId, long credentialVersion,
-        PasskeyAction? action, string optionsJson)
+        int waysBack, PasskeyAction? action, string optionsJson)
     {
         var expires = time.GetUtcNow().UtcDateTime.AddMinutes(PasskeyDefaults.ChallengeMinutes);
-        var id = challenges.Add(new PendingPasskeyChallenge(sessionId, credentialVersion, action, optionsJson, expires));
+        var id = challenges.Add(new PendingPasskeyChallenge(sessionId, credentialVersion, waysBack, action, optionsJson, expires));
         using var options = JsonDocument.Parse(optionsJson);
         return Results.Json(new PasskeyChallengeResponse(id, options.RootElement.Clone(), expires), json.Value.SerializerOptions);
+    }
+
+    private static async Task<IResult> RefusedAsync(SignInEventRecorder events, SignInDevice device, Guid sessionId)
+    {
+        await events.RecordAsync(SignInEventKind.PasskeyAdded, SignInEventOutcome.Failed, OwnerAuthMethod.Passkey, device, sessionId);
+        return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: OwnProofTexts.PasskeyRefusedTitle);
     }
 
     private static IResult LimitReached() =>

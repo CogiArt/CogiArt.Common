@@ -4,7 +4,8 @@ namespace CogiArt.Common.Api.Auth.Passkeys;
 
 /// <summary>
 /// Self-committing access to the owner's passkeys. Adding and removing run under the lock of the owner row and only while the session
-/// is active and the credential version is the one the request was proven against.
+/// is active and the credential version is the one the request was proven against; adding also only while nobody came back in with a
+/// recovery code since the challenge was made.
 /// </summary>
 public interface IOwnerPasskeyRepository
 {
@@ -15,10 +16,14 @@ public interface IOwnerPasskeyRepository
 
     Task<OwnerPasskey?> FindByCredentialIdAsync(byte[] credentialId, CancellationToken cancellationToken);
 
+    /// <summary>How often the owner came back in with one of the present recovery codes (new codes raise the credential version).</summary>
+    Task<int> CountWaysBackAsync(CancellationToken cancellationToken);
+
     /// <param name="passkey">The new passkey</param>
     /// <param name="verifiedCredentialVersion">The number the request was proven against</param>
+    /// <param name="waysBack">The count of <see cref="CountWaysBackAsync"/> when the challenge was made</param>
     /// <param name="sessionId">The session that adds it</param>
-    Task<PasskeyChange> AddAsync(OwnerPasskey passkey, long verifiedCredentialVersion, Guid sessionId);
+    Task<PasskeyChange> AddAsync(OwnerPasskey passkey, long verifiedCredentialVersion, int waysBack, Guid sessionId);
 
     /// <param name="id">The passkey</param>
     /// <param name="verifiedCredentialVersion">The number the request was proven against</param>

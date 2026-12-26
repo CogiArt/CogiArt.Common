@@ -7,7 +7,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { configureAuthTest } from '../shared/auth-test-setup.testing';
 import { KcPasskeyBrowser } from './kc-passkey-browser.service';
 import { KcPasskeyCardComponent } from './kc-passkey-card.component';
-import { fromBase64Url, toBase64Url } from './kc-passkey-codec.helper';
+import { assertionJson, attestationJson, fromBase64Url, toBase64Url } from './kc-passkey-codec.helper';
 
 const URL = '/api/session/passkeys';
 const KEY = { id: 'k1', name: 'Laptop', createdUtc: '2026-12-26T09:00:00Z', lastUsedUtc: null };
@@ -97,6 +97,17 @@ describe('KcPasskeyCardComponent', () => {
     await list([KEY], location.origin, 1);
 
     expect(host.querySelector('#kc-passkey-full')).not.toBeNull();
+  });
+
+  it('sends no results of browser extensions', () => {
+    const bytes = new Uint8Array([1]).buffer;
+    const response = { authenticatorData: bytes, clientDataJSON: bytes, signature: bytes, userHandle: null, attestationObject: bytes };
+    const credential = {
+      id: 'AQ', rawId: bytes, type: 'public-key', response, getClientExtensionResults: () => ({ credProps: { rk: true } }),
+    } as unknown as PublicKeyCredential;
+
+    expect(assertionJson(credential)['clientExtensionResults']).toEqual({});
+    expect(attestationJson(credential)['clientExtensionResults']).toEqual({});
   });
 
   it('reads and writes base64url without padding', () => {

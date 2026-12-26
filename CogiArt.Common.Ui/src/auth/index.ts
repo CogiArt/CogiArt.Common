@@ -9,6 +9,8 @@ export * from './own-proof/kc-own-proof-question.interface';
 export * from './own-proof/kc-own-proof.interceptor';
 export * from './own-proof/kc-own-proof.interface';
 export * from './own-proof/kc-own-proof-small-window.token';
+export * from './own-proof/kc-own-proof-whole-page.interface';
+export * from './own-proof/kc-own-proof-whole-page.token';
 export * from './passkey/data-passkey.service';
 export * from './passkey/kc-passkey.interface';
 export * from './passkey/kc-passkey-card.component';

@@ -85,6 +85,11 @@
         <p>{{ 'auth.proof.no-authenticator' | translate }}</p>
       }
     }
+    @if (leadsToWholePage()) {
+      <button type="button" class="btn btn-link" id="kc-own-proof-open-whole-page" (click)="openWholePage()">
+        {{ 'auth.proof.open-whole-page' | translate }}
+      </button>
+    }
     <div role="alert" aria-live="assertive">
       @if (question().errorKey; as key) {
         <p class="error-text" id="kc-own-proof-error">{{ key | translate }}</p>

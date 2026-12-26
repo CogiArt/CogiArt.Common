@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.SecondFactor;
 using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.Auth.Passkeys;
@@ -20,13 +21,22 @@ public sealed class OwnerPasskeyRepository<TContext>(TContext context) : IOwnerP
     public Task<OwnerPasskey?> FindByCredentialIdAsync(byte[] credentialId, CancellationToken cancellationToken) =>
         Passkeys.AsNoTracking().FirstOrDefaultAsync(passkey => passkey.CredentialId == credentialId, cancellationToken);
 
-    public async Task<PasskeyChange> AddAsync(OwnerPasskey passkey, long verifiedCredentialVersion, Guid sessionId)
+    public Task<int> CountWaysBackAsync(CancellationToken cancellationToken) =>
+        context.Set<OwnerRecoveryCode>().CountAsync(code => code.UsedUtc != null, cancellationToken);
+
+    public async Task<PasskeyChange> AddAsync(OwnerPasskey passkey, long verifiedCredentialVersion, int waysBack, Guid sessionId)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
         if (!await OwnerCredentials.LockAsync(context, verifiedCredentialVersion, sessionId, passkey.CreatedUtc))
         {
             return PasskeyChange.Moved;
+        }
+
+        // Read under the lock a way back takes as well.
+        if (await CountWaysBackAsync(none) != waysBack)
+        {
+            return PasskeyChange.ChallengeEnded;
         }
 
         if (await Passkeys.CountAsync(none) >= PasskeyDefaults.MaxPasskeys

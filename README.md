@@ -1195,13 +1195,23 @@ stored. 422 `passkeyRefused`: it does not count for this request; 403 `passwordA
 passkeys have a brake of their own per session.
 
 A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`; the routes of the library that ask for the
-proof have it. The password, the authenticator, the recovery codes and the passkeys themselves are never changed with a passkey. The
-way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery code and the owner reset;
-they have to be set up again. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in log (`PasskeyAdded`,
-`PasskeyRemoved`); the library sends no notice of its own.
+proof have it, except `POST api/app-link/sign-in/approve-fresh`: a passkey confirms one action, and that yes counts for a time in the linked
+app, so it is given with password and code. The password, the authenticator, the recovery codes and the passkeys themselves are never
+changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
+code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The code, the passkeys and
+the new session change together: a sign-in that finds no place leaves all of them as they were. The first sign-in at the house removes them
+as well, with its row. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in
+log (`PasskeyAdded`, `PasskeyRemoved`); the library sends no notice of its own.
+
+A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks for password and code. Where the passkey does not work
+there, its dialog offers "Confirm on the whole page" as soon as the app provides `KC_OWN_PROOF_WHOLE_PAGE`; for the confirmation page that
+is `provideKcConfirmWholePage()`, which also says that this page is a small window unless its address carries `whole=1`. It opens the fixed
+page at the app's own address in a tab without a tie to the window, the page reads the content anew from the server, and the window ends
+without having sent anything.
 
 `Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
-app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages. No metadata
+app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages and is published with
+every app as `CogiArt.Common.THIRD-PARTY-NOTICES.txt`. No metadata
 service of the package is registered and the library makes no request for a passkey; an app registers none either.
 
 #### AppLink: a model service on the same computer
@@ -2315,7 +2325,7 @@ which does not change the payload). Tests: `ReferenceAppTotpSecretTests`, `Refer
 | --- | --- | --- |
 | TOTP secret | `DataProtectionOwnerTotpSecretProtector` with `SecretPurpose = "CogiArt.Auditus.Secrets.v1"` opens Auditus' stored value; `OwnerSecondFactor.MatchTotp` accepts Auditus' code of the step and the steps ±1, refuses ±2 and a step at or before `totp_last_step` | The Data Protection **application name** is part of the purpose chain: it must stay `CogiArt.Auditus` (Auditus `Infrastructure/Security/DataProtectionSetup.cs:20,55`); another name or purpose does not open it (tested). A key past its expiry still opens it, with automatic key generation off (tested) |
 | `Totp` / `Base32` | Library `Totp.Code` gives Auditus' codes for five steps, `Base32` round-trips Auditus' text | Same rules (6 digits, 30 s, ±1 step, last-step rule, SHA-1, no padding written, case/space/padding ignored on read). Only API differences: Auditus `Totp.Code` takes an optional `digits` (`Domain/Services/Totp.cs:32`, library `Auth/SecondFactor/Totp.cs:29` fixed 6); the issuer is a constant `"Auditus"` there (`Domain/Constants/TotpDefaults.cs:23`) and `Auth.TotpIssuer` here; enrolment ids are checked to 64 characters there (`TotpDefaults.cs:22`) and made of 16 random bytes here (`TotpDefaults.cs:21`), in memory only |
-| Recovery codes | Each Auditus row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, `TryUseRecoveryCodeAsync` is true once, then false, and the code no longer matches | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
+| Recovery codes | Each Auditus row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, a code opens a session once and no longer matches afterwards | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
 | Password hash | Auditus' owner hash verifies as `Correct` (not `CorrectRehashNeeded`), a wrong password as `Wrong` | Both `PasswordHasher<T>` V3 with default options (Auditus `Infrastructure/Security/AspNetOwnerPasswordHasher.cs`, library `Auth/Accounts/AspNetOwnerPasswordHasher.cs`) |
 | Enum numbers | `OwnerAuthMethod` 0–3, `SignInEventKind` 0–19, `DevicePlatform` 0–6, `DeviceBrowser` 0–4, `OwnerPasswordCheck` 0–2 equal | Auditus-only: kinds 20–25 (its app kinds), outcomes `Announced = 2`, `Reminder = 3` (`Domain/Enums/SignInEventOutcome.cs:17,18`); the library's checks (`>= 0`) allow them and the log answers them as numbers |
 | Throttle keys | `pw:global`, `pw:ip:`, `pwchange:session:`, `rc:global`, `rc:shadow`, `rc:ip:`, `stepup:session:`, session ids as `N`, IPv6 by /64 equal | Auditus-only `pk:ip:`, `cx:ip:` (`Domain/Services/AuthThrottleCounters.cs:40,41`) stay its own; library-only `pw:strike:`, `pw:strikes`, `pw:good:` (`Auth/Throttle/AuthThrottleCounters.cs:30-32`) are new rows in the same table, no schema change |

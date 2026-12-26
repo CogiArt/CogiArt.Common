@@ -56,7 +56,7 @@ public class PasskeyRulesTests
         for (var number = 0; number <= PasskeyDefaults.MaxPendingChallenges; number++)
         {
             time.Advance(TimeSpan.FromMilliseconds(1));
-            ids.Add(store.Add(new PendingPasskeyChallenge(Session, 1, null, "{}", time.GetUtcNow().UtcDateTime.AddMinutes(1))));
+            ids.Add(store.Add(new PendingPasskeyChallenge(Session, 1, 0, null, "{}", time.GetUtcNow().UtcDateTime.AddMinutes(1))));
         }
 
         store.Take(ids[0], Session, null).ShouldBeNull();

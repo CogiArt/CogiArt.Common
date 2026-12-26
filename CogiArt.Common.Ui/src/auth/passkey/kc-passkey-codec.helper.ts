@@ -44,7 +44,7 @@ const common = (credential: PublicKeyCredential) => ({
   id: credential.id,
   rawId: toBase64Url(credential.rawId),
   type: credential.type,
-  clientExtensionResults: credential.getClientExtensionResults(),
+  clientExtensionResults: {},
 });
 
 export function assertionJson(credential: PublicKeyCredential): Record<string, unknown> {

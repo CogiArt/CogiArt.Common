@@ -2,3 +2,4 @@
 
 export * from './kc-confirm-page.component';
 export * from './kc-confirm.constants';
+export * from './provide-kc-confirm-whole-page';

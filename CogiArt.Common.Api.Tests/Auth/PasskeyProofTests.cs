@@ -1,10 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Buffers.Text;
+using System.Formats.Cbor;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,11 +15,13 @@ using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.OwnProof;
 using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.SecondFactor;
+using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
@@ -251,6 +255,167 @@ public class PasskeyProofTests
     }
 
     [Test]
+    public async Task A_way_back_in_ends_the_waiting_challenges_of_every_session()
+    {
+        await AddAsync();
+        var waiting = new List<(string Cookie, object Body, string Proof)>();
+        for (var session = 0; session < 2; session++)
+        {
+            await SignInAgainAsync();
+            var started = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
+            using var other = new SoftwarePasskey();
+            var body = new
+            {
+                challengeId = started.GetProperty("challengeId").GetString(), name = "Other",
+                credential = other.Register(started.GetProperty("options").GetRawText(), Origin, RpId),
+            };
+            waiting.Add((_cookie, body, await ProofAsync(HttpMethod.Post, Codes, new { })));
+        }
+
+        await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.NoContent);
+
+        foreach (var (cookie, body, proof) in waiting)
+        {
+            _cookie = cookie;
+            await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+            await ShouldBeAsync(await SendAsync(HttpMethod.Post, Passkeys, body), HttpStatusCode.UnprocessableEntity);
+        }
+
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_way_back_in_that_finds_no_place_changes_nothing()
+    {
+        await AddAsync();
+        await SqlAsync(
+            $"INSERT INTO owner_session SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'token_hash', md5(n::text) || md5(n::text)))).* "
+            + $"FROM owner_session s, generate_series(2, {OwnerSessionDefaults.MaxActive}) n");
+        const string active = "owner_session WHERE revoked_utc IS NULL";
+        (await CountAsync(active)).ShouldBe(OwnerSessionDefaults.MaxActive);
+
+        await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.Unauthorized);
+
+        (await CountAsync(active)).ShouldBe(OwnerSessionDefaults.MaxActive);
+        (await CountAsync("owner_passkey")).ShouldBe(1);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
+        (await CountAsync("sign_in_event WHERE kind = 18")).ShouldBe(0);
+
+        await SqlAsync("UPDATE owner_session SET revoked_utc = now() WHERE id = (SELECT id FROM owner_session LIMIT 1)");
+        await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.NoContent);
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task The_first_sign_in_at_the_house_removes_the_passkeys_and_the_log_says_so()
+    {
+        await AddAsync();
+        var now = _time.GetUtcNow().UtcDateTime;
+        var atHouse = new CogiArtCommonOptions();
+        atHouse.Auth.SignInAtHouse = true;
+
+        (await UseAsync(async context =>
+        {
+            var version = await context.Set<OwnerAccount>().Select(owner => owner.CredentialVersion).SingleAsync();
+            var session = new OwnerSession
+            {
+                Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, TokenHash = new string('a', 64), AuthMethod = OwnerAuthMethod.Linked,
+                CreatedUtc = now, LastSeenUtc = now, AuthenticatedUtc = now, IdleExpiresUtc = now.AddHours(1), AbsoluteExpiresUtc = now.AddDays(1),
+            };
+            return await new OwnerSessionRepository<PasskeyTestDbContext>(
+                (PasskeyTestDbContext)context, options: Microsoft.Extensions.Options.Options.Create(atHouse)).AddAsync(session, version, OwnerSessionDefaults.MaxActive, null);
+        })).ShouldBeTrue();
+
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+        (await CountAsync($"sign_in_event WHERE kind = 18 AND outcome = 0 AND method = {(int)OwnerAuthMethod.Linked}")).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_removal_deletes_the_passkeys_itself_and_leaves_the_owner()
+    {
+        await AddAsync();
+
+        await UseAsync(async context =>
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await PasskeyRemoval.RemoveAllAsync(context, _time.GetUtcNow().UtcDateTime, method: null, device: null);
+            await transaction.CommitAsync();
+            return true;
+        });
+
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+        (await CountAsync("owner_account")).ShouldBe(1);
+        (await CountAsync("sign_in_event WHERE kind = 18")).ShouldBe(1);
+    }
+
+    [TestCase("packed", "")]
+    [TestCase("packed", "alg sig x5c")]
+    [TestCase("packed", "alg sig")]
+    [TestCase("tpm", "")]
+    [TestCase("tpm", "ver alg sig x5c certInfo pubArea")]
+    [TestCase("android-key", "")]
+    [TestCase("android-key", "alg sig x5c")]
+    [TestCase("android-safetynet", "ver response")]
+    [TestCase("apple", "x5c")]
+    [TestCase("apple-appattest", "x5c receipt")]
+    [TestCase("fido-u2f", "sig x5c")]
+    [TestCase("none", "sig")]
+    [TestCase("unknown", "")]
+    [TestCase("", "")]
+    [TestCase("none", null)]
+    public async Task An_attestation_that_cannot_be_read_is_refused(string format, string? members)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var certificate = new CertificateRequest("CN=test", key, HashAlgorithmName.SHA256)
+            .CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(100));
+        foreach (var garbage in new[] { [], [0x30], new byte[200], certificate.RawData })
+        {
+            var started = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
+            using var other = new SoftwarePasskey();
+            var credential = other.Register(
+                started.GetProperty("options").GetRawText(), Origin, RpId, format, writer => WriteStatement(writer, members, garbage));
+
+            await ShouldBeAsync(
+                await SendAsync(HttpMethod.Post, Passkeys, new { challengeId = started.GetProperty("challengeId").GetString(), name = "Other", credential }),
+                HttpStatusCode.UnprocessableEntity);
+        }
+    }
+
+    // CBOR maps: empty; key type only; no key type; a text as key type or algorithm; numbers as coordinates; an RSA key without its numbers.
+    [TestCase("A0")]
+    [TestCase("A10102")]
+    [TestCase("A10326")]
+    [TestCase("A201020326")]
+    [TestCase("A2016161" + "0326")]
+    [TestCase("A20102" + "036161")]
+    [TestCase("A50102032620012101" + "2201")]
+    [TestCase("A20103" + "03390100")]
+    [TestCase("01")]
+    [TestCase("")]
+    public async Task A_public_key_that_cannot_be_read_is_refused(string publicKey)
+    {
+        using var other = new SoftwarePasskey { PublicKey = Convert.FromHexString(publicKey) };
+
+        await ShouldBeAsync(await TryAddAsync(other, Origin, RpId), HttpStatusCode.UnprocessableEntity);
+    }
+
+    [TestCase("")]
+    [TestCase("AA")]
+    [TestCase("oA")]
+    [TestCase("o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YUA")]
+    [TestCase("gICA")]
+    public async Task An_attestation_object_that_cannot_be_read_is_refused(string attestationObject)
+    {
+        var started = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
+        var credential = _passkey.Register(started.GetProperty("options").GetRawText(), Origin, RpId);
+        credential["response"]!["attestationObject"] = attestationObject;
+
+        await ShouldBeAsync(
+            await SendAsync(HttpMethod.Post, Passkeys, new { challengeId = started.GetProperty("challengeId").GetString(), name = "Other", credential }),
+            HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
     public async Task When_the_removal_fails_the_recovery_code_stays_unused()
     {
         await AddAsync();
@@ -294,6 +459,18 @@ public class PasskeyProofTests
         await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
 
         await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, NextPassword()), HttpStatusCode.OK);
+    }
+
+    [TestCase("A0")]
+    [TestCase("A10102")]
+    [TestCase("01")]
+    [TestCase("")]
+    public async Task A_stored_public_key_that_cannot_be_read_is_refused(string publicKey)
+    {
+        await AddAsync();
+        await SqlAsync($"UPDATE owner_passkey SET public_key = '\\x{publicKey}'");
+
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
     }
 
     [Test]
@@ -538,7 +715,7 @@ public class PasskeyProofTests
         var store = new PasskeyChallengeStore(_time);
         var session = Guid.NewGuid();
         var action = PasskeyAction.Of("POST", Codes, null);
-        string Add(PasskeyAction? made) => store.Add(new PendingPasskeyChallenge(session, 1, made, "{}", _time.GetUtcNow().UtcDateTime.AddMinutes(1)));
+        string Add(PasskeyAction? made) => store.Add(new PendingPasskeyChallenge(session, 1, 0, made, "{}", _time.GetUtcNow().UtcDateTime.AddMinutes(1)));
 
         store.Take(Add(action), session, null).ShouldBeNull();
         store.Take(Add(null), session, action).ShouldBeNull();
@@ -662,6 +839,44 @@ public class PasskeyProofTests
             ["credential"] = _passkey.Assert(started.GetProperty("options").GetRawText(), origin, rpId),
         };
     }
+
+    private static void WriteStatement(CborWriter writer, string? members, byte[] garbage)
+    {
+        if (members is null)
+        {
+            writer.WriteInt32(1);
+            return;
+        }
+
+        var names = members.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        writer.WriteStartMap(names.Length);
+        foreach (var name in names)
+        {
+            writer.WriteTextString(name);
+            switch (name)
+            {
+                case "alg":
+                    writer.WriteInt32(-7);
+                    break;
+                case "ver":
+                    writer.WriteTextString("2.0");
+                    break;
+                case "x5c":
+                    writer.WriteStartArray(1);
+                    writer.WriteByteString(garbage);
+                    writer.WriteEndArray();
+                    break;
+                default:
+                    writer.WriteByteString(garbage);
+                    break;
+            }
+        }
+
+        writer.WriteEndMap();
+    }
+
+    private Task<HttpResponseMessage> SignInWithRecoveryCodeAsync() =>
+        _host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = _recoveryCodes[0] });
 
     private async Task SignInAgainAsync()
     {

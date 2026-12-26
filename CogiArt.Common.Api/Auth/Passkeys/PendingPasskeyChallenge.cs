@@ -8,11 +8,12 @@ namespace CogiArt.Common.Api.Auth.Passkeys;
 /// </summary>
 /// <param name="SessionId">The session that asked</param>
 /// <param name="CredentialVersion">The number of the owner row at that moment; a later change of the sign-in ends the challenge</param>
+/// <param name="WaysBack">How often the owner had come back in with a recovery code; one more ends the challenge</param>
 /// <param name="Action">The request it is for; null for adding a passkey</param>
 /// <param name="OptionsJson">The options as they were sent to the browser</param>
 /// <param name="ExpiresUtc">The end</param>
 public sealed record PendingPasskeyChallenge(
-    Guid SessionId, long CredentialVersion, PasskeyAction? Action, string OptionsJson, DateTime ExpiresUtc)
+    Guid SessionId, long CredentialVersion, int WaysBack, PasskeyAction? Action, string OptionsJson, DateTime ExpiresUtc)
 {
     public override string ToString() => nameof(PendingPasskeyChallenge);
 }

@@ -59,6 +59,7 @@ public sealed class PasskeyProofCheck(
         if (KcPasskeyProof.ActionOf(http) is not { } action
             || challenges.Take(proof.ChallengeId, sessionId, action) is not { } challenge
             || challenge.CredentialVersion != owner.CredentialVersion
+            || challenge.WaysBack != await passkeys.CountWaysBackAsync(http.RequestAborted)
             || relyingParty.ReadCredentialId(proof.Credential) is not { } credentialId
             || await passkeys.FindByCredentialIdAsync(credentialId, http.RequestAborted) is not { } passkey)
         {

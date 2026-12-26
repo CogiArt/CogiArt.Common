@@ -8,6 +8,9 @@ export const KC_CONFIRM_ADDRESS = `/${KC_CONFIRM_PAGE_PATH}`;
 export const KC_CONFIRM_ARM_MS = 1000;
 
 export const KC_CONFIRM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
+/** Marks the confirmation page as a whole page of the browser; without it the page is a small window. */
+export const KC_CONFIRM_WHOLE_PARAMETER = 'whole';
+export const KC_CONFIRM_WHOLE_VALUE = '1';
 export const KC_CONFIRM_API_PATH = '/common/confirm/';
 /** Names the language the page shows, so that the server words title and text in the same one. */
 export const KC_CONFIRM_LANGUAGE_HEADER = 'X-Kc-Language';

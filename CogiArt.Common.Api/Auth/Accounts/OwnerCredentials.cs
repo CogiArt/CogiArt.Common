@@ -37,8 +37,9 @@ internal static class OwnerCredentials
     /// </summary>
     /// <param name="context">The app's database context</param>
     /// <param name="atHouseBySetting">The app's setting <c>Auth.SignInAtHouse</c>; the mark of the row closes the door as well</param>
+    /// <param name="session">The session from the house, for the row of the sign-in log about the passkeys</param>
     /// <returns>True when something was removed</returns>
-    internal static async Task<bool> RemoveOwnSignInAsync(DbContext context, bool atHouseBySetting)
+    internal static async Task<bool> RemoveOwnSignInAsync(DbContext context, bool atHouseBySetting, OwnerSession session)
     {
         var none = CancellationToken.None;
         var codes = context.Set<OwnerRecoveryCode>();
@@ -59,11 +60,8 @@ internal static class OwnerCredentials
         }
 
         await codes.ExecuteDeleteAsync(none);
-        if (context.Model.FindEntityType(typeof(OwnerPasskey)) is not null)
-        {
-            await context.Set<OwnerPasskey>().ExecuteDeleteAsync(none);
-        }
-
+        await PasskeyRemoval.RemoveAllAsync(
+            context, session.CreatedUtc, session.AuthMethod, new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp));
         await RaiseAsync(context);
         return true;
     }
