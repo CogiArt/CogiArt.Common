@@ -8,6 +8,8 @@
  * KC_FALLBACK_LANGUAGE - the UI language used when neither the stored nor the browser language is supported (defaults to
  *   English if supported, else the first supported language)
  * KC_API_BASE - base path of the API routes (defaults to "/api")
+ * KC_OPENED_API_BASE - the same for an address the browser opens itself (a download, a picture); inside a page of several apps it names
+ *   the app, which requests of HttpClient get by themselves
  * KC_NOTIFIER - shows an error text (and, if the app offers it, a confirmation) by its i18n key; the library calls it itself
  * KC_LANGUAGE_HOOKS - optional; told after the owner chose a UI language
  * KC_EXPLANATION_EXTRAS - optional; a component the app adds to the library's explanations (inputs: KcExplanationExtrasInputs)
@@ -47,6 +49,7 @@ export const KC_FALLBACK_LANGUAGE = new InjectionToken<UiLanguage>('KC_FALLBACK_
   },
 });
 export const KC_API_BASE = new InjectionToken<string>('KC_API_BASE', { providedIn: 'root', factory: () => DEFAULT_API_BASE });
+export const KC_OPENED_API_BASE = new InjectionToken<string>('KC_OPENED_API_BASE', { providedIn: 'root', factory: () => inject(KC_API_BASE) });
 export const KC_NOTIFIER = new InjectionToken<KcNotifier>('KC_NOTIFIER');
 export const KC_LANGUAGE_HOOKS = new InjectionToken<KcLanguageHooks>('KC_LANGUAGE_HOOKS');
 export const KC_EXPLANATION_EXTRAS = new InjectionToken<Type<unknown>>('KC_EXPLANATION_EXTRAS');
