@@ -135,6 +135,26 @@ internal sealed class SoftwarePasskey : IDisposable
         return [.. data];
     }
 
+    /// <summary>A public key of the algorithm that needs the native library (EdDSA with Ed25519).</summary>
+    public static byte[] Ed25519Key()
+    {
+        const int octetKeyPair = 1;
+        const int edDsa = -8;
+        const int ed25519 = 6;
+        var writer = new CborWriter(CborConformanceMode.Lax);
+        writer.WriteStartMap(4);
+        writer.WriteInt32(CoseKeyType);
+        writer.WriteInt32(octetKeyPair);
+        writer.WriteInt32(CoseAlgorithm);
+        writer.WriteInt32(edDsa);
+        writer.WriteInt32(CoseCurve);
+        writer.WriteInt32(ed25519);
+        writer.WriteInt32(CoseX);
+        writer.WriteByteString(SHA256.HashData([]));
+        writer.WriteEndMap();
+        return writer.Encode();
+    }
+
     private byte[] CoseKey()
     {
         var parameters = _key.ExportParameters(false);

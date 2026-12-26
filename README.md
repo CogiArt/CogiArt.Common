@@ -1196,8 +1196,12 @@ passkeys have a brake of their own per session.
 
 A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`; the routes of the library that ask for the
 proof have it. The password, the authenticator, the recovery codes and the passkeys themselves are never changed with a passkey. The
-owner reset removes them, a new password keeps them. Adding and removing are written to the sign-in log (`PasskeyAdded`,
+way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery code and the owner reset;
+they have to be set up again. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in log (`PasskeyAdded`,
 `PasskeyRemoved`); the library sends no notice of its own.
+
+`Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
+app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages.
 
 #### AppLink: a model service on the same computer
 

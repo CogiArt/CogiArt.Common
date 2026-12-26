@@ -144,7 +144,7 @@
   "auth.passkey.never-used": "Never used",
   "auth.passkey.none": "No passkey set up yet.",
   "auth.passkey.not-confirmed": "Not confirmed, nothing was changed.",
-  "auth.passkey.recovery": "If every passkey is lost, password and code still work on this page, and your recovery codes stay valid.",
+  "auth.passkey.recovery": "If you sign in with a recovery code or reset the sign-in, all passkeys are deleted and must be set up again. Without a passkey, password and code still work on this page.",
   "auth.passkey.remove": "Remove",
   "auth.passkey.title": "Passkeys",
   "auth.passkey.unsupported": "This browser has no passkeys.",

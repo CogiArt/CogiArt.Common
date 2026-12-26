@@ -144,7 +144,7 @@
   "auth.passkey.never-used": "Jamais utilisée",
   "auth.passkey.none": "Aucune clé d'accès pour le moment.",
   "auth.passkey.not-confirmed": "Non confirmé, rien n'a été modifié.",
-  "auth.passkey.recovery": "Si toutes les clés d'accès sont perdues, le mot de passe et le code restent valables sur cette page, et vos codes de récupération aussi.",
+  "auth.passkey.recovery": "Si vous vous connectez avec un code de récupération ou réinitialisez la connexion, toutes les clés d'accès sont supprimées et doivent être créées à nouveau. Sans clé d'accès, le mot de passe et le code restent valables sur cette page.",
   "auth.passkey.remove": "Retirer",
   "auth.passkey.title": "Clés d'accès",
   "auth.passkey.unsupported": "Ce navigateur ne gère pas les clés d'accès.",

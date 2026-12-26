@@ -166,5 +166,7 @@ public sealed class PasskeyRelyingParty(IOptions<CogiArtCommonOptions> options, 
 
     private static bool IsRefusal(Exception exception) =>
         exception is Fido2VerificationException or JsonException or FormatException or ArgumentException or InvalidOperationException
+            // An algorithm this computer has no native library for; the two that are asked for need none.
+            or DllNotFoundException or TypeInitializationException
             or NotSupportedException or CryptographicException or System.Formats.Cbor.CborContentException;
 }

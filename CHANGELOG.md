@@ -15,7 +15,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `Auth.OwnProofPerAction`. Off by default. It needs `CogiArtCommonAreas.Passkeys` and a migration of the app; nobody else gets a new table.
   Routes of the app take a passkey with `.AllowPasskeyProof()`. See the README, "Passkeys as own proof".
 - The header of an own proof may hold 6 KB instead of 1 KB.
-- The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it with what it brings.
+- The sign-in with a recovery code and the owner reset remove every passkey; they have to be set up again.
+- The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it, and one with its own licence page
+  adds what `THIRD-PARTY-NOTICES.txt` lists.
 
 ## Unreleased (fresh sign-in for cloud services)
 

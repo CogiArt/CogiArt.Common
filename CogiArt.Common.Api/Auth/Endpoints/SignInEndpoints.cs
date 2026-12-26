@@ -88,7 +88,7 @@ public static class SignInEndpoints
         var secondFactorPassed = false;
         if (needsCode)
         {
-            var (passed, wayScopes) = await SecondFactorPassedAsync(owner, input, recoveryWay, !wrongPassword, secondFactor, factors, throttle, now);
+            var (passed, wayScopes) = await SecondFactorPassedAsync(owner, input, recoveryWay, !wrongPassword, secondFactor, factors, throttle, device, now);
             reservation = reservation with { LockedScopes = [.. reservation.LockedScopes, .. wayScopes] };
             secondFactorPassed = passed;
         }
@@ -170,7 +170,7 @@ public static class SignInEndpoints
     /// <returns>Whether the second factor passed, and the scopes a count locked</returns>
     private static async Task<(bool Passed, IReadOnlyList<AuthThrottleScope> LockedScopes)> SecondFactorPassedAsync(
         OwnerAccount owner, LoginInput input, bool recoveryWay, bool passwordRight, OwnerSecondFactor secondFactor,
-        IOwnerSecondFactorRepository factors, IAuthThrottleRepository throttle, DateTime now)
+        IOwnerSecondFactorRepository factors, IAuthThrottleRepository throttle, SignInDevice device, DateTime now)
     {
         if (recoveryWay)
         {
@@ -178,7 +178,7 @@ public static class SignInEndpoints
             IReadOnlyList<AuthThrottleCounter> path = [AuthThrottleCounters.RecoveryPath];
             IReadOnlyList<AuthThrottleCounter> shadow = [AuthThrottleCounters.RecoveryPathShadow];
             var wayReservation = await throttle.ReserveAsync(passwordRight ? path : shadow, passwordRight ? shadow : path, now);
-            var used = passwordRight && wayReservation.RetryAfter is null && stored is not null && await factors.TryUseRecoveryCodeAsync(stored.Id, now);
+            var used = passwordRight && wayReservation.RetryAfter is null && stored is not null && await factors.TryUseRecoveryCodeAsync(stored.Id, now, device);
             return (used, wayReservation.LockedScopes);
         }
 

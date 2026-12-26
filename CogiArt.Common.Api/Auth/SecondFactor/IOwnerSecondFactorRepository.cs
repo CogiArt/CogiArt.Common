@@ -32,6 +32,9 @@ public interface IOwnerSecondFactorRepository
 
     Task<IReadOnlyList<OwnerRecoveryCode>> ListUnusedRecoveryCodesAsync(CancellationToken cancellationToken);
 
-    /// <summary>Marks one recovery code as used, only while it is unused.</summary>
-    Task<bool> TryUseRecoveryCodeAsync(Guid id, DateTime usedUtc);
+    /// <summary>Marks one recovery code as used, only while it is unused, and removes the owner's passkeys in the same transaction.</summary>
+    /// <param name="id">The code</param>
+    /// <param name="usedUtc">The moment</param>
+    /// <param name="device">The device and address of the request, for the sign-in log</param>
+    Task<bool> TryUseRecoveryCodeAsync(Guid id, DateTime usedUtc, SignInDevice? device = null);
 }

@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
@@ -21,7 +22,7 @@ namespace CogiArt.Common.Api.Auth.Maintenance;
 /// authenticator, and by cascading foreign keys the recovery codes and the sessions), every MCP token goes when the app's model has the
 /// MCP table (one issued for another app stays as a revoked row, so nothing issues it again without a new yes), every paired device when it has the Devices tables (their audit stays), every McpClient connection (stored tokens of
 /// other apps, with their tools) when it has the McpClient tables (the audit stays), every link to another CogiArt app when it has the
-/// AppLink tables (<see cref="AppLinkLifecycle"/>), every row of the brake goes (all locks lifted),
+/// AppLink tables (<see cref="AppLinkLifecycle"/>), every passkey when it has their table (one row in the sign-in log), every row of the brake goes (all locks lifted),
 /// and one <see cref="SignInEventKind.SignInReset"/> row is written; the rest of
 /// the sign-in log and every other table of the app stay. The next start asks for the setup again (with a new setup code where one is
 /// required). An owner who signs in at the house (marked row or <c>Auth.SignInAtHouse</c>) stays one: an empty marked row takes the
@@ -94,6 +95,7 @@ public sealed class OwnerReset<TContext>(
             await AppLinkLifecycle.ResetAsync(context, occurredUtc);
         }
 
+        await PasskeyRemoval.RemoveAllAsync(context, occurredUtc, method: null, device: null);
         await context.Set<OwnerSession>().ExecuteDeleteAsync(none);
         await context.Set<OwnerRecoveryCode>().ExecuteDeleteAsync(none);
         await context.Set<OwnerAccount>().ExecuteDeleteAsync(none);

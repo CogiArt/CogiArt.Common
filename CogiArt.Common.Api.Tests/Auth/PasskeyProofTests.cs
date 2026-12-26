@@ -3,6 +3,7 @@
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -32,6 +33,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
+using NSec.Cryptography;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Auth;
@@ -61,7 +63,13 @@ public class PasskeyProofTests
     private ManualTimeProvider _time = null!;
     private SoftwarePasskey _passkey = null!;
     private byte[] _secret = [];
+    private string[] _recoveryCodes = [];
     private string _cookie = string.Empty;
+
+    // The whole flow of this fixture runs as on a computer without the native library.
+    [OneTimeSetUp]
+    public void WithoutTheNativeLibrary() => NativeLibrary.SetDllImportResolver(
+        typeof(SignatureAlgorithm).Assembly, (name, _, _) => throw new DllNotFoundException(name));
 
     [SetUp]
     public async Task SetUp()
@@ -73,7 +81,8 @@ public class PasskeyProofTests
         _cookie = await _host.SetUpOwnerAsync();
         var started = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/session/totp/enrolment", new { }, Password(null)));
         Base32.TryDecode(started.GetProperty("secret").GetString()!, out _secret!).ShouldBeTrue();
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, "/api/session/totp", new { code = Code() }), HttpStatusCode.OK);
+        var enrolled = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/session/totp", new { code = Code() }));
+        _recoveryCodes = enrolled.GetProperty("recoveryCodes").EnumerateArray().Select(code => code.GetString()!).ToArray();
     }
 
     [TearDown]
@@ -218,6 +227,73 @@ public class PasskeyProofTests
         await UseAsync(async context => await new OwnerReset<PasskeyTestDbContext>((PasskeyTestDbContext)context).ResetAsync(_time.GetUtcNow().UtcDateTime));
 
         (await CountAsync("owner_passkey")).ShouldBe(0);
+        (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task A_sign_in_with_a_recovery_code_removes_the_passkeys_and_the_log_says_so()
+    {
+        await AddAsync();
+        _time.Advance(TimeSpan.FromSeconds(TotpDefaults.StepSeconds));
+
+        var wrong = await _host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = "AAAAA-AAAAA" });
+        wrong.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await CountAsync("owner_passkey")).ShouldBe(1);
+
+        await ShouldBeAsync(
+            await _host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, recoveryCode = _recoveryCodes[0] }), HttpStatusCode.NoContent);
+
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+        (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(1);
+        // The session that stayed signed in sets them up anew.
+        await ShouldBeAsync(await TryAddAsync(_passkey, Origin, RpId), HttpStatusCode.Created);
+    }
+
+    [Test]
+    public async Task When_the_removal_fails_the_recovery_code_stays_unused()
+    {
+        await AddAsync();
+        await SqlAsync("CREATE FUNCTION pg_temp_refuse() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''no''; END'");
+        await SqlAsync("CREATE TRIGGER refuse BEFORE DELETE ON owner_passkey FOR EACH ROW EXECUTE FUNCTION pg_temp_refuse()");
+        try
+        {
+            await Should.ThrowAsync<Exception>(async () => (await _host.PostAsync(
+                "/api/session/login", new { password = AuthTestHost.Password, recoveryCode = _recoveryCodes[0] })).EnsureSuccessStatusCode());
+        }
+        finally
+        {
+            await SqlAsync("DROP TRIGGER refuse ON owner_passkey");
+            await SqlAsync("DROP FUNCTION pg_temp_refuse()");
+        }
+
+        (await CountAsync("owner_passkey")).ShouldBe(1);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task A_password_changed_with_password_and_authenticator_keeps_the_passkeys()
+    {
+        await AddAsync();
+
+        await ShouldBeAsync(
+            await SendAsync(HttpMethod.Post, "/api/session/password", new { newPassword = NewPassword }, NextPassword()), HttpStatusCode.NoContent);
+
+        (await CountAsync("owner_passkey")).ShouldBe(1);
+        (await CountAsync("sign_in_event WHERE kind = 18")).ShouldBe(0);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })), HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task An_algorithm_without_its_native_library_is_refused_and_the_app_goes_on()
+    {
+        Should.Throw<Exception>(() => SignatureAlgorithm.Ed25519.ToString()).ShouldBeAssignableTo<TypeInitializationException>();
+        await AddAsync();
+        await SqlAsync($"UPDATE owner_passkey SET public_key = '\\x{Convert.ToHexString(SoftwarePasskey.Ed25519Key())}'");
+
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
+
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, NextPassword()), HttpStatusCode.OK);
     }
 
     [Test]

@@ -144,7 +144,7 @@
   "auth.passkey.never-used": "Mai usata",
   "auth.passkey.none": "Ancora nessuna passkey.",
   "auth.passkey.not-confirmed": "Non confermato, non è stato modificato nulla.",
-  "auth.passkey.recovery": "Se tutte le passkey vanno perse, su questa pagina password e codice restano validi, come pure i tuoi codici di recupero.",
+  "auth.passkey.recovery": "Se accedi con un codice di recupero o reimposti l'accesso, tutte le passkey vengono eliminate e devono essere create di nuovo. Senza passkey, su questa pagina password e codice restano validi.",
   "auth.passkey.remove": "Rimuovi",
   "auth.passkey.title": "Passkey",
   "auth.passkey.unsupported": "Questo browser non gestisce le passkey.",
