@@ -334,4 +334,21 @@ describe('a bar the frame draws for the app in front', () => {
     await type('!');
     expect(app().draft()).toBe('held by the new page!');
   });
+
+  it('offers the chat window’s button only where there is one, and says whether it is open', async () => {
+    const button = (): HTMLButtonElement | null => (frame.nativeElement as HTMLElement).querySelector('.kc-bar-conversation');
+    expect(button()).toBeNull();
+    let toggled = 0;
+    frame.componentInstance.conversationToggled.subscribe(() => toggled++);
+
+    frame.componentRef.setInput('conversation', false);
+    await settle();
+    expect(button()!.getAttribute('aria-expanded') ?? button()!.getAttribute('aria-pressed')).toBe('false');
+    button()!.click();
+    frame.componentRef.setInput('conversation', true);
+    await settle();
+
+    expect(toggled).toBe(1);
+    expect(button()!.getAttribute('aria-expanded') ?? button()!.getAttribute('aria-pressed')).toBe('true');
+  });
 });

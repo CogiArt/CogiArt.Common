@@ -32,6 +32,9 @@ export class KcOuterBarComponent {
   readonly state = input<KcFrameBarState | null, object | null>(null, { transform: (reported) => reported as KcFrameBarState | null });
   /** Which app the state is from; each has a field of its own. */
   readonly app = input('');
+  /** Whether the chat window is shown; null where the app in front has none, and then there is no button for it. */
+  readonly conversation = input<boolean | null>(null);
+  readonly conversationToggled = output<void>();
   readonly asked = output<KcFrameBarCommand>();
 
   private readonly field = viewChild(KcBarFieldDirective);
