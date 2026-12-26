@@ -2,9 +2,13 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Tests.Api;
@@ -17,8 +21,8 @@ using Shouldly;
 namespace CogiArt.Common.Api.Tests.Auth;
 
 /// <summary>
-/// With the library's Auth area, choosing a cloud speech model and agreeing to a cloud service need a fresh sign-in; other speech
-/// settings, a local model, switching off and withdrawing do not.
+/// With the library's Auth area, choosing a cloud speech model, agreeing to a cloud service and the first internet model for the
+/// correction of dictated texts need a fresh sign-in; a change between internet models, other tasks, other speech settings, a local model, switching off and withdrawing do not.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -29,10 +33,14 @@ public class CloudSpeechFreshSignInTests
     private const string LocalModel = "parakeet-tdt-0.6b-v3-int8";
     private const string Host = "cloud.test";
     private const string MovedHost = "elsewhere.test";
+    private const string OtherTask = "writing";
+    private const string Near = "near";
+    private const string Far = "far";
+    private const string AlsoFar = "also-far";
 
     private static readonly CloudSpeechModel Cloud = CloudSpeechModels.All[0];
     private static readonly object ChoosesCloud = new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = Host };
-    private static readonly object Moved = new { kind = "recognition", host = MovedHost };
+    private static readonly object Moved = new { kind = "recognition", service = Cloud.ServiceName, host = MovedHost };
 
     private AuthTestHost _host = null!;
     private ManualTimeProvider _time = null!;
@@ -55,9 +63,19 @@ public class CloudSpeechFreshSignInTests
                 KcMcpOptionsTests.Valid(options.Mcp);
                 options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = TestHost.TestSecretPurpose;
+                options.Llm.Tasks = [new KcLlmTask(LlmTaskKeys.SpeechCorrection, "label", FallbackToDefault: false), new KcLlmTask(OtherTask, "label")];
             },
-            map: app => app.MapCogiArtCommonSpeech((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName)),
-            services: services => services.WithoutModelInstaller().AddSingleton<ICloudSpeechProviderSource>(_providers));
+            map: app =>
+            {
+                app.MapCogiArtCommonSpeech((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+                app.MapCogiArtCommonLlm((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
+            },
+            services: services =>
+            {
+                services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+                services.WithoutModelInstaller().AddSingleton<ICloudSpeechProviderSource>(_providers);
+                services.AddSingleton<IAppLinkSharedSectionStore>(new FakeSharedSectionStore(new FakeSharedContent()));
+            });
         _cookie = await _host.SetUpOwnerAsync();
     }
 
@@ -98,11 +116,96 @@ public class CloudSpeechFreshSignInTests
         _time.Advance(TimeSpan.FromHours(1));
 
         await ShouldSaveAsync(new { engine = "LocalStt", recognitionModel = Cloud.Id, pauseMs = 900 });
-        (await _host.SendAsync(HttpMethod.Delete, Consent, new { kind = "recognition", host = Host }, _cookie))
+        (await _host.SendAsync(HttpMethod.Delete, Consent, new { kind = "recognition", service = Cloud.ServiceName, host = Host }, _cookie))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ShouldSaveAsync(new { engine = "None", recognitionModel = Cloud.Id });
         await ShouldSaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
     }
+
+    [TestCase(null, Far, true, true)]
+    [TestCase(Near, Far, true, true)]
+    [TestCase(Far, AlsoFar, true, false)]
+    [TestCase(Far, Near, true, false)]
+    [TestCase(Far, null, true, false)]
+    [TestCase(Near, Far, false, true)]
+    [TestCase(Far, AlsoFar, false, false)]
+    public async Task The_first_internet_model_for_the_correction_needs_a_fresh_sign_in(string? before, string? after, bool corrects, bool needsOne)
+    {
+        await SeedModelsAsync();
+        await ShouldSaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel, aiCorrection = corrects });
+        await ShouldChooseAsync(LlmTaskKeys.SpeechCorrection, before);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        if (needsOne)
+        {
+            ShouldAskForFreshSignIn(await ChooseAsync(LlmTaskKeys.SpeechCorrection, after));
+            await StepUpAsync();
+        }
+
+        await ShouldChooseAsync(LlmTaskKeys.SpeechCorrection, after);
+    }
+
+    [Test]
+    public async Task Switching_the_correction_on_needs_a_fresh_sign_in_when_its_model_is_on_the_internet()
+    {
+        await SeedModelsAsync();
+        await ShouldSaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel, aiCorrection = false });
+        await ShouldChooseAsync(LlmTaskKeys.SpeechCorrection, Far);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        ShouldAskForFreshSignIn(await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel, aiCorrection = true }));
+    }
+
+    [Test]
+    public async Task Switching_the_chosen_internet_model_on_again_needs_a_fresh_sign_in()
+    {
+        await SeedModelsAsync();
+        await ShouldChooseAsync(LlmTaskKeys.SpeechCorrection, Far);
+        await ShouldEnableAsync(Far, false);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        ShouldAskForFreshSignIn(await EnableAsync(Far, true));
+        await ShouldEnableAsync(AlsoFar, false);
+        await ShouldEnableAsync(AlsoFar, true);
+    }
+
+    [Test]
+    public async Task The_default_model_and_another_task_need_none()
+    {
+        await SeedModelsAsync();
+        _time.Advance(TimeSpan.FromHours(1));
+
+        await ShouldChooseAsync(OtherTask, Far);
+        (await _host.SendAsync(HttpMethod.Put, ModelPath(LlmRoutes.ModelDefault, Far), cookie: _cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private async Task SeedModelsAsync()
+    {
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AuthTestDbContext>();
+        foreach (var (id, address) in new[] { (Near, "http://localhost:11434/v1/"), (Far, "https://ai.example.com/v1/"), (AlsoFar, "https://more.example.com/v1/") })
+        {
+            context.AddRange(
+                new LlmProviderSetting { Id = Guid.NewGuid(), ProviderId = id, ProviderName = id, BaseUrl = address, IsEnabled = true },
+                new LlmModelSetting { Id = Guid.NewGuid(), ModelId = id, ModelName = id, ApiModelId = id, ProviderId = id, IsEnabled = true });
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    private Task<HttpResponseMessage> ChooseAsync(string task, string? model) =>
+        _host.SendAsync(HttpMethod.Put, "/" + LlmRoutes.Task.Replace("{taskKey}", task, StringComparison.Ordinal), new { modelId = model }, _cookie);
+
+    private async Task ShouldChooseAsync(string task, string? model) =>
+        (await ChooseAsync(task, model)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+    private static string ModelPath(string route, string model) => "/" + route.Replace("{modelId}", model, StringComparison.Ordinal);
+
+    private Task<HttpResponseMessage> EnableAsync(string model, bool on) =>
+        _host.SendAsync(HttpMethod.Put, ModelPath(LlmRoutes.ModelEnabled, model), new { isEnabled = on }, _cookie);
+
+    private async Task ShouldEnableAsync(string model, bool on) =>
+        (await EnableAsync(model, on)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
     private Task<HttpResponseMessage> SaveAsync(object change) => _host.SendAsync(HttpMethod.Put, Settings, change, _cookie);
 

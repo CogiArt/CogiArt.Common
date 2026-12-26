@@ -83,6 +83,9 @@ public static class KcFreshSignIn
 
     private static readonly object Proven = new();
 
+    /// <returns>True when this request was let through on a proof given for it</returns>
+    internal static bool IsProven(HttpContext http) => http.Items.ContainsKey(Proven);
+
     /// <param name="builder">The route (or group) that needs a fresh sign-in</param>
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)
         where TBuilder : IEndpointConventionBuilder =>

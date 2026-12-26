@@ -35,8 +35,8 @@ namespace CogiArt.Common.Api.Llm;
 /// and discovering providers answer 403 (<see cref="ProviderSettingsLockFilter"/>, added after the app's callback); reading, the model
 /// update and the model choice stay open. With the library's Auth area, adding a provider, a change that sends a new address or a
 /// new key, and switching an internet provider on need a fresh sign-in (<see cref="KcFreshSignIn"/>); an app with own sessions demands
-/// that in its callback. While the owner signs in at the house, the proof is given there, and it is needed too for every change after which a
-/// model on the internet answers where a local one or none did, or one of the house where an own one did (<see cref="LlmOutgoingCheck"/>).
+/// that in its callback. So does the first internet model of a task that corrects dictated texts. While the owner signs in at the
+/// house, the proof is given there, and it is needed too for every change after which a model on the internet answers where a local one or none did, or one of the house where an own one did (<see cref="LlmOutgoingCheck"/>).
 /// <c>POST providers/discover</c> takes no body or an empty one as "no web search". The library
 /// sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>. Mapping needs the LLM area switched on
 /// (<see cref="KcLlmOptions.Enabled"/>), else it stops with <see cref="KcLlmOptions.AreaNotEnabledMessage"/>.

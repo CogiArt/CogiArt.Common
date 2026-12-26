@@ -733,7 +733,9 @@ public sealed class SignInFreshLibraryTests
         await ShouldSaveAsync(ProviderPath(Cloud), new { isEnabled = false });
         await ShouldRefuseAsync(await PutAsync(ProviderPath(Cloud), new { isEnabled = true }), KcFreshSignIn.HeaderValue);
         await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, OtherCloud), new { });
-        await ShouldSaveAsync(TaskPath(LlmTaskKeys.SpeechCorrection), new { modelId = ModelOf(OtherCloud) });
+        await ShouldSaveAsync(TaskPath(WritingTask), new { modelId = ModelOf(OtherCloud) });
+        await ShouldRefuseAsync(
+            await PutAsync(TaskPath(LlmTaskKeys.SpeechCorrection), new { modelId = ModelOf(OtherCloud) }), KcFreshSignIn.HeaderValue);
         await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, "local-too"), new { isEnabled = false });
         await ShouldRefuseAsync(
             await PutAsync(

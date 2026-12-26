@@ -192,7 +192,9 @@ public class SpeechOwnCloudConsentEndpointTests
     {
         await SaveAsync(new { engine = "LocalStt", recognitionModel = LocalModel });
         _providers.Address = MovedAddress;
-        _providers.ClientCreated = () => _providers.Address = "https://third.test/v1/";
+        // The first look only finds out that the change needs a fresh sign-in; the second one decides.
+        var looks = 0;
+        _providers.ClientCreated = () => _providers.Address = ++looks < 2 ? MovedAddress : "https://third.test/v1/";
 
         await SaveAsync(new { engine = "LocalStt", recognitionModel = Cloud.Id, recognitionHost = MovedHost });
         _providers.ClientCreated = null;
