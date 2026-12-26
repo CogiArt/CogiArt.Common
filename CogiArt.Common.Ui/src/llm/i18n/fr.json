@@ -232,6 +232,7 @@
   "ai-settings.task.no-model-option": "Aucun modèle",
   "ai-settings.task.no-postprocess-hint": "Sans modèle, le texte reste tel que reconnu : ni lissage ni correction",
   "ai-settings.task.no-postprocess-option": "Aucun post-traitement",
+  "ai-settings.task.none-ready": "Aucun modèle prêt",
   "ai-settings.task.slow-model": "lent (modèle de raisonnement)",
   "ai-settings.task.title": "Modèle par tâche"
 }

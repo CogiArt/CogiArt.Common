@@ -33,6 +33,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconUserComponent',
   'KcItemJumpService',
   'KcNoteCardComponent',
+  'KcOwnPageNoteComponent',
   'KcPageTitleComponent',
   'KcSectionHeaderComponent',
   'KcSettingsCardComponent',

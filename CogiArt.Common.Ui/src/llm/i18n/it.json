@@ -232,6 +232,7 @@
   "ai-settings.task.no-model-option": "Nessun modello",
   "ai-settings.task.no-postprocess-hint": "Senza modello il testo resta come riconosciuto: nessuna rifinitura, nessuna correzione",
   "ai-settings.task.no-postprocess-option": "Nessuna rielaborazione",
+  "ai-settings.task.none-ready": "Nessun modello pronto",
   "ai-settings.task.slow-model": "lento (modello di ragionamento)",
   "ai-settings.task.title": "Modello per attività"
 }

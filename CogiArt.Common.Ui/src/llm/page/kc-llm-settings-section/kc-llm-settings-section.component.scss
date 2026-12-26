@@ -30,6 +30,24 @@
   white-space: pre-line;
 }
 
+.framed-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--spaceLg);
+    padding-block: var(--spaceSm);
+  }
+}
+
+.framed-model {
+  color: var(--colorLabel);
+}
+
 .load-error {
   @include page.inline-error;
 }
