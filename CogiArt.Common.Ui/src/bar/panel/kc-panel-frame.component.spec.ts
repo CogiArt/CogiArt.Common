@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { readFileSync } from 'fs';
@@ -111,6 +112,17 @@ describe('KcPanelFrameComponent', () => {
     expect(head.querySelector(`.kc-panel-role-icon ${iconTag} svg`)).not.toBeNull();
     expect(head.querySelector('.kc-panel-role-name')!.textContent).toBe('Listener');
     expect(head.querySelector('.kc-panel-role-icon')!.getAttribute('title')).toBe('Listener');
+  });
+
+  it('offers all conversations only where the window around can list them', () => {
+    expect(setup().part<HTMLButtonElement>('.kc-panel-all')).toBeNull();
+    TestBed.resetTestingModule();
+    const showAll = vi.fn();
+    TestBed.overrideProvider(KC_FRAME_OUTSIDE, { useValue: { chat: { showAll } } });
+
+    setup().part<HTMLButtonElement>('.kc-panel-all').click();
+
+    expect(showAll).toHaveBeenCalledOnce();
   });
 
   it('puts the commands of the app before the new-conversation command and the cross', () => {
