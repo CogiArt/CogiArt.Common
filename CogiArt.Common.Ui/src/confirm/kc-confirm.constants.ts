@@ -9,5 +9,7 @@ export const KC_CONFIRM_ARM_MS = 1000;
 
 export const KC_CONFIRM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
 export const KC_CONFIRM_API_PATH = '/common/confirm/';
+/** Names the language the page shows, so that the server words title and text in the same one. */
+export const KC_CONFIRM_LANGUAGE_HEADER = 'X-Kc-Language';
 export const KC_SHELL_CONFIRM_HEIGHT_PATH = '/__shell/confirm-height';
 export const KC_SHELL_CONFIRM_END_PATH = '/__shell/confirm-end';

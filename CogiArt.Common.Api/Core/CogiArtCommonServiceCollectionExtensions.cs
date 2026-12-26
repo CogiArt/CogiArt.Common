@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Confirm;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
@@ -206,6 +207,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         services.TryAddScoped<IUiLanguageChangedHook, NoUiLanguageChangedHook>();
         services.AddScoped<IOwnerPreferenceRepository, OwnerPreferenceRepository<TContext>>();
         services.AddScoped<OwnerPreferenceService>();
+        services.AddScoped<KcConfirmLanguage>();
         services.AddHostedService<CogiArtCommonModelCheckService<TContext>>();
         services.AddSingleton<LocalAppStateFile>();
         services.AddHostedService<LocalAppStateStartupService>();

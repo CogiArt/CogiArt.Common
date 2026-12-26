@@ -11,6 +11,9 @@ public static class KcConfirmRoutes
     public const string Page = PagePrefix + "/confirm";
     public const string Item = "api/common/confirm/{reference}";
 
+    /// <summary>The page names the UI language it shows (<see cref="KcConfirmLanguage"/>).</summary>
+    public const string LanguageHeader = "X-Kc-Language";
+
     internal const int MaxBodyBytes = 1024;
     internal const int MaxTagLength = 64;
     internal const string BodyKey = "Body";

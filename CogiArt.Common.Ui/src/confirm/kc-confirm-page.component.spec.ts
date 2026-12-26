@@ -7,10 +7,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { textOf } from '../testing/dom.testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
+import { ThemeService } from '../theme';
 import { kcConfirmAddress } from './kc-confirm-address.helper';
 import { KcConfirmPageComponent } from './kc-confirm-page.component';
 
 const ITEM = '/api/common/confirm/draft-1';
+const PREFERENCES = '/api/preferences';
 const CONTENT = { title: 'Send the draft?', text: 'To: <b>Alex</b>\nHello', tag: 'TAG-1' };
 const IN_WINDOW = '?id=request-1&ref=draft-1&window=1';
 
@@ -23,8 +25,8 @@ describe('KcConfirmPageComponent', () => {
   let closed: number;
   let signals: string[];
 
-  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown } = {}): void => {
-    const view = Object.assign(new EventTarget(), { location: { search, pathname, assign: (path: string) => void signals.push(path) }, top, close: () => closed++ });
+  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown, stored = { theme: null, language: null } as { theme: string | null; language: string | null } } = {}): void => {
+    const view = Object.assign(new EventTarget(), { location: { search, pathname, assign: (path: string) => void signals.push(path) }, navigator: { language: 'en' }, localStorage, matchMedia: window.matchMedia?.bind(window), top, close: () => closed++ });
     view.top ??= view;
     page = view;
     const fakeDocument = new Proxy(document, {
@@ -47,6 +49,8 @@ describe('KcConfirmPageComponent', () => {
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(KcConfirmPageComponent);
+    fixture.detectChanges();
+    http.match(PREFERENCES).forEach((request) => request.flush(stored));
     fixture.detectChanges();
   };
   const show = (content = CONTENT): void => {
@@ -96,6 +100,18 @@ describe('KcConfirmPageComponent', () => {
     expect(textOf(element().querySelector('h1'))).toBe(CONTENT.title);
     expect(element().querySelector('.text')!.textContent).toBe(CONTENT.text);
     expect(element().querySelector('b')).toBeNull();
+  });
+
+  it('shows the stored theme and language, writes neither and tells the server the language of the page', () => {
+    create('?ref=draft-1', { stored: { theme: 'light', language: 'fr' } });
+
+    const asked = http.expectOne({ method: 'GET', url: ITEM });
+    expect(asked.request.headers.get('X-Kc-Language')).toBe('fr');
+    expect(TestBed.inject(ThemeService).theme()).toBe('light');
+    asked.flush(CONTENT);
+    wait(1000);
+    click('yes');
+    expect(http.expectOne({ method: 'POST', url: ITEM }).request.headers.get('X-Kc-Language')).toBe('fr');
   });
 
   it('takes a yes only after the page has been in front for a second', () => {

@@ -3,7 +3,8 @@
 /**
  * The page of one confirmation, in a window of its own on the app's address: title and text come from the app's server and are shown
  * as plain text, with yes and cancel. A yes needs no password; it counts only after the page has been in front for a moment
- * (KcConfirmFrontService) and stands for exactly the content shown. Cancelling only closes the window. Signed out, unknown or settled:
+ * (KcConfirmFrontService) and stands for exactly the content shown. The owner's stored theme and language are shown first, only shown
+ * and never written, and the server is told the language of the page. Cancelling only closes the window. Signed out, unknown or settled:
  * a fixed text, no sign-in. The app puts it on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, and exempt from any
  * move of signed-out pages to the sign-in.
  */
@@ -12,11 +13,15 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
+import { catchError, map, of } from 'rxjs';
+import { DataPreferencesService } from '../appearance/data-preferences.service';
 import { KC_API_BASE, KcKeepPageService, KcRefuseHeldKeyDirective } from '../core';
+import { LanguageService } from '../language';
+import { THEME_OPTIONS, ThemeService } from '../theme';
 import { kcConfirmAddress } from './kc-confirm-address.helper';
 import { KcConfirmContent } from './kc-confirm-content.interface';
 import { KcConfirmFrontService } from './kc-confirm-front.service';
-import { KC_CONFIRM_API_PATH, KC_SHELL_CONFIRM_END_PATH, KC_SHELL_CONFIRM_HEIGHT_PATH } from './kc-confirm.constants';
+import { KC_CONFIRM_API_PATH, KC_CONFIRM_LANGUAGE_HEADER, KC_SHELL_CONFIRM_END_PATH, KC_SHELL_CONFIRM_HEIGHT_PATH } from './kc-confirm.constants';
 
 const GONE_KEY = 'confirm.gone';
 const CHANGED_STATUS = 409;
@@ -57,6 +62,9 @@ const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: 'confirm.signed-out
 export class KcConfirmPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly keptPage = inject(KcKeepPageService);
+  private readonly preferences = inject(DataPreferencesService);
+  private readonly themes = inject(ThemeService);
+  private readonly languages = inject(LanguageService);
   private readonly front = inject(KcConfirmFrontService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -76,7 +84,7 @@ export class KcConfirmPageComponent implements OnInit {
 
   ngOnInit(): void {
     if (this.address.ref === null) this.stop(GONE_KEY);
-    else this.load(null);
+    else this.showPreferences();
   }
 
   protected confirm(): void {
@@ -84,7 +92,7 @@ export class KcConfirmPageComponent implements OnInit {
     if (shown === null || !this.mayConfirm() || !this.front.inFront()) return;
     this.busy.set(true);
     this.http
-      .post(this.url, { tag: shown.tag })
+      .post(this.url, { tag: shown.tag }, { headers: this.headers() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.leave('done'),
@@ -105,10 +113,29 @@ export class KcConfirmPageComponent implements OnInit {
     else this.tellClient(`${KC_SHELL_CONFIRM_END_PATH}?id=${this.address.windowId}&status=${status}`);
   }
 
+  private showPreferences(): void {
+    this.preferences
+      .get()
+      .pipe(
+        map((stored) => ({ theme: THEME_OPTIONS.find(({ value }) => value === stored.theme)?.value, language: this.languages.supported(stored.language) })),
+        catchError(() => of({ theme: undefined, language: undefined })),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ theme, language }) => {
+        if (theme !== undefined) this.themes.setTheme(theme);
+        if (language !== undefined) this.languages.setLanguage(language);
+        this.load(null);
+      });
+  }
+
+  private headers(): Record<string, string> {
+    return { [KC_CONFIRM_LANGUAGE_HEADER]: this.languages.language() };
+  }
+
   private load(notice: string | null): void {
     this.busy.set(true);
     this.http
-      .get<KcConfirmContent>(this.url)
+      .get<KcConfirmContent>(this.url, { headers: this.headers() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (content) => {
