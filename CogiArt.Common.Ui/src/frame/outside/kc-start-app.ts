@@ -6,6 +6,8 @@ import { APP_ID, ApplicationConfig, ApplicationRef, CSP_NONCE, Injectable, refle
 import { Router } from '@angular/router';
 import { bootstrapApplication, createApplication, EventManager, Title } from '@angular/platform-browser';
 import { NgbModal, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
+import { KC_NOTIFIER } from '../../core/kc-tokens';
+import { KcToastNotifier } from '../toast/kc-toast-notifier.service';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
 import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
 import { KC_FRAME_CONTRACT_VERSION, KC_FRAME_HOST_PROPERTY, KcFrameAction, KcFrameHandle, KcFrameHost, KcFrameStart } from './kc-frame-contract';
@@ -46,6 +48,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       return () => actions.delete(handler);
     },
     othersUnsaved: () => start.othersUnsaved(),
+    toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
   const prefixed: HttpInterceptorFn = (request, next) => {
@@ -70,6 +73,8 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       { provide: APP_BASE_HREF, useValue: start.base },
       { provide: LocationStrategy, useClass: start.quiet ? KcQuietLocationStrategy : OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
+      // The library's own words go to the frame's toasts, which stay clear of the input bar.
+      ...(start.toast ? [KcToastNotifier, { provide: KC_NOTIFIER, useExisting: KcToastNotifier }] : []),
       { provide: EventManager, useClass: KcFrontEventManager },
       { provide: Title, useClass: KcFrontTitle },
       provideHttpClient(withInterceptors([prefixed])),

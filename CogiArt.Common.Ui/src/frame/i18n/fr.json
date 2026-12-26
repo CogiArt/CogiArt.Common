@@ -32,5 +32,9 @@
   "frame.session-restricted-emergency-link": "Cette session est restreinte : vous avez ouvert l’application avec un lien de secours.",
   "frame.settings": "Paramètres",
   "frame.sign-out": "Se déconnecter",
-  "frame.start-page": "Page d’accueil"
+  "frame.start-page": "Page d’accueil",
+  "frame.toast-alarm": "Alerte",
+  "frame.toast-close": "Fermer le message",
+  "frame.toast-hint": "Information",
+  "frame.toast-message": "Message"
 }

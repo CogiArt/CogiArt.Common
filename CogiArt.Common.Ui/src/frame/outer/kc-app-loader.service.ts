@@ -22,13 +22,13 @@ export class KcAppLoaderService {
   private readonly mounts = new Map<string, KcFrameMount>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  load(source: KcFrameAppSource, element: HTMLElement, frame: Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'confirm'>): Promise<KcLoadedApp> {
+  load(source: KcFrameAppSource, element: HTMLElement, frame: Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'confirm' | 'toast'>): Promise<KcLoadedApp> {
     const loaded = this.queue.then(() => this.start(source, element, frame));
     this.queue = loaded.catch(() => undefined);
     return loaded;
   }
 
-  private async start(source: KcFrameAppSource, element: HTMLElement, frame: Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'confirm'>): Promise<KcLoadedApp> {
+  private async start(source: KcFrameAppSource, element: HTMLElement, frame: Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'confirm' | 'toast'>): Promise<KcLoadedApp> {
     const origin = this.document.baseURI;
     const root = new URL(source.assetBase, origin);
     const answer = await fetch(new URL('index.html', root), { cache: 'no-store' });

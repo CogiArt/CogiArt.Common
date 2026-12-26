@@ -8,4 +8,8 @@
 export interface KcNotifier {
   error(textKey: string): void;
   success?(textKey: string): void;
+  /** The three kinds of the shared toasts (KcToastService); error and success stand for alarm and message. */
+  message?(textKey: string): void;
+  hint?(textKey: string): void;
+  alarm?(textKey: string): void;
 }

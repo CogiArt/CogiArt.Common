@@ -1,0 +1,27 @@
+<!-- Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only -->
+@for (toast of toasts(); track toast.id) {
+  <ngb-toast
+    [class]="'kc-toast kc-toast-' + toast.kind + ' ' + classes[toast.kind]"
+    [attr.role]="toast.kind === 'alarm' ? 'alert' : 'status'"
+    [autohide]="delays[toast.kind] !== null && held() !== toast.id"
+    [delay]="delays[toast.kind] ?? 0"
+    (hidden)="remove(toast.id)"
+    (mouseenter)="hold(toast.id)"
+    (focusin)="hold(toast.id)"
+    (mouseleave)="release($event)"
+    (focusout)="release($event)"
+  >
+    <div class="kc-toast-row">
+      <kc-toast-icon [kind]="toast.kind" />
+      @if (symbol(toast); as style) {
+        <span class="kc-toast-app" aria-hidden="true"><ng-container *ngComponentOutlet="style.icon" /></span>
+      }
+      <span class="visually-hidden">{{ kindKeys[toast.kind] | translate }}: </span>
+      <span class="kc-toast-text">{{ toast.text }}</span>
+      @if (toast.action; as action) {
+        <button type="button" class="btn btn-sm btn-light kc-toast-action" (click)="act(toast)">{{ action.text }}</button>
+      }
+      <button type="button" class="btn-close kc-toast-close" [attr.aria-label]="'frame.toast-close' | translate" (click)="remove(toast.id)"></button>
+    </div>
+  </ngb-toast>
+}

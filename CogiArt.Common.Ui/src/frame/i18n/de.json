@@ -32,5 +32,9 @@
   "frame.session-restricted-emergency-link": "Diese Sitzung ist eingeschränkt: Du hast die App mit einem Notfall-Link geöffnet.",
   "frame.settings": "Einstellungen",
   "frame.sign-out": "Abmelden",
-  "frame.start-page": "Startseite"
+  "frame.start-page": "Startseite",
+  "frame.toast-alarm": "Alarm",
+  "frame.toast-close": "Meldung schliessen",
+  "frame.toast-hint": "Hinweis",
+  "frame.toast-message": "Meldung"
 }

@@ -32,5 +32,9 @@
   "frame.session-restricted-emergency-link": "This session is restricted: you opened the app with an emergency link.",
   "frame.settings": "Settings",
   "frame.sign-out": "Sign out",
-  "frame.start-page": "Start page"
+  "frame.start-page": "Start page",
+  "frame.toast-alarm": "Alert",
+  "frame.toast-close": "Close message",
+  "frame.toast-hint": "Note",
+  "frame.toast-message": "Message"
 }

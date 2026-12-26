@@ -45,6 +45,9 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcFrameFrontService',
   'KcAppLoaderService',
   'KC_FRAME_IMPORT',
+  'KcToastNotifier',
+  'KcToastService',
+  'KcToastsComponent',
 ];
 
 describe('public API of @cogiart/common/frame', () => {
