@@ -478,6 +478,9 @@ describe('KcAppFrameComponent', () => {
     set('notificationProblem', true);
 
     expect(one('.kc-frame-bell').classList).toContain('kc-frame-bell-problem');
+    expect(one('.kc-frame-bell').getAttribute('aria-label')).toContain('problem');
+    set('notificationCount', 2);
+    expect(one('.kc-frame-bell').getAttribute('aria-label')).toContain('problem');
   });
 
   it('gives the main area the id the floating bar takes its bounds from, and room below only when asked', () => {

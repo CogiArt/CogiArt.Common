@@ -67,7 +67,7 @@
             type="button"
             class="kc-frame-bell"
             [class.kc-frame-bell-problem]="notificationProblem()"
-            [attr.aria-label]="(notificationCount() > 0 ? 'frame.notifications-count' : 'frame.notifications') | translate: { count: notificationCount() }"
+            [attr.aria-label]="'frame.notifications' + (notificationCount() > 0 ? '-count' : '') + (notificationProblem() ? '-problem' : '') | translate: { count: notificationCount() }"
             [attr.aria-expanded]="notificationPanel() ? notificationsOpen() : null"
             [attr.aria-controls]="notificationPanel() && notificationsOpen() ? panelId : null"
             [ngbTooltip]="'frame.notifications' | translate"
