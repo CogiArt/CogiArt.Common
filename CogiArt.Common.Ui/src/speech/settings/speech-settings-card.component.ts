@@ -58,13 +58,14 @@ import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
+import { KcOpensElsewhereDirective } from '../../frame/own-page/kc-opens-elsewhere.directive';
 import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
   selector: 'kc-speech-settings-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
+  imports: [KcOpensElsewhereDirective, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
   providers: [SpeechSettingsPageService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',
@@ -77,6 +78,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
   protected readonly openOwnPage = kcOwnPageOpener();
+  protected readonly elsewhere = computed(() => (this.framed() ? this.openOwnPage : null));
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly kept = new KcKeptCall();

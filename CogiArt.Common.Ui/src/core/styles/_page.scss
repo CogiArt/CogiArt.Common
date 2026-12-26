@@ -157,6 +157,36 @@
 }
 
 @mixin settings-card-body {
+  /* Selects and sliders of a settings card: white field, fine rim, a chevron, a slider on a quiet bar. */
+  select.form-select {
+    border-color: var(--cardBorderColor);
+    background-image: var(--selectChevronImage);
+    background-position:
+      right calc(var(--spaceLg) + var(--spaceSm)) center,
+      right var(--spaceLg) center;
+    background-size: var(--spaceSm) var(--spaceSm);
+  }
+
+  input.form-range {
+    background-color: var(--standartTextBackgroundReadOnly);
+
+    &::-webkit-slider-runnable-track {
+      background-color: transparent;
+    }
+
+    &::-moz-range-track {
+      background-color: transparent;
+    }
+
+    &::-webkit-slider-thumb {
+      background-color: var(--accentColor);
+    }
+
+    &::-moz-range-thumb {
+      background-color: var(--accentColor);
+    }
+  }
+
   flex: 1;
   min-height: 0;
   padding: var(--spaceLg) var(--cardInset) var(--space3xl);

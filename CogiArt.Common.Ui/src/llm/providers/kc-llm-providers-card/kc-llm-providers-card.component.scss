@@ -67,13 +67,11 @@
   color: var(--colorInactive);
 }
 
-.provider-details {
-  font-size: var(--fontSizeLabel);
-
-  summary {
-    cursor: pointer;
-    color: var(--colorLabel);
-  }
+.locations {
+  @include page.settings-card-note;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .state-icon {

@@ -71,7 +71,7 @@
       @if (data.ownProof) {
         <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
       }
-      <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
+      <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="framed() ? openOwnPage() : create()">
         {{ 'app-link.clients.create' | translate }}
       </button>
     }
@@ -169,7 +169,9 @@
                           id="kc-app-link-shares-{{ client.id }}"
                           [checked]="sharesAll(client)"
                           [indeterminate]="sharesSome(client)"
-                          [disabled]="busy() || framed()"
+                          [disabled]="busy()"
+                          [kcOpensElsewhere]="elsewhere()"
+                          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
                           (change)="share(client, shared)"
                         />
                         <label class="form-check-label" for="kc-app-link-shares-{{ client.id }}">
@@ -185,7 +187,9 @@
                           type="checkbox"
                           id="kc-app-link-signs-{{ client.id }}"
                           [checked]="signIns().get(client.id)"
-                          [disabled]="busy() || framed()"
+                          [disabled]="busy()"
+                          [kcOpensElsewhere]="elsewhere()"
+                          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
                           [attr.aria-describedby]="signIns().get(client.id) ? 'kc-app-link-signs-hint-' + client.id : null"
                           (change)="changeSignIn(client, signed)"
                         />

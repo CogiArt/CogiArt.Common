@@ -2,6 +2,16 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (cards like the web app)
+
+- Providers and models cards offer their search only above 8 entries; discovering providers is a magnifier.
+- A provider row shows the address; where a provider is moved into the explanation "what goes to the providers" (only a provider on
+  the own computer says so in the row too). The star sentence moved into the explanation of the models card.
+- Selects and sliders in settings cards have a white field, a fine rim, a chevron and a quiet slider bar.
+- **`[kcOpensElsewhere]`:** inside a frame the fields of the speech and linked apps cards are no longer disabled; they look as usual,
+  are announced as read only and a press opens the own page.
+- Dialogs keep head and foot in sight, only their body scrolls.
+
 ## Unreleased (settings cards inside a frame)
 
 - **`windowAt` on the providers, models and speech settings cards, the AI section and the linked apps card:** set it (the server the

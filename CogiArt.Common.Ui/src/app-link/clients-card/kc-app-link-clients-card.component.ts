@@ -61,6 +61,7 @@ import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { KcOpensElsewhereDirective } from '../../frame/own-page/kc-opens-elsewhere.directive';
 import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
@@ -88,7 +89,7 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
 @Component({
   selector: 'kc-app-link-clients-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
+  imports: [KcOpensElsewhereDirective, TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
   providers: [AppLinkStepUpService],
   templateUrl: './kc-app-link-clients-card.component.html',
   styleUrl: './kc-app-link-clients-card.component.scss',
@@ -101,6 +102,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
   protected readonly openOwnPage = kcOwnPageOpener();
+  protected readonly elsewhere = computed(() => (this.framed() ? this.openOwnPage : null));
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly notifier = inject(KC_NOTIFIER);
@@ -127,7 +129,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly keysKeptBy = signal<string | null>(null);
   protected readonly canCreate = computed(() => {
     const list = this.list();
-    return list !== null && !list.locked && !list.linked && !this.busy() && !this.framed();
+    return list !== null && !list.locked && !list.linked && !this.busy();
   });
 
   protected readonly offered = computed(() => this.list()?.offeredSharedSections ?? []);

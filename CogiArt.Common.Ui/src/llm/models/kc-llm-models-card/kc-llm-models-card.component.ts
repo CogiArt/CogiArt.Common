@@ -53,6 +53,7 @@ import { KcExplanationComponent } from '../../../core/explanation';
 import { KcIconStarComponent } from '../../../core/icons';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
+import { LlmLimits } from '../../shared/llm-limits.constants';
 import { filterByName } from '../../shared/filter-by-name.helper';
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmModel } from '../../shared/llm-model.interface';
@@ -106,6 +107,7 @@ export class KcLlmModelsCardComponent {
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
+  protected readonly searchAbove = LlmLimits.SEARCH_ABOVE_ENTRIES;
   protected readonly term = signal('');
   protected readonly shownModels = computed(() => filterByName(this.page.models(), this.term(), (entry) => entry.modelName));
   protected readonly hasDefault = computed(() => this.page.models().some((model) => model.isDefault));

@@ -1,7 +1,9 @@
 <section class="card" aria-labelledby="kc-models-title">
   <div class="card-head">
     <h3 class="container-header" id="kc-models-title">{{ 'ai-settings.model.title' | translate }}</h3>
-    <kc-list-search inputId="kc-models-search" (termChange)="term.set($event)" />
+    @if (page.models().length > searchAbove) {
+      <kc-list-search inputId="kc-models-search" (termChange)="term.set($event)" />
+    }
     <span class="head-commands">
       <button
         kcIconCommand
@@ -54,7 +56,23 @@
       [explainTopic]="'ai-providers'"
       [title]="'ai-settings.model.sync-hint-title' | translate"
       [text]="'ai-settings.model.sync-hint' | translate"
-    />
+    >
+      @if (page.models().length > 0) {
+        <p class="default-scope">
+          {{ 'ai-settings.model.default-scope' | translate }}
+          @if (defaultTasks().length > 0) {
+            @if (tasksWithoutOwnModel().length > 0) {
+              {{ 'ai-settings.model.default-scope-tasks' | translate }}
+              @for (task of tasksWithoutOwnModel(); track task.taskKey; let last = $last) {
+                {{ task.labelKey | translate }}@if (!last) {, }
+              }
+            } @else {
+              {{ 'ai-settings.model.default-scope-none' | translate }}
+            }
+          }
+        </p>
+      }
+    </kc-explanation>
 
     @if (page.models().length === 0) {
       @if (!page.loading() && page.loadErrorKey() === null) {
@@ -70,19 +88,6 @@
         <p class="note default-shared">{{ 'ai-settings.model.default-shared' | translate }}</p>
         <kc-linked-source-link />
       }
-      <p class="default-scope">
-        {{ 'ai-settings.model.default-scope' | translate }}
-        @if (defaultTasks().length > 0) {
-          @if (tasksWithoutOwnModel().length > 0) {
-            {{ 'ai-settings.model.default-scope-tasks' | translate }}
-            @for (task of tasksWithoutOwnModel(); track task.taskKey; let last = $last) {
-              {{ task.labelKey | translate }}@if (!last) {, }
-            }
-          } @else {
-            {{ 'ai-settings.model.default-scope-none' | translate }}
-          }
-        }
-      </p>
       <ul class="rows">
         @for (model of shownModels(); track model.modelId) {
           <li class="row model-row">

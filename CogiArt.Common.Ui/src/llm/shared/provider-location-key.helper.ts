@@ -10,7 +10,8 @@ import { LlmProvider } from './llm-provider.interface';
 import { isLocalNetworkAddress, isThisComputer } from './provider-address.helper';
 
 const NONE_KEY = 'ai-settings.provider.address-none';
-const LOCAL_KEY = 'ai-settings.provider.location-local';
+export const PROVIDER_LOCAL_KEY = 'ai-settings.provider.location-local';
+const LOCAL_KEY = PROVIDER_LOCAL_KEY;
 const NETWORK_KEY = 'ai-settings.provider.location-network';
 const OUTSIDE_KEY = 'ai-settings.provider.location-outside';
 

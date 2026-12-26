@@ -44,8 +44,8 @@
           type="button"
           class="btn btn-outline-primary"
           [id]="'kc-speech-cloud-agree-' + question.kind"
-          [disabled]="busy() || framed()"
-          (click)="onAgree(question)"
+          [disabled]="busy()"
+          (click)="framed() ? openOwnPage() : onAgree(question)"
         >
           {{ 'settings.speech.cloud-consent.agree' | translate: { service: question.service } }}
         </button>
@@ -59,8 +59,8 @@
           type="button"
           class="btn btn-outline-secondary"
           [id]="'kc-speech-cloud-withdraw-' + agreed.kind"
-          [disabled]="busy() || framed()"
-          (click)="onWithdraw(agreed)"
+          [disabled]="busy()"
+          (click)="framed() ? openOwnPage() : onWithdraw(agreed)"
         >
           {{ 'settings.speech.cloud-consent.withdraw' | translate }}
         </button>
@@ -70,7 +70,7 @@
       <div class="alert alert-warning" id="kc-speech-choose-cloud" role="status">
         <p>{{ 'settings.speech.choose-cloud.text' | translate }}</p>
         @for (model of usableCloudModels(); track model.id) {
-          <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy() || framed()" (click)="onUseCloud(model.id)">
+          <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy()" (click)="framed() ? openOwnPage() : onUseCloud(model.id)">
             {{ 'settings.speech.choose-cloud.use' | translate: { service: model.name } }}
             @if (cloudHosts().get(model.id); as host) {
               <span class="cloud-host">{{ host }}</span>
@@ -95,7 +95,9 @@
           name="speech-engine"
           #engineSelect
           aria-describedby="kc-speech-engine-hint kc-speech-error"
-          [disabled]="busy() || framed() || managed"
+          [disabled]="busy() || managed"
+          [kcOpensElsewhere]="elsewhere()"
+          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-busy]="busy()"
           (change)="onEngine(engineSelect)"
         >
@@ -116,7 +118,9 @@
             name="speech-model"
             #modelSelect
             aria-describedby="kc-speech-model-hint kc-speech-model-state kc-speech-error"
-            [disabled]="busy() || framed() || managed"
+            [disabled]="busy() || managed"
+          [kcOpensElsewhere]="elsewhere()"
+          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
             [attr.aria-busy]="busy()"
             (change)="onModel(modelSelect)"
           >
@@ -168,7 +172,9 @@
           id="kc-speech-ai-correction"
           name="speech-ai-correction"
           [checked]="stored.aiCorrection"
-          [disabled]="busy() || framed() || managed"
+          [disabled]="busy() || managed"
+          [kcOpensElsewhere]="elsewhere()"
+          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-busy]="busy()"
           [attr.aria-describedby]="merged ? 'kc-speech-post-process-note kc-speech-ai-correction-hint kc-speech-error' : 'kc-speech-ai-correction-hint kc-speech-error'"
           (change)="onAiCorrection(aiCorrection)"
@@ -197,10 +203,12 @@
             id="kc-speech-cleanup"
             name="speech-cleanup"
             [checked]="stored.cleanup"
-            [disabled]="busy() || framed() || managed || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
+            [disabled]="busy() || managed || (stored.cleanupService === cleanupStates.NOT_CONFIGURED && !stored.cleanup)"
             [attr.aria-busy]="busy()"
             aria-describedby="kc-speech-cleanup-hint kc-speech-cleanup-state kc-speech-error"
             (change)="onCleanup(cleanup)"
+          [kcOpensElsewhere]="elsewhere()"
+          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           />
           <label class="form-check-label" for="kc-speech-cleanup">{{ 'settings.speech.cleanup.label' | translate }}</label>
           <kc-explanation
@@ -251,7 +259,7 @@
         </ul>
         <p>{{ 'settings.speech.models.consent' | translate }}</p>
         @if (installable().length > 0) {
-          <button type="button" class="btn btn-outline-primary" id="kc-speech-models-install" [disabled]="busy() || framed()" (click)="onInstallModels()">
+          <button type="button" class="btn btn-outline-primary" id="kc-speech-models-install" [disabled]="busy()" (click)="framed() ? openOwnPage() : onInstallModels()">
             {{ 'settings.speech.models.install' | translate: installableSize() }}
           </button>
         }
@@ -270,7 +278,9 @@
           [max]="pauseLimits.MAX_MS"
           [step]="pauseLimits.STEP_MS"
           [value]="pauseMs()"
-          [disabled]="framed() || page.settings()?.managed === true"
+          [disabled]="page.settings()?.managed === true"
+          [kcOpensElsewhere]="elsewhere()"
+          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-valuetext]="'settings.speech.pause-value' | translate: pauseParams()"
           aria-describedby="kc-speech-pause-hint"
           (input)="previewPause(pauseInput.value)"
