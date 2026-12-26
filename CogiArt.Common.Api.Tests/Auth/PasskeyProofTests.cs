@@ -150,7 +150,7 @@ public class PasskeyProofTests
         var created = Provider("https://203.0.113.7/v1/", "key-one");
         var moved = Provider("https://203.0.113.8/v1/", "key-two");
 
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, providers, created, await ProofAsync(HttpMethod.Post, providers, created)), HttpStatusCode.Created);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, providers, created, await ProofAsync(HttpMethod.Post, providers, created)), HttpStatusCode.NoContent);
         (await SendAsync(HttpMethod.Put, provider, moved)).Headers.GetValues(OwnProofTexts.PasskeyHeaderName).ShouldBe([OwnProofTexts.PasskeyOffered]);
         await ShouldRefuseAsync(await SendAsync(HttpMethod.Put, provider, moved, await ProofAsync(HttpMethod.Put, provider, created)));
         (await SendAsync(HttpMethod.Put, provider, moved, await ProofAsync(HttpMethod.Put, provider, moved))).IsSuccessStatusCode.ShouldBeTrue();
