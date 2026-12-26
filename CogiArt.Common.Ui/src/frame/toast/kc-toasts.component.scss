@@ -38,6 +38,16 @@ ngb-toast {
   overflow-wrap: anywhere;
 }
 
+/* The cross takes the colour of the toast's text, which is white on green and on red. */
+.kc-toast-close {
+  opacity: 1;
+}
+
+.kc-toast-message .kc-toast-close,
+.kc-toast-alarm .kc-toast-close {
+  filter: invert(1);
+}
+
 @media (max-width: 420px) {
   :host {
     inset-inline: var(--spaceMd);

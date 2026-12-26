@@ -4,6 +4,8 @@ import * as frameApi from './index';
 import type { KcFrameFilterOption, KcFrameLink, KcFramePage } from './index';
 
 const INTENDED_RUNTIME_EXPORTS = [
+  'KC_ELSEWHERE_INTERVAL_MS',
+  'KcElsewhereService',
   'KC_FRAME_BADGE_LIMIT',
   'KC_FRAME_FIXED_PAGE',
   'KC_FRAME_MAIN_ID',
@@ -31,6 +33,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconUserComponent',
   'KcItemJumpService',
   'KcNoteCardComponent',
+  'KcOwnPageNoteComponent',
   'KcPageTitleComponent',
   'KcSectionHeaderComponent',
   'KcSettingsCardComponent',

@@ -20,25 +20,41 @@
     </div>
   }
 
-  @if (page.defaultModelWarning(); as problem) {
-    <div class="alert alert-warning readiness-warning" role="alert">
-      @if (unassigned().length > 0) {
-        <kc-llm-unassigned-tasks [tasks]="unassigned()" />
-      } @else {
-        {{ 'ai-settings.readiness.lead' | translate }}
-        <span class="readiness-reason">{{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}</span>
+  @if (framed) {
+    <div class="container-profilline">
+      <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate">
+        <ul class="framed-tasks">
+          @for (task of page.tasks(); track task.taskKey) {
+            <li>
+              <span>{{ task.labelKey | translate }}</span>
+              <span class="framed-model">{{ task.effectiveModelName ?? ('ai-settings.task.none-ready' | translate) }}</span>
+            </li>
+          }
+        </ul>
+        <kc-own-page-note />
+      </kc-settings-card>
+    </div>
+  } @else {
+    @if (page.defaultModelWarning(); as problem) {
+      <div class="alert alert-warning readiness-warning" role="alert">
+        @if (unassigned().length > 0) {
+          <kc-llm-unassigned-tasks [tasks]="unassigned()" />
+        } @else {
+          {{ 'ai-settings.readiness.lead' | translate }}
+          <span class="readiness-reason">{{ problem.reasonKey | translate: (problem.cardTitleKey ? { card: (problem.cardTitleKey | translate) } : problem.params) }}</span>
+        }
+      </div>
+    }
+
+    <div class="container-profilline">
+      <ng-content select="[kcBeforeProviders]" />
+      <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
+      <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
+      @if (page.tasks().length > 0) {
+        <kc-llm-task-models-card class="container-setting-small border-right-card border-bottom-card" />
       }
+      <ng-content />
+      <kc-llm-sync-log-card class="container-setting-small border-right-card border-bottom-card" />
     </div>
   }
-
-  <div class="container-profilline">
-    <ng-content select="[kcBeforeProviders]" />
-    <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
-    <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
-    @if (page.tasks().length > 0) {
-      <kc-llm-task-models-card class="container-setting-small border-right-card border-bottom-card" />
-    }
-    <ng-content />
-    <kc-llm-sync-log-card class="container-setting-small border-right-card border-bottom-card" />
-  </div>
 </div>

@@ -14,6 +14,8 @@
   "frame.navigation": "Main navigation",
   "frame.notifications": "Notifications",
   "frame.notifications-count": "Notifications, {{count}} new",
+  "frame.own-page-note": "Changes are made on this app's own page.",
+  "frame.own-page-open": "Open its own page",
   "frame.profile": "Profile",
   "frame.search": "Search",
   "frame.search-region": "Search",

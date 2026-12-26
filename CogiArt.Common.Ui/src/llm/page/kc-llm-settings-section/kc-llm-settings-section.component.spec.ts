@@ -8,6 +8,7 @@ import { settle, textOf } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
 import { modelOf, providerOf, taskOf } from '../../../testing/llm-settings.testing';
+import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
 import { KcLlmSettingsSectionComponent } from './kc-llm-settings-section.component';
 
 const SERVER_ERROR = { status: 500, statusText: 'Server Error' };
@@ -123,6 +124,22 @@ describe('KcLlmSettingsSectionComponent', () => {
       'kc-llm-sync-log-card',
     ]);
     expect(host.querySelector('.container-profilline > :first-child')?.textContent).toBe('Leading card');
+  });
+
+  it('inside a frame only says which model answers, without a control the frame would refuse', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: {} }] });
+    await open();
+    http.expectOne('/api/llm/providers').flush([providerOf()]);
+    http.expectOne('/api/llm/models').flush([modelOf()]);
+    http.expectOne('/api/llm/tasks').flush([taskOf({ effectiveModelName: 'Quill' }), taskOf({ taskKey: 'other', effectiveModelId: null, effectiveModelName: null })]);
+    await settle(fixture);
+    http.expectOne('/api/app-link/sign-in/source').flush({ returnOrigin: 'http://localhost:5100' });
+    await settle(fixture);
+
+    expect(Array.from(host.querySelectorAll('.framed-model')).map(textOf)).toEqual(['Quill', 'No model ready']);
+    expect(host.querySelectorAll('button:not(.explanation-toggle), select, input, .app-card')).toHaveLength(0);
+    expect(host.querySelector('kc-own-page-note a')?.getAttribute('href')).toBe('http://localhost:5100/settings');
+    expect(fixture.componentInstance.loadedCount).toBe(1);
   });
 
   it('shows the intro of the app and its explanation', async () => {

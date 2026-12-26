@@ -233,5 +233,6 @@
   "ai-settings.task.no-postprocess-hint": "Ohne Modell bleibt der Text wie erkannt: keine Glättung, keine Korrektur",
   "ai-settings.task.no-postprocess-option": "Keine Nachbearbeitung",
   "ai-settings.task.slow-model": "langsam (Denkmodell)",
+  "ai-settings.task.none-ready": "Kein Modell bereit",
   "ai-settings.task.title": "Modell pro Aufgabe"
 }
