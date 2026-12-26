@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one look for the chat window)
+
+- **`kc-panel-frame` looks like the chat window of the listening app**: its own border and floating shadow, no role stripe, the role icon in
+  the role colour, the name in the label style, icon commands. An app removes its own border and shadow around the frame.
+- **New on `kc-panel-frame`:** the slot `kcPanelActions` for the app's own icon commands, and `newDisabled`, `showClose`, `showNotice`
+  and `follow`. A held Escape no longer closes. The bin command now reads "New conversation" and turns red on hover.
+
 ## Unreleased (page that shows several apps)
 
 - **New: `Hosting.FrameOrigins`**, the origins of a page that shows several apps together. They write with the app's cookies; signing in,

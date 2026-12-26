@@ -16,7 +16,18 @@ import { KcPanelFrameComponent } from './kc-panel-frame.component';
   selector: 'kc-panel-test-host',
   imports: [KcPanelFrameComponent],
   template: `
-    <kc-panel-frame [role]="role()" roleName="Listener" [showNew]="showNew()" (cleared)="cleared()" (closed)="closed()">
+    <kc-panel-frame
+      [role]="role()"
+      roleName="Listener"
+      [showNew]="showNew()"
+      [newDisabled]="newDisabled()"
+      [showClose]="showClose()"
+      [showNotice]="showNotice()"
+      [follow]="follow()"
+      (cleared)="cleared()"
+      (closed)="closed()"
+    >
+      <button kcPanelActions type="button" id="own-action">own</button>
       <div id="content"><p>first</p></div>
     </kc-panel-frame>
   `,
@@ -24,6 +35,10 @@ import { KcPanelFrameComponent } from './kc-panel-frame.component';
 class HostComponent {
   readonly role = signal<KcBarRoleName>(KcBarRole.LISTEN);
   readonly showNew = signal(true);
+  readonly newDisabled = signal(false);
+  readonly showClose = signal(true);
+  readonly showNotice = signal(true);
+  readonly follow = signal(true);
   readonly cleared = vi.fn();
   readonly closed = vi.fn();
 }
@@ -83,19 +98,72 @@ describe('KcPanelFrameComponent', () => {
   });
 
   it.each([
-    [KcBarRole.LISTEN, 'kc-bar-role-listen', 'kc-icon-ear'],
-    [KcBarRole.WRITE, 'kc-bar-role-write', 'kc-icon-mouth'],
-    [KcBarRole.CONDUCT, 'kc-bar-role-conduct', 'kc-icon-brain'],
-  ])('shows the stripe, icon and name of the %s role in the head', (role, stripe, iconTag) => {
+    [KcBarRole.LISTEN, 'kc-icon-ear'],
+    [KcBarRole.WRITE, 'kc-icon-mouth'],
+    [KcBarRole.CONDUCT, 'kc-icon-brain'],
+  ])('shows the icon and name of the %s role in the head, without a stripe', (role, iconTag) => {
     const { host, fixture, part } = setup();
     host.role.set(role);
     fixture.detectChanges();
     const head = part<HTMLElement>('.kc-panel-head');
 
-    expect(head.classList).toContain(stripe);
+    expect(head.getAttribute('class')).toBe('kc-panel-head');
     expect(head.querySelector(`.kc-panel-role-icon ${iconTag} svg`)).not.toBeNull();
     expect(head.querySelector('.kc-panel-role-name')!.textContent).toBe('Listener');
     expect(head.querySelector('.kc-panel-role-icon')!.getAttribute('title')).toBe('Listener');
+  });
+
+  it('puts the commands of the app before the new-conversation command and the cross', () => {
+    const { part } = setup();
+
+    const commands = Array.from(part<HTMLElement>('.kc-panel-head').querySelectorAll('button'));
+
+    expect(commands.map((command) => command.id || command.className.split(' ').find((name) => name.startsWith('kc-panel-')))).toEqual(['own-action', 'kc-panel-new', 'kc-panel-close']);
+  });
+
+  it('marks the new-conversation command as a deletion and switches it off when asked', () => {
+    const { part, host, fixture } = setup();
+    const clear = part<HTMLButtonElement>('.kc-panel-new');
+    expect(clear.classList).toContain('tone-danger');
+    expect(clear.disabled).toBe(false);
+
+    host.newDisabled.set(true);
+    fixture.detectChanges();
+
+    expect(clear.disabled).toBe(true);
+  });
+
+  it('draws no cross and ignores Escape without showClose', () => {
+    const { part, host, fixture } = setup();
+    host.showClose.set(false);
+    fixture.detectChanges();
+
+    part<HTMLElement>('#content').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(part('.kc-panel-close')).toBeNull();
+    expect(host.closed).not.toHaveBeenCalled();
+  });
+
+  it('does not close on a held Escape', () => {
+    const { part, host } = setup();
+
+    part<HTMLElement>('#content').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat: true }));
+
+    expect(host.closed).not.toHaveBeenCalled();
+  });
+
+  it('leaves the shell notice to the app without showNotice', () => {
+    const { fixture, host, part } = setup();
+    const notice = TestBed.inject(KcShellNoticeService);
+    host.showNotice.set(false);
+    notice.text.set('frame.item-jump-failed');
+    fixture.detectChanges();
+    expect(part('[role="alert"]')).toBeNull();
+
+    part<HTMLButtonElement>('.kc-panel-new').click();
+    part<HTMLButtonElement>('.kc-panel-close').click();
+
+    expect(notice.text()).toBe('frame.item-jump-failed');
   });
 
   it('names its role on the host, so the bubble of the owner takes the role colour', () => {
@@ -143,7 +211,7 @@ describe('KcPanelFrameComponent', () => {
     const { part, host, fixture } = setup();
     const clear = part<HTMLButtonElement>('.kc-panel-new');
 
-    expect(clear.getAttribute('aria-label')).toBe('New');
+    expect(clear.getAttribute('aria-label')).toBe('New conversation');
     clear.click();
     expect(host.cleared).toHaveBeenCalledTimes(1);
     expect(host.closed).not.toHaveBeenCalled();
@@ -190,6 +258,16 @@ describe('KcPanelFrameComponent', () => {
       await add();
 
       expect(scroll.scrollTop).toBe(HEIGHT);
+    });
+
+    it('keeps its position without follow', async () => {
+      const { host, fixture, scroll, add } = setup();
+      host.follow.set(false);
+      fixture.detectChanges();
+
+      await add();
+
+      expect(scroll.scrollTop).toBe(0);
     });
 
     it('stops following when scrolled up beyond the threshold', async () => {

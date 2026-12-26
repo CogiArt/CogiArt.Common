@@ -115,7 +115,7 @@ the app handles.
   - The grip carries `aria-keyshortcuts` for the arrow keys and Home, and its hint `bar.grip-hint` names them in the four languages.
   - The fold angle mirrors under right-to-left (`:dir(rtl)`).
   - The fold button has `aria-expanded="true"` (it exists only while the bar is open) and `aria-controls` pointing to the row (generated unique id per bar); the conversation toggle has `aria-expanded` (= `conversationShown`; no `aria-pressed`, the button shows or hides the transcript) and `aria-controls` pointing to the projected `kcBarTranscript` element (the app's own id is kept, a generated one is set when there is none; no `aria-controls` without a transcript).
-- **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role stripe, icon and name (`role`, `roleName`),
+- **Panel.** `kc-panel-frame` is the card around a conversation panel: a head with the role icon in the role colour and the name (`role`, `roleName`), the app's own icon commands (slot `kcPanelActions`),
   the optional new-conversation command (`showNew`, output `cleared`) and the close cross (output `closed`, also on Escape inside the
   panel), and a scroll area that follows new content until the person scrolls up by more than `KC_PANEL_FOLLOW_THRESHOLD` pixels.
   The panel may jump to one entry of another app: render the command only when `KcItemJumpService.offered()` (on `/panel` that asks
