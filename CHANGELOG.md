@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (settings cards inside a frame)
+
+- **`windowAt` on the providers, models and speech settings cards, the AI section and the linked apps card:** set it (the server the
+  frame asks, e.g. `home`) when the page stands inside a frame around several apps. Protected steps of providers and "add model" then
+  open the frame's small window (`KC_FRAME_OUTSIDE.confirm`), everything else that writes opens the own page. The server must serve the
+  window's page `modal/<kind>` with **`kc-llm-window-step`** (kinds `KcLlmWindowSteps`). Without `windowAt` nothing changes.
+- **Cards of the grid `page.card-grid` carry no inline margin any more**, so all are equally wide.
+
 ## Unreleased (folding sections of a settings page)
 
 - **`kc-section-header` can fold by itself:** `<kc-section-header [heading] foldKey="app.section" controls="id" #fold="kcFold" />` and

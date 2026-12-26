@@ -30,6 +30,7 @@ import {
   effect,
   inject,
   Injector,
+  input,
   OnInit,
   signal,
   untracked,
@@ -60,6 +61,8 @@ import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
+import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
+import { faPen } from '@fortawesome/free-solid-svg-icons';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const CODE_SHOWN_MS = 10 * 60 * 1000;
@@ -94,6 +97,10 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
 export class KcAppLinkClientsCardComponent implements OnInit {
   private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly api = inject(DataAppLinkService);
+  /** Inside a frame access is not handed out or taken: the card shows it and leads to the own page. */
+  readonly windowAt = input<string | null>(null);
+  protected readonly framed = computed(() => this.windowAt() !== null);
+  protected readonly openOwnPage = kcOwnPageOpener();
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly notifier = inject(KC_NOTIFIER);
@@ -101,6 +108,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private readonly handledByApp = injectErrorHandledByApp();
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = APP_LINK_ICONS;
+  protected readonly ownPageIcon = faPen;
   protected readonly stepUp = inject(AppLinkStepUpService);
 
   private readonly clientList = new LoadedResource<AppLinkClientList | null>(() => this.api.clients(), null, this.destroyRef);
@@ -119,7 +127,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly keysKeptBy = signal<string | null>(null);
   protected readonly canCreate = computed(() => {
     const list = this.list();
-    return list !== null && !list.locked && !list.linked && !this.busy();
+    return list !== null && !list.locked && !list.linked && !this.busy() && !this.framed();
   });
 
   protected readonly offered = computed(() => this.list()?.offeredSharedSections ?? []);
@@ -334,6 +342,10 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   }
 
   protected revoke(client: AppLinkClient): void {
+    if (this.framed()) {
+      this.openOwnPage();
+      return;
+    }
     if (this.busy()) return;
     this.busy.set(true);
     this.errorKey.set(null);

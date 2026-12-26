@@ -27,7 +27,7 @@
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, OnInit, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, OnInit, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -58,6 +58,8 @@ import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
+import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
+import { faPen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
   selector: 'kc-speech-settings-card',
@@ -71,12 +73,17 @@ import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 export class SpeechSettingsCardComponent implements OnInit {
   protected readonly page = inject(SpeechSettingsPageService);
   private readonly preferences = inject(SpeechInputPreferencesService);
+  /** Inside a frame nothing of speech can be changed: the card shows it and leads to the own page. */
+  readonly windowAt = input<string | null>(null);
+  protected readonly framed = computed(() => this.windowAt() !== null);
+  protected readonly openOwnPage = kcOwnPageOpener();
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly kept = new KcKeptCall();
   protected readonly outage = inject(SpeechOutageService);
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
+  protected readonly ownPageIcon = faPen;
   protected readonly engines = SpeechEngine;
   protected readonly models = RecognitionModel;
   protected readonly cloudModels = CLOUD_RECOGNITION_MODELS;

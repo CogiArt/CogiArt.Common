@@ -28,6 +28,9 @@
  * no pencil and no trash, and no empty text that points to the hidden plus.
  * The header holds a search field ("Name eingeben" with an attached magnifier button, kc-list-search) that filters the list by provider name
  * in this browser, with the commands beside it; the empty text still follows the whole list, and a filter that keeps nothing says so.
+ * Inside a frame (windowAt set) adding, editing and deleting open the small window of the server's address, where the key and the
+ * proof are entered; discovering opens the own page.
+ * @param windowAt - The server whose window takes the protected steps; null does them here
  * @param busyProviderId - The provider whose delete is running or being confirmed; null when none
  * @param actionErrorKey - i18n key of the error text of the last delete; null when it worked
  * @param kept - The delete or model update that waits for the owner's proof; sent once more after it without asking again
@@ -36,7 +39,7 @@
  */
 import { NgTemplateOutlet } from '@angular/common';
 import { kcDisplayAddress } from '../../../core/address/kc-display-address.helper';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import { focusCardHeading } from '../../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -58,21 +61,17 @@ import { safeWebAddress } from '../../../core/web-address/safe-web-address.helpe
 import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.component';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
+import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles, LlmProviderDeleteTexts } from '../../shared/llm-dialog.constants';
+import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
+import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
+import { KC_LLM_NEW_REFERENCE, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
 import { KcLlmProviderAddDialogComponent } from '../provider-add-dialog/provider-add-dialog.component';
 import { ProviderDialogClose } from '../provider-dialog-close.interface';
 import { KcLlmProviderDiscoverDialogComponent } from '../provider-discover-dialog/provider-discover-dialog.component';
 import { KcLlmProviderEditDialogComponent } from '../provider-edit-dialog/provider-edit-dialog.component';
 import { PROVIDER_ICONS } from '../provider-icons.constants';
 
-const KEEPS_INPUT = { staticBackdrop: true, keyboard: false };
-const EDIT_DIALOG_TITLE_ID = 'kc-provider-edit-title';
-const ADD_DIALOG_TITLE_ID = 'kc-provider-add-title';
-const DISCOVER_DIALOG_TITLE_ID = 'kc-provider-discover-title';
-const DELETE_TITLE_KEY = 'ai-settings.provider.delete-title';
-const DELETE_MESSAGE_KEY = 'ai-settings.provider.delete-message';
-const DELETE_CONFIRM_KEY = 'ai-settings.provider.delete';
 const DELETED_KEY = 'ai-settings.provider.deleted';
-const SYNC_DIALOG_TITLE_ID = 'kc-model-sync-title';
 
 @Component({
   selector: 'kc-llm-providers-card',
@@ -93,6 +92,9 @@ export class KcLlmProvidersCardComponent {
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   private readonly llmHooks = inject(KC_LLM_HOOKS);
+  readonly windowAt = input<string | null>(null);
+  private readonly ask = kcLlmWindowAsker(this.host);
+  private readonly openOwnPage = kcOwnPageOpener();
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
@@ -123,28 +125,42 @@ export class KcLlmProvidersCardComponent {
   }
 
   protected add(): void {
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.PROVIDER_ADD, KC_LLM_NEW_REFERENCE, () => this.page.load());
+      return;
+    }
     this.actionErrorKey.set(null);
     this.kept.drop();
-    const dialog = this.dialogs.open(KcLlmProviderAddDialogComponent, { injector: this.injector, titleId: ADD_DIALOG_TITLE_ID, ...KEEPS_INPUT });
+    const dialog = this.dialogs.open(KcLlmProviderAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.PROVIDER_ADD, ...LLM_DIALOG_KEEPS_INPUT });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);
   }
 
   protected discover(): void {
+    if (this.windowAt() !== null) {
+      this.openOwnPage();
+      return;
+    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.dialogs.open(KcLlmProviderDiscoverDialogComponent, {
       injector: this.injector,
-      titleId: DISCOVER_DIALOG_TITLE_ID,
+      titleId: LlmDialogTitles.PROVIDER_DISCOVER,
       size: KC_LARGE_DIALOG,
     });
   }
 
   protected edit(provider: LlmProvider): void {
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.PROVIDER_EDIT, provider.providerId, () => this.page.load());
+      return;
+    }
     this.kept.drop();
     const dialog = this.dialogs.open(KcLlmProviderEditDialogComponent, {
       injector: this.injector,
-      titleId: EDIT_DIALOG_TITLE_ID,
-      ...KEEPS_INPUT,
+      titleId: LlmDialogTitles.PROVIDER_EDIT,
+      ...LLM_DIALOG_KEEPS_INPUT,
       configure: (shown) => shown.configure(provider),
     });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);
@@ -152,6 +168,11 @@ export class KcLlmProvidersCardComponent {
 
   protected remove(provider: LlmProvider): void {
     if (this.busyProviderId() !== null || this.defaultProviderIds().has(provider.providerId)) return;
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.PROVIDER_DELETE, provider.providerId, () => this.page.load());
+      return;
+    }
     this.busyProviderId.set(provider.providerId);
     this.actionErrorKey.set(null);
     this.kept.drop();
@@ -160,10 +181,8 @@ export class KcLlmProvidersCardComponent {
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
       configure: (confirm) =>
         confirm.configure({
-          titleKey: DELETE_TITLE_KEY,
-          messageKey: DELETE_MESSAGE_KEY,
+          ...LlmProviderDeleteTexts,
           messageParams: { name: provider.providerName },
-          confirmKey: DELETE_CONFIRM_KEY,
         }),
     });
     dialog.result.then(
@@ -209,7 +228,7 @@ export class KcLlmProvidersCardComponent {
     const result = outcome.result;
     const dialog = this.dialogs.open(KcLlmModelSyncResultDialogComponent, {
       injector: this.injector,
-      titleId: SYNC_DIALOG_TITLE_ID,
+      titleId: LlmDialogTitles.MODEL_SYNC,
       size: KC_LARGE_DIALOG,
       configure: (shown) => shown.configure(result),
     });

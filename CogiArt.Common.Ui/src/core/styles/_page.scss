@@ -216,6 +216,11 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: var(--spaceLg);
+
+  // Every card is as wide as the others: none takes an inline margin of its own, e.g. from a class that indents a page.
+  > * {
+    margin-inline: 0 !important;
+  }
 }
 
 @mixin card-grid-item {

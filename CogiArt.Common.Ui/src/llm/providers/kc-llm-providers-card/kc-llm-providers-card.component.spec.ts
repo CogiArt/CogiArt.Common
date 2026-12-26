@@ -8,6 +8,7 @@ import { NgbConfig, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { Mock } from 'vitest';
 import { KC_LLM_HOOKS } from '../../../core';
 import { KcConfirmDialogComponent } from '../../../core/dialog';
+import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
@@ -42,7 +43,7 @@ describe('KcLlmProvidersCardComponent', () => {
   let http: HttpTestingController;
   let offerAfterAiStep: ReturnType<typeof vi.fn>;
 
-  const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = []): Promise<void> => {
+  const open = async (providers: readonly LlmProvider[], models: readonly LlmModel[] = [], outside?: object): Promise<void> => {
     offerAfterAiStep = vi.fn();
     TestBed.configureTestingModule({
       imports: [KcLlmProvidersCardComponent],
@@ -53,6 +54,7 @@ describe('KcLlmProvidersCardComponent', () => {
         kcTestTranslation(),
         { provide: KC_LLM_HOOKS, useValue: { afterAiStep: offerAfterAiStep } },
         kcTestConfig({ notifier }),
+        ...(outside ? [{ provide: KC_FRAME_OUTSIDE, useValue: outside }] : []),
       ],
     });
     useEnglish();
@@ -245,6 +247,21 @@ describe('KcLlmProvidersCardComponent', () => {
     expect(edit.getAttribute('aria-label')).toBe('Edit provider "DeepSeek"');
     expect(edit.getAttribute('title')).toBe('Edit provider "DeepSeek"');
     expect(textOf(edit)).toBe('');
+  });
+
+  it('asks for the small window instead of deleting when a window takes the protected steps', async () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    await open([providerOf({ providerId: 'other', providerName: 'Other' })], [], { confirm });
+    fixture.componentRef.setInput('windowAt', 'home');
+    await settle(fixture);
+    const { modalOpen } = mockModal(Promise.resolve(true));
+
+    trashOf(rows()[0]).click();
+    await afterClick();
+
+    expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'provider-delete', ref: 'other' });
+    expect(modalOpen).not.toHaveBeenCalled();
+    flushReloads([], []);
   });
 
   describe('the search by name', () => {

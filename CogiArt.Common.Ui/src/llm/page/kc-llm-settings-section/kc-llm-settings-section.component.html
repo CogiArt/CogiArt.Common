@@ -20,7 +20,7 @@
     </div>
   }
 
-  @if (framed) {
+  @if (framed && windowAt() === null) {
     <div class="container-profilline">
       <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate">
         <ul class="framed-tasks">
@@ -48,8 +48,8 @@
 
     <div class="container-profilline">
       <ng-content select="[kcBeforeProviders]" />
-      <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
-      <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
+      <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" [windowAt]="windowAt()" />
+      <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" [windowAt]="windowAt()" />
       @if (page.tasks().length > 0) {
         <kc-llm-task-models-card class="container-setting-small border-right-card border-bottom-card" />
       }
