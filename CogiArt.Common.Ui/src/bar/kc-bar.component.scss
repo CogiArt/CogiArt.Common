@@ -71,6 +71,20 @@
   box-shadow: none;
 }
 
+// Narrow, an error takes a line of its own above the row's commands, in full.
+@container (max-width: 479px) {
+  .kc-bar-row:has(> .kc-bar-flag-error) {
+    flex-wrap: wrap;
+  }
+
+  .kc-bar-row > .kc-bar-flag.kc-bar-flag-error {
+    order: -1;
+    flex-basis: 100%;
+    max-width: 100%;
+    white-space: normal;
+  }
+}
+
 // The field keeps a width one can write in, whatever stands beside it.
 :host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > textarea.kc-bar-field.kc-bar-field,
 :host ::ng-deep .kc-bar-row:has(> .kc-bar-flag) > input.kc-bar-field.kc-bar-field {
