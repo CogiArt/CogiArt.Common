@@ -60,6 +60,15 @@ function runsOf(value: unknown): KcShellRun[] | null {
   return runs;
 }
 
+/** What a frame is asked to open (contract 2 §11.2); anything it does not know exactly is no message. */
+function frameOpenOf({ role, page, item }: Fields): KcShellMessage | null {
+  if (!isKcShellAppRole(role)) return null;
+  if (page === KC_SHELL_ITEM_PAGE) {
+    return typeof item === 'string' && KC_SHELL_ITEM_PATTERN.test(item) ? { type: 'frame-open', role, page, item } : null;
+  }
+  return page === 'start' || page === KcShellPage.SETTINGS || page === KcShellPage.PROFILE ? { type: 'frame-open', role, page } : null;
+}
+
 export function parseShellMessage(data: unknown): KcShellMessage | null {
   if (!isFields(data) || data['kc'] !== KC_SHELL_PROTOCOL) return null;
   const { type, id, self, from, to, mode, status, page, section, role, theme, language } = data;
@@ -101,6 +110,7 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     case KcShellMessageType.HANDOVER_RESULT:
       return isId(id) && (status === KcShellHandOverStatus.TAKEN || status === KcShellHandOverStatus.REFUSED) ? { type, id, status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.OPEN: {
+      if (role !== undefined) return frameOpenOf(data);
       const top = data['top'];
       if (page === KC_SHELL_ITEM_PAGE) {
         const item = data['item'];

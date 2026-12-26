@@ -20,9 +20,14 @@
     </div>
   }
 
-  @if (framed) {
+  @if (framed && windowAt() === null) {
     <div class="container-profilline">
       <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate">
+        @if (leads) {
+          <button kcIconCommand kcSettingsCardCommands type="button" class="own-page-command" [label]="'frame.own-page-open' | translate" (click)="openOwnPage()">
+            <fa-icon [icon]="ownPageIcon" aria-hidden="true" />
+          </button>
+        }
         <ul class="framed-tasks">
           @for (task of page.tasks(); track task.taskKey) {
             <li>
@@ -31,7 +36,9 @@
             </li>
           }
         </ul>
-        <kc-own-page-note />
+        @if (!leads) {
+          <kc-own-page-note />
+        }
       </kc-settings-card>
     </div>
   } @else {
@@ -48,8 +55,8 @@
 
     <div class="container-profilline">
       <ng-content select="[kcBeforeProviders]" />
-      <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" />
-      <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" />
+      <kc-llm-providers-card class="container-setting-small border-right-card border-bottom-card" [windowAt]="windowAt()" />
+      <kc-llm-models-card class="container-setting-small border-right-card border-bottom-card" [windowAt]="windowAt()" />
       @if (page.tasks().length > 0) {
         <kc-llm-task-models-card class="container-setting-small border-right-card border-bottom-card" />
       }

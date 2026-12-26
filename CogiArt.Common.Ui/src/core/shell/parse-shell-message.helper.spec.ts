@@ -18,6 +18,25 @@ describe('parseShellMessage', () => {
     expect(parseShellMessage(data)).toBeNull();
   });
 
+  it('reads what a frame is asked to open, apart from the jump of a text window', () => {
+    const item = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    for (const page of ['start', 'settings', 'profile']) {
+      expect(parseShellMessage({ kc: 2, type: 'open', role: 'write', page })).toEqual({ type: 'frame-open', role: 'write', page });
+    }
+    expect(parseShellMessage({ kc: 2, type: 'open', role: 'research', page: 'item', item, top: 3 })).toEqual({ type: 'frame-open', role: 'research', page: 'item', item });
+  });
+
+  it.each([
+    ['an unknown role', { role: 'dance', page: 'settings' }],
+    ['the house as a role', { role: 'home', page: 'settings' }],
+    ['no page', { role: 'write' }],
+    ['an unknown page', { role: 'write', page: 'somewhere' }],
+    ['an item without an identifier', { role: 'write', page: 'item' }],
+    ['an item that is no GUID', { role: 'write', page: 'item', item: '../settings' }],
+  ])('ignores an open for a frame with %s, also when it looks like the older form', (_label, fields) => {
+    expect(parseShellMessage({ kc: 2, type: 'open', section: 'write', top: 0, ...fields })).toBeNull();
+  });
+
   it('reads a failed switch with and without a reason', () => {
     expect(parseShellMessage({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed', reason: 'unavailable' })).toEqual({ type: 'switch-result', to: 'listen', status: 'failed', reason: 'unavailable' });
     expect(parseShellMessage({ kc: 2, type: 'switch-result', to: 'listen', status: 'failed' })).toEqual({ type: 'switch-result', to: 'listen', status: 'failed', reason: null });

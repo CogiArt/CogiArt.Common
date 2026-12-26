@@ -51,12 +51,17 @@ internal sealed class SignInProofHouse : IAsyncDisposable
     /// <param name="time">The clock</param>
     /// <param name="logs">Receives the log</param>
     /// <param name="offered">Whether the fresh proof is offered</param>
+    /// <param name="passkeyOrigin">The address passkeys count for; null for none</param>
     /// <param name="fromThisServer">Every request comes from this computer: a link paired by root answers no other</param>
     internal static async Task<SignInProofHouse> StartAsync(
-        ManualTimeProvider time, LogCapture? logs = null, bool offered = true, bool fromThisServer = false)
+        ManualTimeProvider time, LogCapture? logs = null, bool offered = true, bool fromThisServer = false, string? passkeyOrigin = null)
     {
         var host = await AuthTestHost.StartAsync<SignInAuthSourceTestDbContext>(
-            auth => auth.OwnProofPerAction = true,
+            auth =>
+            {
+                auth.OwnProofPerAction = true;
+                auth.PasskeyOrigin = passkeyOrigin;
+            },
             time, logs,
             common: options =>
             {

@@ -28,6 +28,8 @@ export const OWNER_NOTICE_KEYS: Readonly<Record<string, OwnerNoticeKeys>> = {
   HouseReachableAgain: { what: 'auth.notices.house-reachable-again', act: 'auth.notices.house-reachable-again-act' },
   HouseLinkEnded: { what: 'auth.notices.house-link-ended', act: 'auth.notices.house-link-ended-act' },
   HouseCredentialsNotNamed: { what: 'auth.notices.house-credentials-not-named', act: 'auth.notices.house-credentials-not-named-act' },
+  PasskeyAdded: { what: 'auth.notices.passkey-added', act: 'auth.notices.passkey-added-act' },
+  PasskeyRemoved: { what: 'auth.notices.passkey-removed', act: 'auth.notices.passkey-removed-act' },
 };
 
 export const OWNER_NOTICE_OTHER_KEYS: OwnerNoticeKeys = { what: 'auth.notices.other', act: 'auth.notices.other-act' };

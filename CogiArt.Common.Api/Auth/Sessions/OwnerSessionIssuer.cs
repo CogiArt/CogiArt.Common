@@ -23,9 +23,12 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
     /// <param name="replacedSessionId">The session of the cookie the sign-in came with; null without a valid cookie</param>
     /// <param name="recoveryRestricted">True for a sign-in on the recovery way (a recovery code); restricted sessions give way only to each
     /// other when the active places are full</param>
-    /// <returns>The row id and the session id for the cookie, or null when the credential version changed meanwhile or no place is free</returns>
+    /// <param name="recoveryCodeId">The recovery code this session uses up; null for any other way</param>
+    /// <returns>The row id and the session id for the cookie, or null when the credential version changed or the code was used meanwhile, or no
+    /// place is free</returns>
     public async Task<OpenedOwnerSession?> OpenAsync(
-        long verifiedCredentialVersion, OwnerAuthMethod method, SignInDevice device, Guid? replacedSessionId, bool recoveryRestricted = false)
+        long verifiedCredentialVersion, OwnerAuthMethod method, SignInDevice device, Guid? replacedSessionId, bool recoveryRestricted = false,
+        Guid? recoveryCodeId = null)
     {
         var common = options?.Value;
         if (method == OwnerAuthMethod.Password && common is not null && common.Auth.NeedsAuthenticatorAtSetup(common.Hosting))
@@ -52,7 +55,7 @@ public sealed class OwnerSessionIssuer(IOwnerSessionRepository sessions, TimePro
             CreatedIp = device.Ip,
         };
 
-        return await sessions.AddAsync(session, verifiedCredentialVersion, OwnerSessionDefaults.MaxActive, replacedSessionId)
+        return await sessions.AddAsync(session, verifiedCredentialVersion, OwnerSessionDefaults.MaxActive, replacedSessionId, recoveryCodeId: recoveryCodeId)
             ? new OpenedOwnerSession(session.Id, token.PlainToken)
             : null;
     }

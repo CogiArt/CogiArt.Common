@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Sessions;
 
 namespace CogiArt.Common.Api.Auth.SecondFactor;
 
@@ -30,8 +31,8 @@ public interface IOwnerSecondFactorRepository
     Task<bool> ReplaceRecoveryCodesAsync(
         long verifiedCredentialVersion, IReadOnlyList<OwnerRecoveryCode> recoveryCodes, DateTime replacedUtc, Guid sessionId);
 
+    /// <summary>
+    /// The codes that can still be used; one is used up together with the session it opens (<see cref="IOwnerSessionRepository.AddAsync"/>).
+    /// </summary>
     Task<IReadOnlyList<OwnerRecoveryCode>> ListUnusedRecoveryCodesAsync(CancellationToken cancellationToken);
-
-    /// <summary>Marks one recovery code as used, only while it is unused.</summary>
-    Task<bool> TryUseRecoveryCodeAsync(Guid id, DateTime usedUtc);
 }

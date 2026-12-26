@@ -6,6 +6,7 @@ import type { KcFrameFilterOption, KcFrameLink, KcFramePage } from './index';
 const INTENDED_RUNTIME_EXPORTS = [
   'KC_ELSEWHERE_INTERVAL_MS',
   'KcElsewhereService',
+  'KC_FOLD_ALL_EVENT',
   'KC_FRAME_BADGE_LIMIT',
   'KC_FRAME_FIXED_PAGE',
   'KC_FRAME_MAIN_ID',
@@ -33,6 +34,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcIconUserComponent',
   'KcItemJumpService',
   'KcNoteCardComponent',
+  'KcOpensElsewhereDirective',
   'KcOwnPageNoteComponent',
   'KcPageTitleComponent',
   'KcSectionHeaderComponent',

@@ -36,4 +36,10 @@ public enum OwnerSecurityNoticeKind
     /// credentials there changed, which it did before. The name is the one of the source.
     /// </summary>
     HouseCredentialsNotNamed = 7,
+
+    /// <summary>The owner's passkeys got a new one. The name is the one given to the passkey.</summary>
+    PasskeyAdded = 8,
+
+    /// <summary>A passkey was removed, by the owner or on a way back in. The name is the one given to the passkey.</summary>
+    PasskeyRemoved = 9,
 }

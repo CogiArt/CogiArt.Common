@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
@@ -82,7 +83,7 @@ public static class SpeechEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPut(SpeechRoutes.Settings, UpdateSettingsAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
@@ -102,7 +103,7 @@ public static class SpeechEndpoints
             .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes));
         configure(consent, KcEndpointKind.Write);
         // After the app's own rules, so a request they refuse never asks for a proof.
-        consent.ProvenWhereSignedIn();
+        consent.ProvenWhereSignedIn().AllowPasskeyProof();
 
         configure(
             routes.MapDelete(SpeechRoutes.CloudConsent, async (
@@ -128,10 +129,10 @@ public static class SpeechEndpoints
                 KcEndpointKind.Write);
 
             // The owner's yes to a download: closed to a restricted session, and proven at the house.
-            configure(
-                routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
-                    .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes)).ProvenAtHouse(),
-                KcEndpointKind.Write);
+            var install = routes.MapPost(SpeechRoutes.ModelsInstall, InstallModelsAsync)
+                .WithMetadata(new RequestSizeLimitAttribute(SpeechFieldLimits.MaxSettingsBodyBytes));
+            configure(install, KcEndpointKind.Write);
+            install.ProvenAtHouse();
         }
 
         configure(

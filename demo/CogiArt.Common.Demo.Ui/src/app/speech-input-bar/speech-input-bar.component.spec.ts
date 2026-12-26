@@ -147,7 +147,7 @@ describe('SpeechInputBarComponent', () => {
     fixture.detectChanges();
 
     const hint = element().querySelector('kc-speech-local-unreachable-hint');
-    expect(hint?.textContent).toContain('speech recognition is not answering');
+    expect(hint?.textContent).toContain('Speech recognition is not answering');
     expect(hint?.querySelector('button')).not.toBeNull();
   });
 

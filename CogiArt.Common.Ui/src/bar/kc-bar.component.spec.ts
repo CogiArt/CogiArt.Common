@@ -1823,7 +1823,7 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
     press();
 
     const status = part<HTMLElement>('.kc-bar-row > ' + LINE + ' [role="status"]')!;
-    expect(status.textContent).toContain('The microphone is not working right now');
+    expect(status.textContent).toContain('Speech recognition is not answering');
     expect(status.classList).not.toContain('sr-only');
     expect(part(LINE + ' button')!.textContent?.trim()).toBe('Open speech settings');
     expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(LINE)!.id);

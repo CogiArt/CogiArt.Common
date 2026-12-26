@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { Component, TemplateRef, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { KcShellBridgeService } from '../../core';
@@ -7,6 +8,11 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { settle } from '../../testing/dom.testing';
 import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
 import { KcOuterFrameComponent } from './kc-outer-frame.component';
+
+@Component({ template: '<ng-template #panel>All apps</ng-template>' })
+class BellPanelHost {
+  readonly template = viewChild.required<TemplateRef<unknown>>('panel');
+}
 
 const SHELL: KcFrameShell = {
   role: 'write',
@@ -150,5 +156,46 @@ describe('KcOuterFrameComponent', () => {
     host.querySelectorAll<HTMLButtonElement>('.kc-outer-app')[1].click();
     expect(actions).toEqual([{ type: 'signOut' }]);
     expect(chosen).toEqual(['talk']);
+  });
+
+  it('draws the bell the surrounding frame gives instead of the bell of the app in front', async () => {
+    const { fixture, host } = await create(2);
+    const panel = TestBed.createComponent(BellPanelHost);
+    panel.detectChanges();
+    const button = () => host.querySelector<HTMLButtonElement>('.kc-frame-bell')!;
+    fixture.componentRef.setInput('shell', { ...SHELL, bell: { count: 9, problem: true } });
+    fixture.componentRef.setInput('bell', { count: 3, incomplete: false, panel: panel.componentInstance.template() });
+    await settle(fixture);
+    const actions: KcFrameAction[] = [];
+    fixture.componentInstance.action.subscribe((action) => actions.push(action));
+
+    expect(host.querySelector('.kc-frame-badge')?.textContent?.trim()).toBe('3');
+    expect(button().getAttribute('aria-label')).toBe('Notifications, 3 new');
+
+    button().click();
+    await settle(fixture);
+    expect(host.querySelector('.kc-frame-bell-panel')?.textContent).toContain('All apps');
+    expect(fixture.componentInstance.bellOpen()).toBe(true);
+    expect(actions).toEqual([]);
+
+    fixture.componentInstance.bellOpen.set(false);
+    await settle(fixture);
+    expect(host.querySelector('.kc-frame-bell-panel')).toBeNull();
+  });
+
+  it('says in the spoken name that the number is not complete, and shows no bell to nobody signed in', async () => {
+    const { fixture, host } = await create(2);
+    const label = () => host.querySelector('.kc-frame-bell')?.getAttribute('aria-label') ?? null;
+    fixture.componentRef.setInput('bell', { count: 2, incomplete: true, panel: null });
+    await settle(fixture);
+    expect(label()).toBe('Notifications, at least 2 new, not every app was reached');
+
+    fixture.componentRef.setInput('bell', { count: 0, incomplete: true, panel: null });
+    await settle(fixture);
+    expect(label()).toBe('Notifications, not every app was reached');
+
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+    expect(label()).toBeNull();
   });
 });

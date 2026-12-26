@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
@@ -77,16 +78,19 @@ public static class AppLinkLinkedEndpoints
         configure(apply, KcEndpointKind.Destructive);
         apply.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(apply, freshSignIn);
+        apply.AllowPasskeyProof();
 
         var adopt = routes.MapPost(AppLinkRoutes.SourceAdopt, AdoptAsync);
         configure(adopt, KcEndpointKind.Destructive);
         adopt.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(adopt, freshSignIn);
+        adopt.AllowPasskeyProof();
 
         var confirmHost = routes.MapPost(AppLinkRoutes.SourceConfirmHost, ConfirmHostAsync);
         configure(confirmHost, KcEndpointKind.Write);
         confirmHost.AddEndpointFilter<ProviderSettingsLockFilter>();
         AppLinkOwnerRoutes.DemandFreshSignIn(confirmHost, freshSignIn);
+        confirmHost.AllowPasskeyProof();
 
         var answerDefault = routes.MapPost(AppLinkRoutes.SourceDefault, AnswerDefaultAsync).WithWriteKind(KcWriteKind.Ordinary);
         configure(answerDefault, KcEndpointKind.Write);
@@ -97,15 +101,16 @@ public static class AppLinkLinkedEndpoints
                 service.RefreshAsync(cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Write);
 
-        configure(
-            routes.MapDelete(AppLinkRoutes.Source, async (AppLinkLinkedService service, CancellationToken cancellationToken) =>
-                await service.DisconnectAsync(cancellationToken) switch
-                {
-                    null => Results.NotFound(),
-                    { StillListedAtSource: true } stillListed => Results.Ok(stillListed),
-                    _ => Results.NoContent(),
-                }).ProvenAtHouse(),
-            KcEndpointKind.Destructive);
+        var disconnect = routes.MapDelete(AppLinkRoutes.Source, async (AppLinkLinkedService service, CancellationToken cancellationToken) =>
+            await service.DisconnectAsync(cancellationToken) switch
+            {
+                null => Results.NotFound(),
+                { StillListedAtSource: true } stillListed => Results.Ok(stillListed),
+                _ => Results.NoContent(),
+            });
+        configure(disconnect, KcEndpointKind.Destructive);
+        // After the app's own rules, so a request they refuse never asks for a proof.
+        disconnect.ProvenAtHouse();
         return routes;
     }
 

@@ -53,6 +53,10 @@ internal static class AppLinkOwnerRoutes
         });
     }
 
+    /// <summary>
+    /// Takes password and code only: what gives another app access is never confirmed with a passkey alone. A route that changes something
+    /// once adds <c>AllowPasskeyProof</c> itself.
+    /// </summary>
     internal static void DemandFreshSignIn(RouteHandlerBuilder builder, KcAppLinkFreshSignIn freshSignIn)
     {
         if (freshSignIn.PolicyName is { } policy)

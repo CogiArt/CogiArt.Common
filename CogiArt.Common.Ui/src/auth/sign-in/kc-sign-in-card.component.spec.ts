@@ -189,6 +189,19 @@ describe('KcSignInCardComponent', () => {
     expect(textOf(host.querySelector('#kc-sign-in-error'))).toBe('Too many attempts. Wait 30 seconds, then try again.');
     expect(signedIn).toBe(0);
   });
+  it('says before the recovery code is sent what it ends, and nothing of it on the usual way', async () => {
+    await create(true);
+    const hint = (): HTMLElement | null => host.querySelector('#kc-sign-in-recovery-hint');
+    expect(hint()).toBeNull();
+    expect(field('kc-sign-in-code').hasAttribute('aria-describedby')).toBe(false);
+
+    (host.querySelector('#kc-sign-in-switch') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(textOf(hint())).toBe('Signing in with a recovery code signs out all other devices and deletes all passkeys.');
+    expect(field('kc-sign-in-code').getAttribute('aria-describedby')).toBe('kc-sign-in-recovery-hint');
+  });
+
   it('gives the switch to the recovery code room at its sides', async () => {
     await create(true);
 

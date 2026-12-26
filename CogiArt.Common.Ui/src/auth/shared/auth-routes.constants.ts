@@ -17,6 +17,7 @@ export const AuthRoutes = {
   TOTP: '/session/totp',
   TOTP_DISABLE: '/session/totp/disable',
   RECOVERY_CODES: '/session/recovery-codes',
+  PASSKEYS: '/session/passkeys',
   NOTICES: '/session/notices',
   NOTICES_SEEN: '/session/notices/seen',
 } as const;

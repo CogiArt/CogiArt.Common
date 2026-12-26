@@ -41,6 +41,8 @@ const MICROPHONE_EXTRAS_INPUTS: KcExplanationExtrasInputs = { topic: 'microphone
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SpeechMicrophoneTestCardComponent implements OnInit {
+  /** Keeps the title for screen readers only, where the section above already shows the same words. */
+
   protected readonly test = inject(MicrophoneTestService);
 
   protected readonly extras = inject(KC_EXPLANATION_EXTRAS, { optional: true });

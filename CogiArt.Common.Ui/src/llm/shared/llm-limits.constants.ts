@@ -18,6 +18,8 @@ export const LlmLimits = {
   PRIORITY_DEFAULT: 10,
   SYNC_LOG_LIMIT: 20,
   SYNC_LOG_KEPT: 200,
+  /** A card offers its search field only for a list longer than this. */
+  SEARCH_ABOVE_ENTRIES: 8,
 } as const;
 
 export const PROVIDER_ID_PATTERN = /^[A-Za-z0-9_-]+$/;

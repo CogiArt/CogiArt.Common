@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Auth.SecondFactor;
@@ -65,6 +66,11 @@ internal static class AuthServiceCollectionExtensions
         services.AddScoped<StepUpCodeCheck>();
         services.AddSingleton<OwnProofFloodGate>();
         services.AddScoped<OwnProofGate>();
+        services.AddScoped<IOwnerPasskeyRepository, OwnerPasskeyRepository<TContext>>();
+        services.AddSingleton<PasskeyChallengeStore>();
+        services.AddSingleton<PasskeyRelyingParty>();
+        services.AddSingleton<PasskeyFloodGate>();
+        services.AddScoped<PasskeyProofCheck>();
         services.AddAuthentication().AddCookie(schemeName);
         services.AddOptions<CookieAuthenticationOptions>(schemeName).Configure<IOptions<CogiArtCommonOptions>>(ConfigureCookie);
         ReplaceDefaultMcpOwnerGate<TContext>(services);

@@ -2,7 +2,7 @@
 
 /**
  * Card "Sign in": the password and, when the owner has an authenticator (or the API asks for one, 400), its current code or, after a
- * switch, one of the recovery codes. A success loads the session state again and emits signedIn; a refusal shows its text (for 429 with
+ * switch, one of the recovery codes, with a sentence that it signs out the other devices and deletes the passkeys. A success loads the session state again and emits signedIn; a refusal shows its text (for 429 with
  * the seconds to wait). A sign-out posted by the client shell aborts a running sign-in. Typed values live only in the signals of the card
  * and are cleared after every answer; the card stores nothing. Where the owner signs in at the house there is no form: in a plain browser
  * the button that leads there, in the client shell the text that says so, or that the client has to be updated.

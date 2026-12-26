@@ -6,9 +6,16 @@
  * (projected content, e.g. its general settings) and the log of the model update. A projected card with the attribute
  * kcBeforeProviders stands before the providers card instead, so it also comes first in the tab order (e.g. the source card of app-link). It provides the LlmSettingsPageService, which the
  * cards and their dialogs share and which ends with the section; it loads the lists, the log and the lock state when the section opens.
+ * Inside a frame the cards are only shown when a window takes their protected steps (windowAt); without it only the task models.
+ * @param windowAt - The server whose small window takes the protected steps inside a frame; null otherwise
  * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */
-import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, output } from '@angular/core';
+import { faPen } from '@fortawesome/free-solid-svg-icons';
+import { safeWebAddress } from '../../../core/web-address/safe-web-address.helper';
+import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { KcIconCommandDirective } from '../../../core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
@@ -35,6 +42,8 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
     KcLlmModelsCardComponent,
     KcLlmTaskModelsCardComponent,
     KcLlmSyncLogCardComponent,
+    FaIconComponent,
+    KcIconCommandDirective,
     KcOwnPageNoteComponent,
     KcSettingsCardComponent,
   ],
@@ -46,8 +55,14 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
 export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly page = inject(LlmSettingsPageService);
   /** Inside a frame around several apps the providers stand on the shared page and nothing of this can be changed: only what answers is shown. */
-  protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
+  private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
+  protected readonly framed = this.outside !== null;
+  /** Without a known address of the app there is nowhere to lead, so no command is shown. */
+  protected readonly leads = safeWebAddress(this.outside?.ownAddress ?? null) !== null;
+  protected readonly openOwnPage = kcOwnPageOpener();
+  protected readonly ownPageIcon = faPen;
   protected readonly noModelTexts = taskNoModelTexts;
+  readonly windowAt = input<string | null>(null);
   readonly loaded = output<void>();
 
   protected readonly unassigned = computed<readonly LlmTask[]>(() => {
@@ -72,8 +87,8 @@ export class KcLlmSettingsSectionComponent implements OnInit {
 
   ngOnInit(): void {
     this.page.load();
-    if (this.framed) return;
+    if (this.framed && this.windowAt() === null) return;
     this.page.loadSyncLog();
-    this.page.loadAdministration();
+    if (!this.framed) this.page.loadAdministration();
   }
 }

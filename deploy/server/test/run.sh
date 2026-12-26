@@ -978,6 +978,145 @@ expect "$(window_files)" "$files" "after --off"
 ! house_reaches_app || fail "the house kept its way to the app's socket after --off"
 expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the apps after --off"
 
+step "the window takes an app these scripts did not set up: a unit of another name, no server.conf, Caddy in its group"
+useradd --system --home-dir /var/lib/kcown --shell /usr/sbin/nologin kcown
+groupadd --system kcown-proxy
+usermod -aG kcown-proxy caddy
+install -d -o kcown -g kcown -m 0700 /var/lib/kcown
+install -d -m 0755 /etc/kcown /opt/kcown/releases /etc/systemd/system/kcown-api.service.d
+sql postgres "CREATE ROLE kcown LOGIN"
+sql postgres "CREATE DATABASE kcown OWNER kcown TEMPLATE template0"
+RELEASE_WORDS="owner-mark pairing owner-handover" release kcown v1 "$v1"
+tar -C /opt/kcown/releases --no-same-owner -xzf "$out/kcown-v1.tar.gz"
+ln -s /opt/kcown/releases/kcown-v1 /opt/kcown/current
+# The archive has the rights of this run; the service reads its release.
+chmod -R go+rX /opt/kcown
+printf 'Own__Setting=1\n' > /etc/kcown/kcown.env
+chown root:kcown /etc/kcown/kcown.env
+chmod 0640 /etc/kcown/kcown.env
+printf 'kcown.local\n' > /etc/kcown/host
+printf '127.0.0.1 localhost\n127.0.0.1 kcalpha.local\n' > /etc/kcown/hosts
+chmod 0644 /etc/kcown/host /etc/kcown/hosts
+cat > /etc/systemd/system/kcown-api.service << 'UNIT'
+[Service]
+User=kcown
+Group=kcown-proxy
+SupplementaryGroups=kcown
+WorkingDirectory=/opt/kcown/current/api
+EnvironmentFile=/etc/kcown/kcown.env
+Environment=HOME=/var/lib/kcown
+Environment=Urls=http://unix:/run/kcown/api.sock
+RuntimeDirectory=kcown
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/python3 /opt/kcown/current/api/app.py
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+ReadWritePaths=/var/lib/kcown
+UNIT
+# A drop-in of the app itself, which stays. With the file break the service does not start once it knows a window.
+cat > /etc/systemd/system/kcown-api.service.d/house.conf << 'UNIT'
+[Service]
+BindReadOnlyPaths=/etc/kcown/hosts:/etc/hosts
+ExecStartPre=/bin/sh -c '[ ! -e /etc/kcown/break ] || [ -z "$$Own__Hosting__FrameOrigins__0" ]'
+UNIT
+cat > /usr/local/sbin/kcown-owner << 'OWNER'
+#!/usr/bin/env bash
+case "${1:-}" in --move-state | --link-to-house) ;; *) echo "Usage" >&2; exit 2 ;; esac
+exec systemd-run --quiet --wait --pipe --collect --unit="kc-command-kcown-$$" --uid=kcown --gid=kcown \
+  --property=EnvironmentFile=/etc/kcown/kcown.env --property=BindReadOnlyPaths=/etc/kcown/hosts:/etc/hosts --setenv=HOME=/var/lib/kcown \
+  /usr/bin/python3 /opt/kcown/current/api/app.py "$@"
+OWNER
+chmod 0755 /usr/local/sbin/kcown-owner
+systemctl daemon-reload
+systemctl start kcown-api
+opens() { runuser -u "$1" -- curl -fs --max-time 5 --unix-socket /run/kcown/api.sock http://kcown.local/health >/dev/null 2>&1; } # <user>
+own_opens() { for _ in $(seq 30); do ! opens caddy || return 0; sleep 1; done; fail "Caddy does not reach the app: $1"; }
+own_opens "before the window"
+kcalpha-owner --pair-offer kcown --return-origin https://kcown.local | kcown-owner --link-to-house > "$out/pair-own.log" 2>&1 \
+  || { cat "$out/pair-own.log" >&2; fail "the app was not paired"; }
+all_files() {
+  window_files
+  sort /etc/kcown/kcown.env
+  stat -c '%n %U %G %a' /etc/kcown/* /etc/systemd/system/kcown-api.service.d/* /run/kcown /run/kcown/api.sock
+  getfacl -cp /run/kcown /run/kcown/api.sock
+}
+all_starts() { echo "$(starts kcalpha) $(starts kcbeta) $(starts kcown-api)"; }
+! opens kcalpha || fail "the house reaches the app before the window"
+files="$(all_files)" began="$(all_starts)"
+own_refused() { # <words of the answer> <what>
+  ! window --on kcwindow.local kcbeta kcown || fail "accepted: $2"
+  grep -q -- "$1" "$out/window.log" || window_failed "refused for another reason: $2"
+}
+own_refused 'kcown is not set up' "an app without a file"
+printf 'APP=kcown\nHOUSE_APP=kcalpha\nHEALTH_PATH=/health\nFRAME_NAME=Own\nFRAME_ORIGIN_SETTING=Own__Hosting__FrameOrigins__0\nUNIT=kcown/api\n' > /etc/kcown/frame.conf
+chmod 0644 /etc/kcown/frame.conf
+own_refused 'needs UNIT' "a unit name that is none"
+sed -i 's|^UNIT=.*|UNIT=kcown-api|' /etc/kcown/frame.conf
+own_refused 'is not joined' "an app that did not move its sign-in"
+sql kcown "INSERT INTO app_move VALUES ('11111111-1111-1111-1111-111111111111', true)"
+sql kcalpha "UPDATE app_link SET revoked = true WHERE app = 'kcown'"
+own_refused 'is not joined' "a link the house ended"
+sql kcalpha "UPDATE app_link SET revoked = false WHERE app = 'kcown'"
+! window --on kcown.local kcbeta kcown || fail "the window took the host of the app"
+expect "$(all_files | grep -v '^/etc/kcown/frame.conf ') $(all_starts)" "$files $began" "after the refusals"
+files="$(all_files)"
+window --check --on kcwindow.local kcbeta kcown || window_failed "check mode"
+grep -q '^would: write /etc/systemd/system/kcown-api.service.d/window.conf' "$out/window.log" || window_failed "check mode does not announce the drop-in"
+grep -q '^would: restart kcown-api.service' "$out/window.log" || window_failed "check mode does not announce the restart"
+! grep -q '^change: ' "$out/window.log" || window_failed "check mode changed something"
+expect "$(all_files) $(all_starts)" "$files $began" "check mode"
+
+touch /etc/kcown/break
+! window --on kcwindow.local kcbeta kcown || fail "an app that does not start with the window was reported as done"
+rm /etc/kcown/break
+grep -q 'kcown does not get healthy with the window' "$out/window.log" || window_failed "refused for another reason than the app"
+grep -q 'Everything is taken back' "$out/window.log" || window_failed "root is not told that everything is taken back"
+expect "$(all_files)" "$files" "after an app that did not start with the window"
+own_opens "after the way back"
+! opens kcalpha || fail "the house kept its way to the socket after the way back"
+expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the others after the way back"
+
+window --on kcwindow.local kcbeta kcown || window_failed "the window was not switched on"
+sleep 2
+in_the_window() { # <when>
+  expect "$(at_window 127.0.0.1 /apps/Own/hello)" 200 "the app in the window $1"
+  expect "$(cat "$out/body")" "reached /hello" "the window reaches the app's socket $1"
+  opens kcalpha || fail "the house does not reach the socket $1"
+  opens caddy || fail "Caddy lost its way to the socket $1"
+  ! opens kcbeta || fail "another app reaches the socket $1"
+  ! opens nobody || fail "any user reaches the socket $1"
+}
+in_the_window "after --on"
+expect "$(at_window 127.0.0.1 /apps/Ratio/hello)" 200 "the other app in the window"
+grep -qx 'Own__Hosting__FrameOrigins__0=https://kcwindow.local' /etc/kcown/kcown.env || fail "the app does not know the window"
+systemctl restart kcown-api
+own_opens "after a restart"
+in_the_window "after a restart"
+on_files="$(all_files)" began="$(all_starts)"
+window --on kcwindow.local kcbeta kcown || window_failed "switching on twice"
+! grep -q '^change: ' "$out/window.log" || window_failed "the second run changed something"
+expect "$(all_files) $(all_starts)" "$on_files $began" "switching on twice"
+[[ ! -e /etc/kcown/server.conf && ! -e /etc/systemd/system/kcown.service.d ]] || fail "something was written under the name of the app"
+mv /etc/kcown/frame.conf "$out/frame.conf"
+! window --off || fail "switched off without knowing the unit"
+grep -q 'nothing was changed' "$out/window.log" || window_failed "--off without the file of the app"
+mv "$out/frame.conf" /etc/kcown/frame.conf
+expect "$(all_files) $(all_starts)" "$on_files $began" "a refused --off"
+window --check --off || window_failed "check mode of --off"
+expect "$(all_files) $(all_starts)" "$on_files $began" "check mode of --off"
+window --off || window_failed "the window was not switched off"
+expect "$(all_files)" "$files" "after --off"
+own_opens "after --off"
+! opens kcalpha || fail "the house kept its way to the socket after --off"
+expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the others after --off"
+systemctl stop kcown-api
+sql kcalpha "DELETE FROM app_link WHERE app = 'kcown'"
+
 step "an app that leaves the house loses its access and frame origin"
 window --on kcwindow.local kcbeta || window_failed "the window was not switched on again"
 systemctl reset-failed kcbeta 2>/dev/null || true

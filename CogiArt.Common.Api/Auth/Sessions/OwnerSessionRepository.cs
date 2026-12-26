@@ -3,7 +3,9 @@
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -16,24 +18,28 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// lock, so a sign-in checked against the old number either commits first (and is revoked by the change) or adds nothing. Under the
 /// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
-/// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
-/// recovery way never ends the owner's own sessions. An unrestricted sign-in also ends the session of an emergency link and invalidates
+/// session pushes out only restricted ones and is refused when not enough of them are active. A sign-in with a recovery code always finds
+/// a place: it ends every other session, uses up the code, removes the passkeys and
+/// deletes the waiting link codes of a source, all together with the new session or not at all. An unrestricted sign-in also ends the session of an emergency link and invalidates
 /// the open ones. The first unrestricted session from the house, while the own door is closed, removes the owner's sign-in in this app in
 /// the same transaction and ends the sessions opened with it. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the
-/// waiting link codes of a source too; a sign-in that replaces or pushes out a session leaves them.
+/// waiting link codes of a source too; any other sign-in that replaces or pushes out a session leaves them.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="logger">Told when a sign-out had to leave the waiting link codes</param>
 /// <param name="options">The Auth settings: whether the owner signs in at the house</param>
+/// <param name="notifier">Tells the owner, after the commit, which passkeys were removed</param>
 public sealed class OwnerSessionRepository<TContext>(
-    TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null, IOptions<CogiArtCommonOptions>? options = null)
+    TContext context, ILogger<OwnerSessionRepository<TContext>>? logger = null, IOptions<CogiArtCommonOptions>? options = null,
+    OwnerSecurityNotifier? notifier = null)
     : IOwnerSessionRepository
     where TContext : DbContext
 {
     private DbSet<OwnerSession> Sessions => context.Set<OwnerSession>();
 
     public async Task<bool> AddAsync(
-        OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId, bool ownSignInSeen = false)
+        OwnerSession session, long verifiedCredentialVersion, int maxActive, Guid? replacedSessionId, bool ownSignInSeen = false,
+        Guid? recoveryCodeId = null)
     {
         var none = CancellationToken.None;
         await using var transaction = await context.Database.BeginTransactionAsync(none);
@@ -52,16 +58,31 @@ public sealed class OwnerSessionRepository<TContext>(
         }
 
         var now = session.CreatedUtc;
+        IReadOnlyList<string> removedPasskeys = [];
         if (!session.RecoveryRestricted)
         {
             await AppLinkLifecycle.OwnerSignedInAsync(context, now);
-            await EndOwnSignInAsync(session, now);
+            removedPasskeys = await EndOwnSignInAsync(session, now);
         }
 
         if (replacedSessionId is { } replaced)
         {
             await Sessions.Where(OwnerSession.ActiveAt(now)).Where(active => active.Id == replaced)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), none);
+        }
+
+        if (recoveryCodeId is { } code)
+        {
+            var device = new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp);
+            if (await RecoveryCodeUse.TryUseAsync(context, code, now, device) is not { } removed)
+            {
+                return false;
+            }
+
+            removedPasskeys = removed;
+            await Sessions.Where(row => row.RevokedUtc == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
+            await AppLinkLifecycle.EndWaitingCodesAsync(context);
         }
 
         // The session of an emergency link takes no place and is pushed out by none.
@@ -94,19 +115,27 @@ public sealed class OwnerSessionRepository<TContext>(
             context.Entry(session).State = EntityState.Detached;
         }
 
+        if (notifier is not null)
+        {
+            await notifier.TellEachAsync(OwnerSecurityNoticeKind.PasskeyRemoved, removedPasskeys);
+        }
+
         return true;
     }
 
     // From the first session of the house on, the house alone signs in. Not only the active sessions: after the clock was turned back an
     // ended one would count again.
-    private async Task EndOwnSignInAsync(OwnerSession session, DateTime nowUtc)
+    private async Task<IReadOnlyList<string>> EndOwnSignInAsync(OwnerSession session, DateTime nowUtc)
     {
-        if (session.AuthMethod == OwnerAuthMethod.Linked
-            && await OwnerCredentials.RemoveOwnSignInAsync(context, options?.Value.Auth.SignInAtHouse == true))
+        if (session.AuthMethod != OwnerAuthMethod.Linked
+            || await OwnerCredentials.RemoveOwnSignInAsync(context, options?.Value.Auth.SignInAtHouse == true, session) is not { } removedPasskeys)
         {
-            await Sessions.Where(row => row.RevokedUtc == null && row.AuthMethod != OwnerAuthMethod.Linked)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, nowUtc), CancellationToken.None);
+            return [];
         }
+
+        await Sessions.Where(row => row.RevokedUtc == null && row.AuthMethod != OwnerAuthMethod.Linked)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, nowUtc), CancellationToken.None);
+        return removedPasskeys;
     }
 
     public Task<OwnerSession?> FindActiveByHashAsync(string tokenHash, DateTime nowUtc, CancellationToken cancellationToken) =>

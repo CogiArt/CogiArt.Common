@@ -100,6 +100,8 @@ describe('the form fields stay visible in every theme (WCAG 1.4.11, 3:1 for non-
     );
   });
 
+  // Deliberate exception: selects inside settings cards take the fine card rim (styles of the settings card body), matching the
+  // approved look; the global field border below stays at 3:1.
   it('keeps the select arrow and the field border at 3:1 against the field and the card', () => {
     const failures = [...blocks].flatMap(([theme, declarations]) =>
       FIELD_PAIRS.map(([foreground, background]) => ({

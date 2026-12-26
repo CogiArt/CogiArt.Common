@@ -82,6 +82,10 @@ describe('KcOwnerNoticesComponent', () => {
     expect(textOf(host.querySelector('.notice'))).toContain('99' === kind || 'constructor' === kind ? 'does not know' : '“Example App”');
   });
 
+  it.each(['PasskeyAdded', 'PasskeyRemoved'])('knows the kind %s', (kind) => {
+    expect(Object.hasOwn(OWNER_NOTICE_KEYS, kind)).toBe(true);
+  });
+
   it('marks exactly the notices on screen as seen and shows the next', async () => {
     await start({ notices: [NOTICE, { ...NOTICE, id: 'a2' }], further: 1, oldestUtc: NOTICE.occurredUtc });
     button()?.click();

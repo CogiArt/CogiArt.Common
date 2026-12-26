@@ -17,5 +17,8 @@ public static class AuthEndpointTexts
     public const string PageNotValid = "Page must be at least 1 and page size between 1 and 100.";
     public const string SecondFactorKey = "Code";
     public const string SecondFactorRequired = "An authenticator code or a recovery code is required.";
+    public const string PasskeyNameKey = "Name";
+    public const string PasskeyNameNotValid = "The name must have 1 to 64 characters.";
+    public const string PasskeyLimitTitle = "limitReached";
     public const string NoStore = "no-store";
 }

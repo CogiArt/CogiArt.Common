@@ -2,12 +2,77 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (own page and the app's rules)
+
+- **With `Hosting.FrameOrigins` set, `POST api/session/notices/seen` is done on the app's own page**: 403 with
+  `X-Kc-Fresh-Sign-In: own-page` from anywhere else. `<kc-owner-notices />` already leads there. Reading stays open to the frame.
+- `POST api/speech/models/install` and `DELETE api/app-link/source` answer with the app's own rules first and ask for the proof after them.
+
+## Unreleased (passkeys: which routes, which address, notices)
+
+- **A passkey confirms one change; lasting access is given with password and code:** `POST api/app-link/codes`, `POST api/app-link/source`,
+  `PUT api/app-link/clients/{clientId}/sign-in`, `POST api/app-link/clients/{clientId}/shared-settings`, `POST api/mcp/tokens`,
+  `POST api/devices/pairing-code`, `POST` and `PUT api/mcp-client/connections…` and `PUT api/mcp-client/tools/{toolId}/policy` take no passkey. The README names the routes that do.
+- **In the server mode `Auth.PasskeyOrigin` has to be `Hosting.PublicOrigin`**; otherwise the app does not start.
+- **New kinds of security notices: `PasskeyAdded` and `PasskeyRemoved`** with the name of the passkey. `<kc-owner-notices />` has their texts;
+  an app with its own `IOwnerSecurityNotices` or page adds a text for both.
+- **UI:** inside the frame around the apps `kcOwnProofInterceptor` asks nothing, the demand goes to the caller. Before a new password
+  (`KC_OWN_PROOF_ACTIONS.passwordChange`) the dialog says that the passkeys stay.
+
+## Unreleased (cards like the web app)
+
+- Providers and models cards offer their search only above 8 entries; discovering providers is a magnifier.
+- A provider row shows the address; where a provider is moved into the explanation "what goes to the providers" (only a provider on
+  the own computer says so in the row too). The star sentence moved into the explanation of the models card.
+- Selects and sliders in settings cards have a white field, a fine rim, a chevron and a quiet slider bar.
+- **`[kcOpensElsewhere]`:** inside a frame the fields of the speech and linked apps cards are no longer disabled; they look as usual,
+  are announced as read only and a press opens the own page.
+- Dialogs keep head and foot in sight, only their body scrolls.
+- `[kcOpensElsewhere]` is exported from `frame`.
+- The task card of the AI section inside a frame leads to the own page with a head command; the note stands only without an
+  address of the app.
+- `provideKcConfirmWholePage` takes a second, optional argument for further small windows of an app.
+
+## Unreleased (settings cards inside a frame)
+
+- **`windowAt` on the providers, models and speech settings cards, the AI section and the linked apps card:** set it (the server the
+  frame asks, e.g. `home`) when the page stands inside a frame around several apps. Protected steps of providers and "add model" then
+  open the frame's small window (`KC_FRAME_OUTSIDE.confirm`), everything else that writes opens the own page. The server must serve the
+  window's page `modal/<kind>` with **`kc-llm-window-step`** (kinds `KcLlmWindowSteps`). Without `windowAt` nothing changes.
+- **Cards of the grid `page.card-grid` carry no inline margin any more**, so all are equally wide.
+- Cards always show their title, also where the section above carries the same words; drop `::ng-deep` rules that hid it.
+- `kc-app-sections` inside a frame draws no heading for the app: its sections stand on the same level as the shared ones,
+  and the app's name is only the label of the region.
+
+## Unreleased (folding sections of a settings page)
+
+- **`kc-section-header` can fold by itself:** `<kc-section-header [heading] foldKey="app.section" controls="id" #fold="kcFold" />` and
+  `<div id="id" [hidden]="!fold.open()">`. Sections start open, nothing is stored; `unfold()` before a jump. With a fold key the title is
+  in capitals. Without one the header is as before.
+- **`kc-page-title` with `[foldAll]="true"`** shows two commands that open and close every such section of the visible page, also of
+  another bundle in the same document (`KC_FOLD_ALL_EVENT`, detail `{ open: boolean }`).
+
 ## Unreleased (one look for the chat window)
 
 - **`kc-panel-frame` looks like the chat window of the listening app**: its own border and floating shadow, no role stripe, the role icon in
   the role colour, the name in the label style, icon commands. An app removes its own border and shadow around the frame.
 - **New on `kc-panel-frame`:** the slot `kcPanelActions` for the app's own icon commands, and `newDisabled`, `showClose`, `showNotice`
   and `follow`. A held Escape no longer closes. The bin command now reads "New conversation" and turns red on hover.
+
+## Unreleased (passkeys as own proof)
+
+- **New: `Auth.PasskeyOrigin`** lets the owner confirm an action with a passkey in place of password and code, together with
+  `Auth.OwnProofPerAction`. Off by default. It needs `CogiArtCommonAreas.Passkeys` and a migration of the app; nobody else gets a new table.
+  Routes of the app take a passkey with `.AllowPasskeyProof()`. See the README, "Passkeys as own proof".
+- **UI:** `KC_OWN_PROOF_WHOLE_PAGE` and `provideKcConfirmWholePage(signInPage)`: a small window leads to the whole page when the passkey does not work there;
+  signed out, the whole page goes to the sign-in and comes back to the same confirmation.
+- The header of an own proof may hold 6 KB instead of 1 KB.
+- The sign-in with a recovery code and the owner reset remove every passkey; they have to be set up again. So does the first sign-in at the
+  house. The sign-in with a recovery code ends every other session, deletes the waiting link codes of a source and always finds a place, and the sign-in card says so before; the code is
+  used up in the same transaction (`IOwnerSessionRepository.AddAsync` takes the code;
+  `IOwnerSecondFactorRepository.TryUseRecoveryCodeAsync` is gone).
+- The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it, and one with its own licence page
+  adds what `THIRD-PARTY-NOTICES.txt` lists; the file is published with the app as `CogiArt.Common.THIRD-PARTY-NOTICES.txt`.
 
 ## Unreleased (fresh sign-in for cloud services)
 

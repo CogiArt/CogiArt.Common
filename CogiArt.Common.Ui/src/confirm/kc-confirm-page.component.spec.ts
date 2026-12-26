@@ -8,7 +8,9 @@ import { textOf } from '../testing/dom.testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
 import { ThemeService } from '../theme';
+import { kcHouseReturnTarget } from '../house-return/kc-house-wanted-page.helper';
 import { kcConfirmAddress } from './kc-confirm-address.helper';
+import { KC_CONFIRM_SIGN_IN_PAGE } from './kc-confirm-sign-in-page.token';
 import { KcConfirmPageComponent } from './kc-confirm-page.component';
 
 const ITEM = '/api/common/confirm/draft-1';
@@ -25,7 +27,7 @@ describe('KcConfirmPageComponent', () => {
   let closed: number;
   let signals: string[];
 
-  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown, stored = { theme: null, language: null } as { theme: string | null; language: string | null } } = {}): void => {
+  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown, stored = { theme: null, language: null } as { theme: string | null; language: string | null }, signInPage = null as string | null } = {}): void => {
     const view = Object.assign(new EventTarget(), { location: { search, pathname, assign: (path: string) => void signals.push(path) }, navigator: { language: 'en' }, localStorage, matchMedia: window.matchMedia?.bind(window), top, close: () => closed++ });
     view.top ??= view;
     page = view;
@@ -45,6 +47,7 @@ describe('KcConfirmPageComponent', () => {
         kcTestConfig({}),
         kcTestTranslation(),
         { provide: DOCUMENT, useValue: fakeDocument },
+        { provide: KC_CONFIRM_SIGN_IN_PAGE, useValue: signInPage },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -218,6 +221,33 @@ describe('KcConfirmPageComponent', () => {
     expect(textOf(element().querySelector('[role="status"]'))).toBe(key);
     expect(button('close')).not.toBeNull();
     expect(button('yes')).toBeNull();
+  });
+
+  it.each(['content', 'yes'])('goes from the whole page to the sign-in when the %s answers signed out, and comes back to the same confirmation', (step) => {
+    create('?ref=draft-1&whole=1&returnUrl=/other&page=https://elsewhere.example', { signInPage: '/login' });
+    if (step === 'content') http.expectOne(ITEM).flush(null, { status: 401, statusText: 'x' });
+    else {
+      show();
+      wait(1000);
+      click('yes');
+      answerYes(401);
+    }
+
+    expect(signals).toEqual(['/login?returnUrl=%2Fmodal%2Fconfirm%3Fref%3Ddraft-1%26whole%3D1']);
+    expect(kcHouseReturnTarget(new URL(signals[0], 'https://app.example'))).toBe('/modal/confirm?ref=draft-1&whole=1');
+  });
+
+  it.each([
+    ['?ref=draft-1', '/login'],
+    [IN_WINDOW, '/login'],
+    ['?ref=draft-1&whole=1', null],
+  ])('stays at the text when signed out at %s with the sign-in page %s', (search, signInPage) => {
+    create(search, { signInPage });
+    http.expectOne(ITEM).flush(null, { status: 401, statusText: 'x' });
+    fixture.detectChanges();
+
+    expect(signals.filter((signal) => signal.startsWith('/login'))).toEqual([]);
+    expect(textOf(element().querySelector('[role="status"]'))).toBe('confirm.signed-out');
   });
 
   it.each([

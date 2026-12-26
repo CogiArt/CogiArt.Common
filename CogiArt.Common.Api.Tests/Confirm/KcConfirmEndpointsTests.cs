@@ -68,6 +68,19 @@ public class KcConfirmEndpointsTests
         _source.Confirmed.ShouldBe([_source.Open!]);
     }
 
+    [Test]
+    public async Task What_one_window_was_shown_and_left_is_confirmed_on_another_page()
+    {
+        await StartAsync();
+        await ShownAsync();
+        _source.Confirmed.ShouldBeEmpty();
+
+        var shownAgain = await ShownAsync();
+
+        (await ConfirmAsync(shownAgain.Tag, Own)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _source.Confirmed.ShouldHaveSingleItem();
+    }
+
     [TestCase("Another title", "To: Alex\nHello", "1")]
     [TestCase("Send the draft?", "To: Alex\nHello!", "1")]
     [TestCase("Send the draft?", "To: Alex\nHello", "2")]

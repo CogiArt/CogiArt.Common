@@ -11,6 +11,6 @@ public sealed class SignInAuthSourceTestDbContext(DbContextOptions<SignInAuthSou
 {
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyCogiArtCommonConfigurations(
-            CogiArtCommonAreas.Auth | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.SignInSource
+            CogiArtCommonAreas.Auth | CogiArtCommonAreas.Passkeys | CogiArtCommonAreas.AppLinkSource | CogiArtCommonAreas.SignInSource
             | CogiArtCommonAreas.WithoutSpeech);
 }

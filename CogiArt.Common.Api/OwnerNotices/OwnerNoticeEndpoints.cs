@@ -15,8 +15,8 @@ using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 namespace CogiArt.Common.Api.OwnerNotices;
 
 /// <summary>
-/// Maps the open notices of the owner. A session opened with a recovery code reads them and cannot mark them as seen. The library sets
-/// no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>.
+/// Maps the open notices of the owner. A session opened with a recovery code reads them and cannot mark them as seen; they are marked
+/// on the app's own page (<see cref="KcOwnPage"/>). The library sets no policy: the app's callback attaches its own by the <see cref="KcEndpointKind"/>.
 /// </summary>
 public static class OwnerNoticeEndpoints
 {
@@ -39,7 +39,7 @@ public static class OwnerNoticeEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPost(OwnerNoticeRoutes.Seen, SeenAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPost(OwnerNoticeRoutes.Seen, SeenAsync).RequireOwnPage()
                 .WithMetadata(new RequestSizeLimitAttribute(OwnerNoticeRoutes.MaxSeenBodyBytes)),
             KcEndpointKind.Write);
 
