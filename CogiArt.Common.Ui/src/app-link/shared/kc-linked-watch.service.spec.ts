@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { KcLinkedWatchService } from './kc-linked-watch.service';
 
 const URL = '/api/app-link/source/refresh';
@@ -48,5 +49,13 @@ describe('KcLinkedWatchService', () => {
     expect(second.request.context.get(KC_BACKGROUND_REQUEST)).toBe(true);
     second.flush({ state: 'Active' });
     expect(linked.revision()).toBe(2);
+  });
+
+  it('asks nothing inside a frame around several apps', () => {
+    TestBed.overrideProvider(KC_FRAME_OUTSIDE, { useValue: {} });
+    TestBed.inject(KcLinkedWatchService).start();
+    window.dispatchEvent(new Event('focus'));
+
+    http.expectNone(URL);
   });
 });
