@@ -6,9 +6,9 @@
  * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
  * the frame's own legal links, then the app's link to its source code (or, while the app shows none, the one the frame
  * knows). Where the app in front has no search or no filter, or nobody is signed in, their room stays, unseen: the app symbols never
- * move.
+ * move. A frame that counts for all apps gives its own bell, which then stands in place of the app's.
  */
-import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal, untracked } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
 import { kcBarRoleStyle } from '../../bar/kc-bar-role-style.helper';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
@@ -18,6 +18,7 @@ import { KcFramePage } from '../kc-frame-page.interface';
 import { KcFrameLink } from '../kc-frame-link.interface';
 import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
 import { KcOuterApp } from './kc-outer-app.interface';
+import { KcOuterBell } from './kc-outer-bell.interface';
 
 const UNSEEN_SEARCH: NonNullable<KcFrameShell['search']> = { placeholder: '', value: '', hidden: true };
 const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '', hidden: true, options: [] };
@@ -59,10 +60,13 @@ const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '
       [filterOptions]="head().filter?.options ?? []"
       [filterValue]="head().filter?.value ?? ''"
       (filterValueChange)="action.emit({ type: 'filter', value: $event })"
-      [showNotifications]="!!head().bell"
-      [notificationCount]="head().bell?.count ?? 0"
-      [notificationProblem]="head().bell?.problem ?? false"
-      (notificationsSelected)="action.emit({ type: 'bell' })"
+      [showNotifications]="bell() ? !signedOut() : !!head().bell"
+      [notificationCount]="bell()?.count ?? head().bell?.count ?? 0"
+      [notificationProblem]="!bell() && (head().bell?.problem ?? false)"
+      [notificationIncomplete]="bell()?.incomplete ?? false"
+      [notificationPanel]="bell()?.panel ?? null"
+      [(notificationsOpen)]="bellOpen"
+      (notificationsSelected)="bellSelected()"
       [signOutBusy]="shell()?.signOut?.busy ?? false"
       (signOutSelected)="action.emit({ type: 'signOut' })"
     >
@@ -82,6 +86,10 @@ export class KcOuterFrameComponent {
   readonly signedOut = input(false);
   /** The link to the source of the app in front, for the footer while the app shows none of its own (signed out, not loaded). */
   readonly sourceLink = input<KcFrameLink | null>(null);
+  /** One bell for all apps; null shows the bell of the app in front. */
+  readonly bell = input<KcOuterBell | null>(null);
+  /** Whether the panel of that bell is open; two-way. */
+  readonly bellOpen = model(false);
   protected readonly frontApp = computed(() => this.apps().find((app) => app.id === this.front()));
   readonly appSelected = output<string>();
 
@@ -128,6 +136,10 @@ export class KcOuterFrameComponent {
       const value = this.shell()?.search?.value ?? '';
       untracked(() => this.search.set(value));
     });
+  }
+
+  protected bellSelected(): void {
+    if (!this.bell()) this.action.emit({ type: 'bell' });
   }
 
   protected address(path: string): string {
