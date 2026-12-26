@@ -97,7 +97,42 @@ describe('KcOuterFrameComponent', () => {
     await settle(fixture);
 
     expect(host.querySelector('.kc-frame-logo svg')).not.toBeNull();
-    expect(host.querySelectorAll('.kc-frame-sign-out, .kc-frame-nav-active, .kc-frame-nav [aria-current]').length).toBe(0);
+    expect(host.querySelectorAll('.kc-frame-sign-out, .kc-frame-nav-active, .kc-frame-nav [aria-current], .kc-frame-nav a').length).toBe(0);
+    expect(host.querySelectorAll('.kc-frame-nav button:disabled').length).toBe(2);
+  });
+
+  it('keeps the room of search and filter while signed out, also of an app never seen', async () => {
+    const { fixture, host } = await create(2);
+    const room = () => [...host.querySelectorAll('.kc-frame-search, .kc-frame-filter')].map((element) => element.classList.contains('kc-frame-concealed'));
+    fixture.componentRef.setInput('front', 'talk');
+    fixture.componentRef.setInput('shell', null);
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+    expect(room()).toEqual([true, true]);
+
+    fixture.componentRef.setInput('signedOut', false);
+    fixture.componentRef.setInput('shell', { ...SHELL, search: { placeholder: 'Find', value: '', hidden: false } });
+    await settle(fixture);
+    expect(room()).toEqual([false]);
+
+    fixture.componentRef.setInput('shell', null);
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+    expect(room()).toEqual([true]);
+  });
+
+  it('shows the source link also while the app shows none, and never two', async () => {
+    const { fixture, host } = await create(1);
+    fixture.componentRef.setInput('sourceLink', { id: 'source', label: 'Source', href: 'https://example.org/frame' });
+    fixture.componentRef.setInput('shell', null);
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+    expect(hrefs(host, 'footer a')).toEqual(['https://example.org/frame']);
+
+    fixture.componentRef.setInput('signedOut', false);
+    fixture.componentRef.setInput('shell', { ...SHELL, footer: [{ id: 'source', label: 'Source', href: 'https://example.org/notes' }] });
+    await settle(fixture);
+    expect(hrefs(host, 'footer a')).toEqual(['https://example.org/notes']);
   });
 
   it('offers a switch only with more than one app', async () => {

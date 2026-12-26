@@ -1,0 +1,14 @@
+{
+  "confirm.cancel": "Abbrechen",
+  "confirm.changed": "Der Inhalt hat sich geändert. Lies ihn noch einmal, bevor du zustimmst.",
+  "confirm.close": "Schliessen",
+  "confirm.closed": "Du kannst dieses Fenster schliessen.",
+  "confirm.done": "Bestätigt. Du kannst dieses Fenster schliessen.",
+  "confirm.failed": "Der Inhalt konnte nicht geladen werden. Versuch es später noch einmal.",
+  "confirm.gone": "Hier gibt es nichts mehr zu bestätigen.",
+  "confirm.loading": "Wird geladen …",
+  "confirm.not-allowed": "Das lässt sich in dieser Sitzung nicht bestätigen.",
+  "confirm.signed-out": "Du bist abgemeldet. Melde dich in der App an und öffne die Bestätigung noch einmal.",
+  "confirm.unsure": "Der Server hat nicht bestätigt, dass es ausgeführt wurde. Schau in der App nach, bevor du es noch einmal versuchst.",
+  "confirm.yes": "Ja"
+}

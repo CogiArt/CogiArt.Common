@@ -4,7 +4,8 @@
  * The frame drawn once around several apps: header with the app switcher, the pages of the app in front, profile, settings and
  * footer. What it shows comes as plain data from the app in front (KcFrameShell); what the person does goes back as a
  * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
- * the frame's own legal links, then the app's link to its source code.
+ * the frame's own legal links, then the app's link to its source code (or, while the app shows none, the one the frame
+ * knows). Signed out, search and filter keep their room unseen.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
@@ -16,6 +17,9 @@ import { KcFramePage } from '../kc-frame-page.interface';
 import { KcFrameLink } from '../kc-frame-link.interface';
 import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
 import { KcOuterApp } from './kc-outer-app.interface';
+
+const UNSEEN_SEARCH: NonNullable<KcFrameShell['search']> = { placeholder: '', value: '', hidden: true };
+const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '', hidden: true, options: [] };
 
 @Component({
   selector: 'kc-outer-frame',
@@ -43,13 +47,13 @@ import { KcOuterApp } from './kc-outer-app.interface';
       [footerLinks]="footer()"
       [headerSlot]="switchable().length > 0 ? switcher : null"
       [showSearch]="!!head().search"
-      [searchHidden]="quietHead() || (head().search?.hidden ?? false)"
+      [searchHidden]="quietHead() || signedOut() || (head().search?.hidden ?? false)"
       [searchPlaceholder]="head().search?.placeholder ?? ''"
       [searchValue]="search()"
       (searchValueChange)="typed($event)"
       (searchSubmitted)="action.emit({ type: 'search', value: $event, submit: true })"
       [showFilter]="!!head().filter"
-      [filterHidden]="quietHead() || (head().filter?.hidden ?? false)"
+      [filterHidden]="quietHead() || signedOut() || (head().filter?.hidden ?? false)"
       [filterLabel]="head().filter?.label ?? ''"
       [filterOptions]="head().filter?.options ?? []"
       [filterValue]="head().filter?.value ?? ''"
@@ -75,6 +79,8 @@ export class KcOuterFrameComponent {
   /** True on a page that is not the app's working place (settings, profile, legal): search and filter keep their room, unseen. */
   readonly quietHead = input(false);
   readonly signedOut = input(false);
+  /** The link to the source of the app in front, for the footer while the app shows none of its own (signed out, not loaded). */
+  readonly sourceLink = input<KcFrameLink | null>(null);
   protected readonly frontApp = computed(() => this.apps().find((app) => app.id === this.front()));
   readonly appSelected = output<string>();
 
@@ -82,8 +88,12 @@ export class KcOuterFrameComponent {
   private readonly seen = new Map<string, Pick<KcFrameShell, 'search' | 'filter' | 'bell'>>();
   protected readonly head = computed<Pick<KcFrameShell, 'search' | 'filter' | 'bell'>>(() => {
     const shell = this.shell();
-    if (shell === null) return { search: null, filter: null, bell: null };
     const last = this.seen.get(this.front());
+    if (this.signedOut()) {
+      // The room stays, so the app symbols do not move; of an app never seen, room for both.
+      return { search: last ? last.search : UNSEEN_SEARCH, filter: last ? last.filter : UNSEEN_FILTER, bell: null };
+    }
+    if (shell === null) return { search: null, filter: null, bell: null };
     const quiet = this.quietHead();
     const head = {
       search: shell.search ?? (quiet ? (last?.search ?? null) : null),
@@ -110,10 +120,11 @@ export class KcOuterFrameComponent {
     const start = this.shell()?.startPath;
     return start ? this.address(start) : (this.pages()[0]?.path ?? `/${this.front()}`);
   });
-  protected readonly footer = computed<readonly KcFrameLink[]>(() => [
-    ...this.legalLinks(),
-    ...(this.shell()?.footer ?? []).flatMap(({ id, label, path, href }) => (path === undefined && href !== undefined ? [{ id, label, href }] : [])),
-  ]);
+  protected readonly footer = computed<readonly KcFrameLink[]>(() => {
+    const own = (this.shell()?.footer ?? []).flatMap(({ id, label, path, href }) => (path === undefined && href !== undefined ? [{ id, label, href }] : []));
+    const source = this.sourceLink();
+    return [...this.legalLinks(), ...(own.length > 0 || source === null ? own : [source])];
+  });
 
   constructor() {
     effect(() => {

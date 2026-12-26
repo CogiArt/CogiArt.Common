@@ -19,6 +19,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **New: every writing route states its kind**, `[KcWrite(KcWriteKind.Ordinary)]` or `.WithWriteKind(...)` (`Ordinary`, `OwnPage`, `Program`);
   one without a kind takes nothing from the frame. The routes of the library state theirs. Before an app sets `FrameOrigins` it marks its
   own routes and adds the two guard tests of the README (`KcWriteKinds.Unclassified`, `KcPipelineSteps.In`).
+- **New: `MapCogiArtCommonConfirm` with `IKcConfirmSource`**: one confirmation without a password at `/modal/confirm`, in a window of its own;
+  the yes holds for exactly what was shown. Nothing changes for an app without a source. See the README.
 - **New: `GET /api/common/frame`** answers `{"writeRules":1}` while `FrameOrigins` is set, so the frame knows the app applies these kinds.
 
 ## Unreleased (restriction of the app's own sessions)

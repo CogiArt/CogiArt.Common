@@ -1,0 +1,14 @@
+{
+  "confirm.cancel": "Cancel",
+  "confirm.changed": "The content has changed. Read it again before you agree.",
+  "confirm.close": "Close",
+  "confirm.closed": "You can close this window.",
+  "confirm.done": "Confirmed. You can close this window.",
+  "confirm.failed": "The content could not be loaded. Try again later.",
+  "confirm.gone": "There is nothing left to confirm here.",
+  "confirm.loading": "Loading …",
+  "confirm.not-allowed": "This cannot be confirmed in this session.",
+  "confirm.signed-out": "You are signed out. Sign in to the app and open the confirmation again.",
+  "confirm.unsure": "The server did not confirm that it was done. Check in the app before you try again.",
+  "confirm.yes": "Yes"
+}

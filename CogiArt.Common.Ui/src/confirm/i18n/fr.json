@@ -1,0 +1,14 @@
+{
+  "confirm.cancel": "Annuler",
+  "confirm.changed": "Le contenu a changé. Relisez-le avant d’accepter.",
+  "confirm.close": "Fermer",
+  "confirm.closed": "Vous pouvez fermer cette fenêtre.",
+  "confirm.done": "Confirmé. Vous pouvez fermer cette fenêtre.",
+  "confirm.failed": "Le contenu n’a pas pu être chargé. Réessayez plus tard.",
+  "confirm.gone": "Il n’y a plus rien à confirmer ici.",
+  "confirm.loading": "Chargement …",
+  "confirm.not-allowed": "Cette confirmation n’est pas possible dans cette session.",
+  "confirm.signed-out": "Vous êtes déconnecté. Connectez-vous dans l’app et ouvrez à nouveau la confirmation.",
+  "confirm.unsure": "Le serveur n’a pas confirmé l’exécution. Vérifiez dans l’app avant de réessayer.",
+  "confirm.yes": "Oui"
+}

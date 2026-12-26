@@ -1,0 +1,148 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/**
+ * The page of one confirmation, in a window of its own on the app's address: title and text come from the app's server and are shown
+ * as plain text, with yes and cancel. A yes needs no password; it counts only after the page has been in front for a moment
+ * (KcConfirmFrontService) and stands for exactly the content shown. Cancelling only closes the window. Signed out, unknown or settled:
+ * a fixed text, no sign-in. The app puts it on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, and exempt from any
+ * move of signed-out pages to the sign-in.
+ */
+import { DOCUMENT } from '@angular/common';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslateModule } from '@ngx-translate/core';
+import { KC_API_BASE, KcKeepPageService, KcRefuseHeldKeyDirective } from '../core';
+import { kcConfirmAddress } from './kc-confirm-address.helper';
+import { KcConfirmContent } from './kc-confirm-content.interface';
+import { KcConfirmFrontService } from './kc-confirm-front.service';
+import { KC_CONFIRM_API_PATH, KC_SHELL_CONFIRM_END_PATH, KC_SHELL_CONFIRM_HEIGHT_PATH } from './kc-confirm.constants';
+
+const GONE_KEY = 'confirm.gone';
+const CHANGED_STATUS = 409;
+const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: 'confirm.signed-out', 403: 'confirm.not-allowed', 404: GONE_KEY };
+
+@Component({
+  selector: 'kc-confirm-page',
+  imports: [KcRefuseHeldKeyDirective, TranslateModule],
+  providers: [KcConfirmFrontService],
+  template: `
+    <main>
+      @if (content(); as shown) {
+        <h1>{{ shown.title }}</h1>
+        <p class="text">{{ shown.text }}</p>
+      }
+      <div role="status">
+        @if (notice(); as key) {
+          <p>{{ key | translate }}</p>
+        }
+      </div>
+      <div class="actions" kcRefuseHeldKey>
+        @if (content() !== null) {
+          <button type="button" class="btn btn-primary" id="kc-confirm-yes" [disabled]="!mayConfirm()" (click)="confirm()">
+            {{ 'confirm.yes' | translate }}
+          </button>
+          <button type="button" class="btn btn-secondary" id="kc-confirm-cancel" [disabled]="busy()" (click)="leave('cancelled')">
+            {{ 'confirm.cancel' | translate }}
+          </button>
+        } @else if (!left() && !busy()) {
+          <button type="button" class="btn btn-secondary" id="kc-confirm-close" (click)="leave('cancelled')">{{ 'confirm.close' | translate }}</button>
+        }
+      </div>
+    </main>
+  `,
+  styleUrl: './kc-confirm-page.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class KcConfirmPageComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly keptPage = inject(KcKeepPageService);
+  private readonly front = inject(KcConfirmFrontService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly view = inject(DOCUMENT).defaultView;
+  private readonly address = kcConfirmAddress(this.view);
+  private readonly url = `${inject(KC_API_BASE)}${KC_CONFIRM_API_PATH}${this.address.ref}`;
+
+  protected readonly content = signal<KcConfirmContent | null>(null);
+  protected readonly notice = signal<string | null>('confirm.loading');
+  protected readonly busy = signal(true);
+  protected readonly left = signal(false);
+  protected readonly mayConfirm = computed(() => this.front.ready() && !this.busy());
+
+  constructor() {
+    afterNextRender(() => this.followHeight());
+  }
+
+  ngOnInit(): void {
+    if (this.address.ref === null) this.stop(GONE_KEY);
+    else this.load(null);
+  }
+
+  protected confirm(): void {
+    const shown = this.content();
+    if (shown === null || !this.mayConfirm() || !this.front.inFront()) return;
+    this.busy.set(true);
+    this.http
+      .post(this.url, { tag: shown.tag })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => this.leave('done'),
+        error: (error: unknown) => {
+          const status = error instanceof HttpErrorResponse ? error.status : 0;
+          if (status === CHANGED_STATUS) this.load('confirm.changed');
+          else this.stop(FIXED_TEXTS[status] ?? 'confirm.unsure');
+        },
+      });
+  }
+
+  protected leave(status: 'done' | 'cancelled'): void {
+    this.content.set(null);
+    this.busy.set(false);
+    this.left.set(true);
+    this.notice.set(status === 'done' ? 'confirm.done' : 'confirm.closed');
+    if (this.address.windowId === null) this.view?.close();
+    else this.tellClient(`${KC_SHELL_CONFIRM_END_PATH}?id=${this.address.windowId}&status=${status}`);
+  }
+
+  private load(notice: string | null): void {
+    this.busy.set(true);
+    this.http
+      .get<KcConfirmContent>(this.url)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (content) => {
+          this.content.set(content);
+          this.notice.set(notice);
+          this.busy.set(false);
+          this.front.restart();
+        },
+        error: (error: unknown) => this.stop((error instanceof HttpErrorResponse ? FIXED_TEXTS[error.status] : undefined) ?? 'confirm.failed'),
+      });
+  }
+
+  private stop(key: string): void {
+    this.content.set(null);
+    this.busy.set(false);
+    this.notice.set(key);
+  }
+
+  // The address alone says that the client opened this window; it cancels the load and reads the address.
+  private tellClient(path: string): void {
+    this.keptPage.run(() => this.view?.location.assign(path));
+  }
+
+  private followHeight(): void {
+    const id = this.address.windowId;
+    if (id === null || typeof ResizeObserver === 'undefined') return;
+    let told = 0;
+    const observer = new ResizeObserver(() => {
+      const height = Math.ceil(this.host.nativeElement.getBoundingClientRect().height);
+      if (height === told || this.left()) return;
+      told = height;
+      this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
+    });
+    observer.observe(this.host.nativeElement);
+    this.destroyRef.onDestroy(() => observer.disconnect());
+  }
+}

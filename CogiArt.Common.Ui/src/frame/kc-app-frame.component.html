@@ -142,6 +142,16 @@
       }
     </div>
     <div class="kc-frame-nav-foot">
+      @if (signedOut()) {
+        @if (showProfile()) {
+          <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.PROFILE.id" disabled [attr.aria-label]="'frame.profile' | translate">
+            <kc-icon-user />
+          </button>
+        }
+        <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.SETTINGS.id" disabled [attr.aria-label]="'frame.settings' | translate">
+          <kc-icon-setting />
+        </button>
+      } @else {
       @if (showProfile() && inHouse()) {
         <button type="button" class="kc-frame-nav-link" [id]="'kc-frame-nav-' + fixed.PROFILE.id" [attr.aria-label]="'frame.profile' | translate" [ngbTooltip]="'frame.profile' | translate" container="body" placement="end bottom" (click)="openHouse('profile')">
           <ng-container [ngTemplateOutlet]="ownPicture" />
@@ -187,6 +197,7 @@
       >
         <kc-icon-setting />
       </a>
+      }
       }
     </div>
   </nav>
