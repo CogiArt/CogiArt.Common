@@ -161,6 +161,17 @@ export class KcBarFieldDirective implements OnDestroy {
     this.awaitRelease();
   }
 
+  /** Makes the field hold exactly these runs, as a bar drawn elsewhere has them, with the caret where it is there. */
+  mirror(runs: readonly KcBarRun[], start?: number, end?: number): void {
+    this.reconcileWithField();
+    const same = (other: readonly KcBarRun[]) => other.length === runs.length && other.every((run, index) => run.origin === runs[index].origin && run.text === runs[index].text);
+    if (!same(this.tracker.runs())) {
+      this.clearAnnouncements();
+      this.writeRuns(runs);
+    }
+    if (start !== undefined) this.field.setSelectionRange(start, end ?? start);
+  }
+
   release(sent: readonly KcBarRun[]): void {
     this.reconcileWithField();
     this.clearAnnouncements();

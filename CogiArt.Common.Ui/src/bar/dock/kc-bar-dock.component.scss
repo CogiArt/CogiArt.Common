@@ -103,3 +103,7 @@
     padding-inline: var(--spaceSm);
   }
 }
+
+:host(.kc-bar-dock-remote) {
+  display: none;
+}

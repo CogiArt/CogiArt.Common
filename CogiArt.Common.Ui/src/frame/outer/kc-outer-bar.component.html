@@ -1,0 +1,41 @@
+<!-- Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only -->
+@if (state(); as shown) {
+  <kc-bar-dock [role]="shown.role" [roleName]="shown.roleName">
+    <kc-bar
+      *kcBarDockContent
+      #bar
+      [role]="shown.role"
+      [roleName]="shown.roleName"
+      [roleSwitchable]="shown.roleSwitchable"
+      [awaitingAnswer]="shown.awaitingAnswer"
+      [canSend]="shown.canSend"
+      [busy]="shown.busy"
+      [multiline]="shown.multiline"
+      [microphoneLocked]="shown.microphoneLocked"
+      [showConversation]="false"
+      [speech]="shown.speech === null ? null : speech"
+      [content]="shown.content"
+      (contentCommand)="asked.emit({ type: 'content', command: $event })"
+      (roleIconPressed)="asked.emit({ type: 'roleIcon' })"
+      (stopRequested)="asked.emit({ type: 'stop' })"
+      (escaped)="asked.emit({ type: 'escape' })"
+      (submitted)="asked.emit({ type: 'submit', runs: $event.runs })"
+    >
+      <textarea
+        #field
+        class="form-control"
+        rows="1"
+        kcBarGrow
+        [attr.aria-label]="shown.label"
+        [attr.placeholder]="shown.placeholder"
+        [attr.maxlength]="shown.maxLength"
+        [disabled]="shown.disabled"
+        [kcBarField]="field.value"
+        [kcBarForeign]="shown.divert ? 'divert' : 'keep'"
+        [kcBarTalk]="bar.holdToTalk()"
+        (textChange)="changed(field, $event.runs)"
+        (foreignDiverted)="asked.emit({ type: 'foreign', insertion: $event })"
+      ></textarea>
+    </kc-bar>
+  </kc-bar-dock>
+}

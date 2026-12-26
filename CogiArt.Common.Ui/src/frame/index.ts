@@ -40,6 +40,7 @@ export * from './leave-guard/kc-unsaved-input.guard';
 export * from './outside';
 export * from './own-page/kc-own-page-note.component';
 export * from './outer/kc-outer-frame.component';
+export * from './outer/kc-outer-bar.component';
 export * from './outer/kc-outer-app.interface';
 export * from './outer/kc-frame-front.service';
 export * from './outer/kc-app-loader.service';

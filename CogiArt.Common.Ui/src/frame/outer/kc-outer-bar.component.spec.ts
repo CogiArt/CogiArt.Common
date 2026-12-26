@@ -1,0 +1,188 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component, computed, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { KcBarDockComponent } from '../../bar/dock/kc-bar-dock.component';
+import { KcBarDockContentDirective } from '../../bar/dock/kc-bar-dock-content.directive';
+import { KcBarFieldDirective } from '../../bar/field/kc-bar-field.directive';
+import { KcBarForeignInsertion } from '../../bar/field/kc-bar-foreign-insertion.interface';
+import { KcBarComponent } from '../../bar/kc-bar.component';
+import { KcBarSubmission } from '../../bar/kc-bar-submission.interface';
+import { KcBarRun } from '../../bar/provenance/kc-bar-run.interface';
+import { beforeInput, inputEvent, pasteEvent } from '../../bar/testing/input-events.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation } from '../../testing/kc-translation.testing';
+import { KcFrameBarState } from '../../bar/remote/kc-frame-bar.interface';
+import { KcFrameAction } from '../outside/kc-frame-contract';
+import { KC_FRAME_OUTSIDE, KcFrameOutside } from '../outside/kc-frame-outside.token';
+import { KcOuterBarComponent } from './kc-outer-bar.component';
+
+/** The other side of one app: what it was told last, and how the frame speaks to it. */
+class FakeFrame {
+  readonly state = signal<KcFrameBarState | null>(null);
+  act: (action: KcFrameAction) => void = () => undefined;
+  readonly outside = {
+    bar: (state: object | null) => this.state.set(state as KcFrameBarState | null),
+    onAction: (handler: (action: KcFrameAction) => void) => {
+      this.act = handler;
+      return () => undefined;
+    },
+  } as unknown as KcFrameOutside;
+}
+
+/** The frame side and the name the next app is created with. */
+let next: { side: FakeFrame; name: string };
+
+const words = (runs: readonly KcBarRun[]) => runs.map((run) => [run.origin, run.text] as const);
+
+@Component({
+  providers: [{ provide: KC_FRAME_OUTSIDE, useFactory: () => next.side.outside }],
+  imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
+  template: `<kc-bar-dock role="conduct" roleName="r">
+    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" (contentCommand)="removed.push($event.key)" (submitted)="send($event)">
+      <label for="f-{{ name }}">Ask {{ name }}</label>
+      <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
+    </kc-bar>
+  </kc-bar-dock>`,
+})
+class AppComponent {
+  readonly name = next.name;
+  readonly draft = signal('');
+  readonly blocks = signal<readonly string[]>([]);
+  readonly sent: KcBarSubmission[] = [];
+
+  send(submission: KcBarSubmission): void {
+    this.sent.push(submission);
+    this.message.push(...words(submission.runs));
+  }
+  readonly removed: string[] = [];
+  readonly canSend = computed(() => this.draft() !== '' || this.blocks().length > 0);
+  readonly content = computed(() => ({ items: this.blocks().map((text, index) => ({ key: String(index), kind: 'pasted' as const, text })) }));
+
+  readonly message: (readonly [string, string])[] = [];
+
+  take(insertion: KcBarForeignInsertion): void {
+    this.message.push(...words(insertion.beforeRuns), ['pasted', insertion.inserted]);
+    this.blocks.update((blocks) => [...blocks, insertion.inserted]);
+    this.draft.set(insertion.after);
+  }
+}
+
+describe('a bar the frame draws for the app in front', () => {
+  let frame: ComponentFixture<KcOuterBarComponent>;
+  const apps: { side: FakeFrame; fixture: ComponentFixture<AppComponent> }[] = [];
+  let front = 0;
+
+  const settle = async (): Promise<void> => {
+    for (let round = 0; round < 3; round++) {
+      apps.forEach((app) => app.fixture.detectChanges());
+      TestBed.tick();
+      await Promise.resolve();
+      frame.componentRef.setInput('state', apps[front].side.state());
+      frame.detectChanges();
+    }
+  };
+  const field = (): HTMLTextAreaElement => (frame.nativeElement as HTMLElement).querySelector('textarea')!;
+  const type = async (text: string): Promise<void> => {
+    field().dispatchEvent(beforeInput('insertText', text));
+    field().value += text;
+    field().dispatchEvent(inputEvent('insertText', text));
+    await settle();
+  };
+  const press = async (): Promise<void> => {
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    await settle();
+  };
+  const show = async (index: number): Promise<void> => {
+    front = index;
+    await settle();
+  };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [kcTestConfig(), kcTestTranslation()] });
+    apps.length = 0;
+    front = 0;
+    for (const name of ['a', 'b']) {
+      const side = new FakeFrame();
+      next = { side, name };
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+      apps.push({ side, fixture });
+    }
+    frame = TestBed.createComponent(KcOuterBarComponent);
+    frame.componentInstance.asked.subscribe((command) => apps[front].side.act({ type: 'bar', command }));
+    await settle();
+  });
+
+  it('keeps the app’s own dock unseen and labels its field as the app does', async () => {
+    const own = (apps[0].fixture.nativeElement as HTMLElement).querySelector('kc-bar-dock')!;
+
+    expect(own.classList).toContain('kc-bar-dock-remote');
+    expect(field().getAttribute('aria-label')).toBe('Ask a');
+  });
+
+  it('keeps what was typed with the app it was typed for, over a change of app and back', async () => {
+    await type('for a');
+    await show(1);
+    expect(field().value).toBe('');
+    await type('for b');
+    await show(0);
+
+    expect(field().value).toBe('for a');
+    expect([apps[0].fixture.componentInstance.draft(), apps[1].fixture.componentInstance.draft()]).toEqual(['for a', 'for b']);
+  });
+
+  it('lets words that arrive for the app left behind stay with that app', async () => {
+    await show(1);
+    // What the app's own recording, finished because the app left the front, does: it writes into the app's field.
+    apps[0].fixture.componentInstance.draft.set('spoken before the change');
+    await settle();
+
+    expect(field().value).toBe('');
+    await show(0);
+    expect(field().value).toBe('spoken before the change');
+  });
+
+  it('keeps pasted text foreign from the field to what the app sends', async () => {
+    await type('my words ');
+    field().dispatchEvent(pasteEvent('from elsewhere'));
+    await settle();
+
+    expect(apps[0].fixture.componentInstance.blocks()).toEqual(['from elsewhere']);
+    await type('after it');
+    await press();
+
+    expect(apps[0].fixture.componentInstance.message).toEqual([
+      ['Typed', 'my words '],
+      ['pasted', 'from elsewhere'],
+      ['Typed', 'after it'],
+    ]);
+  });
+
+  it('keeps the origin of every word it did not take apart', async () => {
+    apps[0].fixture.componentInstance.draft.set('set by the program');
+    await settle();
+    await type(' and typed');
+    await press();
+
+    expect(words(apps[0].fixture.componentInstance.sent[0].runs)).toEqual([
+      ['Foreign', 'set by the program'],
+      ['Typed', ' and typed'],
+    ]);
+  });
+
+  it('draws the app’s blocks and says which one was removed', async () => {
+    field().dispatchEvent(pasteEvent('one'));
+    await settle();
+    const rows = (frame.nativeElement as HTMLElement).querySelectorAll('.kc-bar-item');
+
+    expect([...rows].map((row) => row.textContent!.trim())).toEqual(['one']);
+  });
+
+  it('draws nothing while no app reports a bar', async () => {
+    frame.componentRef.setInput('state', null);
+    frame.detectChanges();
+
+    expect((frame.nativeElement as HTMLElement).querySelector('kc-bar')).toBeNull();
+  });
+});

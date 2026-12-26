@@ -57,7 +57,7 @@
  * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it. While the field has text and there is a button to offer, that line shows only the button (the text stays in its title and for screen readers); in a bar narrower than the narrow breakpoint it does so with an empty field too
  */
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import { afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, contentChild, DestroyRef, effect, ElementRef, inject, Injector, input, output, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, contentChild, DestroyRef, effect, ElementRef, inject, Injector, input, output, Signal, signal, untracked, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faPaste } from '@fortawesome/free-solid-svg-icons';
@@ -66,6 +66,7 @@ import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconComma
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
+import { kcBarRemote } from './remote/kc-bar-remote';
 import { KcBarCommand, KcBarContent } from './content/kc-bar-content.interface';
 import { KcBarFieldHintWriter } from './content/kc-bar-field-hint-writer';
 import { kcBarSymbol } from './content/kc-bar-symbol.helper';
@@ -133,6 +134,8 @@ export class KcBarComponent {
   readonly roleSwitchable = input(false);
   readonly awaitingAnswer = input(false);
   readonly content = input<KcBarContent>({});
+  /** True: a frame that draws the bar itself may take this one over (see kcBarRemote). */
+  readonly remote = input(false);
 
   readonly roleIconPressed = output<void>();
   readonly foldRequested = output<void>();
@@ -234,6 +237,8 @@ export class KcBarComponent {
   private pointerEventsSeen = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly docked: boolean;
+  /** True while the frame draws this bar; the dock then stays unseen. */
+  readonly remoteActive: Signal<boolean>;
   private readonly fieldHints = new KcBarFieldHintWriter();
 
   constructor() {
@@ -241,6 +246,7 @@ export class KcBarComponent {
     const dock = inject(KC_BAR_DOCK, { optional: true });
     if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
     this.docked = dock !== null;
+    this.remoteActive = kcBarRemote({ bar: this, field: () => this.fieldDirective(), microphonePressed: () => this.onMicrophoneClick(), send: () => this.send() }, this.docked);
     afterRenderEffect(() => {
       const hints = this.content().field;
       const field = this.fieldDirective();
