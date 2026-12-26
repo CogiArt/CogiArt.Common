@@ -6,6 +6,7 @@
 # to the socket of each named app, sets the settings of the apps and of the house, adds a site of Caddy and restarts the apps, then the
 # house. What the run changed comes back when something fails. --off takes everything back, also after a half done run.
 # /etc/<house>/frame records the window before anything changes: its host, its apps and the lines the settings had before.
+# An app that these scripts did not set up takes part with a file /etc/<app>/frame.conf (app_conf in lib.sh).
 #
 # Usage (as root): frame.sh <app.conf> --on <host> <app>... [--check] | --off [--check]
 
@@ -67,15 +68,15 @@ house_settings() { # <name of an app in the window>...
   for name in "$@"; do printf "${FRAME_SETTINGS}__Apps__${name}__%s\n" Address Socket; done
 }
 
-state_of_unit() { systemctl show -p ActiveState --value "$1.service"; }
+state_of_unit() { systemctl show -p ActiveState --value "$(unit_of "$1")"; }
 has_access() { getfacl -cp "/run/$1" 2>/dev/null | grep "^user:$APP:" > /dev/null; } # <app>
 app_healthy() ( # <app>
-  APP="$1" SOCKET="/run/$1/api.sock" CONF_DIR="/etc/$1" HEALTH_PATH="$(conf_value "/etc/$1/server.conf" HEALTH_PATH)"
+  APP="$1" SOCKET="/run/$1/api.sock" CONF_DIR="/etc/$1" HEALTH_PATH="$(conf_value "$(app_conf "$1")" HEALTH_PATH)"
   KC_HEALTH_ATTEMPTS=3 healthy
 )
 restart() { # <app>
-  if ((CHECK)); then echo "would: restart $1.service"; return 0; fi
-  systemctl reset-failed "$1.service" 2>/dev/null || true
+  if ((CHECK)); then echo "would: restart $(unit_of "$1")"; return 0; fi
+  systemctl reset-failed "$(unit_of "$1")" 2>/dev/null || true
   restart_app "$1"
 }
 
@@ -111,7 +112,7 @@ take_down() {
     window_take_access "$app" || failed=1
     [[ "$(state_of_unit "$app")" != inactive ]] || continue
     if [[ "$(state_of_unit "$app")" != active ]] || has_access "$app" || older_than "$app" "/etc/$app/$app.env"; then
-      restart "$app" || { failed=1; say "$app does not get healthy; see journalctl -u $app."; }
+      restart "$app" || { failed=1; say "$app does not get healthy; see journalctl -u $(unit_of "$app")."; }
     fi
   done 3< <(grep '^app ' "$record")
   if ((!failed && !CHECK)); then rm -f -- "$record" || failed=1; fi
@@ -120,6 +121,11 @@ take_down() {
 
 if ((off)); then
   if [[ ! -f "$record" && ! -e "$loaded" ]]; then echo "The window of $APP is off; nothing to do."; exit 0; fi
+  # Without its file the unit of such an app would be taken for another one, and the house would keep its way to the socket.
+  for app in "${apps[@]}"; do
+    [[ ! -f "/etc/$app/$app.env" || -f "$(app_conf "$app")" ]] \
+      || die "/etc/$app holds neither server.conf nor frame.conf, so the unit of $app is not known; nothing was changed. Write its frame.conf again (README.md, \"The window of the house\"), then: $APP-frame --off"
+  done
   if ((!CHECK)); then
     lock_all "$APP" "${apps[@]}" || die "Another install, backup, restore or setup of $APP or one of its apps is running; nothing was changed."
     trap '' HUP PIPE
@@ -131,7 +137,7 @@ fi
 
 # Everything is looked at before the first change.
 [[ "$host" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ && "$host" != *.localhost ]] || die "'$host' is not a public host name."
-files="$(find /etc -mindepth 2 -maxdepth 2 -name server.conf -xtype f)"
+files="$(find /etc -mindepth 2 -maxdepth 2 \( -name server.conf -o -name frame.conf \) -xtype f)"
 while IFS= read -r file; do
   [[ -z "$file" || "$(cat "${file%/*}/host" 2>/dev/null || true)" != "$host" ]] || die "$host is the host name of an app; the window needs one of its own."
 done <<< "$files"
@@ -165,8 +171,10 @@ bytes() {
 }
 limit="$BODY_LIMIT" seen=" "
 for app in "${apps[@]}"; do
-  require_partner "$app"
-  conf="/etc/$app/server.conf" env="/etc/$app/$app.env"
+  conf="$(app_conf "$app")" env="/etc/$app/$app.env"
+  require_partner "$app" "$conf"
+  [[ "$conf" != */frame.conf || ("$(unit_of "$app")" =~ ^[a-z][a-z0-9_-]*\.service$ && "$(conf_value "$conf" HEALTH_PATH)" == /*) ]] \
+    || die "$conf needs UNIT=<name of the unit without .service> and HEALTH_PATH=/<path>; nothing was changed."
   [[ "$(conf_value "$conf" HOUSE_APP)" == "$APP" ]] || die "HOUSE_APP in the app.conf of $app does not name $APP; nothing was changed."
   names[$app]="$(conf_value "$conf" FRAME_NAME)" settings[$app]="$(conf_value "$conf" FRAME_ORIGIN_SETTING)"
   sign_in="$(conf_value "$conf" HOUSE_SIGN_IN_SETTING)"
@@ -175,15 +183,21 @@ for app in "${apps[@]}"; do
   [[ "$seen" != *" ${names[$app]} "* ]] || die "Two of the apps have the FRAME_NAME ${names[$app]}; nothing was changed."
   seen+="${names[$app]} "
   [[ -f "$env" && ! -L "$env" && "$(stat -c %u "$env")" == 0 ]] || die "$env has to be a file of root; nothing was changed."
-  systemctl is-active --quiet "$app.service" || die "$app.service does not run; start it first. Nothing was changed."
-  app_healthy "$app" || die "$app is not healthy; nothing was changed. See journalctl -u $app."
-  answer=""
-  if [[ "$sign_in" =~ ^[A-Za-z][A-Za-z0-9_]*$ && "$(env_value "$env" "$sign_in")" =~ ^[Tt][Rr][Uu][Ee]$ ]] \
+  systemctl is-active --quiet "$(unit_of "$app")" || die "$(unit_of "$app") does not run; start it first. Nothing was changed."
+  app_healthy "$app" || die "$app is not healthy; nothing was changed. See journalctl -u $(unit_of "$app")."
+  answer="" expected=(house-setting=on owner=house house-link=paired house-answer=holds) first="$app-join-house"
+  if [[ "$conf" == */frame.conf ]]; then
+    # Such an app gave its sign-in to the house by move-sign-in.sh, and its owner command says so.
+    expected=(state=moved house-link=paired house-answer=holds) first="move-sign-in.sh (README.md)"
+    if release_has owner-handover "/opt/$app/current"; then
+      answer="$(owner_of "$app" --move-state --ask-house | tr -d '\r')" || answer=""
+    fi
+  elif [[ "$sign_in" =~ ^[A-Za-z][A-Za-z0-9_]*$ && "$(env_value "$env" "$sign_in")" =~ ^[Tt][Rr][Uu][Ee]$ ]] \
     && release_has way-back "/opt/$app/current"; then
     answer="$(owner_of "$app" --way-back --ask-house | tr -d '\r')" || answer=""
   fi
-  for line in house-setting=on owner=house house-link=paired house-answer=holds; do
-    grep -qx "$line" <<< "$answer" || die "$app is not joined to $APP; nothing was changed. First: $app-join-house"
+  for line in "${expected[@]}"; do
+    grep -qx "$line" <<< "$answer" || die "$app is not joined to $APP; nothing was changed. First: $first"
   done
   other="$(conf_value "$conf" BODY_LIMIT)"
   other="${other:-16MB}"
@@ -279,12 +293,15 @@ if [[ ! -f "$record" ]] && change "write $record"; then
 fi
 
 # The house's user reaches a socket as Caddy does, by an access list on its folder, which a start of the app sets.
+# With an access list the mode an app gives its socket counts for the list, no longer for the group. Where Caddy gets in by the group,
+# as with an app of a frame.conf, the group therefore needs its own entry for new files.
 reload_units=0
 for app in "${apps[@]}"; do
-  drop_in="$(window_drop_in "$app")"
+  drop_in="$(window_drop_in "$app")" group=""
+  [[ "$(app_conf "$app")" != */frame.conf ]] || group=",d:g::rw"
   text="# Written by $APP-frame: the house reaches the socket of this app for its window.
 [Service]
-ExecStartPre=/usr/bin/setfacl -m u:$APP:x,d:u:$APP:rw /run/$app"
+ExecStartPre=/usr/bin/setfacl -m u:$APP:x,d:u:$APP:rw$group /run/$app"
   if [[ "$(cat "$drop_in" 2>/dev/null || true)" != "$text" ]]; then
     touched[$app]=1 reload_units=1
     ((CHECK)) || changed=1
@@ -325,7 +342,7 @@ fi
 for app in "${apps[@]}"; do
   [[ -n "${touched[$app]:-}" ]] || older_than "$app" "/etc/$app/$app.env" "$(window_drop_in "$app")" || continue
   ((CHECK)) || changed=1
-  restart "$app" || die "$app does not get healthy with the window; see journalctl -u $app."
+  restart "$app" || die "$app does not get healthy with the window; see journalctl -u $(unit_of "$app")."
 done
 if [[ -n "${touched[$APP]:-}" ]] || older_than "$APP" "$ENV_FILE"; then
   ((CHECK)) || changed=1

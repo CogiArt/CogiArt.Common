@@ -400,8 +400,21 @@ connect_path() {
   return 1
 }
 
-require_partner() { # <app>
-  local file="/etc/$1/server.conf"
+# Where the values of an app stand: what its setup left, or /etc/<app>/frame.conf, which root writes for an app that these scripts did not
+# set up (README.md, "The window of the house").
+app_conf() { # <app>
+  if [[ ! -e "/etc/$1/server.conf" && -e "/etc/$1/frame.conf" ]]; then echo "/etc/$1/frame.conf"; else echo "/etc/$1/server.conf"; fi
+}
+
+# The unit of an app has its name, unless its frame.conf names another one.
+unit_of() { # <app>
+  local unit=""
+  [[ "$(app_conf "$1")" != */frame.conf ]] || unit="$(conf_value "$(app_conf "$1")" UNIT)"
+  echo "${unit:-$1}.service"
+}
+
+require_partner() { # <app> [<its configuration file>]
+  local file="${2:-/etc/$1/server.conf}"
   root_only "/etc/$1" && root_only "$file" && grep -E "^APP=$1"$'\r?$' "$file" >/dev/null || die "$1 is not set up by these scripts on this server."
   [[ -x "/usr/local/sbin/$1-owner" && -e "/opt/$1/current" ]] || die "$1 has no release installed yet."
 }
@@ -462,7 +475,7 @@ env_drop() {
 # The window of a house (frame.sh). Its record /etc/<house>/frame names the window's host, its apps (app, name in the window, setting
 # for the frame origin) and the lines the settings had before.
 window_record() { echo "/etc/$1/frame"; } # <house>
-window_drop_in() { echo "/etc/systemd/system/$1.service.d/window.conf"; } # <app>
+window_drop_in() { echo "/etc/systemd/system/$(unit_of "$1").d/window.conf"; } # <app>
 env_line_of() { tr -d '\r' < "$1" | grep -i -- "^$2=" | tail -1 || true; } # <file> <name>
 
 # window_put_back <house> <app> <setting>: the setting of the app stands as before the window again.
@@ -489,7 +502,7 @@ window_take_access() { # <app>
 # it counts as changed.
 older_than() {
   local since file changed
-  since="$(TZ=UTC systemctl show --timestamp=us -p InactiveExitTimestamp --value "$1.service" 2>/dev/null)" || return 0
+  since="$(TZ=UTC systemctl show --timestamp=us -p InactiveExitTimestamp --value "$(unit_of "$1")" 2>/dev/null)" || return 0
   [[ -n "$since" ]] || return 0
   for file in "${@:2}"; do
     [[ -e "$file" ]] || continue
@@ -501,8 +514,9 @@ older_than() {
 
 # restart_app <app>: restarts it and waits until it is healthy again. Also for the other app of a connection.
 restart_app() (
-  local APP="$1" UNIT="$1.service" SOCKET="/run/$1/api.sock" CONF_DIR="/etc/$1" HEALTH_PATH
-  HEALTH_PATH="$(conf_value "/etc/$1/server.conf" HEALTH_PATH)"
+  local APP="$1" UNIT SOCKET="/run/$1/api.sock" CONF_DIR="/etc/$1" HEALTH_PATH
+  UNIT="$(unit_of "$1")"
+  HEALTH_PATH="$(conf_value "$(app_conf "$1")" HEALTH_PATH)"
   change "restart $UNIT"
   systemctl restart "$UNIT" && healthy
 )

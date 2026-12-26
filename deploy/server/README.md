@@ -411,6 +411,24 @@ and name any client address to it.
 - Releases, rollbacks, restores and setup leave the window as it is. `<app>-way-back` takes the app's access and window address away;
   the house lists the app until the window is switched off and on without it.
 
+An app that these scripts did not set up can stand in the window as well. It needs what "Moving an owner's sign-in to the house" asks of
+it, its sign-in moved to the house, its settings in `/etc/<app>/<app>.env`, its socket at `/run/<app>/api.sock` in a `RuntimeDirectory`
+of its unit, the unit running as the owner of that folder, and two files that belong to root alone: `/etc/<app>/host` with its public
+host name, and `/etc/<app>/frame.conf`:
+
+```
+APP=auditus
+HOUSE_APP=notes_home
+UNIT=auditus-api
+HEALTH_PATH=/api/session
+FRAME_NAME=Auditus
+FRAME_ORIGIN_SETTING=Auditus__Hosting__FrameOrigins__0
+```
+
+`UNIT` is the name of its unit without `.service`; `BODY_LIMIT` is 16MB when it is left out. Never write a `server.conf` for such an
+app: that file says that these scripts set it up. Keep `frame.conf` as long as the window is on. A way back of its own does not take the
+app out of the window: run `<house>-frame --off` before it.
+
 ## Extensions
 
 - Every new database of the app (first setup, trial restore, restore, way back) gets the extensions of `DB_EXTENSIONS` before a dump is
