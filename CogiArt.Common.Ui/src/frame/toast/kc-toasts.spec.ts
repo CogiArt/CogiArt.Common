@@ -67,6 +67,22 @@ describe('the shared toasts', () => {
     expect(toasts()).toHaveLength(0);
   });
 
+  it.each([
+    ['a one-line head', 65, '75px'],
+    ['a head broken into several lines', 190, '198px'],
+  ])('starts below %s', (_, bottom, top) => {
+    const head = document.body.appendChild(document.createElement('header'));
+    head.className = 'kc-frame-header';
+    head.getBoundingClientRect = () => ({ top: 0, bottom, height: bottom }) as DOMRect;
+    const { fixture, service, toasts } = draw();
+
+    service.alarm('one');
+    toasts();
+
+    expect((fixture.nativeElement as HTMLElement).style.top).toBe(top);
+    head.remove();
+  });
+
   it('shows a text as text, no text twice, and not more or longer than the limits', () => {
     const { service, toasts } = draw();
     service.alarm('<img src=x>');
