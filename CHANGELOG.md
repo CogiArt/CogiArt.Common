@@ -18,7 +18,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   signed out, the whole page goes to the sign-in and comes back to the same confirmation.
 - The header of an own proof may hold 6 KB instead of 1 KB.
 - The sign-in with a recovery code and the owner reset remove every passkey; they have to be set up again. So does the first sign-in at the
-  house. The sign-in with a recovery code ends every other session and always finds a place, and the sign-in card says so before; the code is
+  house. The sign-in with a recovery code ends every other session, deletes the waiting link codes of a source and always finds a place, and the sign-in card says so before; the code is
   used up in the same transaction (`IOwnerSessionRepository.AddAsync` takes the code;
   `IOwnerSecondFactorRepository.TryUseRecoveryCodeAsync` is gone).
 - The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it, and one with its own licence page

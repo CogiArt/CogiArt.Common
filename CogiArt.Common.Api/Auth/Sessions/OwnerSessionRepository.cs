@@ -18,10 +18,11 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
 /// session pushes out only restricted ones and is refused when not enough of them are active. A sign-in with a recovery code always finds
-/// a place: it ends every other session, uses up the code and removes the passkeys, all together with the new session or not at all. An unrestricted sign-in also ends the session of an emergency link and invalidates
+/// a place: it ends every other session, uses up the code, removes the passkeys and
+/// deletes the waiting link codes of a source, all together with the new session or not at all. An unrestricted sign-in also ends the session of an emergency link and invalidates
 /// the open ones. The first unrestricted session from the house, while the own door is closed, removes the owner's sign-in in this app in
 /// the same transaction and ends the sessions opened with it. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the
-/// waiting link codes of a source too; a sign-in that replaces or pushes out a session leaves them.
+/// waiting link codes of a source too; any other sign-in that replaces or pushes out a session leaves them.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="logger">Told when a sign-out had to leave the waiting link codes</param>
@@ -75,6 +76,7 @@ public sealed class OwnerSessionRepository<TContext>(
 
             await Sessions.Where(row => row.RevokedUtc == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
+            await AppLinkLifecycle.EndWaitingCodesAsync(context);
         }
 
         // The session of an emergency link takes no place and is pushed out by none.

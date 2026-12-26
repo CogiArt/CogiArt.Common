@@ -267,6 +267,34 @@ public sealed class AppLinkWaitingCodeTests
         (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task A_sign_in_with_a_recovery_code_deletes_the_waiting_code_and_keeps_connected_apps(bool byRoot)
+    {
+        var connected = await AddConnectedAppAsync();
+        await PutCodeAsync(byRoot);
+        var recoveryCode = await AddRecoveryCodeAsync();
+
+        (await SignInWithRecoveryCodeAsync(recoveryCode)).ShouldBeTrue();
+
+        await using var context = TestDatabase.CreateAppLinkSourceContext();
+        var left = await context.Set<AppLinkClient>().AsNoTracking().SingleAsync();
+        left.Id.ShouldBe(connected.Id);
+        left.State.ShouldBe(AppLinkClientState.Active);
+    }
+
+    [Test]
+    public async Task A_recovery_code_that_was_used_meanwhile_keeps_the_waiting_code()
+    {
+        var session = await SessionIdAsync();
+        await PutCodeAsync(byRoot: false);
+
+        (await SignInWithRecoveryCodeAsync(Guid.NewGuid())).ShouldBeFalse();
+
+        (await IsRevokedAsync(session)).ShouldBeFalse();
+        (await StatesAsync()).ShouldBe([AppLinkClientState.Waiting]);
+    }
+
     [Test]
     public async Task Signing_out_before_the_code_is_stored_leaves_no_code()
     {
@@ -482,6 +510,24 @@ public sealed class AppLinkWaitingCodeTests
 
         using var created = await CreateCodeAsync();
         created.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    private static async Task<Guid> AddRecoveryCodeAsync()
+    {
+        var code = new OwnerRecoveryCode { Id = Guid.NewGuid(), OwnerId = 1, CodeHash = "hash" };
+        await using var context = TestDatabase.CreateAuthContext();
+        context.Add(code);
+        await context.SaveChangesAsync();
+        return code.Id;
+    }
+
+    private async Task<bool> SignInWithRecoveryCodeAsync(Guid recoveryCodeId)
+    {
+        var number = await NumberAsync();
+        var opened = false;
+        await WithAsync<IOwnerSessionRepository>(async sessions => opened = await sessions.AddAsync(
+            NewSession(), number, OwnerSessionDefaults.MaxActive, replacedSessionId: null, recoveryCodeId: recoveryCodeId));
+        return opened;
     }
 
     private Task OfferByRootAsync() => WithAsync<AppLinkSourceService>(
