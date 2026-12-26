@@ -80,7 +80,7 @@ export class KcToastsComponent {
     const top = high ? Math.round(bar.bottom) + GAP : TOP;
     const end = bar === undefined || high ? height : Math.round(bar.top);
     const style = this.host.nativeElement.style;
-    style.setProperty('--kcToastTop', `${top}px`);
-    style.setProperty('--kcToastRoom', `${Math.max(0, end - top - GAP)}px`);
+    style.top = `${top}px`;
+    style.maxHeight = `${Math.max(0, end - top - GAP)}px`;
   }
 }

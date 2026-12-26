@@ -1,10 +1,7 @@
 :host {
-  /* The component sets both while toasts are shown, so that they stay clear of the input bar. */
-  --kcToastTop: 75px;
-  --kcToastRoom: none;
   position: fixed;
-  top: var(--kcToastTop);
-  max-height: var(--kcToastRoom);
+  /* The component moves both while toasts are shown, so that they stay clear of the input bar. */
+  top: 75px;
   inset-inline-end: var(--spaceLg);
   z-index: 1200;
   display: flex;
@@ -32,8 +29,8 @@ ngb-toast {
 }
 
 .kc-toast-app {
-  width: 1.25em;
-  height: 1.25em;
+  width: var(--kcRoleIconSize);
+  height: var(--kcRoleIconSize);
 }
 
 .kc-toast-text {

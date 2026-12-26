@@ -187,6 +187,8 @@ export class KcAppFrameComponent {
   readonly signOutSelected = output<void>();
 
   readonly plain = input(false);
+  /** True for a frame around several apps: it looks the same on every page, so no page makes it plain. */
+  readonly steady = input(false);
   readonly sharedInHouse = input(false);
   readonly settingsSections = input<readonly KcFrameSettingsSection[]>([]);
   readonly foreignPages = input<readonly KcShellNavItem[]>([]);
@@ -211,7 +213,7 @@ export class KcAppFrameComponent {
   protected readonly inHouse = computed(() => this.house && this.sharedInHouse());
   private readonly path = computed(() => this.url().split(QUERY_OR_FRAGMENT)[0]);
   protected readonly plainHead = computed(
-    () => this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.atSettings(),
+    () => !this.steady() && (this.plain() || (this.house && (this.path() === this.settingsPath() || this.path() === this.profilePath())) || this.atSettings()),
   );
   protected readonly appName = inject(KC_APP_NAME, { optional: true }) ?? '';
   private readonly document = inject(DOCUMENT);

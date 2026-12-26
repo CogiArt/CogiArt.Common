@@ -32,6 +32,7 @@ import { KcOuterApp } from './kc-outer-app.interface';
       </nav>
     </ng-template>
     <kc-app-frame
+      [steady]="true"
       [role]="shell()?.role ?? null"
       [logoLabel]="shell()?.title ?? ''"
       [logoPath]="overview()"
@@ -40,21 +41,21 @@ import { KcOuterApp } from './kc-outer-app.interface';
       [settingsPath]="address(shell()?.settingsPath ?? '/settings')"
       [footerLinks]="footer()"
       [headerSlot]="switchable().length > 0 ? switcher : null"
-      [showSearch]="!!shell()?.search"
-      [searchHidden]="shell()?.search?.hidden ?? false"
-      [searchPlaceholder]="shell()?.search?.placeholder ?? ''"
+      [showSearch]="!!head().search"
+      [searchHidden]="quietHead() || (head().search?.hidden ?? false)"
+      [searchPlaceholder]="head().search?.placeholder ?? ''"
       [searchValue]="search()"
       (searchValueChange)="typed($event)"
       (searchSubmitted)="action.emit({ type: 'search', value: $event, submit: true })"
-      [showFilter]="!!shell()?.filter"
-      [filterHidden]="shell()?.filter?.hidden ?? false"
-      [filterLabel]="shell()?.filter?.label ?? ''"
-      [filterOptions]="shell()?.filter?.options ?? []"
-      [filterValue]="shell()?.filter?.value ?? ''"
+      [showFilter]="!!head().filter"
+      [filterHidden]="quietHead() || (head().filter?.hidden ?? false)"
+      [filterLabel]="head().filter?.label ?? ''"
+      [filterOptions]="head().filter?.options ?? []"
+      [filterValue]="head().filter?.value ?? ''"
       (filterValueChange)="action.emit({ type: 'filter', value: $event })"
-      [showNotifications]="!!shell()?.bell"
-      [notificationCount]="shell()?.bell?.count ?? 0"
-      [notificationProblem]="shell()?.bell?.problem ?? false"
+      [showNotifications]="!!head().bell"
+      [notificationCount]="head().bell?.count ?? 0"
+      [notificationProblem]="head().bell?.problem ?? false"
       (notificationsSelected)="action.emit({ type: 'bell' })"
       [signOutBusy]="shell()?.signOut?.busy ?? false"
       (signOutSelected)="action.emit({ type: 'signOut' })"
@@ -70,7 +71,25 @@ export class KcOuterFrameComponent {
   readonly shell = input<KcFrameShell | null>(null);
   /** Links every footer starts with, the same for every app; of the app only its links to other sites (the source code) follow. */
   readonly legalLinks = input<readonly KcFrameLink[]>([]);
+  /** True on a page that is not the app's working place (settings, profile, legal): search and filter keep their room, unseen. */
+  readonly quietHead = input(false);
   readonly appSelected = output<string>();
+
+  /** What each app last showed in the head: a page of it that names no bell, or a quiet page no search, keeps it. */
+  private readonly seen = new Map<string, Pick<KcFrameShell, 'search' | 'filter' | 'bell'>>();
+  protected readonly head = computed<Pick<KcFrameShell, 'search' | 'filter' | 'bell'>>(() => {
+    const shell = this.shell();
+    if (shell === null) return { search: null, filter: null, bell: null };
+    const last = this.seen.get(this.front());
+    const quiet = this.quietHead();
+    const head = {
+      search: shell.search ?? (quiet ? (last?.search ?? null) : null),
+      filter: shell.filter ?? (quiet ? (last?.filter ?? null) : null),
+      bell: shell.bell ?? last?.bell ?? null,
+    };
+    this.seen.set(this.front(), head);
+    return head;
+  });
   readonly action = output<KcFrameAction>();
 
   protected readonly switchable = computed(() => (this.apps().length < 2 ? [] : this.apps().map((app) => ({ ...app, style: kcBarRoleStyle(app.role) }))));

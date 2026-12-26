@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { KcShellBridgeService } from '../../core';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { settle } from '../../testing/dom.testing';
 import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
@@ -57,6 +58,35 @@ describe('KcOuterFrameComponent', () => {
     fixture.componentRef.setInput('shell', null);
     await settle(fixture);
     expect(footer()).toEqual(['http://localhost:1/imprint', 'http://localhost:1/privacy']);
+  });
+
+  it('keeps head and footer on the settings and profile pages, also with a house', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), kcTestTranslation()] });
+    useEnglish();
+    vi.spyOn(TestBed.inject(KcShellBridgeService), 'hasHouse').mockReturnValue(true);
+    const router = TestBed.inject(Router);
+    const fixture = TestBed.createComponent(KcOuterFrameComponent);
+    fixture.componentRef.setInput('apps', [{ id: 'notes', title: 'Notes', role: 'write' }, { id: 'talk', title: 'Talk', role: 'listen' }]);
+    fixture.componentRef.setInput('front', 'notes');
+    fixture.componentRef.setInput('legalLinks', [{ id: 'imprint', label: 'Imprint', path: '/notes/imprint' }]);
+    const host = fixture.nativeElement as HTMLElement;
+    const show = async (url: string, shell: KcFrameShell, quiet: boolean) => {
+      await router.navigateByUrl(url);
+      fixture.componentRef.setInput('shell', shell);
+      fixture.componentRef.setInput('quietHead', quiet);
+      await settle(fixture);
+      return {
+        parts: ['.kc-outer-app', '.kc-frame-bell', '.kc-frame-sign-out', '.kc-frame-search', 'footer a'].map((part) => host.querySelectorAll(part).length),
+        badge: host.querySelector('.kc-frame-badge')?.textContent?.trim(),
+        concealed: host.querySelector('.kc-frame-search')?.classList.contains('kc-frame-concealed'),
+      };
+    };
+    const overview = await show('/notes/drafts', { ...SHELL, search: { placeholder: '', value: '', hidden: false }, bell: { count: 3, problem: false } }, false);
+    expect(overview).toEqual({ parts: [2, 1, 1, 1, 1], badge: '3', concealed: false });
+
+    for (const page of ['settings', 'profile', 'imprint']) {
+      expect(await show(`/notes/${page}`, { ...SHELL, path: `/${page}` }, true)).toEqual({ ...overview, concealed: true });
+    }
   });
 
   it('offers a switch only with more than one app', async () => {
