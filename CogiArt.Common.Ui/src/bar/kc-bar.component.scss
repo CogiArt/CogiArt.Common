@@ -24,6 +24,7 @@
 :host(.kc-bar-remote) ::ng-deep [kcbarbelow]:not(:empty) {
   border-radius: var(--radiusLg);
   background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowRaised);
 }
 
 :host {
