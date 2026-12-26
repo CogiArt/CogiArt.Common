@@ -113,12 +113,12 @@ describe('KcOuterFrameComponent', () => {
     fixture.componentRef.setInput('signedOut', false);
     fixture.componentRef.setInput('shell', { ...SHELL, search: { placeholder: 'Find', value: '', hidden: false } });
     await settle(fixture);
-    expect(room()).toEqual([false]);
+    expect(room()).toEqual([false, true]);
 
     fixture.componentRef.setInput('shell', null);
     fixture.componentRef.setInput('signedOut', true);
     await settle(fixture);
-    expect(room()).toEqual([true]);
+    expect(room()).toEqual([true, true]);
   });
 
   it('shows the source link also while the app shows none, and never two', async () => {

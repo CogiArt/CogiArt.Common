@@ -7,6 +7,7 @@ import { Router } from '@angular/router';
 import { bootstrapApplication, createApplication, EventManager, Title } from '@angular/platform-browser';
 import { NgbModal, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { KC_NOTIFIER } from '../../core/kc-tokens';
+import { KC_FOLLOWS_PAGE } from '../../core/page-appearance/kc-follows-page.token';
 import { KcToastNotifier } from '../toast/kc-toast-notifier.service';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
 import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
@@ -73,6 +74,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       { provide: APP_BASE_HREF, useValue: start.base },
       { provide: LocationStrategy, useClass: start.quiet ? KcQuietLocationStrategy : OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
+      { provide: KC_FOLLOWS_PAGE, useValue: start.quiet !== true },
       // The library's own words go to the frame's toasts, which stay clear of the input bar.
       ...(start.toast ? [KcToastNotifier, { provide: KC_NOTIFIER, useExisting: KcToastNotifier }] : []),
       { provide: EventManager, useClass: KcFrontEventManager },

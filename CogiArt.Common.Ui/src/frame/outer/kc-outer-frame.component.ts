@@ -5,7 +5,8 @@
  * footer. What it shows comes as plain data from the app in front (KcFrameShell); what the person does goes back as a
  * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
  * the frame's own legal links, then the app's link to its source code (or, while the app shows none, the one the frame
- * knows). Signed out, search and filter keep their room unseen.
+ * knows). Where the app in front has no search or no filter, or nobody is signed in, their room stays, unseen: the app symbols never
+ * move.
  */
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
@@ -89,15 +90,11 @@ export class KcOuterFrameComponent {
   protected readonly head = computed<Pick<KcFrameShell, 'search' | 'filter' | 'bell'>>(() => {
     const shell = this.shell();
     const last = this.seen.get(this.front());
-    if (this.signedOut()) {
-      // The room stays, so the app symbols do not move; of an app never seen, room for both.
-      return { search: last ? last.search : UNSEEN_SEARCH, filter: last ? last.filter : UNSEEN_FILTER, bell: null };
-    }
-    if (shell === null) return { search: null, filter: null, bell: null };
+    if (this.signedOut() || shell === null) return { search: last?.search ?? UNSEEN_SEARCH, filter: last?.filter ?? UNSEEN_FILTER, bell: null };
     const quiet = this.quietHead();
     const head = {
-      search: shell.search ?? (quiet ? (last?.search ?? null) : null),
-      filter: shell.filter ?? (quiet ? (last?.filter ?? null) : null),
+      search: shell.search ?? (quiet ? last?.search : null) ?? UNSEEN_SEARCH,
+      filter: shell.filter ?? (quiet ? last?.filter : null) ?? UNSEEN_FILTER,
       bell: shell.bell ?? last?.bell ?? null,
     };
     this.seen.set(this.front(), head);

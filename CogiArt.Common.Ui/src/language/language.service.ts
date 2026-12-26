@@ -16,9 +16,12 @@ import { DestroyRef, DOCUMENT, inject, Injectable, signal } from '@angular/core'
 import { TranslateService } from '@ngx-translate/core';
 import { Observable } from 'rxjs';
 import { KC_FALLBACK_LANGUAGE, KC_SUPPORTED_LANGUAGES, PreferenceStorageService, UiLanguage } from '../core';
+import { KC_FOLLOWS_PAGE } from '../core/page-appearance/kc-follows-page.token';
+import { kcWatchPageAttribute } from '../core/page-appearance/kc-watch-page-attribute.helper';
 import { primaryLanguageSubtag } from './primary-language-subtag.helper';
 
 const LANGUAGE_KEY = 'language';
+const LANGUAGE_ATTRIBUTE = 'lang';
 const STORAGE_EVENT = 'storage';
 
 @Injectable({ providedIn: 'root' })
@@ -29,9 +32,20 @@ export class LanguageService {
   private readonly languages = inject(KC_SUPPORTED_LANGUAGES);
   private readonly fallback = inject(KC_FALLBACK_LANGUAGE);
 
-  readonly language = signal<UiLanguage>(this.resolve(this.storage.read(LANGUAGE_KEY)));
+  private readonly follows = inject(KC_FOLLOWS_PAGE);
+
+  readonly language = signal<UiLanguage>(this.resolve(this.follows ? this.document.documentElement.getAttribute(LANGUAGE_ATTRIBUTE) : this.storage.read(LANGUAGE_KEY)));
 
   constructor() {
+    if (this.follows) {
+      inject(DestroyRef).onDestroy(
+        kcWatchPageAttribute(this.document, LANGUAGE_ATTRIBUTE, (value) => {
+          const language = this.resolve(value);
+          if (language !== this.language()) this.apply(language);
+        }),
+      );
+      return;
+    }
     const view = this.document.defaultView;
     const onStorage = (event: StorageEvent): void => {
       if (this.storage.concerns(event, LANGUAGE_KEY)) this.apply(this.resolve(event.newValue));
@@ -45,6 +59,7 @@ export class LanguageService {
   }
 
   setLanguage(language: UiLanguage): void {
+    if (this.follows) return;
     this.storage.write(LANGUAGE_KEY, language);
     this.apply(language);
   }
@@ -60,7 +75,7 @@ export class LanguageService {
 
   private apply(language: UiLanguage): Observable<unknown> {
     const load = this.translate.use(language);
-    this.document.documentElement.lang = language;
+    if (!this.follows) this.document.documentElement.lang = language;
     this.language.set(language);
     return load;
   }
