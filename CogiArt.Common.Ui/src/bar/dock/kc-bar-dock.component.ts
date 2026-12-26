@@ -78,6 +78,7 @@ import { KC_BAR_DOCK } from './kc-bar-dock.token';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '[class.kc-bar-dock-off]': '!shown()',
+    '[class.kc-bar-dock-remote]': 'remote()',
     '[class.kc-bar-dock-over-dialog]': 'overDialog()',
     '(window:resize)': 'refit()',
     '(pointerdown)': 'onPointerDown($event)',
@@ -116,7 +117,7 @@ export class KcBarDockComponent implements KcBarDockRegistry {
 
   readonly shown = computed(() => !this.shellHost.isHosted() && !isClientWindowPath(this.path()));
   /** While the frame draws the bar, this dock only holds what the app placed around it, unfolded and at its home place. */
-  private readonly remote = computed(() => this.bar()?.remoteActive() === true);
+  protected readonly remote = computed(() => this.bar()?.remoteActive() === true);
   readonly collapsed = computed(() => !this.remote() && this.collapseState.collapsed());
   readonly overlaySide = this.side.asReadonly();
   protected readonly roleStyle = computed(() => kcBarRoleStyle(this.role()));
