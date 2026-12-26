@@ -18,6 +18,7 @@
  * A refused write goes back to what was shown before and is not sent again; a restricted session and an unreachable server are named as the reason.
  * A 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
  * (KC_ERROR_HANDLED_BY_APP). The app does not wire failures to its notifier itself.
+ * Inside a page shared by several apps (KC_FOLLOWS_PAGE) load does nothing: that page's own values hold.
  * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
  * @param load - Reads the stored values, takes them over or queues the missing ones
  * @param changeTheme - Applies the given theme and queues its write
@@ -26,6 +27,7 @@
 import { inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcShellBridgeService, KcShellMessageType, statusOf, UiLanguage } from '../core';
+import { KC_FOLLOWS_PAGE } from '../core/page-appearance/kc-follows-page.token';
 import { KcSessionEndService } from '../core/session/kc-session-end.service';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeMode, ThemeService } from '../theme';
@@ -48,6 +50,7 @@ export class PreferenceSyncService {
   private readonly shared = inject(KcShellAppearanceService);
   private readonly handledByApp = injectErrorHandledByApp();
   private readonly failureKeys = new Subject<string>();
+  private readonly follows = inject(KC_FOLLOWS_PAGE);
   private loads = 0;
   private readonly themeWrites = new PreferenceWriteQueue<ThemeMode>(
     (theme) => this.api.updateTheme({ theme }),
@@ -83,6 +86,7 @@ export class PreferenceSyncService {
   }
 
   load(): void {
+    if (this.follows) return;
     const load = ++this.loads;
     const themeMark = this.themeWrites.markLoad();
     const languageMark = this.languageWrites.markLoad();

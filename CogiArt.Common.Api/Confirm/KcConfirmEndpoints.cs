@@ -51,8 +51,9 @@ public static partial class KcConfirmEndpoints
         services.GetRequiredService<IServiceProviderIsService>().IsService(typeof(IKcConfirmSource));
 
     private static async Task<IResult> ShowAsync(
-        string reference, HttpContext http, IKcConfirmSource source, CancellationToken cancellationToken)
+        string reference, HttpContext http, IKcConfirmSource source, KcConfirmLanguage language, CancellationToken cancellationToken)
     {
+        language.Take(http.Request.Headers[KcConfirmRoutes.LanguageHeader]);
         http.Response.Headers.CacheControl = AuthEndpointTexts.NoStore;
         return await FindAsync(source, reference, cancellationToken) is { } shown
             ? Results.Ok(new KcConfirmSummary(shown.Title, shown.Text, TagOf(reference, shown)))
@@ -60,7 +61,7 @@ public static partial class KcConfirmEndpoints
     }
 
     private static async Task<IResult> ConfirmAsync(
-        string reference, HttpRequest request, IKcConfirmSource source, IOptions<JsonOptions> json, IOptions<CogiArtCommonOptions> options,
+        string reference, HttpRequest request, IKcConfirmSource source, KcConfirmLanguage language, IOptions<JsonOptions> json, IOptions<CogiArtCommonOptions> options,
         CancellationToken cancellationToken)
     {
         // Also without frame origins, where the kind of the route alone asks for nothing.
@@ -77,6 +78,7 @@ public static partial class KcConfirmEndpoints
             return refusal!;
         }
 
+        language.Take(request.Headers[KcConfirmRoutes.LanguageHeader]);
         if (await FindAsync(source, reference, cancellationToken) is not { } shown)
         {
             return Results.NotFound();

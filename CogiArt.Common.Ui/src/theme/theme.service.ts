@@ -7,12 +7,15 @@
  * data-theme on the html element, which color-themes.scss reads. The eight themes and their order are THEME_OPTIONS. A choice made
  * in another window of the app (the storage event of the copy) is applied the same way, a removed or unknown value like at start;
  * it is neither written back nor sent to the server.
+ * Inside a page shared by several apps (KC_FOLLOWS_PAGE) the page's theme holds: it is followed, never set.
  * @param theme - The theme in use
  * @param mode - The theme to switch to with setTheme; it is stored as the owner's choice
  */
 import { DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { KcFrontService } from '../frame/outside/kc-front.service';
 import { PreferenceStorageService } from '../core';
+import { KC_FOLLOWS_PAGE } from '../core/page-appearance/kc-follows-page.token';
+import { kcWatchPageAttribute } from '../core/page-appearance/kc-watch-page-attribute.helper';
 import { THEME_OPTIONS } from './theme-options.constants';
 import { ThemeMode } from './theme-mode.type';
 
@@ -26,12 +29,18 @@ export class ThemeService {
   private readonly storage = inject(PreferenceStorageService);
   private readonly document = inject(DOCUMENT);
 
-  readonly theme = signal<ThemeMode>(this.resolve(this.storage.read(THEME_KEY)));
+  private readonly follows = inject(KC_FOLLOWS_PAGE);
+
+  readonly theme = signal<ThemeMode>(this.resolve(this.follows ? this.document.documentElement.getAttribute(THEME_ATTRIBUTE) : this.storage.read(THEME_KEY)));
 
   private readonly front = inject(KcFrontService).front;
   private started = false;
 
   constructor() {
+    if (this.follows) {
+      inject(DestroyRef).onDestroy(kcWatchPageAttribute(this.document, THEME_ATTRIBUTE, (value) => this.theme.set(this.resolve(value))));
+      return;
+    }
     effect(() => {
       if (this.front()) untracked(() => this.started && this.apply(this.theme()));
     });
@@ -44,10 +53,12 @@ export class ThemeService {
   }
 
   start(): void {
+    if (this.follows) return;
     this.apply(this.theme());
   }
 
   setTheme(mode: ThemeMode): void {
+    if (this.follows) return;
     this.storage.write(THEME_KEY, mode);
     this.apply(mode);
   }

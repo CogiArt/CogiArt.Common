@@ -2473,7 +2473,8 @@ signed-out pages to the sign-in. A request the client shell hands over arrives t
 `KcConfirmPageComponent`, outside the app's frame, without a guard or resolver and exempt from any move of signed-out pages to the
 sign-in, also the one an HTTP interceptor makes on a 401. It shows title and text of the app's server as plain text; yes counts only
 after the page has been visible and in front for a second without a break. In a browser it closes itself, or says that the window can be
-closed; in the client shell (`window=1`) it tells the shell its height and its end.
+closed; in a window of the client (`window=1` and `id` in the address, no
+marker needed) it tells the client its height and its end.
 
 ### 12. Devices (device pairing, opt-in)
 
