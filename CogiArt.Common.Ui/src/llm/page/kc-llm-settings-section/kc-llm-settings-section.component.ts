@@ -19,6 +19,7 @@ import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-ca
 import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';
 import { KcLlmTaskModelsCardComponent } from '../../tasks/kc-llm-task-models-card/kc-llm-task-models-card.component';
 import { LlmTask } from '../../shared/llm-task.interface';
+import { taskNoModelTexts } from '../../shared/task-no-model-texts.helper';
 import { KcLlmUnassignedTasksComponent } from '../kc-llm-unassigned-tasks/kc-llm-unassigned-tasks.component';
 import { LlmSettingsPageService } from '../llm-settings-page.service';
 
@@ -46,6 +47,7 @@ export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly page = inject(LlmSettingsPageService);
   /** Inside a frame around several apps the providers stand on the shared page and nothing of this can be changed: only what answers is shown. */
   protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
+  protected readonly noModelTexts = taskNoModelTexts;
   readonly loaded = output<void>();
 
   protected readonly unassigned = computed<readonly LlmTask[]>(() => {

@@ -34,7 +34,7 @@ import { LlmModel } from '../../shared/llm-model.interface';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { TaskModelOption } from './task-model-option.interface';
 import { TaskKeyUnreadableHint } from './task-key-unreadable-hint.interface';
-import { TaskNoModelTexts } from './task-no-model-texts.interface';
+import { taskNoModelTexts } from '../../shared/task-no-model-texts.helper';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
 import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
@@ -42,11 +42,6 @@ import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 
 const DEFAULT_VALUE = '';
-const SPEECH_TASK_NO_MODEL_TEXTS: Readonly<Record<string, TaskNoModelTexts>> = {
-  'speech-correction': { option: 'ai-settings.task.no-correction-option', hint: 'ai-settings.task.no-correction-hint' },
-  'speech-postprocess': { option: 'ai-settings.task.no-postprocess-option', hint: 'ai-settings.task.no-postprocess-hint' },
-};
-const NO_MODEL_TEXTS: TaskNoModelTexts = { option: 'ai-settings.task.no-model-option', hint: 'ai-settings.task.no-model-hint' };
 const KEY_UNREADABLE_FALLBACK_KEY = 'ai-settings.task.key-unreadable-fallback';
 const KEY_UNREADABLE_NO_MODEL_KEY = 'ai-settings.task.key-unreadable-no-model';
 
@@ -83,10 +78,7 @@ export class KcLlmTaskModelsCardComponent {
     }));
   });
 
-  protected noModelTexts(task: LlmTask): TaskNoModelTexts | null {
-    if (task.fallbackToDefault !== false) return null;
-    return SPEECH_TASK_NO_MODEL_TEXTS[task.taskKey] ?? NO_MODEL_TEXTS;
-  }
+  protected readonly noModelTexts = taskNoModelTexts;
 
   protected noModelHint(task: LlmTask): string | null {
     return task.effectiveModelId === null ? (this.noModelTexts(task)?.hint ?? null) : null;

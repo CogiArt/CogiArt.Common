@@ -10,6 +10,7 @@ export interface KcFrameOutside {
   othersUnsaved(): boolean;
   toast(toast: KcFrameToast): void;
   confirm(request: KcFrameConfirm): Promise<void>;
+  readonly ownAddress?: string;
 }
 
 export const KC_FRAME_OUTSIDE = new InjectionToken<KcFrameOutside>('KC_FRAME_OUTSIDE');

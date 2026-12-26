@@ -5,7 +5,7 @@
  * installed app. The own app shows its section in full; every other app the client shell lists is one row that opens its
  * section there at the same height. Without the shell there are no rows and the first section is called "General". After "Try again"
  * the focus goes to the row's open button, or a still silent app is announced. A section named in the address is shown as soon as
- * it is listed. With the shared part in the house (KcHouseNavService.shared) only the own section is shown; the focus stays where it is while a modal is open. A jump refused for unsaved input that no toast could say is shown
+ * it is listed. With the shared part in the house (KcHouseNavService.shared), and always inside a frame around several apps, only the own section is shown; the focus stays where it is while a modal is open. A jump refused for unsaved input that no toast could say is shown
  * above the sections.
  * @param page - Which page this is
  * @param role - Role of this app
@@ -36,6 +36,7 @@ import { isKcShellAppRole, KC_APP_NAME, KcShellBridgeService, KcShellMessageType
 import { kcBarRoleStyle } from '../../bar/kc-bar-role-style.helper';
 import { KcSectionHeaderComponent } from '../section-header/kc-section-header.component';
 import { KcHouseNavService } from '../house/kc-house-nav.service';
+import { KC_FRAME_OUTSIDE } from '../outside/kc-frame-outside.token';
 import { KcPositionKeeper } from './kc-position-keeper';
 import { kcSectionId, kcSectionKeyOf } from './kc-section-address.helper';
 import { KcSectionEntry } from './kc-section-entry.interface';
@@ -87,7 +88,7 @@ export class KcAppSectionsComponent {
   protected readonly sectionId = kcSectionId;
   protected readonly inShell = this.bridge.listening;
   /** Once the shared part is in the house, it and the other apps live there, so only the own part is shown here. */
-  protected readonly withHouse = inject(KcHouseNavService).shared;
+  protected readonly withHouse = inject(KC_FRAME_OUTSIDE, { optional: true }) === null ? inject(KcHouseNavService).shared : signal(true).asReadonly();
   protected readonly failure = signal<{ readonly role: KcShellRoleName; readonly reason: string | null } | null>(null);
   protected readonly refused = this.jumps.refused;
   protected readonly stillSilent = signal<string | null>(null);
