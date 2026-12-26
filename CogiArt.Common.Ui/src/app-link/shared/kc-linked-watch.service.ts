@@ -2,11 +2,13 @@
 
 /**
  * For an app with a linked source: asks the source for news when the app starts, when its window comes to the front and when a
- * card with shared values opens. The app calls start once after sign-in.
+ * card with shared values opens. The app calls start once after sign-in. Inside a frame around several apps it never asks: the frame
+ * lets no page reach the connection, and the app's server asks by itself.
  */
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { tap } from 'rxjs';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
 import { DataAppLinkService } from './data-app-link.service';
 import { KcLinkedPictureService } from './kc-linked-picture.service';
@@ -18,7 +20,7 @@ export class KcLinkedWatchService {
   private readonly pictures = inject(KcLinkedPictureService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private started = false;
+  private started = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
 
   start(): void {
     if (this.started) return;
