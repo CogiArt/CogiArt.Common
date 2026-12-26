@@ -171,7 +171,7 @@
   "speech.error.bad-answer": "Der Sprachdienst hat unlesbar geantwortet.",
   "speech.error.busy": "Die Spracherkennung ist gerade beschäftigt. Versuch es gleich noch einmal.",
   "speech.error.cloud-failed": "Der Cloud-Anbieter hat die Aufnahme nicht erkannt: Er hat abgelehnt, nicht geantwortet oder unlesbar geantwortet. Prüfe Schlüssel und Guthaben oder wähle ein anderes Modell.",
-  "speech.error.local-unreachable": "Das Mikrofon geht gerade nicht: Die Spracherkennung antwortet nicht. Du kannst weiter tippen.",
+  "speech.error.local-unreachable": "Die Spracherkennung antwortet nicht. Du kannst weiter tippen.",
   "speech.error.not-configured": "Die Spracherkennung ist ausgeschaltet. Schalte sie in den Einstellungen, Bereich «Sprache», ein.",
   "speech.error.refused": "Der Sprachdienst hat die Anfrage abgelehnt oder nicht ausgeführt (zum Beispiel Modell nicht installiert).",
   "speech.error.rejected": "Die Aufnahme wurde nicht akzeptiert.",

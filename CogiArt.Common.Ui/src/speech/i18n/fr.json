@@ -171,7 +171,7 @@
   "speech.error.bad-answer": "Le service vocal a répondu de façon illisible.",
   "speech.error.busy": "La reconnaissance vocale est occupée pour le moment. Réessayez dans un instant.",
   "speech.error.cloud-failed": "Le fournisseur cloud n'a pas reconnu l'enregistrement : il a refusé, n'a pas répondu ou a répondu de façon illisible. Vérifiez la clé et le crédit, ou choisissez un autre modèle.",
-  "speech.error.local-unreachable": "Le micro ne fonctionne pas pour le moment : la reconnaissance vocale ne répond pas. Vous pouvez continuer à écrire.",
+  "speech.error.local-unreachable": "La reconnaissance vocale ne répond pas. Vous pouvez continuer à écrire.",
   "speech.error.not-configured": "La reconnaissance vocale est désactivée. Activez-la dans les paramètres, section « Voix ».",
   "speech.error.refused": "Le service vocal a refusé la demande ou ne l'a pas exécutée (par exemple modèle non installé).",
   "speech.error.rejected": "L'enregistrement n'a pas été accepté.",

@@ -171,7 +171,7 @@
   "speech.error.bad-answer": "Il servizio vocale ha dato una risposta illeggibile.",
   "speech.error.busy": "Il riconoscimento vocale è occupato al momento. Riprova tra poco.",
   "speech.error.cloud-failed": "Il fornitore cloud non ha riconosciuto la registrazione: ha rifiutato, non ha risposto o ha dato una risposta illeggibile. Controlla la chiave e il credito, o scegli un altro modello.",
-  "speech.error.local-unreachable": "Il microfono al momento non funziona: il riconoscimento vocale non risponde. Puoi continuare a scrivere.",
+  "speech.error.local-unreachable": "Il riconoscimento vocale non risponde. Puoi continuare a scrivere.",
   "speech.error.not-configured": "Il riconoscimento vocale è spento. Accendilo nelle impostazioni, sezione «Voce».",
   "speech.error.refused": "Il servizio vocale ha rifiutato la richiesta o non l'ha eseguita (per esempio modello non installato).",
   "speech.error.rejected": "La registrazione non è stata accettata.",

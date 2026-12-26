@@ -21,10 +21,10 @@ describe('KcSpeechLocalUnreachableHintComponent', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('says in plain words that the microphone does not work and typing does, never that a cloud service would help', () => {
+  it('says in plain words that speech recognition does not answer and typing works, never that a cloud service would help', () => {
     const text = textOf(render().querySelector('[role="status"]'));
 
-    expect(text).toContain('speech recognition is not answering');
+    expect(text).toContain('Speech recognition is not answering');
     expect(text).toContain('You can keep typing');
     expect(text).not.toMatch(/cloud/i);
     expect(text).not.toMatch(/automatic|switched to|falls back/i);
