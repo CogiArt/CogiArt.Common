@@ -2,6 +2,7 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { KcIconNotesComponent } from '../icons/kc-icon-notes.component';
+import { KC_FOLD_ALL_EVENT } from '../kc-fold-all.constants';
 import { KcSectionHeaderComponent } from './kc-section-header.component';
 
 describe('KcSectionHeaderComponent', () => {
@@ -66,6 +67,51 @@ describe('KcSectionHeaderComponent', () => {
     render({});
 
     expect(host().querySelector('h2 .section-header')?.className).not.toContain('section-role-');
+  });
+
+  const foldAll = (open: boolean): void => {
+    document.dispatchEvent(new CustomEvent(KC_FOLD_ALL_EVENT, { detail: { open } }));
+    fixture.detectChanges();
+  };
+
+  it('with a fold key starts open and folds by itself', () => {
+    render({ foldKey: 'app.section', controls: 'section-ai' });
+
+    expect(fixture.componentInstance.open()).toBe(true);
+    button()?.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(button()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens and closes with the event for all sections, and unfolds on request', () => {
+    render({ foldKey: 'app.section' });
+
+    foldAll(false);
+    expect(fixture.componentInstance.open()).toBe(false);
+    fixture.componentInstance.unfold();
+    expect(fixture.componentInstance.open()).toBe(true);
+    foldAll(false);
+    foldAll(true);
+    expect(fixture.componentInstance.open()).toBe(true);
+  });
+
+  it('keeps its state on a hidden page', () => {
+    render({ foldKey: 'app.section' });
+    host().hidden = true;
+
+    foldAll(false);
+
+    expect(fixture.componentInstance.open()).toBe(true);
+  });
+
+  it('leaves a header without a fold key to its page', () => {
+    render({ expanded: true });
+
+    foldAll(false);
+
+    expect(button()?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows the icon the app passes in, and none without it', () => {

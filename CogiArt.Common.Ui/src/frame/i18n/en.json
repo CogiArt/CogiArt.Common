@@ -24,6 +24,8 @@
   "frame.search": "Search",
   "frame.search-region": "Search",
   "frame.sections-all-apps": "For all apps",
+  "frame.sections-collapse-all": "Close all sections",
+  "frame.sections-expand-all": "Open all sections",
   "frame.sections-failed": "Could not open {{name}}. Try again.",
   "frame.sections-failed-unavailable": "{{name}} could not be opened because it does not answer.",
   "frame.sections-general": "General",

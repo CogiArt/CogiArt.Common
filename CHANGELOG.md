@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (folding sections of a settings page)
+
+- **`kc-section-header` can fold by itself:** `<kc-section-header [heading] foldKey="app.section" controls="id" #fold="kcFold" />` and
+  `<div id="id" [hidden]="!fold.open()">`. Sections start open, nothing is stored; `unfold()` before a jump. With a fold key the title is
+  in capitals. Without one the header is as before.
+- **`kc-page-title` with `[foldAll]="true"`** shows two commands that open and close every such section of the visible page, also of
+  another bundle in the same document (`KC_FOLD_ALL_EVENT`, detail `{ open: boolean }`).
+
 ## Unreleased (one look for the chat window)
 
 - **`kc-panel-frame` looks like the chat window of the listening app**: its own border and floating shadow, no role stripe, the role icon in
