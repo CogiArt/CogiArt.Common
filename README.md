@@ -2391,9 +2391,8 @@ answers `not-from-here`, with a proof too, and so does every sensitive route in 
 with `Auth.OwnProofPerAction`. Mark the app's own sensitive routes that ask for no fresh sign-in with `.ProvenAtHouse()` when a proof at
 the house may open them, else with `.RefusedAtHouse()`.
 With the Auth area the library asks for a fresh sign-in, wherever the owner signs in, before these: agreeing to a cloud speech service, a
-cloud speech model (or switching speech on again with one), the first use of an internet model for the AI correction of
-speech (switching the correction on with one, and choosing or switching one on where none or a local one was, also while the correction is off;
-between internet models none), and an own internet AI provider that is added, gets another address or key, or is switched on again. Closing or removing something asks for none.
+cloud speech model (or switching speech on again with one), switching the AI correction of speech on with an internet model, the first
+choice of an internet model for it, and an own internet AI provider that is added, gets another address or key, or is switched on again. Closing or removing something asks for none.
 At the house the library also asks for the proof before content goes somewhere new: agreeing to a cloud speech service, a cloud speech
 model (or switching speech on again with one), the default model of the source, an own internet AI provider that is switched on again,
 a tool connection that reaches outside when it is switched on, the AI correction of speech when its model is on the internet,

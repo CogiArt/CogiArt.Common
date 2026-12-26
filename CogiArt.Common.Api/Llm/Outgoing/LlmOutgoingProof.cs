@@ -9,8 +9,8 @@ namespace CogiArt.Common.Api.Llm.Outgoing;
 
 /// <summary>
 /// Asks for the owner's proof before a change of the AI settings that lets content out anew (<see cref="LlmOutgoingCheck"/>): at the
-/// house for the default model and every task, with the Auth area for the tasks that correct dictated texts, also
-/// while the correction is off. Elsewhere the change is made as it is. The house is asked outside the gate, so a slow answer
+/// house for the default model and every task, with the Auth area for the tasks that correct dictated texts.
+/// Elsewhere the change is made as it is. The house is asked outside the gate, so a slow answer
 /// holds up no other change.
 /// </summary>
 internal static class LlmOutgoingProof
