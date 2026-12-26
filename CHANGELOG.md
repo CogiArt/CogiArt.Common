@@ -9,6 +9,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   open the frame's small window (`KC_FRAME_OUTSIDE.confirm`), everything else that writes opens the own page. The server must serve the
   window's page `modal/<kind>` with **`kc-llm-window-step`** (kinds `KcLlmWindowSteps`). Without `windowAt` nothing changes.
 - **Cards of the grid `page.card-grid` carry no inline margin any more**, so all are equally wide.
+- **Hidden card titles without style overrides:** `headingHidden` on `kc-settings-card` and the microphone test card,
+  `taskHeadingHidden` on the AI section. The title stays for screen readers; drop `::ng-deep` rules that hid it.
 
 ## Unreleased (folding sections of a settings page)
 

@@ -22,7 +22,7 @@
 
   @if (framed && windowAt() === null) {
     <div class="container-profilline">
-      <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate">
+      <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate" [headingHidden]="taskHeadingHidden()">
         <ul class="framed-tasks">
           @for (task of page.tasks(); track task.taskKey) {
             <li>
