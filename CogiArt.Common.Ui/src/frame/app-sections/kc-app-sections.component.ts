@@ -87,8 +87,9 @@ export class KcAppSectionsComponent {
   protected readonly angleRight = faAngleRight;
   protected readonly sectionId = kcSectionId;
   protected readonly inShell = this.bridge.listening;
+  protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
   /** Once the shared part is in the house, it and the other apps live there, so only the own part is shown here. */
-  protected readonly withHouse = inject(KC_FRAME_OUTSIDE, { optional: true }) === null ? inject(KcHouseNavService).shared : signal(true).asReadonly();
+  protected readonly withHouse = this.framed ? signal(true).asReadonly() : inject(KcHouseNavService).shared;
   protected readonly failure = signal<{ readonly role: KcShellRoleName; readonly reason: string | null } | null>(null);
   protected readonly refused = this.jumps.refused;
   protected readonly stillSilent = signal<string | null>(null);

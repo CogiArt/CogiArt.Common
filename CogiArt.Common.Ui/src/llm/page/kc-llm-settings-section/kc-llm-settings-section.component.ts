@@ -63,8 +63,6 @@ export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly ownPageIcon = faPen;
   protected readonly noModelTexts = taskNoModelTexts;
   readonly windowAt = input<string | null>(null);
-  /** Keeps the title of the task card inside a frame for screen readers only. */
-  readonly taskHeadingHidden = input(false);
   readonly loaded = output<void>();
 
   protected readonly unassigned = computed<readonly LlmTask[]>(() => {

@@ -17,7 +17,12 @@
 }
 
 @for (entry of entries(); track entry.role) {
-  @if (entry.own) {
+  @if (entry.own && framed) {
+    <!-- Inside a frame the sections of the app follow the shared ones on one level; only screen readers hear the app's name. -->
+    <div class="kc-sections-block" role="region" [attr.aria-label]="entry.name" [id]="sectionId(entry.role)">
+      <ng-container *ngTemplateOutlet="ownContent" />
+    </div>
+  } @else if (entry.own) {
     <div class="kc-sections-block" [id]="sectionId(entry.role)">
       <kc-section-header [heading]="entry.name" [role]="entry.role" />
       <div class="kc-sections-own"><ng-container *ngTemplateOutlet="ownContent" /></div>

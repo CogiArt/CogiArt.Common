@@ -11,6 +11,7 @@ import { KcHouseNavService } from '../house/kc-house-nav.service';
 import { KcSectionJumpService } from './kc-section-jump.service';
 import { KcSectionPage } from './kc-section-page.type';
 import { KC_SECTIONS_CONFIG } from './kc-sections-config.token';
+import { KC_FRAME_OUTSIDE } from '../outside/kc-frame-outside.token';
 
 const role = (name: KcShellRole['role'], label: string, state: KcShellRole['state'] = 'answers'): KcShellRole => ({ role: name, name: label, state, handover: true });
 const ALL = [role('conduct', 'Gamma'), role('write', 'Beta'), role('listen', 'Alpha')];
@@ -30,6 +31,7 @@ describe('KcAppSectionsComponent', () => {
   let listeners: Set<(message: KcShellMessage) => void>;
   let navigations: string[];
   let requested: number;
+  let frame: { readonly ownAddress: string | null } | null;
   const listening = signal(true);
   const roles = signal<readonly KcShellRole[] | null>(null);
   const bridge = {
@@ -64,6 +66,7 @@ describe('KcAppSectionsComponent', () => {
     navigations = [];
     requested = 0;
     listening.set(true);
+    frame = null;
     roles.set(ALL);
     TestBed.configureTestingModule({
       imports: [TranslateModule.forRoot()],
@@ -71,6 +74,7 @@ describe('KcAppSectionsComponent', () => {
         provideRouter([{ path: '**', children: [] }]),
         { provide: KcShellBridgeService, useValue: bridge },
         { provide: KC_APP_NAME, useValue: 'Own app' },
+        { provide: KC_FRAME_OUTSIDE, useFactory: () => frame },
       ],
     });
     const translate = TestBed.inject(TranslateService);
@@ -107,6 +111,17 @@ describe('KcAppSectionsComponent', () => {
     expect(row('all')).toBeNull();
     expect(host.querySelector('.kc-sections-row, .kc-sections-pointer')).toBeNull();
     expect(host.querySelector('.own-field')).not.toBeNull();
+  });
+
+  it('inside a frame draws no heading for the app and leaves its sections on the shared level', () => {
+    frame = { ownAddress: null };
+    render();
+
+    expect(headings()).toEqual([]);
+    expect(row('write')!.getAttribute('aria-label')).toBe('Beta');
+    expect(row('write')!.getAttribute('role')).toBe('region');
+    expect(host.querySelector('.kc-sections-own')).toBeNull();
+    expect(row('write')!.querySelector('.own-field')).not.toBeNull();
   });
 
   it('wraps the own content, so a heading inside it can be one step smaller', () => {

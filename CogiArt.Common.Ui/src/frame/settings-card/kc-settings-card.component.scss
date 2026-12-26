@@ -17,8 +17,6 @@
   display: flex;
   align-items: center;
   gap: var(--spaceXs);
-  // Stays at the end also when the heading is for screen readers only.
-  margin-inline-start: auto;
 }
 
 .card-body {

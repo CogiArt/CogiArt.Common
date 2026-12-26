@@ -22,7 +22,7 @@
 
   @if (framed && windowAt() === null) {
     <div class="container-profilline">
-      <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate" [headingHidden]="taskHeadingHidden()">
+      <kc-settings-card class="container-setting-small border-right-card border-bottom-card" [heading]="'ai-settings.task.title' | translate">
         @if (leads) {
           <button kcIconCommand kcSettingsCardCommands type="button" class="own-page-command" [label]="'frame.own-page-open' | translate" (click)="openOwnPage()">
             <fa-icon [icon]="ownPageIcon" aria-hidden="true" />

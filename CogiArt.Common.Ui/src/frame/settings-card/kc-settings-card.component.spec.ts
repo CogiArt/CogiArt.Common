@@ -29,17 +29,6 @@ describe('KcSettingsCardComponent', () => {
     expect(card.querySelector('.card-body .content')).not.toBeNull();
   });
 
-  it('keeps a hidden title for screen readers, still naming the card', () => {
-    const fixture = TestBed.createComponent(KcSettingsCardComponent);
-    fixture.componentRef.setInput('heading', 'Tasks');
-    fixture.componentRef.setInput('headingHidden', true);
-    fixture.detectChanges();
-    const heading = (fixture.nativeElement as HTMLElement).querySelector('h3');
-
-    expect(heading?.classList).toContain('visually-hidden');
-    expect((fixture.nativeElement as HTMLElement).querySelector('section')?.getAttribute('aria-labelledby')).toBe(heading?.id);
-  });
-
   it('puts the commands into the head', () => {
     expect(cards()[0].querySelector('.card-head [kcSettingsCardCommands]')).not.toBeNull();
   });

@@ -21,7 +21,7 @@
  * @param missingOptionKeys - The texts of the picker entry of a chosen microphone that is not connected, with and without its name
  */
 import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { MicrophoneTestService } from './microphone-test.service';
@@ -42,7 +42,6 @@ const MICROPHONE_EXTRAS_INPUTS: KcExplanationExtrasInputs = { topic: 'microphone
 })
 export class SpeechMicrophoneTestCardComponent implements OnInit {
   /** Keeps the title for screen readers only, where the section above already shows the same words. */
-  readonly headingHidden = input(false);
 
   protected readonly test = inject(MicrophoneTestService);
 
