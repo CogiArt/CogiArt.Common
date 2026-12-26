@@ -62,7 +62,7 @@ import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { faPaste } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcPageHoldService, KcShellBridgeService, KcShellHostService } from '../core';
+import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcPageHoldService, KcRefuseHeldKeyDirective, KcShellBridgeService, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
@@ -108,7 +108,7 @@ let nextBarInstance = 0;
 
 @Component({
   selector: 'kc-bar',
-  imports: [TranslateModule, NgComponentOutlet, NgTemplateOutlet, FaIconComponent, KcIconCommandDirective, KcSpeechLocalUnreachableHintComponent],
+  imports: [TranslateModule, NgComponentOutlet, NgTemplateOutlet, FaIconComponent, KcIconCommandDirective, KcRefuseHeldKeyDirective, KcSpeechLocalUnreachableHintComponent],
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

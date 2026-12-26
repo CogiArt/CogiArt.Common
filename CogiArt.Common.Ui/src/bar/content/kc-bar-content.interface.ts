@@ -24,14 +24,16 @@ export interface KcBarStatus {
   readonly key: string;
   readonly id?: string;
   readonly kind: 'busy' | 'hint' | 'error';
-  /** line: beside the field, one truncated line; below: under the row. */
-  readonly place: 'line' | 'below';
+  /** row: its own short text in the row; line: stacked beside the field, one truncated line each; below: under the row. */
+  readonly place: 'row' | 'line' | 'below';
   readonly text: string;
   /** The long form of a shortened text, for screen readers. */
   readonly detail?: string;
   readonly title?: string;
   /** True: shown, not announced. An error is announced at once, everything else politely. */
   readonly quiet?: boolean;
+  /** In a narrow bar a row text wraps instead of being cut. */
+  readonly wraps?: boolean;
 }
 
 /** A closed block or file that goes along with the text. */
@@ -41,7 +43,18 @@ export interface KcBarItem {
   readonly text: string;
   /** Names the kind where it is marked, for a pasted block its mark. */
   readonly label?: string;
+  /** A short addition, for a file its size (shown under the row only). */
+  readonly note?: string;
   readonly remove?: { readonly label: string; readonly text: string; readonly disabled?: boolean };
+}
+
+/** Takes the place of the field: what is to be said instead, and what can be done. */
+export interface KcBarReplacement {
+  readonly id?: string;
+  readonly textId?: string;
+  readonly text: string;
+  readonly title?: string;
+  readonly actions?: readonly KcBarButton[];
 }
 
 export interface KcBarFieldHints {
@@ -54,8 +67,11 @@ export interface KcBarContent {
   readonly buttons?: readonly KcBarButton[];
   readonly status?: readonly KcBarStatus[];
   readonly items?: readonly KcBarItem[];
-  /** line: one row each, for a bar one row high; stack (default): the whole text with a worded remove button. */
-  readonly itemsLayout?: 'line' | 'stack';
+  /** line: one row each, for a bar one row high; stack (default): the whole text with a worded remove button; below: small
+   * tags under the row, for files. */
+  readonly itemsLayout?: 'line' | 'stack' | 'below';
+  /** Names the list under the row. */
+  readonly itemsLabel?: string;
   /** The items take the room of the field. */
   readonly itemsWide?: boolean;
   /** The id of the list, for the field's aria-describedby. */
@@ -63,6 +79,7 @@ export interface KcBarContent {
   /** Says how many further rows the line layout hides. */
   readonly itemsMore?: string;
   readonly field?: KcBarFieldHints;
+  readonly replace?: KcBarReplacement | null;
 }
 
 export interface KcBarCommand {

@@ -149,6 +149,86 @@
   color: var(--colorInactive);
 }
 
+.kc-bar-flag {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--colorLabel);
+  font-size: var(--fontSizeSmall);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kc-bar-flag-error {
+  display: inline-block;
+  color: var(--colorInvalid);
+}
+
+@media (max-width: 479px) {
+  .kc-bar-flag.kc-bar-flag-wraps {
+    flex: none;
+    max-width: 7rem;
+    white-space: normal;
+  }
+}
+
+.kc-bar-replacement {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-width: 0;
+}
+
+.kc-bar-replacement-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--colorLabel);
+}
+
+.kc-bar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: var(--spaceXs) 0 0;
+  padding: var(--spaceXs) var(--spaceLg);
+  border-radius: var(--radiusLg);
+  background-color: var(--backgroundColorCard);
+  font-size: var(--fontSizeSmall);
+  list-style: none;
+}
+
+.kc-bar-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  max-width: 100%;
+  padding-inline-start: var(--spaceSm);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusPill);
+  background-color: var(--backgroundColorSubCards);
+}
+
+.kc-bar-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kc-bar-chip-note {
+  flex: none;
+  color: var(--colorInactive);
+}
+
 .kc-bar-status-group {
   display: flex;
   flex: 0 1 auto;

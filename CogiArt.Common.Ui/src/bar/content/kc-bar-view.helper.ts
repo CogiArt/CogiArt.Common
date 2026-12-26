@@ -6,9 +6,11 @@ import { KcBarButton, KcBarContent, KcBarItem, KcBarPlace, KcBarStatus } from '.
 export interface KcBarView {
   readonly fieldButtons: readonly KcBarButton[];
   readonly trailingButtons: readonly KcBarButton[];
+  readonly rowStatus: readonly KcBarStatus[];
   readonly lineStatus: readonly KcBarStatus[];
   readonly belowStatus: readonly KcBarStatus[];
   readonly items: readonly KcBarItem[];
+  readonly chips: readonly KcBarItem[];
   readonly line: boolean;
 }
 
@@ -18,9 +20,11 @@ export function kcBarView(content: KcBarContent): KcBarView {
   return {
     fieldButtons: buttons('field'),
     trailingButtons: buttons('trailing'),
+    rowStatus: status('row'),
     lineStatus: status('line'),
     belowStatus: status('below'),
-    items: content.items ?? [],
+    items: content.itemsLayout === 'below' ? [] : (content.items ?? []),
+    chips: content.itemsLayout === 'below' ? (content.items ?? []) : [],
     line: content.itemsLayout === 'line',
   };
 }

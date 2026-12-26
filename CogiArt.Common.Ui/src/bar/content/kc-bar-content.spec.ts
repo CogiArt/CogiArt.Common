@@ -102,6 +102,33 @@ describe('what an app hands kc-bar as plain data', () => {
     expect(fixture.componentInstance.commands).toEqual([{ kind: 'remove', key: '1' }]);
   });
 
+  it('draws a short text of its own in the row', () => {
+    show({ status: [{ key: 'a', id: 's-row', kind: 'error', place: 'row', text: 'No', detail: 'No, because', wraps: true }] });
+
+    expect(one('#s-row').parentElement!.classList.contains('kc-bar-row')).toBe(true);
+    expect([one('#s-row').getAttribute('role'), one('#s-row').classList.contains('kc-bar-flag-wraps')]).toEqual(['alert', true]);
+    expect(one('#s-row .sr-only').textContent!.trim()).toBe('No, because');
+  });
+
+  it('lists files as tags under the row with their size', () => {
+    show({ itemsLayout: 'below', itemsId: 'files', itemsLabel: 'Attached', items: [{ key: '0', kind: 'file', text: 'a.pdf', note: '2 KB', remove: { label: 'Remove a.pdf', text: 'Remove' } }] });
+
+    expect(one('.kc-bar-row').contains(one('#files'))).toBe(false);
+    expect([one('#files').getAttribute('aria-label'), one('#files').textContent!.replace(/\s+/g, ' ').trim()]).toEqual(['Attached', 'a.pdf2 KB']);
+    one('[aria-label="Remove a.pdf"]').click();
+    expect(fixture.componentInstance.commands).toEqual([{ kind: 'remove', key: '0' }]);
+  });
+
+  it('draws what takes the place of the field, with what can be done', () => {
+    show({ replace: { id: 'row', textId: 'hint', text: 'Signed out', title: 'Signed out', actions: [{ key: 'sign-in', id: 'go', icon: 'sign-in', label: 'Sign in', place: 'field', tone: 'attention' }] } });
+
+    expect([one('#row #hint').getAttribute('role'), one('#hint').textContent]).toEqual(['status', 'Signed out']);
+    one('#row #go').click();
+    expect(fixture.componentInstance.commands).toEqual([{ kind: 'button', key: 'sign-in' }]);
+    show({ replace: null });
+    expect(element.querySelector('#row')).toBeNull();
+  });
+
   it('sets label, placeholder and length on the field and takes back what is no longer given', () => {
     show({ field: { label: 'Ask', placeholder: 'Ask me', maxLength: 9 } });
     expect([field().getAttribute('aria-label'), field().getAttribute('placeholder'), field().maxLength]).toEqual(['Ask', 'Ask me', 9]);
