@@ -1,0 +1,12 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+textarea {
+  flex: 1 1 0;
+  min-width: 0;
+  resize: none;
+}
+
+// As the bar of an app marks a file it would take.
+:host(.kc-outer-bar-dragging) ::ng-deep .kc-bar-row {
+  outline: var(--borderWidthThick) dashed var(--colorFocus);
+}

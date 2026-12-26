@@ -35,5 +35,7 @@ export const KC_SHELL_HOUSE_PROPERTY = 'house';
 /** True when the shell shows the apps in one frame and says which one is in front. */
 export const KC_SHELL_CONFIRM_PROPERTY = 'confirm';
 export const KC_SHELL_FRAME_PROPERTY = 'frame';
+/** True on the bar and chat window of a frame that are one for all apps. */
+export const KC_SHELL_ONE_BAR_PROPERTY = 'oneBar';
 export const KC_SHELL_FRONT_PATH = '/__shell/front';
 export const KC_SHELL_FRONT_ROLE_PARAM = 'role';

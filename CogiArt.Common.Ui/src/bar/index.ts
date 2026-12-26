@@ -18,6 +18,8 @@ export { KcBarRestore } from './field/kc-bar-restore.constants';
 export type { KcBarRestoreMode } from './field/kc-bar-restore-mode.type';
 
 export { KcBarComponent } from './kc-bar.component';
+export type { KcBarButton, KcBarCommand, KcBarContent, KcBarFieldHints, KcBarItem, KcBarPlace, KcBarReplacement, KcBarStatus } from './content/kc-bar-content.interface';
+export { kcBarTexts } from './content/kc-bar-texts.helper';
 export { kcCutText } from './kc-bar-cut-text.helper';
 export { KcBarCircleComponent } from './kc-bar-circle.component';
 export { KC_BAR_CIRCLE_DRAG_THRESHOLD } from './kc-bar-circle.constants';

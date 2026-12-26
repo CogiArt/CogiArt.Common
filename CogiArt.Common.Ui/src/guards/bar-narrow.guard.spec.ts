@@ -30,20 +30,20 @@ describe('the bar shrinks in a narrow container', () => {
 
   it('keeps every click target of the bar at least 32px wide', () => {
     expect(narrow).toMatch(
-      new RegExp(`\\.kc-bar-row > button,\\s*\\.kc-bar-row > \\.kc-bar-role-icon,\\s*\\.kc-bar-microphone\\s*\\{[^}]*flex:\\s*none;[^}]*width:\\s*var\\(${TARGET_TOKEN}\\);`),
+      new RegExp(`\\.kc-bar-row > button:not\\(\\.kc-bar-data-button\\),\\s*\\.kc-bar-row > \\.kc-bar-role-icon,\\s*\\.kc-bar-microphone\\s*\\{[^}]*flex:\\s*none;[^}]*width:\\s*var\\(${TARGET_TOKEN}\\);`),
     );
     expect(parseInt(tokens.get(TARGET_TOKEN) ?? '0', 10)).toBeGreaterThanOrEqual(MINIMUM_TARGET_PIXELS);
   });
 
-  it('shows only the button of the speech notice up to the width of the bar in the client shell, in the normal font size', () => {
+  it('keeps the speech notice within the one row of the client shell, and gives it a line of its own only narrow', () => {
     const hint = readFileSync(join(SOURCE, 'speech', 'input', 'kc-speech-local-unreachable-hint.component.scss'), 'utf8');
 
     const layout = readFileSync(join(SOURCE, 'core', 'styles', '_layout.scss'), 'utf8');
 
     expect(layout).toMatch(/\$shell-bar-width:\s*780px;/);
-    expect(hint).toMatch(/@container \(max-width: #\{layout\.\$shell-bar-width\}\) \{\s*\.kc-speech-unreachable-actionable \.kc-speech-unreachable-text \{[^}]*clip-path:\s*inset\(50%\)/);
-    expect(hint).toMatch(/\.kc-speech-local-unreachable-choose \{[^}]*font-size:\s*var\(--fontSizeBase\)/);
-    expect(styles).toMatch(/@container \(max-width: #\{layout\.\$shell-bar-width\}\) \{\s*\.kc-bar-speech-line \{\s*min-width: 0;\s*\}\s*\.kc-bar-speech-line\.kc-bar-speech-line-action \{\s*flex: none;/);
+    expect(hint).not.toMatch(/clip-path|text-overflow/);
+    expect(styles).toMatch(/:not\(\.kc-bar-role-icon, \.kc-bar-field, \.kc-bar-speech-line, \.kc-bar-microphone-wrap, \.kc-bar-stop\)\s*\{\s*display: none;/);
+    expect(styles).toMatch(/@container \(max-width: 479px\) \{\s*\.kc-bar-row:has\(> \.kc-bar-speech-line\) \{\s*flex-wrap: wrap;/);
   });
 
   it('narrows the inner padding of the field', () => {

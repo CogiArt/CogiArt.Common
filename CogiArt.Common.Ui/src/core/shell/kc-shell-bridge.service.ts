@@ -12,6 +12,7 @@
  * @param switchesRole - The shell announced that it switches the role on request
  * @param followsMicrophone - The shell announced that it takes a microphone that is on along to the next bar
  * @param isBar - This document is the bar page
+ * @param oneBar - The frame has one bar and one chat window for all apps; self is then the app the frame says is in front
  * @param sharesAppearance - The shell announced that it shares theme and language between the apps
  * @param path - A reserved address of the shell; loading it sends a signal and is cancelled by the shell. navigate needs start;
  *   signal also works in a window that does not listen
@@ -21,7 +22,7 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable, signal } from '@angular/core';
 import { KcKeepPageService } from './kc-keep-page.service';
-import { kcShellContract, kcShellFollowsMicrophone, kcShellHasHouse, kcShellOpensItems, kcShellOpensItemsFromPanel, kcShellPassesConfirm, kcShellPassesSignIn, kcShellSharesAppearance, kcShellSwitchesRole } from './kc-shell-host.helper';
+import { kcShellContract, kcShellFollowsMicrophone, kcShellHasHouse, kcShellOpensItems, kcShellOpensItemsFromPanel, kcShellPassesConfirm, kcShellPassesSignIn, kcShellSharesAppearance, kcShellShowsOneBar, kcShellSwitchesRole } from './kc-shell-host.helper';
 import {
   KC_SHELL_LISTEN_DELAY_MS,
   KC_SHELL_LISTEN_PATH,
@@ -112,6 +113,11 @@ export class KcShellBridgeService {
     return this.webview() !== null && kcShellFollowsMicrophone(this.view);
   }
 
+  /** True in the frame's own bar and chat window, one for all apps. */
+  oneBar(): boolean {
+    return this.webview() !== null && kcShellShowsOneBar(this.view);
+  }
+
   isBar(): boolean {
     return this.view?.location?.pathname === KC_SHELL_BAR_PATH;
   }
@@ -162,9 +168,11 @@ export class KcShellBridgeService {
     const message = parseShellMessage(data);
     if (message === null) return;
     if (message.type === KcShellMessageType.ROLES) {
-      this.selfValue.set(isKcShellAppRole(message.self) ? message.self : null);
+      // In the one bar this page's app is the one the frame says is in front; a role list names the frame's house as itself.
+      if (!this.oneBar()) this.selfValue.set(isKcShellAppRole(message.self) ? message.self : null);
       this.rolesValue.set(message.roles);
     }
+    if (message.type === KcShellMessageType.FRONT && this.oneBar()) this.selfValue.set(message.role);
     if (message.type === KcShellMessageType.NAV) this.navValue.set(message);
     this.listeners.forEach((listener) => listener(message));
   }

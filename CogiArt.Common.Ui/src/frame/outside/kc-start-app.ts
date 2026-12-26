@@ -50,6 +50,8 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
     },
     othersUnsaved: () => start.othersUnsaved(),
     ownAddress: start.ownAddress,
+    ...(start.bar ? { bar: start.bar } : {}),
+    ...(start.chat ? { chat: start.chat } : {}),
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
@@ -73,7 +75,9 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       { provide: APP_ID, useValue: start.name },
       { provide: CSP_NONCE, useValue: start.nonce },
       { provide: APP_BASE_HREF, useValue: start.base },
-      { provide: LocationStrategy, useClass: start.quiet ? KcQuietLocationStrategy : OwnPrefix },
+      start.quiet
+        ? { provide: LocationStrategy, useFactory: () => new KcQuietLocationStrategy().startAt(start.path ?? '') }
+        : { provide: LocationStrategy, useClass: OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
       { provide: KC_OPENED_API_BASE, useValue: start.apiBase },
       { provide: KC_FOLLOWS_PAGE, useValue: start.quiet !== true },

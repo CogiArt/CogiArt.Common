@@ -5,6 +5,9 @@
  * default slot (drawn as a pill field over the app's own reset of border and background) and the conversation toggle. It never writes the text of the app's field, moves nothing itself and calls no server;
  * every decision is an output the app handles, with one exception: a text that only asks for another app (kcSwitchCommandTarget) is
  * not submitted; inside a client shell that can switch, the frame switches to that app and takes the text out of the field. The row is exposed through rowElement so the app can measure and place it.
+ * An app may hand in what stands beside its field as plain data (content, see KcBarContent) instead of projecting it: buttons,
+ * status lines, closed blocks and files, and the field's label, placeholder and length. contentCommand says which button or remove
+ * was used, by its key; revealNewestItem scrolls the listed items to the last one.
  * @param role - One of the three neutral roles (listen, write, conduct)
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
@@ -51,17 +54,23 @@
  * the shell's request after a switch between the apps does what a click on the microphone would do to reach that state
  * (speech.follow, then microphonePressed); switching on waits while the bar is locked or awaits an answer. See
  * KcBarMicrophoneFollowService. The app wires nothing.
- * With a speech controller the microphone is always drawn: while the recognition is not available it is aria-disabled (still focusable), a click presses nothing, and when the local speech service does not answer, the long hint is a popover on the microphone (hover, keyboard focus or click; Escape or a second click closes it; aria-describedby), never text in the row. Inside the client shell (KcShellHostService.isHosted()), whose window is only as high as the bar, there is no popover: the same hint is one shortened line inside the row (full text in its title, a live region, the button beside it), shown as long as the service does not answer, and the microphone is described by it. While the field has text and there is a button to offer, that line shows only the button (the text stays in its title and for screen readers); in a bar narrower than the narrow breakpoint it does so with an empty field too
+ * With a speech controller the microphone is always drawn: while it cannot work it is aria-disabled (still focusable and clickable) and nothing else is shown. A press asks why: in a browser a popover on the microphone, inside the client shell (KcShellHostService.isHosted()), whose window has no room for one, a line of its own below the commands, each with the sentence and, where there is an opener, the button together; the microphone is then described by it. Typing, a second press, Escape or a click elsewhere takes it away.
  */
-import { NgComponentOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, contentChild, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
+import { afterNextRender, afterRenderEffect, ChangeDetectionStrategy, Component, computed, contentChild, DestroyRef, effect, ElementRef, inject, linkedSignal, Injector, input, output, Signal, untracked, viewChild } from '@angular/core';
 import { outputToObservable } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { faPaste } from '@fortawesome/free-solid-svg-icons';
 import { TranslateModule } from '@ngx-translate/core';
-import { COMMAND_ICONS, isKcShellAppRole, KC_SPEECH_SETTINGS_OPENER, KcIconCommandDirective, KcPageHoldService, KcShellBridgeService, KcShellHostService } from '../core';
+import { COMMAND_ICONS, isKcShellAppRole, KcIconCommandDirective, KcPageHoldService, KcRefuseHeldKeyDirective, KcShellBridgeService, KcShellHostService } from '../core';
 import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
+import { kcBarRemote } from './remote/kc-bar-remote';
+import { KcBarCommand, KcBarContent } from './content/kc-bar-content.interface';
+import { KcBarFieldHintWriter } from './content/kc-bar-field-hint-writer';
+import { kcBarSymbol } from './content/kc-bar-symbol.helper';
+import { kcBarView } from './content/kc-bar-view.helper';
 import { KcBarFieldDirective } from './field/kc-bar-field.directive';
 import { kcSwitchCommandTarget } from './handover/kc-switch-command.helper';
 import { KcHandOverService } from './handover/kc-hand-over.service';
@@ -100,11 +109,11 @@ let nextBarInstance = 0;
 
 @Component({
   selector: 'kc-bar',
-  imports: [TranslateModule, NgComponentOutlet, FaIconComponent, KcIconCommandDirective, KcSpeechLocalUnreachableHintComponent],
+  imports: [TranslateModule, NgComponentOutlet, NgTemplateOutlet, FaIconComponent, KcIconCommandDirective, KcRefuseHeldKeyDirective, KcSpeechLocalUnreachableHintComponent],
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class]': 'roleStyle().stripeClass', '(document:keydown)': 'onDocumentKeyDown($event)', '(document:click)': 'onDocumentClick($event)' },
+  host: { '[class]': 'roleStyle().stripeClass', '[class.kc-bar-remote]': 'remoteActive()', '(document:keydown)': 'onDocumentKeyDown($event)', '(input)': 'withdrawHint()', '(document:click)': 'onDocumentClick($event)' },
 })
 export class KcBarComponent {
   readonly role = input.required<KcBarRoleName>();
@@ -124,9 +133,14 @@ export class KcBarComponent {
   readonly multiline = input(false);
   readonly roleSwitchable = input(false);
   readonly awaitingAnswer = input(false);
+  readonly content = input<KcBarContent>({});
+  /** True: a frame that draws the bar itself may take this one over (see kcBarRemote). */
+  readonly remote = input(false);
 
   readonly roleIconPressed = output<void>();
   readonly foldRequested = output<void>();
+  /** Files dropped on the field a frame draws for this bar. */
+  readonly remoteFiles = output<readonly File[]>();
   readonly moveStarted = output<KcBarMoveStart>();
   readonly movedBy = output<KcBarMove>();
   readonly moveHomeRequested = output<void>();
@@ -140,11 +154,17 @@ export class KcBarComponent {
   readonly submitted = output<KcBarSubmission>();
   readonly stopRequested = output<void>();
   readonly microphonePressed = output<void>();
+  readonly contentCommand = output<KcBarCommand>();
 
   private readonly rowRef = viewChild.required<ElementRef<HTMLElement>>('row');
   private readonly gripRef = viewChild<ElementRef<HTMLElement>>('grip');
   readonly rowElement = computed(() => this.rowRef().nativeElement);
   private readonly fieldDirective = contentChild(KcBarFieldDirective);
+  private readonly itemList = viewChild<ElementRef<HTMLOListElement>>('itemList');
+  protected readonly view = computed(() => kcBarView(this.content()));
+  protected readonly symbol = kcBarSymbol;
+  protected readonly removeIcon = COMMAND_ICONS.remove;
+  protected readonly pastedIcon = faPaste;
   private readonly transcriptDirective = contentChild(KcBarTranscriptDirective);
 
   readonly holdToTalk = computed(() => {
@@ -155,18 +175,15 @@ export class KcBarComponent {
   protected readonly microphoneAvailable = computed(() => this.speech()?.available() === true && this.speech()?.localUnreachable() !== true);
   protected readonly hintShown = computed(() => this.ownSpeechMessage() && (this.speech()?.localUnreachable() === true || this.speech()?.consentNeeded() === true || this.speech()?.choiceNeeded() === true));
   private readonly shellHost = inject(KcShellHostService);
+  private readonly injector = inject(Injector);
   private readonly handOver = inject(KcHandOverService);
   private readonly bridge = inject(KcShellBridgeService);
   private readonly microphoneFollow = inject(KcBarMicrophoneFollowService);
   protected readonly hosted = computed(() => this.shellHost.isHosted());
-  protected readonly hintLine = computed(() => this.hintShown() && this.hosted());
-  protected readonly speechSettingsOffered = inject(KC_SPEECH_SETTINGS_OPENER, { optional: true }) !== null;
-  protected readonly hintCompact = computed(() => this.speechSettingsOffered && (this.fieldDirective()?.kcBarField() ?? '') !== '');
-  private readonly hintHover = signal(false);
-  private readonly hintFocus = signal(false);
-  private readonly hintPinned = signal(false);
-  private readonly hintDismissed = signal(false);
-  protected readonly hintOpen = computed(() => !this.hintLine() && !this.hintDismissed() && (this.hintHover() || this.hintFocus() || this.hintPinned()));
+  /** A press on the microphone that cannot work asks for the reason; typing takes it back. */
+  private readonly hintAsked = linkedSignal({ source: () => this.hintShown(), computation: () => false });
+  protected readonly hintLine = computed(() => this.hintShown() && this.hosted() && this.hintAsked());
+  protected readonly hintOpen = computed(() => !this.hosted() && this.hintAsked());
   protected readonly recording = computed(() => this.speech()?.phase() === KC_BAR_PHASE_RECORDING);
   protected readonly ownStatusShown = computed(() => this.speech() !== null && this.ownSpeechMessage());
   protected readonly levelBars = Array.from({ length: SpeechLimits.LEVEL_BAR_COUNT }, (_, index) => index);
@@ -217,11 +234,22 @@ export class KcBarComponent {
   private activePointerId: number | null = null;
   private pointerEventsSeen = false;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly docked: boolean;
+  /** True while the frame draws this bar; the dock then stays unseen. */
+  readonly remoteActive: Signal<boolean>;
+  private readonly fieldHints = new KcBarFieldHintWriter();
 
   constructor() {
     inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.busy() || this.awaitingAnswer() || this.handOver.pending()));
     const dock = inject(KC_BAR_DOCK, { optional: true });
     if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
+    this.docked = dock !== null;
+    this.remoteActive = kcBarRemote({ bar: this, field: () => this.fieldDirective(), microphonePressed: () => this.onMicrophoneClick(), send: () => this.send() });
+    afterRenderEffect(() => {
+      const hints = this.content().field;
+      const field = this.fieldDirective();
+      if (field !== undefined) untracked(() => this.fieldHints.apply(this.rowElement().querySelector('.kc-bar-field'), hints));
+    });
     effect(() => {
       if (!this.showGrip()) {
         this.activePointerId = null;
@@ -284,6 +312,17 @@ export class KcBarComponent {
     });
   }
 
+  /** Scrolls the listed items to the newest one, after it has been drawn. */
+  revealNewestItem(): void {
+    afterNextRender(
+      () => {
+        const list = this.itemList()?.nativeElement;
+        if (list) list.scrollTop = list.scrollHeight;
+      },
+      { injector: this.injector },
+    );
+  }
+
   handOut(): readonly KcBarRun[] {
     return this.fieldDirective()?.takeSubmission() ?? [];
   }
@@ -340,30 +379,16 @@ export class KcBarComponent {
     this.microphonePressed.emit();
   }
 
-  protected onHintHover(inside: boolean): void {
-    this.hintHover.set(inside);
-    this.hintDismissed.set(false);
-  }
-
-  protected onHintFocus(inside: boolean, event: Event): void {
-    const next = (event as FocusEvent).relatedTarget;
-    const wrap = (event.currentTarget as HTMLElement | null) ?? null;
-    if (!inside && next instanceof Node && wrap?.contains(next)) {
-      return;
-    }
-    this.hintFocus.set(inside);
-    this.hintDismissed.set(false);
-    if (!inside) {
-      this.hintPinned.set(false);
-    }
+  protected withdrawHint(): void {
+    this.hintAsked.set(false);
   }
 
   protected onDocumentClick(event: MouseEvent): void {
     const target = event.target;
-    if (target instanceof Node && this.host.querySelector('.kc-bar-microphone-wrap')?.contains(target)) {
+    if (target instanceof Node && [...this.host.querySelectorAll('.kc-bar-microphone-wrap, .kc-bar-speech-line')].some((part) => part.contains(target))) {
       return;
     }
-    this.hintPinned.set(false);
+    this.withdrawHint();
   }
 
   protected onHintEscape(event: Event): void {
@@ -371,8 +396,7 @@ export class KcBarComponent {
       return;
     }
     event.stopPropagation();
-    this.hintDismissed.set(true);
-    this.hintPinned.set(false);
+    this.withdrawHint();
   }
 
   protected onGripMouseDown(event: MouseEvent): void {
@@ -469,13 +493,7 @@ export class KcBarComponent {
   }
 
   private toggleHint(): void {
-    if (this.hintOpen()) {
-      this.hintDismissed.set(true);
-      this.hintPinned.set(false);
-    } else {
-      this.hintDismissed.set(false);
-      this.hintPinned.set(true);
-    }
+    this.hintAsked.update((asked) => !asked);
   }
 
   private capturePointer(pointerId: number): void {

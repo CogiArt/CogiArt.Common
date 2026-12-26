@@ -14,6 +14,8 @@
   "frame.navigation": "Main navigation",
   "frame.notifications": "Notifications",
   "frame.notifications-count": "Notifications, {{count}} new",
+  "frame.notifications-count-problem": "Notifications, {{count}} new, there is a problem",
+  "frame.notifications-problem": "Notifications, there is a problem",
   "frame.own-page-note": "Changes are made on this app's own page.",
   "frame.own-page-open": "Open its own page",
   "frame.profile": "Profile",

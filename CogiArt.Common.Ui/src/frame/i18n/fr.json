@@ -14,6 +14,8 @@
   "frame.navigation": "Navigation principale",
   "frame.notifications": "Notifications",
   "frame.notifications-count": "Notifications, {{count}} nouvelles",
+  "frame.notifications-count-problem": "Notifications, {{count}} nouvelles, il y a un problème",
+  "frame.notifications-problem": "Notifications, il y a un problème",
   "frame.own-page-note": "Les modifications se font sur la page propre à cette application.",
   "frame.own-page-open": "Ouvrir sa page",
   "frame.profile": "Profil",

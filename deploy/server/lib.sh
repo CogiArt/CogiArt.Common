@@ -15,7 +15,7 @@ set -f
 CHECK=0
 FRESH_DB="" KEPT_DB=""
 APP="" EXEC="" SERVICE_ARGS="" ENTRY="" HEALTH_PATH="" BODY_LIMIT="" MEMORY_MAX="" APT_PACKAGES="" BLOCKED_PATHS="" SAME_SERVER_PATHS="" BACKUP_EXCLUDE=""
-ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS="" SPEECH_APP="" SPEECH_CLIENT=""
+ENV_EXAMPLE="" KEYRING_CERTIFICATE="" RETENTION_DAYS="" PRIVATE_HOSTS="" DB_CONNECTION_LIMIT="" CONNECTS_TO="" SAME_MACHINE_HOSTS_SETTING="" SAME_MACHINE_SWITCH="" HOUSE_APP="" IS_HOUSE="" RELEASE_COMMANDS="" HOUSE_SIGN_IN_SETTING="" DB_EXTENSIONS="" SPEECH_APP="" SPEECH_CLIENT="" FRAME_SETTINGS="" FRAME_ORIGIN_SETTING="" FRAME_NAME=""
 CLOSED_MARK="" JOIN_MARK="" REPEAT_MARK="" PENDING_MARK="" STILL_CLOSED="" STILL_TO_REPEAT="" OPEN_PARTS="" LATER_PARTS=""
 # The PostgreSQL extensions DB_EXTENSIONS may name: a fixed list, because only the superuser can create them.
 # Before a name is added here, read its install and update scripts: they run as the superuser in a database the app has written to.
@@ -109,7 +109,7 @@ load_config() {
     [[ "$line" =~ ^([A-Z_]+)=([A-Za-z0-9\ ._/:=@+*-]*)$ ]] || die "Unreadable line in $file: ${line%%=*}"
     key="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
     case "$key" in
-      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS|SPEECH_APP)
+      APP|EXEC|SERVICE_ARGS|ENTRY|HEALTH_PATH|BODY_LIMIT|MEMORY_MAX|APT_PACKAGES|BLOCKED_PATHS|SAME_SERVER_PATHS|BACKUP_EXCLUDE|ENV_EXAMPLE|KEYRING_CERTIFICATE|RETENTION_DAYS|PRIVATE_HOSTS|DB_CONNECTION_LIMIT|CONNECTS_TO|SAME_MACHINE_HOSTS_SETTING|SAME_MACHINE_SWITCH|HOUSE_APP|IS_HOUSE|RELEASE_COMMANDS|HOUSE_SIGN_IN_SETTING|DB_EXTENSIONS|SPEECH_APP|FRAME_SETTINGS|FRAME_ORIGIN_SETTING|FRAME_NAME)
         printf -v "$key" '%s' "$value" ;;
       *) die "Unknown key $key in $file." ;;
     esac
@@ -152,7 +152,9 @@ load_config() {
     SPEECH_CLIENT="$(speech_client_of "$APP")"
     [[ "$SPEECH_CLIENT" =~ ^[a-z][a-z0-9]+$ ]] || die "With SPEECH_APP, APP without its underscores must be a lower-case letter, then letters or digits."
   fi
-  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING; do
+  [[ -z "$FRAME_SETTINGS" || "$IS_HOUSE" == yes ]] || die "FRAME_SETTINGS needs IS_HOUSE=yes: only the house has a window."
+  [[ "$FRAME_NAME" =~ ^([A-Za-z][A-Za-z0-9]*)?$ ]] || die "FRAME_NAME must be a name of letters and digits."
+  for key in SAME_MACHINE_HOSTS_SETTING SAME_MACHINE_SWITCH HOUSE_SIGN_IN_SETTING FRAME_SETTINGS FRAME_ORIGIN_SETTING; do
     [[ "${!key}" =~ ^([A-Za-z][A-Za-z0-9_]*)?$ ]] || die "$key must be the name of a setting such as Notes__Mcp__AllowFromSameMachine."
   done
   # The names of CONNECTS_TO become parts of paths and unit names, and each app knows the other by its APP: an app's partner key
@@ -185,7 +187,7 @@ load_config() {
 # setup_sum <app.conf> <folder of the server scripts>: one value over everything a run of setup.sh puts on the server.
 setup_sum() {
   cat -- "$1" "$2/lib.sh" "$2/setup.sh" "$2/install-release.sh" "$2/backup.sh" "$2/restore.sh" "$2/connect.sh" "$2/connections.sh" \
-    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" "$2/owner-command.sh" "$2/speech.sh" \
+    "$2/way-back.sh" "$2/join-house.sh" "$2/move-sign-in.sh" "$2/run-command.sh" "$2/owner-command.sh" "$2/speech.sh" "$2/frame.sh" \
     "$2"/templates/Caddyfile.base "$2"/templates/allowlist.caddy "$2"/templates/site.caddy \
     "$2"/templates/api.service "$2"/templates/backup.service "$2"/templates/backup.timer \
     "$2"/templates/connections.service "$2"/templates/connections.timer | sha256sum | cut -d' ' -f1
@@ -455,6 +457,32 @@ env_drop() {
   { grep -Eiv -- "^$2=" "$file" || [[ $? == 1 ]]; } > "$next" && sync -- "$next" \
     && chown --reference="$file" "$next" && chmod --reference="$file" "$next" && mv -f -- "$next" "$file" \
     || { rm -f -- "$next"; return 1; }
+}
+
+# The window of a house (frame.sh). Its record /etc/<house>/frame names the window's host, its apps (app, name in the window, setting
+# for the frame origin) and the lines the settings had before.
+window_record() { echo "/etc/$1/frame"; } # <house>
+window_drop_in() { echo "/etc/systemd/system/$1.service.d/window.conf"; } # <app>
+env_line_of() { tr -d '\r' < "$1" | grep -i -- "^$2=" | tail -1 || true; } # <file> <name>
+
+# window_put_back <house> <app> <setting>: the setting of the app stands as before the window again.
+window_put_back() {
+  local file="/etc/$2/$2.env" before
+  before="$(sed -n "s/^was $2 $3 //p" "$(window_record "$1")")"
+  [[ "$(env_line_of "$file" "$3")" != "$before" ]] || return 0
+  change "take $3 back in $file" || return 0
+  env_drop "$file" "$3" && { [[ -z "$before" ]] || printf '%s\n' "$before" >> "$file"; }
+}
+
+# Takes the house's way to the socket of an app out of its unit; the next start of the app has it no more.
+window_take_access() { # <app>
+  local drop_in
+  drop_in="$(window_drop_in "$1")"
+  [[ -e "$drop_in" ]] || return 0
+  change "remove $drop_in" || return 0
+  rm -f -- "$drop_in" || return 1
+  rmdir -- "${drop_in%/*}" 2>/dev/null || true
+  systemctl daemon-reload
 }
 
 # older_than <app> <file>...: whether one of the files changed after the service of the app was last started. When that cannot be told,

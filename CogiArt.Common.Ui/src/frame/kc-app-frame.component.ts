@@ -38,7 +38,7 @@
  * @param filterValue - Chosen value of the filter; two-way
  * @param filterLabel - Accessible name of the filter; empty uses "Filter"
  * @param notificationCount - Number on the bell; 0 shows none
- * @param notificationProblem - True paints the bell and its number in the error colour
+ * @param notificationProblem - True only adds to the bell's spoken name that there is a problem; the bell looks the same, and the panel's entry says what it is
  * @param notificationPanel - Content of the panel under the bell; its implicit context value closes the panel. Without it the bell
  * only reports the click
  * @param notificationsOpen - Whether the panel is open; two-way. Escape and a click outside close it
@@ -325,7 +325,7 @@ export class KcAppFrameComponent {
       this.filterValue.set(action.value);
     } else if (action.type === 'bell') {
       this.selectNotifications();
-    } else {
+    } else if (action.type === 'signOut') {
       this.signOutSelected.emit();
     }
   }

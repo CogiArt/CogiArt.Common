@@ -87,6 +87,8 @@ export class KcBarFieldDirective implements OnDestroy {
   readonly talkEnd = output<void>();
   readonly talkCancel = output<void>();
   readonly textRestored = output<string>();
+  /** The person changed the text in a bar drawn elsewhere for this field, see kcBarRemote. */
+  readonly remoteInput = output<void>();
   readonly sendRequested = output<void>();
 
   private readonly field = inject<ElementRef<HTMLInputElement | HTMLTextAreaElement>>(ElementRef).nativeElement;
@@ -159,6 +161,17 @@ export class KcBarFieldDirective implements OnDestroy {
     this.clearAnnouncements();
     this.writeRuns([...this.tracker.runs(), ...runs]);
     this.awaitRelease();
+  }
+
+  /** Makes the field hold exactly these runs, as a bar drawn elsewhere has them, with the caret where it is there. */
+  mirror(runs: readonly KcBarRun[], start?: number, end?: number): void {
+    this.reconcileWithField();
+    const same = (other: readonly KcBarRun[]) => other.length === runs.length && other.every((run, index) => run.origin === runs[index].origin && run.text === runs[index].text);
+    if (!same(this.tracker.runs())) {
+      this.clearAnnouncements();
+      this.writeRuns(runs);
+    }
+    if (start !== undefined) this.field.setSelectionRange(start, end ?? start);
   }
 
   release(sent: readonly KcBarRun[]): void {

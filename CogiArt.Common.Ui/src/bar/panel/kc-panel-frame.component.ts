@@ -8,6 +8,7 @@
  * @param showNew - True shows the bin command that asks for a new conversation
  * @param newDisabled - True keeps the bin command visible but not usable
  * @param showClose - False draws no close cross, and Escape does not close either (a panel page that is no window of its own)
+ * In a frame's chat window that lists the conversations of every app, the head also offers that list.
  * @param showNotice - False leaves the shell notice to the app, which then shows and clears it itself
  * @param follow - False keeps the scroll position when content arrives instead of following it to the end
  * @param cleared - The new-conversation command was used
@@ -21,6 +22,8 @@ import { NgComponentOutlet } from '@angular/common';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcShellAppearanceService } from '../../appearance/kc-shell-appearance.service';
+import { faListUl } from '@fortawesome/free-solid-svg-icons';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { COMMAND_ICONS, KcIconCommandDirective, KcShellNoticeService } from '../../core';
 import { isCompositionKey } from '../kc-bar-composition-key.helper';
 import { KC_BAR_ROLE_STYLES } from '../kc-bar-role.constants';
@@ -55,6 +58,8 @@ export class KcPanelFrameComponent {
 
   private readonly scrollRef = viewChild.required<ElementRef<HTMLElement>>('scroll');
   protected readonly icons = COMMAND_ICONS;
+  protected readonly allIcon = faListUl;
+  protected readonly chat = inject(KC_FRAME_OUTSIDE, { optional: true })?.chat;
   protected readonly notice = inject(KcShellNoticeService).text;
   protected readonly roleStyle = computed(() => {
     const style = (KC_BAR_ROLE_STYLES as Record<string, (typeof KC_BAR_ROLE_STYLES)[KcBarRoleName] | undefined>)[this.role()];

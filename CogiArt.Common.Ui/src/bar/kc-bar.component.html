@@ -59,31 +59,90 @@
       <fa-icon [icon]="icons.fold" aria-hidden="true" />
     </button>
   }
+  @for (line of view().rowStatus; track line.key) {
+    <span
+      [attr.id]="line.id"
+      [class]="'kc-bar-flag kc-bar-flag-' + line.kind"
+      [class.kc-bar-flag-wraps]="line.wraps"
+      [attr.role]="line.quiet ? null : line.kind === 'error' ? 'alert' : 'status'"
+      [attr.title]="line.title ?? line.text"
+    >
+      <ng-container *ngTemplateOutlet="statusText; context: { $implicit: line }" />
+    </span>
+  }
   <ng-content select="[kcBarStatus]" />
+  @if (view().lineStatus.length > 0) {
+    <div class="kc-bar-status-group kc-bar-status-line">
+      <ng-container *ngTemplateOutlet="statusLines; context: { $implicit: view().lineStatus }" />
+    </div>
+  }
   @if (ownStatusShown() && hosted()) {
     @if (speech(); as speech) {
       @if (speech.messageKey(); as key) {
-        @if (!speech.localUnreachable()) {
+        @if (!hintShown()) {
           <span class="kc-bar-speech-message" role="status">{{ key | translate: speech.messageParams() }}</span>
         }
       }
     }
   }
-  @if (hintLine()) {
-    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
-  }
   <ng-content select="[kcBarSegments]" />
+  @if (view().items.length > 0) {
+    <ol #itemList class="kc-bar-items" [attr.id]="content().itemsId" [class.kc-bar-items-line]="view().line" [class.kc-bar-items-wide]="content().itemsWide">
+      @for (item of view().items; track item.key) {
+        <li class="kc-bar-item" [class.kc-bar-item-pasted]="item.kind === 'pasted'">
+          @if (item.label) {
+            @if (view().line) {
+              <span class="kc-bar-item-mark" [attr.title]="item.label">
+                <fa-icon [icon]="pastedIcon" aria-hidden="true" />
+                <span class="sr-only">{{ item.label }}</span>
+              </span>
+            } @else {
+              <span class="kc-bar-item-label">{{ item.label }}</span>
+            }
+          }
+          <span class="kc-bar-item-text" [attr.title]="view().line ? item.text : null">{{ item.text }}</span>
+          @if (item.remove; as remove) {
+            @if (view().line) {
+              <button type="button" kcIconCommand class="kc-bar-item-remove" [label]="remove.label" [disabled]="remove.disabled ?? false" (click)="contentCommand.emit({ kind: 'remove', key: item.key })">
+                <fa-icon [icon]="removeIcon" aria-hidden="true" />
+              </button>
+            } @else {
+              <button type="button" class="btn btn-secondary btn-sm kc-bar-item-remove" [disabled]="remove.disabled ?? false" [attr.aria-label]="remove.label" (click)="contentCommand.emit({ kind: 'remove', key: item.key })">
+                {{ remove.text }}
+              </button>
+            }
+          }
+        </li>
+      }
+    </ol>
+  }
+  @if (content().itemsMore; as more) {
+    <span class="kc-bar-items-more" [attr.title]="more">
+      <span aria-hidden="true">+{{ view().items.length - 1 }}</span>
+      <span class="sr-only">{{ more }}</span>
+    </span>
+  }
   <ng-content />
   <ng-content select="[kcBarReplace]" />
+  @if (content().replace; as replace) {
+    <span class="kc-bar-replacement" [attr.id]="replace.id">
+      <span class="kc-bar-replacement-text" [attr.id]="replace.textId" role="status" [attr.title]="replace.title ?? null">{{ replace.text }}</span>
+      @for (button of replace.actions ?? []; track button.key) {
+        <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
+      }
+    </span>
+  }
+  @for (button of view().fieldButtons; track button.key) {
+    <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
+  }
   <ng-content select="[kcBarFieldActions]" />
+  @if (hintLine()) {
+    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" singleLine [id]="hintId" />
+  }
   @if (microphoneShown()) {
     <span
       class="kc-bar-microphone-wrap"
       role="presentation"
-      (mouseenter)="onHintHover(true)"
-      (mouseleave)="onHintHover(false)"
-      (focusin)="onHintFocus(true, $event)"
-      (focusout)="onHintFocus(false, $event)"
       (keydown.escape)="onHintEscape($event)"
     >
       <button
@@ -95,12 +154,12 @@
         [attr.aria-pressed]="microphoneOn()"
         [attr.aria-busy]="microphoneWorking()"
         [attr.aria-disabled]="(microphoneLocked() && !recording()) || !microphoneAvailable() ? 'true' : null"
-        [attr.aria-describedby]="hintShown() ? hintId : null"
+        [attr.aria-describedby]="hintShown() && (!hosted() || hintLine()) ? hintId : null"
         (click)="onMicrophoneClick()"
       >
         <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
       </button>
-      @if (hintShown() && !hintLine()) {
+      @if (hintShown() && !hosted()) {
         <div class="kc-bar-speech-hint" [class.kc-bar-speech-hint-open]="hintOpen()" [id]="hintId">
           <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" />
         </div>
@@ -141,6 +200,9 @@
     </button>
   }
   <ng-content select="[kcBarTrailing]" />
+  @for (button of view().trailingButtons; track button.key) {
+    <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
+  }
   @if (showConversation()) {
     <button
       type="button"
@@ -159,11 +221,75 @@
 @if (ownStatusShown() && !hosted()) {
   @if (speech(); as speech) {
     @if (speech.messageKey(); as key) {
-      @if (!speech.localUnreachable()) {
+      @if (!hintShown()) {
         <span class="kc-bar-speech-message kc-bar-speech-message-below" role="status">{{ key | translate: speech.messageParams() }}</span>
       }
     }
   }
 }
+@if (view().chips.length > 0) {
+  <ul class="kc-bar-chips" [attr.id]="content().itemsId" [attr.aria-label]="content().itemsLabel ?? null">
+    @for (item of view().chips; track item.key) {
+      <li class="kc-bar-chip">
+        <span class="kc-bar-chip-name" [title]="item.text">{{ item.text }}</span>
+        @if (item.note) {
+          <span class="kc-bar-chip-note">{{ item.note }}</span>
+        }
+        @if (item.remove; as remove) {
+          <button type="button" kcIconCommand kcRefuseHeldKey class="kc-bar-item-remove" [disabled]="remove.disabled ?? false" [label]="remove.label" (click)="contentCommand.emit({ kind: 'remove', key: item.key })">
+            <fa-icon [icon]="symbol('remove')" aria-hidden="true" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+}
 <ng-content select="[kcBarBelow]" />
+@if (view().belowStatus.length > 0) {
+  <div class="kc-bar-status-group kc-bar-status-below" [class.kc-bar-status-docked]="docked">
+    <ng-container *ngTemplateOutlet="statusLines; context: { $implicit: view().belowStatus }" />
+  </div>
+}
 <ng-content select="[kcBarTranscript]" />
+
+<ng-template #dataButton let-button>
+  <button
+    type="button"
+    class="kc-bar-data-button"
+    kcIconCommand
+    kcRefuseHeldKey
+    [attr.id]="button.id"
+    [tone]="button.tone ?? 'default'"
+    [label]="button.label"
+    [disabled]="button.disabled ?? false"
+    [attr.aria-pressed]="button.pressed ?? null"
+    [attr.aria-keyshortcuts]="button.shortcut ?? null"
+    (click)="contentCommand.emit({ kind: 'button', key: button.key })"
+  >
+    <fa-icon [icon]="symbol(button.icon)" aria-hidden="true" />
+  </button>
+</ng-template>
+
+<ng-template #statusLines let-lines>
+  @for (line of lines; track line.key) {
+    <p
+      [attr.id]="line.id"
+      [class]="'kc-bar-note kc-bar-note-' + line.kind"
+      [attr.role]="line.quiet ? null : line.kind === 'error' ? 'alert' : 'status'"
+      [attr.title]="line.title ?? null"
+    >
+      <ng-container *ngTemplateOutlet="statusText; context: { $implicit: line }" />
+    </p>
+  }
+</ng-template>
+<ng-template #statusText let-line>
+  @if (line.kind === 'busy') {
+    <span class="spinner-border spinner-border-sm kc-bar-spinner" aria-hidden="true"></span>
+  }
+  @if (line.detail) {
+    <span aria-hidden="true">{{ line.text }}</span>
+    <span class="sr-only">{{ line.detail }}</span>
+  } @else {
+    {{ line.text }}
+  }
+</ng-template>
