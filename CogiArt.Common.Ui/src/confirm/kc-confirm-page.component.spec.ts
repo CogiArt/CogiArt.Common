@@ -4,7 +4,6 @@ import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { KcShellBridgeService, KcShellHostService } from '../core';
 import { textOf } from '../testing/dom.testing';
 import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
@@ -24,8 +23,8 @@ describe('KcConfirmPageComponent', () => {
   let closed: number;
   let signals: string[];
 
-  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown, hosted = search === IN_WINDOW } = {}): void => {
-    const view = Object.assign(new EventTarget(), { location: { search, pathname }, top, close: () => closed++ });
+  const create = (search = '?ref=draft-1', { pathname = '/modal/confirm', top = null as unknown } = {}): void => {
+    const view = Object.assign(new EventTarget(), { location: { search, pathname, assign: (path: string) => void signals.push(path) }, top, close: () => closed++ });
     view.top ??= view;
     page = view;
     const fakeDocument = new Proxy(document, {
@@ -44,8 +43,6 @@ describe('KcConfirmPageComponent', () => {
         kcTestConfig({}),
         kcTestTranslation(),
         { provide: DOCUMENT, useValue: fakeDocument },
-        { provide: KcShellHostService, useValue: { isHosted: () => hosted } },
-        { provide: KcShellBridgeService, useValue: { signal: (path: string) => void signals.push(path) } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -237,8 +234,8 @@ describe('KcConfirmPageComponent', () => {
     expect(button('yes')).toBeNull();
   });
 
-  it('closes itself where no client answers, though the address names a request', () => {
-    create(IN_WINDOW, { hosted: false });
+  it('takes a window without a proper request for one of the browser', () => {
+    create('?id=a.b&ref=draft-1&window=1');
     show();
     click('cancel');
 
@@ -249,7 +246,7 @@ describe('KcConfirmPageComponent', () => {
   it.each([
     ['yes', 'done'],
     ['cancel', 'cancelled'],
-  ])('tells the client shell the end after %s and leaves the closing to it', (name, status) => {
+  ])('tells the client the end after %s by the address alone and leaves the closing to it', (name, status) => {
     create(IN_WINDOW);
     show();
     wait(1000);

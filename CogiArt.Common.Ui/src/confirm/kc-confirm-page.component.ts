@@ -12,7 +12,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
-import { KC_API_BASE, KcRefuseHeldKeyDirective, KcShellBridgeService, KcShellHostService } from '../core';
+import { KC_API_BASE, KcKeepPageService, KcRefuseHeldKeyDirective } from '../core';
 import { kcConfirmAddress } from './kc-confirm-address.helper';
 import { KcConfirmContent } from './kc-confirm-content.interface';
 import { KcConfirmFrontService } from './kc-confirm-front.service';
@@ -56,13 +56,12 @@ const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: 'confirm.signed-out
 })
 export class KcConfirmPageComponent implements OnInit {
   private readonly http = inject(HttpClient);
-  private readonly bridge = inject(KcShellBridgeService);
+  private readonly keptPage = inject(KcKeepPageService);
   private readonly front = inject(KcConfirmFrontService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly address = kcConfirmAddress(this.view);
-  private readonly windowId = inject(KcShellHostService).isHosted() ? this.address.windowId : null;
   private readonly url = `${inject(KC_API_BASE)}${KC_CONFIRM_API_PATH}${this.address.ref}`;
 
   protected readonly content = signal<KcConfirmContent | null>(null);
@@ -102,8 +101,8 @@ export class KcConfirmPageComponent implements OnInit {
     this.busy.set(false);
     this.left.set(true);
     this.notice.set(status === 'done' ? 'confirm.done' : 'confirm.closed');
-    if (this.windowId === null) this.view?.close();
-    else this.bridge.signal(`${KC_SHELL_CONFIRM_END_PATH}?id=${this.windowId}&status=${status}`);
+    if (this.address.windowId === null) this.view?.close();
+    else this.tellClient(`${KC_SHELL_CONFIRM_END_PATH}?id=${this.address.windowId}&status=${status}`);
   }
 
   private load(notice: string | null): void {
@@ -128,15 +127,20 @@ export class KcConfirmPageComponent implements OnInit {
     this.notice.set(key);
   }
 
+  // The address alone says that the client opened this window; it cancels the load and reads the address.
+  private tellClient(path: string): void {
+    this.keptPage.run(() => this.view?.location.assign(path));
+  }
+
   private followHeight(): void {
-    const id = this.windowId;
+    const id = this.address.windowId;
     if (id === null || typeof ResizeObserver === 'undefined') return;
     let told = 0;
     const observer = new ResizeObserver(() => {
       const height = Math.ceil(this.host.nativeElement.getBoundingClientRect().height);
       if (height === told || this.left()) return;
       told = height;
-      this.bridge.signal(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
+      this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
     });
     observer.observe(this.host.nativeElement);
     this.destroyRef.onDestroy(() => observer.disconnect());
