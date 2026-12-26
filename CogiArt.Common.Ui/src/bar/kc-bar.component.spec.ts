@@ -1006,31 +1006,25 @@ describe('KcBarComponent microphone', () => {
       expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(HINT)!.id);
     });
 
-    it('opens on hover and closes when the pointer leaves', () => {
+    it('stays closed on hover and on keyboard focus: only a press asks for it', () => {
       const { part, settle } = unreachable();
-      const wrap = part('.kc-bar-microphone-wrap')!;
 
-      fire(wrap, 'mouseenter');
+      fire(part('.kc-bar-microphone-wrap')!, 'mouseenter');
+      fire(part(MIC)!, 'focusin');
       settle();
-      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
 
-      fire(wrap, 'mouseleave');
-      settle();
       expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
     });
 
-    it('opens on keyboard focus and closes when the focus leaves', () => {
+    it('closes when the owner types', () => {
       const { part, settle } = unreachable();
-      const wrap = part('.kc-bar-microphone-wrap')!;
-
-      fire(part(MIC)!, 'focusin');
+      part<HTMLButtonElement>(MIC)!.click();
       settle();
-      expect(part(HINT)!.classList.contains(OPEN)).toBe(true);
 
-      fire(part(MIC)!, 'focusout');
+      fire(part('#field')!, 'input');
       settle();
+
       expect(part(HINT)!.classList.contains(OPEN)).toBe(false);
-      expect(wrap).not.toBeNull();
     });
 
     it('opens on a click of the disabled microphone, closes on a second click, and never presses the speech controller', () => {
@@ -1049,7 +1043,7 @@ describe('KcBarComponent microphone', () => {
 
     it('closes on Escape without leaving the field', () => {
       const { part, settle } = unreachable();
-      fire(part('.kc-bar-microphone-wrap')!, 'mouseenter');
+      part<HTMLButtonElement>(MIC)!.click();
       settle();
 
       part(MIC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -1792,7 +1786,12 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const settle = () => fixture.detectChanges();
-    return { host, root, settle, part: <T extends Element>(selector: string) => root.querySelector(selector) as T | null };
+    const part = <T extends Element>(selector: string) => root.querySelector(selector) as T | null;
+    const press = () => {
+      part<HTMLButtonElement>(MIC)!.click();
+      settle();
+    };
+    return { host, root, settle, part, press };
   };
 
   afterEach(() => {
@@ -1807,83 +1806,66 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
     expect(part(LINE)).toBeNull();
   });
 
-  it('draws a status line inside the row and no card when hosted', () => {
-    const { part } = setup(true);
+  it('shows nothing at rest when hosted: no line, no button, no card, only the grey microphone', () => {
+    const { part, root } = setup(true, { openSpeechSettings: vi.fn() });
 
-    expect(part('.kc-bar-row > ' + LINE)).not.toBeNull();
+    expect(part(LINE)).toBeNull();
     expect(part(HINT)).toBeNull();
+    expect(root.querySelector('kc-speech-local-unreachable-hint, .kc-bar-speech-message')).toBeNull();
+    expect(part(MIC)!.getAttribute('aria-describedby')).toBeNull();
+    expect(part(MIC)!.getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('gives the hosted line the full text as live region and as title', () => {
-    const { part } = setup(true);
-    const status = part<HTMLElement>(LINE + ' [role="status"]')!;
-
-    expect(status.textContent).toMatch(/local speech service/i);
-    expect(status.getAttribute('title')).toBe(status.textContent?.trim());
-    expect(part(LINE)!.querySelectorAll('[role="status"]')).toHaveLength(1);
-  });
-
-  it('describes the microphone by the hosted line', () => {
-    const { part } = setup(true);
-
-    expect(part(LINE)!.id).not.toBe('');
-    expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(LINE)!.id);
-  });
-
-  it('keeps the action reachable in the hosted line, outside the shortened text', () => {
+  it('shows the sentence and the button together after a press on the grey microphone, and takes them back on a second press', () => {
     const openSpeechSettings = vi.fn();
-    const { part } = setup(true, { openSpeechSettings });
-    const button = part<HTMLButtonElement>(LINE + ' button')!;
+    const { part, press } = setup(true, { openSpeechSettings });
 
-    button.click();
+    press();
 
+    const status = part<HTMLElement>('.kc-bar-row > ' + LINE + ' [role="status"]')!;
+    expect(status.textContent).toContain('The microphone is not working right now');
+    expect(status.classList).not.toContain('sr-only');
+    expect(part(LINE + ' button')!.textContent?.trim()).toBe('Open speech settings');
+    expect(part(MIC)!.getAttribute('aria-describedby')).toBe(part(LINE)!.id);
+    part<HTMLButtonElement>(LINE + ' button')!.click();
     expect(openSpeechSettings).toHaveBeenCalledTimes(1);
-    expect(button.closest('[role="status"]')).toBeNull();
-    expect(button.parentElement!.closest('[title]')).toBeNull();
-    expect(button.getAttribute('title')).toBe(part(LINE + ' [role="status"]')!.textContent?.trim());
+
+    press();
+    expect(part(LINE)).toBeNull();
+  });
+
+  it('takes the line away when the owner types, and keeps its sentence visible with text in the field', () => {
+    const { part, host, settle, press } = setup(true, { openSpeechSettings: vi.fn() });
+    host.text.set('a letter');
+    settle();
+    press();
+    expect(part<HTMLElement>(LINE + ' [role="status"]')!.classList).not.toContain('sr-only');
+
+    part('#field')!.dispatchEvent(new Event('input', { bubbles: true }));
+    settle();
+
+    expect(part(LINE)).toBeNull();
+  });
+
+  it('asks again for a press once the service had answered in between', () => {
+    const { part, host, settle, press } = setup(true);
+    press();
+
+    host.fake.localUnreachable.set(false);
+    settle();
+    host.fake.localUnreachable.set(true);
+    settle();
+
+    expect(part(LINE)).toBeNull();
   });
 
   it('does not swallow Escape for a card that does not exist when hosted', () => {
-    const { part, host, settle } = setup(true);
-    part('.kc-bar-microphone-wrap')!.dispatchEvent(new Event('mouseenter'));
-    settle();
+    const { part, host, press } = setup(true);
+    press();
 
     part(MIC)!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     expect(host.escaped).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows only the button of the hosted line while the field has text', () => {
-    const { part, host, settle } = setup(true, { openSpeechSettings: vi.fn() });
-    const full = part<HTMLElement>(LINE + ' [role="status"]')!.textContent!.trim();
-
-    host.text.set('a letter');
-    settle();
-
-    const status = part<HTMLElement>(LINE + ' [role="status"]')!;
-    expect(status.classList).toContain('sr-only');
-    expect(status.textContent?.trim()).toBe(full);
-    expect(part(LINE + ' button')!.getAttribute('title')).toBe(full);
-    expect(part(LINE)!.classList).toContain('kc-bar-speech-line-compact');
-    host.text.set('');
-    settle();
-    expect(part<HTMLElement>(LINE + ' [role="status"]')!.classList).not.toContain('sr-only');
-  });
-
-  it('keeps the shortened text with a full field when there is no button to show instead', () => {
-    const { part, host, settle } = setup(true);
-
-    host.text.set('a letter');
-    settle();
-
-    expect(part<HTMLElement>(LINE + ' [role="status"]')!.classList).not.toContain('sr-only');
-  });
-
-  it('marks the hosted line that has a button, so a narrow bar can show the button alone', () => {
-    const { part } = setup(true, { openSpeechSettings: vi.fn() });
-
-    expect(part(LINE)!.classList).toContain('kc-bar-speech-line-action');
-    expect(part(LINE + ' .kc-speech-unreachable-line')!.classList).toContain('kc-speech-unreachable-actionable');
   });
 
   it('gives everything it projects, also outside the row, the role class', () => {
@@ -1911,6 +1893,8 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
     const { part, host, settle } = setup(true);
 
     host.ownMessage.set(false);
+    settle();
+    part<HTMLButtonElement>(MIC)!.click();
     settle();
 
     expect(part(LINE)).toBeNull();

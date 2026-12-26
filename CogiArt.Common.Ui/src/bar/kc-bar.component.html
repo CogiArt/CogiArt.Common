@@ -79,14 +79,14 @@
   @if (ownStatusShown() && hosted()) {
     @if (speech(); as speech) {
       @if (speech.messageKey(); as key) {
-        @if (!speech.localUnreachable()) {
+        @if (!hintShown()) {
           <span class="kc-bar-speech-message" role="status">{{ key | translate: speech.messageParams() }}</span>
         }
       }
     }
   }
   @if (hintLine()) {
-    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
+    <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" singleLine [id]="hintId" />
   }
   <ng-content select="[kcBarSegments]" />
   @if (view().items.length > 0) {
@@ -143,10 +143,6 @@
     <span
       class="kc-bar-microphone-wrap"
       role="presentation"
-      (mouseenter)="onHintHover(true)"
-      (mouseleave)="onHintHover(false)"
-      (focusin)="onHintFocus(true, $event)"
-      (focusout)="onHintFocus(false, $event)"
       (keydown.escape)="onHintEscape($event)"
     >
       <button
@@ -158,12 +154,12 @@
         [attr.aria-pressed]="microphoneOn()"
         [attr.aria-busy]="microphoneWorking()"
         [attr.aria-disabled]="(microphoneLocked() && !recording()) || !microphoneAvailable() ? 'true' : null"
-        [attr.aria-describedby]="hintShown() ? hintId : null"
+        [attr.aria-describedby]="hintShown() && (!hosted() || hintLine()) ? hintId : null"
         (click)="onMicrophoneClick()"
       >
         <fa-icon [icon]="microphoneWorking() ? icons.spinner : icons.microphone" [animation]="microphoneWorking() ? 'spin' : undefined" aria-hidden="true" />
       </button>
-      @if (hintShown() && !hintLine()) {
+      @if (hintShown() && !hosted()) {
         <div class="kc-bar-speech-hint" [class.kc-bar-speech-hint-open]="hintOpen()" [id]="hintId">
           <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" />
         </div>
@@ -225,7 +221,7 @@
 @if (ownStatusShown() && !hosted()) {
   @if (speech(); as speech) {
     @if (speech.messageKey(); as key) {
-      @if (!speech.localUnreachable()) {
+      @if (!hintShown()) {
         <span class="kc-bar-speech-message kc-bar-speech-message-below" role="status">{{ key | translate: speech.messageParams() }}</span>
       }
     }

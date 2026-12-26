@@ -141,22 +141,17 @@
   display: block;
 }
 
+// Asked for with the microphone: the sentence and its button on a line of their own below the commands.
+.kc-bar-row:has(> .kc-bar-speech-line) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
 .kc-bar-speech-line {
-  display: flex;
-  flex: 0 1000 auto;
-  align-items: center;
-  min-width: calc(var(--space6xl) * 4);
-  max-width: 45%;
-}
-
-.kc-bar-speech-line.kc-bar-speech-line-compact {
-  flex: none;
+  order: 1;
+  flex: 1 0 100%;
   min-width: 0;
-  max-width: none;
-}
-
-.kc-bar-row-multiline > .kc-bar-speech-line {
-  min-height: var(--controlHeight);
+  font-size: var(--fontSizeSmall);
 }
 
 .kc-bar-level {
@@ -418,17 +413,6 @@
   .kc-bar-items-line .kc-bar-item {
     column-gap: var(--space2xs);
     padding-inline: var(--spaceXs);
-  }
-}
-
-@container (max-width: #{layout.$shell-bar-width}) {
-  .kc-bar-speech-line {
-    min-width: 0;
-  }
-
-  .kc-bar-speech-line.kc-bar-speech-line-action {
-    flex: none;
-    max-width: none;
   }
 }
 

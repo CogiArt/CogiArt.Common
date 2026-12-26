@@ -35,15 +35,15 @@ describe('the bar shrinks in a narrow container', () => {
     expect(parseInt(tokens.get(TARGET_TOKEN) ?? '0', 10)).toBeGreaterThanOrEqual(MINIMUM_TARGET_PIXELS);
   });
 
-  it('shows only the button of the speech notice up to the width of the bar in the client shell, in the normal font size', () => {
+  it('keeps the sentence and the button of the speech notice together, on a line of their own in the client shell', () => {
     const hint = readFileSync(join(SOURCE, 'speech', 'input', 'kc-speech-local-unreachable-hint.component.scss'), 'utf8');
 
     const layout = readFileSync(join(SOURCE, 'core', 'styles', '_layout.scss'), 'utf8');
 
     expect(layout).toMatch(/\$shell-bar-width:\s*780px;/);
-    expect(hint).toMatch(/@container \(max-width: #\{layout\.\$shell-bar-width\}\) \{\s*\.kc-speech-unreachable-actionable \.kc-speech-unreachable-text \{[^}]*clip-path:\s*inset\(50%\)/);
-    expect(hint).toMatch(/\.kc-speech-local-unreachable-choose \{[^}]*font-size:\s*var\(--fontSizeBase\)/);
-    expect(styles).toMatch(/@container \(max-width: #\{layout\.\$shell-bar-width\}\) \{\s*\.kc-bar-speech-line \{\s*min-width: 0;\s*\}\s*\.kc-bar-speech-line\.kc-bar-speech-line-action \{\s*flex: none;/);
+    expect(hint).not.toMatch(/clip-path|text-overflow|nowrap;\s*\}\s*\.kc-speech-unreachable-text/);
+    expect(styles).toMatch(/\.kc-bar-row:has\(> \.kc-bar-speech-line\) \{\s*flex-wrap: wrap;/);
+    expect(styles).toMatch(/\.kc-bar-speech-line \{\s*order: 1;\s*flex: 1 0 100%;/);
   });
 
   it('narrows the inner padding of the field', () => {
