@@ -594,7 +594,11 @@ public class OwnProofTests
 
     private Task<AuthTestHost> StartAreasAsync() =>
         AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(
-            auth => auth.OwnProofPerAction = true,
+            auth =>
+            {
+                auth.OwnProofPerAction = true;
+                auth.PasskeyOrigin = "http://localhost:5210";
+            },
             _time,
             common: options =>
             {
@@ -641,6 +645,7 @@ public class OwnProofTests
             .ToList();
 
         demanding.ShouldNotBeEmpty();
+        demanding.Count(endpoint => endpoint.RoutePattern.RawText!.Contains(AuthRoutes.Passkeys, StringComparison.Ordinal)).ShouldBe(areas ? 2 : 0);
         KcWriteKinds.Unclassified(_host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints)
             .Where(route => !route.Contains("api/test", StringComparison.Ordinal)).ShouldBeEmpty();
         var known = ActionRoutes();
