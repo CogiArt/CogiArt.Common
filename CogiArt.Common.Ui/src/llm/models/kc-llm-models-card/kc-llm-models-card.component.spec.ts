@@ -32,7 +32,7 @@ describe('KcLlmModelsCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let offerAfterAiStep: ReturnType<typeof vi.fn>;
-  let notifier: Required<KcNotifier>;
+  let notifier: Required<Pick<KcNotifier, 'error' | 'success'>>;
 
   beforeEach(() => {
     offerAfterAiStep = vi.fn();
@@ -963,7 +963,7 @@ describe('KcLlmModelsCardComponent with the real dialogs', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let offerAfterAiStep: ReturnType<typeof vi.fn>;
-  let notifier: Required<KcNotifier>;
+  let notifier: Required<Pick<KcNotifier, 'error' | 'success'>>;
 
   beforeEach(() => {
     offerAfterAiStep = vi.fn();

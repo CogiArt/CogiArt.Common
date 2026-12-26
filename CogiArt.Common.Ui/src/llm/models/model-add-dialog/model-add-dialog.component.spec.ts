@@ -22,7 +22,7 @@ describe('KcLlmModelAddDialogComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
   let activeModal: { close: ReturnType<typeof vi.fn>; dismiss: ReturnType<typeof vi.fn> };
-  let notifier: Required<KcNotifier>;
+  let notifier: Required<Pick<KcNotifier, 'error' | 'success'>>;
 
   const open = async (providers: readonly LlmProvider[] = PROVIDERS): Promise<void> => {
     activeModal = { close: vi.fn(), dismiss: vi.fn() };
