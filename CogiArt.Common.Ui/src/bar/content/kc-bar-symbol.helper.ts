@@ -1,0 +1,17 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+/** The symbols a button of KcBarContent may name. */
+import { IconDefinition } from '@fortawesome/angular-fontawesome';
+import { faEllipsis, faGear, faPaperclip, faRightToBracket, faRotateRight, faVolumeXmark } from '@fortawesome/free-solid-svg-icons';
+
+const SYMBOLS: ReadonlyMap<string, IconDefinition> = new Map([
+  ['settings', faGear],
+  ['silence', faVolumeXmark],
+  ['attach', faPaperclip],
+  ['sign-in', faRightToBracket],
+  ['retry', faRotateRight],
+]);
+
+export function kcBarSymbol(name: string): IconDefinition {
+  return SYMBOLS.get(name) ?? faEllipsis;
+}

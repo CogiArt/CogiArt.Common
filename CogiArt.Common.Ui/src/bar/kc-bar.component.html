@@ -60,6 +60,11 @@
     </button>
   }
   <ng-content select="[kcBarStatus]" />
+  @if (view().lineStatus.length > 0) {
+    <div class="kc-bar-status-group kc-bar-status-line">
+      <ng-container *ngTemplateOutlet="statusLines; context: { $implicit: view().lineStatus }" />
+    </div>
+  }
   @if (ownStatusShown() && hosted()) {
     @if (speech(); as speech) {
       @if (speech.messageKey(); as key) {
@@ -73,9 +78,48 @@
     <kc-speech-local-unreachable-hint [consent]="speech()?.consentNeeded() === true" [noLocalService]="speech()?.choiceNeeded() === true" class="kc-bar-speech-line" [class.kc-bar-speech-line-action]="speechSettingsOffered" [class.kc-bar-speech-line-compact]="hintCompact()" singleLine [compact]="hintCompact()" [id]="hintId" />
   }
   <ng-content select="[kcBarSegments]" />
+  @if (view().items.length > 0) {
+    <ol #itemList class="kc-bar-items" [attr.id]="content().itemsId" [class.kc-bar-items-line]="view().line" [class.kc-bar-items-wide]="content().itemsWide">
+      @for (item of view().items; track item.key) {
+        <li class="kc-bar-item" [class.kc-bar-item-pasted]="item.kind === 'pasted'">
+          @if (item.label) {
+            @if (view().line) {
+              <span class="kc-bar-item-mark" [attr.title]="item.label">
+                <fa-icon [icon]="pastedIcon" aria-hidden="true" />
+                <span class="sr-only">{{ item.label }}</span>
+              </span>
+            } @else {
+              <span class="kc-bar-item-label">{{ item.label }}</span>
+            }
+          }
+          <span class="kc-bar-item-text" [attr.title]="view().line ? item.text : null">{{ item.text }}</span>
+          @if (item.remove; as remove) {
+            @if (view().line) {
+              <button type="button" kcIconCommand class="kc-bar-item-remove" [label]="remove.label" [disabled]="remove.disabled ?? false" (click)="contentCommand.emit({ kind: 'remove', key: item.key })">
+                <fa-icon [icon]="removeIcon" aria-hidden="true" />
+              </button>
+            } @else {
+              <button type="button" class="btn btn-secondary btn-sm kc-bar-item-remove" [disabled]="remove.disabled ?? false" [attr.aria-label]="remove.label" (click)="contentCommand.emit({ kind: 'remove', key: item.key })">
+                {{ remove.text }}
+              </button>
+            }
+          }
+        </li>
+      }
+    </ol>
+  }
+  @if (content().itemsMore; as more) {
+    <span class="kc-bar-items-more" [attr.title]="more">
+      <span aria-hidden="true">+{{ view().items.length - 1 }}</span>
+      <span class="sr-only">{{ more }}</span>
+    </span>
+  }
   <ng-content />
   <ng-content select="[kcBarReplace]" />
   <ng-content select="[kcBarFieldActions]" />
+  @for (button of view().fieldButtons; track button.key) {
+    <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
+  }
   @if (microphoneShown()) {
     <span
       class="kc-bar-microphone-wrap"
@@ -141,6 +185,9 @@
     </button>
   }
   <ng-content select="[kcBarTrailing]" />
+  @for (button of view().trailingButtons; track button.key) {
+    <ng-container *ngTemplateOutlet="dataButton; context: { $implicit: button }" />
+  }
   @if (showConversation()) {
     <button
       type="button"
@@ -166,4 +213,47 @@
   }
 }
 <ng-content select="[kcBarBelow]" />
+@if (view().belowStatus.length > 0) {
+  <div class="kc-bar-status-group kc-bar-status-below" [class.kc-bar-status-docked]="docked">
+    <ng-container *ngTemplateOutlet="statusLines; context: { $implicit: view().belowStatus }" />
+  </div>
+}
 <ng-content select="[kcBarTranscript]" />
+
+<ng-template #dataButton let-button>
+  <button
+    type="button"
+    class="kc-bar-data-button"
+    kcIconCommand
+    [attr.id]="button.id"
+    [tone]="button.tone ?? 'default'"
+    [label]="button.label"
+    [disabled]="button.disabled ?? false"
+    [attr.aria-pressed]="button.pressed ?? null"
+    [attr.aria-keyshortcuts]="button.shortcut ?? null"
+    (click)="contentCommand.emit({ kind: 'button', key: button.key })"
+  >
+    <fa-icon [icon]="symbol(button.icon)" aria-hidden="true" />
+  </button>
+</ng-template>
+
+<ng-template #statusLines let-lines>
+  @for (line of lines; track line.key) {
+    <p
+      [attr.id]="line.id"
+      [class]="'kc-bar-note kc-bar-note-' + line.kind"
+      [attr.role]="line.quiet ? null : line.kind === 'error' ? 'alert' : 'status'"
+      [attr.title]="line.title ?? null"
+    >
+      @if (line.kind === 'busy') {
+        <span class="spinner-border spinner-border-sm kc-bar-spinner" aria-hidden="true"></span>
+      }
+      @if (line.detail) {
+        <span aria-hidden="true">{{ line.text }}</span>
+        <span class="sr-only">{{ line.detail }}</span>
+      } @else {
+        {{ line.text }}
+      }
+    </p>
+  }
+</ng-template>
