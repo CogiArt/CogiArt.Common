@@ -3,6 +3,10 @@
   width: 100%;
 }
 
+.outage {
+  margin-block-start: var(--spaceLg);
+}
+
 .outage-text {
   margin-block-end: var(--spaceXs);
 }
