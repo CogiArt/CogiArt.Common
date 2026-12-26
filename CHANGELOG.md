@@ -12,6 +12,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   are announced as read only and a press opens the own page.
 - Dialogs keep head and foot in sight, only their body scrolls.
 - `[kcOpensElsewhere]` is exported from `frame`.
+- The task card of the AI section inside a frame leads to the own page with a head command; the note stands only without an
+  address of the app.
 - `provideKcConfirmWholePage` takes a second, optional argument for further small windows of an app.
 
 ## Unreleased (settings cards inside a frame)

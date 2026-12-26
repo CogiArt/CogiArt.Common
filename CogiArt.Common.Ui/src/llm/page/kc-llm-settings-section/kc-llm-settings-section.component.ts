@@ -10,6 +10,11 @@
  * @param windowAt - The server whose small window takes the protected steps inside a frame; null otherwise
  * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */
+import { faPen } from '@fortawesome/free-solid-svg-icons';
+import { safeWebAddress } from '../../../core/web-address/safe-web-address.helper';
+import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
+import { FaIconComponent } from '@fortawesome/angular-fontawesome';
+import { KcIconCommandDirective } from '../../../core';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcExplanationComponent } from '../../../core/explanation';
@@ -37,6 +42,8 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
     KcLlmModelsCardComponent,
     KcLlmTaskModelsCardComponent,
     KcLlmSyncLogCardComponent,
+    FaIconComponent,
+    KcIconCommandDirective,
     KcOwnPageNoteComponent,
     KcSettingsCardComponent,
   ],
@@ -48,7 +55,12 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
 export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly page = inject(LlmSettingsPageService);
   /** Inside a frame around several apps the providers stand on the shared page and nothing of this can be changed: only what answers is shown. */
-  protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
+  private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
+  protected readonly framed = this.outside !== null;
+  /** Without a known address of the app there is nowhere to lead, so no command is shown. */
+  protected readonly leads = safeWebAddress(this.outside?.ownAddress ?? null) !== null;
+  protected readonly openOwnPage = kcOwnPageOpener();
+  protected readonly ownPageIcon = faPen;
   protected readonly noModelTexts = taskNoModelTexts;
   readonly windowAt = input<string | null>(null);
   /** Keeps the title of the task card inside a frame for screen readers only. */
