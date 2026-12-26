@@ -20,8 +20,8 @@ public interface IOwnerSessionRepository
     /// <param name="replacedSessionId">The session this one takes the place of; null for none</param>
     /// <param name="ownSignInSeen">For a session from the house: the owner still had a password in this app when the version was read. Then
     /// a version raised since only by that removal still counts</param>
-    /// <param name="recoveryCodeId">The recovery code the session is opened with: used up, and the passkeys removed, in the same transaction;
-    /// without a session neither happens. Null for any other way</param>
+    /// <param name="recoveryCodeId">The recovery code the session is opened with: used up, every other session ended and the passkeys
+    /// removed in the same transaction; without a session none of it happens. Null for any other way</param>
     /// <returns>False when no owner exists, the credential version changed meanwhile, a password-only session is asked for an owner with an
     /// authenticator, a restricted session finds too few restricted sessions to push out, or the recovery code was used meanwhile</returns>
     Task<bool> AddAsync(

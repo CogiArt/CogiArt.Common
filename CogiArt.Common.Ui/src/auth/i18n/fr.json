@@ -234,6 +234,7 @@
   "auth.setup.title": "Configuration",
   "auth.sign-in.at-house": "Cette application n'a pas de mot de passe propre : la connexion passe par la connexion commune. Si cela ne fonctionne pas, l'application doit d'abord y être reliée.",
   "auth.sign-in.help": "Téléphone perdu et la connexion demande un code ? Utilisez un code de récupération. Mot de passe oublié ? Cela ne se règle que directement sur l’ordinateur ou le serveur, par la personne qui s’en occupe.",
+  "auth.sign-in.recovery-ends-all": "La connexion avec un code de récupération déconnecte tous les autres appareils et supprime toutes les clés d'accès.",
   "auth.sign-in.submit": "Se connecter",
   "auth.sign-in.title": "Connexion",
   "auth.sign-in.use-code": "Utiliser le code de l'application",

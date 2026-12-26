@@ -17,9 +17,8 @@ namespace CogiArt.Common.Api.Auth.Sessions;
 /// lock, so a sign-in checked against the old number either commits first (and is revoked by the change) or adds nothing. Under the
 /// same lock a password-only session is refused once the owner has an authenticator, so a sign-in racing its set-up cannot slip in. The
 /// session of the cookie a sign-in came with is revoked first; over the limit the longest unused sessions are revoked, but a restricted
-/// session (recovery way) pushes out only restricted ones and is refused when not enough of them are active, so a stranger on the
-/// recovery way never ends the owner's own sessions. A recovery code is used up and the passkeys are
-/// removed only together with the session. An unrestricted sign-in also ends the session of an emergency link and invalidates
+/// session pushes out only restricted ones and is refused when not enough of them are active. A sign-in with a recovery code always finds
+/// a place: it ends every other session, uses up the code and removes the passkeys, all together with the new session or not at all. An unrestricted sign-in also ends the session of an emergency link and invalidates
 /// the open ones. The first unrestricted session from the house, while the own door is closed, removes the owner's sign-in in this app in
 /// the same transaction and ends the sessions opened with it. Ending a session on purpose (<see cref="RevokeAsync"/>) deletes the
 /// waiting link codes of a source too; a sign-in that replaces or pushes out a session leaves them.
@@ -67,6 +66,17 @@ public sealed class OwnerSessionRepository<TContext>(
                 .ExecuteUpdateAsync(setters => setters.SetProperty(active => active.RevokedUtc, now), none);
         }
 
+        if (recoveryCodeId is { } code)
+        {
+            if (!await RecoveryCodeUse.TryUseAsync(context, code, now, new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp)))
+            {
+                return false;
+            }
+
+            await Sessions.Where(row => row.RevokedUtc == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
+        }
+
         // The session of an emergency link takes no place and is pushed out by none.
         var active = await Sessions.Where(OwnerSession.ActiveAt(now)).Where(row => row.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .OrderBy(row => row.LastSeenUtc).ThenBy(row => row.CreatedUtc)
@@ -84,12 +94,6 @@ public sealed class OwnerSessionRepository<TContext>(
             var evicted = evictable.Take(surplus).Select(row => row.Id).ToList();
             await Sessions.Where(row => evicted.Contains(row.Id))
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.RevokedUtc, now), none);
-        }
-
-        if (recoveryCodeId is { } code
-            && !await RecoveryCodeUse.TryUseAsync(context, code, now, new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp)))
-        {
-            return false;
         }
 
         Sessions.Add(session);

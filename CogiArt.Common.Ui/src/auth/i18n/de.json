@@ -234,6 +234,7 @@
   "auth.setup.title": "Einrichten",
   "auth.sign-in.at-house": "Diese App hat kein eigenes Passwort: Du meldest dich mit der gemeinsamen Anmeldung an. Geht das nicht, muss diese App erst noch damit verbunden werden.",
   "auth.sign-in.help": "Handy weg und die Anmeldung fragt nach einem Code? Nimm einen Wiederherstellungscode. Passwort vergessen? Das lässt sich nur direkt am Computer oder Server beheben, durch die Person, die ihn betreut.",
+  "auth.sign-in.recovery-ends-all": "Mit einem Wiederherstellungscode werden alle anderen Geräte abgemeldet und alle Passkeys gelöscht.",
   "auth.sign-in.submit": "Anmelden",
   "auth.sign-in.title": "Anmelden",
   "auth.sign-in.use-code": "Code der App verwenden",

@@ -13,7 +13,7 @@ describe('provideKcConfirmWholePage', () => {
   const open = (search: string, pathname = '/modal/confirm', opener: unknown = null): void => {
     const view: Record<string, unknown> = { opener, location: { search, pathname, assign: (path: string) => steps.push(path) }, close: () => steps.push('close') };
     view['top'] = view;
-    TestBed.configureTestingModule({ providers: [provideKcConfirmWholePage(), { provide: DOCUMENT, useValue: { defaultView: view, querySelectorAll: () => [] } }] });
+    TestBed.configureTestingModule({ providers: [provideKcConfirmWholePage('/login'), { provide: DOCUMENT, useValue: { defaultView: view, querySelectorAll: () => [] } }] });
   };
   const at = (search: string, pathname?: string): KcOwnProofWholePage => {
     open(search, pathname);

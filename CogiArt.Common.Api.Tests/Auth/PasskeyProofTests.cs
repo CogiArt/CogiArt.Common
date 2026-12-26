@@ -59,6 +59,7 @@ public class PasskeyProofTests
     private const string Bound = "/api/test/bound";
     private const string Open = "/api/test/open";
     private const string Unmarked = "/api/test/unmarked";
+    private const string ActiveSessions = "owner_session WHERE revoked_utc IS NULL";
     private const string NewPassword = "a new long password";
     private static readonly DateTimeOffset Start = new(2026, 12, 26, 3, 0, 0, TimeSpan.Zero);
 
@@ -250,7 +251,8 @@ public class PasskeyProofTests
         (await CountAsync("owner_passkey")).ShouldBe(0);
         (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
         (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(1);
-        // The session that stayed signed in sets them up anew.
+        // After an ordinary sign-in they are set up anew.
+        await SignInAgainAsync();
         await ShouldBeAsync(await TryAddAsync(_passkey, Origin, RpId), HttpStatusCode.Created);
     }
 
@@ -277,6 +279,14 @@ public class PasskeyProofTests
         foreach (var (cookie, body, proof) in waiting)
         {
             _cookie = cookie;
+            await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof), HttpStatusCode.Unauthorized);
+        }
+
+        // The challenges have ended by themselves, not only with their sessions.
+        await SqlAsync("UPDATE owner_session SET revoked_utc = NULL");
+        foreach (var (cookie, body, proof) in waiting)
+        {
+            _cookie = cookie;
             await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
             await ShouldBeAsync(await SendAsync(HttpMethod.Post, Passkeys, body), HttpStatusCode.UnprocessableEntity);
         }
@@ -284,26 +294,43 @@ public class PasskeyProofTests
         (await CountAsync("owner_passkey")).ShouldBe(0);
     }
 
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public async Task A_try_with_a_wrong_password_or_code_ends_no_session_and_removes_nothing(bool passwordRight, bool codeRight)
+    {
+        await AddAsync();
+
+        var tried = await _host.PostAsync("/api/session/login", new
+        {
+            password = passwordRight ? AuthTestHost.Password : "wrong password!",
+            recoveryCode = codeRight ? _recoveryCodes[0] : "AAAAA-AAAAA",
+        });
+
+        await ShouldBeAsync(tried, HttpStatusCode.Unauthorized);
+        (await CountAsync(ActiveSessions)).ShouldBe(1);
+        (await CountAsync("owner_passkey")).ShouldBe(1);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Get, Passkeys, null), HttpStatusCode.OK);
+    }
+
     [Test]
-    public async Task A_way_back_in_that_finds_no_place_changes_nothing()
+    public async Task A_way_back_in_succeeds_with_all_places_taken_and_ends_every_other_session()
     {
         await AddAsync();
         await SqlAsync(
-            $"INSERT INTO owner_session SELECT (jsonb_populate_record(s, jsonb_build_object('id', gen_random_uuid(), 'token_hash', md5(n::text) || md5(n::text)))).* "
+            "INSERT INTO owner_session SELECT (jsonb_populate_record(s, jsonb_build_object("
+            + "'id', gen_random_uuid(), 'token_hash', md5(n::text) || md5(n::text)))).* "
             + $"FROM owner_session s, generate_series(2, {OwnerSessionDefaults.MaxActive}) n");
-        const string active = "owner_session WHERE revoked_utc IS NULL";
-        (await CountAsync(active)).ShouldBe(OwnerSessionDefaults.MaxActive);
+        (await CountAsync(ActiveSessions)).ShouldBe(OwnerSessionDefaults.MaxActive);
 
-        await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.Unauthorized);
-
-        (await CountAsync(active)).ShouldBe(OwnerSessionDefaults.MaxActive);
-        (await CountAsync("owner_passkey")).ShouldBe(1);
-        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
-        (await CountAsync("sign_in_event WHERE kind = 18")).ShouldBe(0);
-
-        await SqlAsync("UPDATE owner_session SET revoked_utc = now() WHERE id = (SELECT id FROM owner_session LIMIT 1)");
         await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.NoContent);
+
+        (await CountAsync(ActiveSessions)).ShouldBe(1);
+        (await CountAsync($"{ActiveSessions} AND recovery_restricted")).ShouldBe(1);
         (await CountAsync("owner_passkey")).ShouldBe(0);
+        (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(1);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Get, Passkeys, null), HttpStatusCode.Unauthorized);
     }
 
     [Test]
@@ -433,6 +460,8 @@ public class PasskeyProofTests
         }
 
         (await CountAsync("owner_passkey")).ShouldBe(1);
+        (await CountAsync(ActiveSessions)).ShouldBe(1);
+        (await CountAsync($"{ActiveSessions} AND NOT recovery_restricted")).ShouldBe(1);
         (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
     }
 

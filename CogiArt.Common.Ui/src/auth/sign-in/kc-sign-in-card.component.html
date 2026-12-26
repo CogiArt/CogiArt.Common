@@ -42,10 +42,14 @@
             spellcheck="false"
             [attr.inputmode]="useRecoveryCode() ? 'text' : 'numeric'"
             [attr.autocomplete]="useRecoveryCode() ? 'off' : 'one-time-code'"
+            [attr.aria-describedby]="useRecoveryCode() ? 'kc-sign-in-recovery-hint' : null"
             [value]="code()"
             [disabled]="busy()"
             (input)="code.set(inputValue($event))"
           />
+          @if (useRecoveryCode()) {
+            <p class="help" id="kc-sign-in-recovery-hint">{{ 'auth.sign-in.recovery-ends-all' | translate }}</p>
+          }
           <button type="button" class="btn btn-link switch-btn" id="kc-sign-in-switch" (click)="toggleRecoveryCode()">
             {{ (useRecoveryCode() ? 'auth.sign-in.use-code' : 'auth.sign-in.use-recovery-code') | translate }}
           </button>

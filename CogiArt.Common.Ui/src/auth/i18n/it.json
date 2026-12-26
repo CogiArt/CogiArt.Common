@@ -234,6 +234,7 @@
   "auth.setup.title": "Configurazione",
   "auth.sign-in.at-house": "Questa app non ha una password propria: l'accesso avviene con l'accesso comune. Se non funziona, l'app deve prima essere collegata.",
   "auth.sign-in.help": "Telefono perso e l’accesso chiede un codice? Usa un codice di recupero. Password dimenticata? Si risolve solo direttamente sul computer o sul server, tramite la persona che se ne occupa.",
+  "auth.sign-in.recovery-ends-all": "L'accesso con un codice di recupero disconnette tutti gli altri dispositivi ed elimina tutte le passkey.",
   "auth.sign-in.submit": "Accedi",
   "auth.sign-in.title": "Accesso",
   "auth.sign-in.use-code": "Usa il codice dell'app",

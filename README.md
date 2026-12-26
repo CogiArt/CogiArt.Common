@@ -1198,16 +1198,17 @@ A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshO
 proof have it, except `POST api/app-link/sign-in/approve-fresh`: a passkey confirms one action, and that yes counts for a time in the linked
 app, so it is given with password and code. The password, the authenticator, the recovery codes and the passkeys themselves are never
 changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
-code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The code, the passkeys and
-the new session change together: a sign-in that finds no place leaves all of them as they were. The first sign-in at the house removes them
+code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The sign-in
+with a recovery code also ends every other session; the code, the passkeys and the sessions change together or not at all. The first sign-in at the house removes them
 as well, with its row. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in
 log (`PasskeyAdded`, `PasskeyRemoved`); the library sends no notice of its own.
 
 A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks for password and code. Where the passkey does not work
 there, its dialog offers "Confirm on the whole page" as soon as the app provides `KC_OWN_PROOF_WHOLE_PAGE`; for the confirmation page that
-is `provideKcConfirmWholePage()`, which also says that this page is a small window unless its address carries `whole=1`. It opens the fixed
+is `provideKcConfirmWholePage('/login')`, which also says that this page is a small window unless its address carries `whole=1`. It opens the fixed
 page at the app's own address in a tab without a tie to the window, the page reads the content anew from the server, and the window ends
-without having sent anything.
+without having sent anything; what waits stays open until the app ends it. Signed out, the whole page goes to the named sign-in page with
+`returnUrl` set to this confirmation, so the app's sign-in has to accept `/modal/confirm` there.
 
 `Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
 app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages and is published with
@@ -2210,8 +2211,9 @@ its whole life. Rules ported from Auditus `46ed2599` (`Domain/Models/OwnerSessio
   by `OwnerSessionIssuer.OpenAsync(..., recoveryRestricted)` when the row is inserted: true for the recovery-code sign-in, false for
   password + code, password alone and the setup. Never derived from `auth_method` and never changed later: a step-up and setting up a new
   authenticator (which turns `auth_method` into `PasswordTotp`) keep it. `ValidatedOwnerSession.RecoveryRestricted` carries it to the request.
-- **Places:** a restricted sign-in pushes out only restricted sessions when the 10 places are full and is refused (401) when too few are
-  active, so it never ends the owner's own sessions (Auditus `OwnerSessionRepository.AddAsync`).
+- **Places:** a sign-in with a recovery code ends every other session, so it always finds a place. A restricted session from the house
+  pushes out only restricted ones when the 10 places are full and is refused when too few are active. The session of an emergency link
+  takes no place.
 - **Gate, fail closed:** every owner route of the library carries the recovery gate (`RequireUnrestrictedOwnerSession`, metadata
   `KcRecoveryGateMetadata`); a restricted session passes only routes marked `AllowRecoveryRestrictedSession` (`KcRecoveryAllowedMetadata`).
   Refused: **403**, `X-Kc-Restricted: recovery`, no body (Auditus: 403 + `X-Auditus-Restricted: recovery`, no body); the gate runs before the
@@ -2285,8 +2287,8 @@ password and one recovery code could set up a new authenticator (ten new recover
 3. **Auditus' waiting period:** the set-up (and password, removal, new codes) is announced and done only after 48 hours; any unrestricted
    sign-in or the authenticator code cancels it; reminders and alerts (needs `pending_security_change`, a cancel route and an alert channel).
 
-A restricted sign-in refused for lack of a place answers 401 without a failed `SignIn` row in the log, after its recovery code was used
-(Auditus logs it as a failed `SignIn`).
+A sign-in whose recovery code was used by another request meanwhile answers 401, changes nothing and leaves a `SecondFactorRefused` row in
+the log.
 
 #### UI (`@cogiart/common/auth`, separate entry)
 
@@ -2512,7 +2514,7 @@ signed-out pages to the sign-in. A request the client shell hands over arrives t
 
 **One confirmation in a window of its own** (`@cogiart/common/confirm`): the route `KC_CONFIRM_PAGE_PATH` (`modal/confirm`) with
 `KcConfirmPageComponent`, outside the app's frame, without a guard or resolver and exempt from any move of signed-out pages to the
-sign-in, also the one an HTTP interceptor makes on a 401. It shows title and text of the app's server as plain text; yes counts only
+sign-in, also the one an HTTP interceptor makes on a 401 (the whole page, `whole=1`, goes there by itself, see `provideKcConfirmWholePage`). It shows title and text of the app's server as plain text; yes counts only
 after the page has been visible and in front for a second without a break. In a browser it closes itself, or says that the window can be
 closed; in a window of the client (`window=1` and `id` in the address, no
 marker needed) it tells the client its height and its end.
