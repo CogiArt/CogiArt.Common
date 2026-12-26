@@ -38,18 +38,21 @@ const words = (runs: readonly KcBarRun[]) => runs.map((run) => [run.origin, run.
 @Component({
   providers: [{ provide: KC_FRAME_OUTSIDE, useFactory: () => next.side.outside }],
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
-  template: `<kc-bar-dock role="conduct" roleName="r">
-    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)">
+  template: `@if (built()) { <kc-bar-dock role="conduct" roleName="r">
+    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)" (remoteFiles)="dropped.push($event)">
       <label for="f-{{ name }}">Ask {{ name }}</label>
       <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" [disabled]="busy()" (remoteInput)="typedThere = typedThere + 1" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
     </kc-bar>
-  </kc-bar-dock>`,
+  </kc-bar-dock> }`,
 })
 class AppComponent {
   readonly name = next.name;
   readonly draft = signal('');
   readonly busy = signal(false);
   readonly modifierSends = signal(false);
+  readonly acceptsFiles = signal(false);
+  readonly built = signal(true);
+  readonly dropped: (readonly File[])[] = [];
   typedThere = 0;
   readonly blocks = signal<readonly string[]>([]);
   readonly sent: KcBarSubmission[] = [];
@@ -60,7 +63,7 @@ class AppComponent {
   }
   readonly removed: string[] = [];
   readonly canSend = computed(() => this.draft() !== '' || this.blocks().length > 0);
-  readonly content = computed(() => ({ field: { modifierSends: this.modifierSends() }, items: this.blocks().map((text, index) => ({ key: String(index), kind: 'pasted' as const, text })) }));
+  readonly content = computed(() => ({ field: { modifierSends: this.modifierSends(), acceptsFiles: this.acceptsFiles() }, items: this.blocks().map((text, index) => ({ key: String(index), kind: 'pasted' as const, text })) }));
 
   readonly message: (readonly [string, string])[] = [];
 
@@ -276,5 +279,59 @@ describe('a bar the frame draws for the app in front', () => {
 
     expect(document.activeElement).toBe(field());
     (frame.nativeElement as HTMLElement).remove();
+  });
+
+  const drop = (types: readonly string[], files: readonly File[]): { drop: Event; over: Event; effect: () => string } => {
+    const dataTransfer = { types, files, dropEffect: 'none', getData: () => '' };
+    const event = (name: string): Event => {
+      const made = new Event(name, { bubbles: true, cancelable: true });
+      Object.defineProperty(made, 'dataTransfer', { value: dataTransfer });
+      field().dispatchEvent(made);
+      return made;
+    };
+    return { over: event('dragover'), drop: event('drop'), effect: () => dataTransfer.dropEffect };
+  };
+
+  it('hands files dropped on the field to an app that takes them', async () => {
+    const file = new File(['abc'], 'offer.pdf');
+    app().acceptsFiles.set(true);
+    await settle();
+
+    const dropped = drop(['Files'], [file]);
+    await settle();
+
+    expect([dropped.over.defaultPrevented, dropped.drop.defaultPrevented, dropped.effect()]).toEqual([true, true, 'copy']);
+    expect(app().dropped).toEqual([[file]]);
+  });
+
+  it('refuses a file where the app takes none, and leaves a drop that carries text as before', async () => {
+    const file = new File(['abc'], 'offer.pdf');
+
+    const refused = drop(['Files'], [file]);
+    app().acceptsFiles.set(true);
+    await settle();
+    drop(['Files', 'text/plain'], [file]);
+    await settle();
+
+    expect([refused.drop.defaultPrevented, refused.effect()]).toEqual([true, 'none']);
+    expect(app().dropped).toEqual([]);
+  });
+
+  it('shows what the app holds after it built its bar anew, although the new one has taken up nothing yet', async () => {
+    await type('typed before');
+    app().built.set(false);
+    apps[0].fixture.detectChanges();
+    app().draft.set('held by the new page');
+    app().built.set(true);
+    for (let round = 0; round < 3; round++) {
+      apps[0].fixture.detectChanges();
+      TestBed.tick();
+      await Promise.resolve();
+    }
+    await settle();
+
+    expect(field().value).toBe('held by the new page');
+    await type('!');
+    expect(app().draft()).toBe('held by the new page!');
   });
 });

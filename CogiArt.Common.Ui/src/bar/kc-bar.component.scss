@@ -10,6 +10,13 @@
   container-type: inline-size;
 }
 
+/* A choice that stays on, such as taking the text as written, must be told apart at a glance. */
+.kc-bar-data-button[aria-pressed='true'] {
+  background-color: var(--backgroundColorHover);
+  color: var(--kcAddMark, var(--colorHeadline));
+  box-shadow: inset 0 0 0 var(--borderWidthThick) currentColor;
+}
+
 .kc-bar-row {
   display: flex;
   align-items: center;

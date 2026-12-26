@@ -139,6 +139,8 @@ export class KcBarComponent {
 
   readonly roleIconPressed = output<void>();
   readonly foldRequested = output<void>();
+  /** Files dropped on the field a frame draws for this bar. */
+  readonly remoteFiles = output<readonly File[]>();
   readonly moveStarted = output<KcBarMoveStart>();
   readonly movedBy = output<KcBarMove>();
   readonly moveHomeRequested = output<void>();

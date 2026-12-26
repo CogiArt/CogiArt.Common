@@ -24,7 +24,7 @@
       (escaped)="asked.emit({ type: 'escape' })"
       (submitted)="submit($event.runs)"
     >
-      @for (id of [app()]; track id) {
+      @for (id of [app() + ' ' + shown.build]; track id) {
         <textarea
           #field
           #text
@@ -40,9 +40,9 @@
           [kcBarTalk]="bar.holdToTalk()"
           (textChange)="changed(field, $event.runs)"
           (foreignDiverted)="foreign($event)"
-          (compositionstart)="composing.set(true)"
-          (compositionend)="composing.set(false)"
-          (blur)="composing.set(false)"
+          (compositionstart)="composing.set(field)"
+          (compositionend)="composing.set(null)"
+          (blur)="composing.set(null)"
           (keydown.control.enter)="modifiedEnter($event)"
           (keydown.meta.enter)="modifiedEnter($event)"
         ></textarea>

@@ -17,12 +17,15 @@ export interface KcBarRemoteParts {
   readonly send: () => void;
 }
 
+let builds = 0;
+
 export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   const outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   const active = signal(false);
   if (outside?.bar === undefined) return active.asReadonly();
   const { bar } = parts;
   const element = (): HTMLInputElement | HTMLTextAreaElement | null => bar.rowElement().querySelector('.kc-bar-field');
+  const build = ++builds;
   let told = '';
   let seen = 0;
   // The field's own attributes change without any signal of the bar, for example when the app disables it.
@@ -32,6 +35,7 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   const state = (field: KcBarFieldDirective, input: HTMLInputElement | HTMLTextAreaElement): KcFrameBarState => {
     const speech = bar.speech();
     return {
+      build,
       seen,
       role: bar.role(),
       roleName: bar.roleName(),
@@ -98,6 +102,9 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
       case 'foreign':
         field.mirror(command.insertion.afterRuns);
         field.foreignDiverted.emit(command.insertion);
+        break;
+      case 'files':
+        bar.remoteFiles.emit(command.files);
         break;
       case 'submit':
         field.mirror(command.runs);

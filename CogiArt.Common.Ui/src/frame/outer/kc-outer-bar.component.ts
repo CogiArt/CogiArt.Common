@@ -25,7 +25,7 @@ const KC_OUTER_BAR_HEIGHT = '--kcOuterBarHeight';
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
   templateUrl: './kc-outer-bar.component.html',
   styleUrl: './kc-outer-bar.component.scss',
-  host: { '(dragover)': 'refuseFiles($event)', '(drop)': 'refuseFiles($event)' },
+  host: { '(dragover)': 'onDragOver($event)', '(drop)': 'onDrop($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcOuterBarComponent {
@@ -37,7 +37,8 @@ export class KcOuterBarComponent {
   private readonly field = viewChild(KcBarFieldDirective);
   private readonly element = viewChild<ElementRef<HTMLTextAreaElement>>('text');
   private readonly document = inject(DOCUMENT);
-  protected readonly composing = signal(false);
+  /** The field an input method is composing in. */
+  protected readonly composing = signal<HTMLTextAreaElement | null>(null);
   /** The number of the last change told to the app, and the field it was made in. */
   private sent: { field: KcBarFieldDirective | null; seq: number } = { field: null, seq: 0 };
   private seq = 0;
@@ -65,7 +66,8 @@ export class KcOuterBarComponent {
       const state = this.state();
       const field = this.field();
       // An input method owns the field while it composes, and an answer older than the field's last change would take keys back.
-      if (state === null || field === undefined || this.composing() || (field === this.sent.field && state.seen < this.sent.seq)) return;
+      const composing = this.composing();
+      if (state === null || field === undefined || (composing !== null && composing === this.element()?.nativeElement) || (field === this.sent.field && state.seen < this.sent.seq)) return;
       untracked(() => {
         this.mirroring = true;
         field.mirror(state.runs);
@@ -102,11 +104,28 @@ export class KcOuterBarComponent {
     if (state.canSend && !state.busy) this.submit(field.takeSubmission());
   }
 
-  /** A file dropped on the field would otherwise replace the page; the app's own drop area does not reach this bar. */
-  protected refuseFiles(event: DragEvent): void {
-    if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+  protected onDragOver(event: DragEvent): void {
+    if (!this.carriesFiles(event)) return;
+    // Otherwise a dropped file would replace the page; the app's own drop area does not reach this bar.
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = this.takesFiles(event) ? 'copy' : 'none';
   }
 
+  protected onDrop(event: DragEvent): void {
+    if (!this.carriesFiles(event)) return;
+    event.preventDefault();
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (this.takesFiles(event) && files.length > 0) this.asked.emit({ type: 'files', files });
+  }
+
+  private carriesFiles(event: DragEvent): boolean {
+    return event.dataTransfer?.types.includes('Files') === true;
+  }
+
+  /** As the app's own drop area: a drag that carries text too is not taken as files. */
+  private takesFiles(event: DragEvent): boolean {
+    return this.state()?.content.field?.acceptsFiles === true && event.dataTransfer?.types.includes('text/plain') === false;
+  }
   private next(): number {
     this.sent = { field: this.field() ?? null, seq: ++this.seq };
     return this.seq;

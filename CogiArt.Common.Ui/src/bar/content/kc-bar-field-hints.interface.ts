@@ -6,4 +6,6 @@ export interface KcBarFieldHints {
   readonly maxLength?: number;
   /** Ctrl+Enter and Meta+Enter send too; read by a frame that draws the field. */
   readonly modifierSends?: boolean;
+  /** Files dropped on a field a frame draws are handed to the app, see the output remoteFiles of kc-bar. */
+  readonly acceptsFiles?: boolean;
 }
