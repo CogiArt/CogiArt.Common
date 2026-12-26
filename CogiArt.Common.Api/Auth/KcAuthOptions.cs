@@ -1,6 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Passkeys;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
 
 namespace CogiArt.Common.Api.Auth;
@@ -111,6 +113,23 @@ public sealed class KcAuthOptions
     /// place whose settings count for other apps. Default off.
     /// </summary>
     public bool OwnProofPerAction { get; set; }
+
+    /// <summary>
+    /// Lets the owner confirm with a passkey in place of password and code, on the routes that take one
+    /// (<see cref="KcPasskeyProof.AllowPasskeyProof"/>). The exact address of the app's own page, scheme, host and port: https with a DNS
+    /// name, in the local mode also <c>http://localhost:&lt;port&gt;</c> (never an address like 127.0.0.1). Needs
+    /// <see cref="OwnProofPerAction"/> and the table of <see cref="CogiArtCommonAreas.Passkeys"/>. Null: no passkeys. The password, the
+    /// authenticator, the recovery codes and the passkeys are never changed with a passkey.
+    /// </summary>
+    public string? PasskeyOrigin { get; set; }
+
+    internal const string PasskeyWithoutOwnProofMessage = "Auth.PasskeyOrigin needs Auth.OwnProofPerAction: a passkey confirms one action.";
+
+    internal const string InvalidPasskeyOriginMessage =
+        "Auth.PasskeyOrigin must be the exact origin of the app's own page without a path: https with a DNS name, or in the local mode http://localhost:<port>.";
+
+    internal bool IsPasskeyOriginValid(KcHostingOptions hosting) =>
+        PasskeyOrigin is null || PasskeyRules.IsOriginValid(PasskeyOrigin, hosting.IsServer);
 
     internal const string HouseWithoutAuthMessage =
         "Auth.SignInAtHouse is set, but the Auth area is not enabled: the setting would close nothing. An app with a sign-in of its own does not use it.";

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
@@ -63,7 +64,7 @@ internal static class AppLinkOwnerRoutes
         }
         else
         {
-            builder.RequireFreshOwnerSignIn();
+            builder.RequireFreshOwnerSignIn().AllowPasskeyProof();
         }
     }
 

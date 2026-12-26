@@ -19,6 +19,7 @@ using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
 using CogiArt.Common.Api.Auth.OwnProof;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
@@ -593,7 +594,11 @@ public class OwnProofTests
 
     private Task<AuthTestHost> StartAreasAsync() =>
         AuthTestHost.StartAsync<OwnProofAreasTestDbContext>(
-            auth => auth.OwnProofPerAction = true,
+            auth =>
+            {
+                auth.OwnProofPerAction = true;
+                auth.PasskeyOrigin = "http://localhost:5210";
+            },
             _time,
             common: options =>
             {
@@ -640,6 +645,7 @@ public class OwnProofTests
             .ToList();
 
         demanding.ShouldNotBeEmpty();
+        demanding.Count(endpoint => endpoint.RoutePattern.RawText!.Contains(AuthRoutes.Passkeys, StringComparison.Ordinal)).ShouldBe(areas ? 2 : 0);
         KcWriteKinds.Unclassified(_host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints)
             .Where(route => !route.Contains("api/test", StringComparison.Ordinal)).ShouldBeEmpty();
         var known = ActionRoutes();
@@ -648,6 +654,8 @@ public class OwnProofTests
             .ShouldBeEmpty("a route that demands a proof needs an action text in kc-own-proof-routes.constants.ts");
         foreach (var endpoint in demanding)
         {
+            (endpoint.Metadata.GetMetadata<KcPasskeyProofMetadata>() is not null).ShouldBe(
+                !endpoint.RoutePattern.RawText!.TrimStart('/').StartsWith(AuthRoutes.State, StringComparison.Ordinal), endpoint.RoutePattern.RawText);
             var path = "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "\\{[^}]+\\}", "6f9619ff-8b86-d011-b42d-00c04fc964ff");
             var method = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0];
             var answer = await SendAsync(new HttpMethod(method), path, BodyFor(path));

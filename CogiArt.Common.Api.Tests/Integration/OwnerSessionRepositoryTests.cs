@@ -235,6 +235,17 @@ public class OwnerSessionRepositoryTests
         (await _context.Set<OwnerSession>().CountAsync(session => session.RevokedUtc == null)).ShouldBe(10);
     }
 
+    [Test]
+    public async Task A_recovery_code_that_was_used_meanwhile_opens_nothing_and_ends_nothing()
+    {
+        var own = (await Issuer().OpenAsync(_version, OwnerAuthMethod.Password, Device, null))!;
+
+        (await Issuer().OpenAsync(
+            _version, OwnerAuthMethod.PasswordRecoveryCode, Device, null, recoveryRestricted: true, recoveryCodeId: Guid.NewGuid())).ShouldBeNull();
+
+        (await Validator().ValidateAsync(own.PlainToken, CancellationToken.None)).ShouldNotBeNull();
+    }
+
     [TestCase(true, false)]
     [TestCase(false, true)]
     public async Task A_sign_in_from_the_house_leaves_no_own_sign_in_and_ends_the_own_sessions_only(bool setting, bool marked)

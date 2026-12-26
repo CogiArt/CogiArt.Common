@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth.Accounts;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices.Pairing;
@@ -10,9 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace CogiArt.Common.Api.Auth.SecondFactor;
 
 /// <summary>
-/// Stores the owner's second factor (ported from the reference app). Accepting a step and using a recovery code are single conditional
-/// updates; enabling, disabling and replacing run in one transaction that first takes the lock of the owner row (<see cref="OwnerCredentials"/>,
-/// the same lock a new session takes). All three raise the credential version.
+/// Stores the owner's second factor (ported from the reference app). Accepting a step is a single conditional update;
+/// enabling, disabling and replacing run in one transaction that first takes the lock of the owner row (<see cref="OwnerCredentials"/>, the
+/// same lock a new session takes). All three raise the credential version.
 /// </summary>
 /// <param name="context">The app's database context</param>
 public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPairingCodeRevoker? pairingCodes = null) : IOwnerSecondFactorRepository
@@ -103,10 +104,6 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
 
     public async Task<IReadOnlyList<OwnerRecoveryCode>> ListUnusedRecoveryCodesAsync(CancellationToken cancellationToken) =>
         await Codes.AsNoTracking().Where(code => code.UsedUtc == null).ToListAsync(cancellationToken);
-
-    public async Task<bool> TryUseRecoveryCodeAsync(Guid id, DateTime usedUtc) =>
-        await Codes.Where(code => code.Id == id && code.UsedUtc == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(code => code.UsedUtc, usedUtc), CancellationToken.None) == 1;
 
     private async Task WriteRecoveryCodesAsync(IReadOnlyList<OwnerRecoveryCode> recoveryCodes)
     {

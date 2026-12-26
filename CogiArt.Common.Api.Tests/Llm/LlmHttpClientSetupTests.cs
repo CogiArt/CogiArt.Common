@@ -100,6 +100,25 @@ public class LlmHttpClientSetupTests
     }
 
     [Test]
+    public async Task No_provider_is_told_the_name_of_another_program()
+    {
+        var handler = new FuncHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}]}"""),
+        }));
+        var client = new GenericOpenAiCompatibleLlmProviderClient(
+            new HttpClient(handler), NullLogger<GenericOpenAiCompatibleLlmProviderClient>.Instance, Options.Create(new Core.CogiArtCommonOptions()));
+        client.Configure(new LLMProvider
+        {
+            ProviderId = "kimi", ProviderName = "Kimi", BaseUrl = "https://api.kimi.com/coding/v1/", ApiKey = "test-key", IsEnabled = true,
+        });
+
+        await client.ProcessAsync(new LLMProviderRequest { Message = "hi", ModelId = "kimi-for-coding" });
+
+        handler.Requests.ShouldHaveSingleItem().Headers.UserAgent.ShouldBeEmpty();
+    }
+
+    [Test]
     public void The_default_customizer_refuses_no_destination() =>
         new NoLlmHttpClientCustomizer().IsRefusedDestination(new HttpRequestException("refused")).ShouldBeFalse();
 

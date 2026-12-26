@@ -5,7 +5,8 @@
  * as plain text, with yes and cancel. A yes needs no password; it counts only after the page has been in front for a moment
  * (KcConfirmFrontService) and stands for exactly the content shown. The owner's stored theme and language are shown first, only shown
  * and never written, and the server is told the language of the page. Cancelling only closes the window. Signed out, unknown or settled:
- * a fixed text, no sign-in. The app puts it on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, and exempt from any
+ * a fixed text, no sign-in; only the whole page goes to the app's sign-in (KC_CONFIRM_SIGN_IN_PAGE) and comes back to the same
+ * confirmation. The app puts it on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, and exempt from any
  * move of signed-out pages to the sign-in.
  */
 import { DOCUMENT } from '@angular/common';
@@ -18,14 +19,16 @@ import { DataPreferencesService } from '../appearance/data-preferences.service';
 import { KC_API_BASE, KcKeepPageService, KcRefuseHeldKeyDirective } from '../core';
 import { LanguageService } from '../language';
 import { THEME_OPTIONS, ThemeService } from '../theme';
-import { kcConfirmAddress } from './kc-confirm-address.helper';
+import { kcConfirmAddress, kcConfirmSignInAddress } from './kc-confirm-address.helper';
 import { KcConfirmContent } from './kc-confirm-content.interface';
 import { KcConfirmFrontService } from './kc-confirm-front.service';
+import { KC_CONFIRM_SIGN_IN_PAGE } from './kc-confirm-sign-in-page.token';
 import { KC_CONFIRM_API_PATH, KC_CONFIRM_LANGUAGE_HEADER, KC_SHELL_CONFIRM_END_PATH, KC_SHELL_CONFIRM_HEIGHT_PATH } from './kc-confirm.constants';
 
 const GONE_KEY = 'confirm.gone';
 const CHANGED_STATUS = 409;
-const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: 'confirm.signed-out', 403: 'confirm.not-allowed', 404: GONE_KEY };
+const SIGNED_OUT_KEY = 'confirm.signed-out';
+const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403: 'confirm.not-allowed', 404: GONE_KEY };
 
 @Component({
   selector: 'kc-confirm-page',
@@ -70,6 +73,7 @@ export class KcConfirmPageComponent implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly address = kcConfirmAddress(this.view);
+  private readonly signInAddress = kcConfirmSignInAddress(this.view, inject(KC_CONFIRM_SIGN_IN_PAGE));
   private readonly url = `${inject(KC_API_BASE)}${KC_CONFIRM_API_PATH}${this.address.ref}`;
 
   protected readonly content = signal<KcConfirmContent | null>(null);
@@ -152,6 +156,8 @@ export class KcConfirmPageComponent implements OnInit {
     this.content.set(null);
     this.busy.set(false);
     this.notice.set(key);
+    const signIn = this.signInAddress;
+    if (key === SIGNED_OUT_KEY && signIn !== null) this.keptPage.run(() => this.view?.location.assign(signIn));
   }
 
   // The address alone says that the client opened this window; it cancels the load and reads the address.

@@ -6,6 +6,7 @@ using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Maintenance;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Throttle;
@@ -32,7 +33,7 @@ public class OwnerWayBackTests
 
     private static readonly string[] MayLoseRows =
     [
-        "owner_account", "owner_recovery_code", "owner_session", "auth_throttle", "mcp_access_token", "paired_device",
+        "owner_account", "owner_recovery_code", "owner_passkey", "owner_session", "auth_throttle", "mcp_access_token", "paired_device",
         "app_sign_in_session", "app_link_source", "app_link_shared_section", "app_link_client",
     ];
 
@@ -106,6 +107,11 @@ public class OwnerWayBackTests
                 VerifierHash = "hash", ProtectedReference = "reference", ConfirmedUtc = Now, SourceEndsUtc = Now.AddDays(1),
             },
             new OwnerRecoveryCode { Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, CodeHash = "hash", CreatedUtc = Now },
+            new OwnerPasskey
+            {
+                Id = Guid.NewGuid(), OwnerId = SingleOwnerId.OwnerId, CredentialId = [1], PublicKey = [1], UserHandle = [1], Name = "Laptop",
+                CreatedUtc = Now,
+            },
             new AuthThrottleEntry { Key = "sign-in", Failures = 1, WindowStartUtc = Now },
             Token('c', issuedFor: null), Token('d', issuedFor: "other"),
             new PairedDevice

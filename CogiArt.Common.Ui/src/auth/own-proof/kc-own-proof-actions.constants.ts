@@ -24,5 +24,7 @@ export const KC_OWN_PROOF_ACTIONS = {
   totpStart: { text: 'auth.proof.action.totp-start', button: 'auth.proof.button.totp-start' },
   totpDisable: { text: 'auth.proof.action.totp-disable', button: 'auth.proof.button.totp-disable' },
   recoveryCodes: { text: 'auth.proof.action.recovery-codes', button: 'auth.proof.button.recovery-codes' },
+  passkeyAdd: { text: 'auth.proof.action.passkey-add', button: 'auth.proof.button.passkey-add' },
+  passkeyRemove: { text: 'auth.proof.action.passkey-remove', button: 'auth.proof.button.passkey-remove' },
   passwordChange: { text: 'auth.proof.action.password-change', button: 'auth.proof.button.password-change' },
 } as const;

@@ -2,6 +2,7 @@
 
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SecondFactor;
+using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Tests.Auth;
 using Microsoft.EntityFrameworkCore;
@@ -67,16 +68,25 @@ public class ReferenceAppRecoveryCodeTests
         var matched = (await _check.MatchRecoveryCodeAsync(typed, CancellationToken.None)).ShouldNotBeNull();
         matched.Id.ShouldBe(expected);
 
-        (await _repository.TryUseRecoveryCodeAsync(expected, _fixture.InstantUtc)).ShouldBeTrue();
-        (await _repository.TryUseRecoveryCodeAsync(expected, _fixture.InstantUtc)).ShouldBeFalse();
+        (await UseAsync(expected)).ShouldBeTrue();
+        (await UseAsync(expected)).ShouldBeFalse();
         (await _check.MatchRecoveryCodeAsync(typed, CancellationToken.None)).ShouldBeNull();
         (await _repository.ListUnusedRecoveryCodesAsync(CancellationToken.None)).Count.ShouldBe(RecoveryCodeDefaults.Count - 1);
+    }
+
+    private async Task<bool> UseAsync(Guid id)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var used = await RecoveryCodeUse.TryUseAsync(
+            _context, id, _fixture.InstantUtc, new SignInDevice(DevicePlatform.Unknown, DeviceBrowser.Other, null));
+        await transaction.CommitAsync();
+        return used;
     }
 
     [Test]
     public async Task Every_other_reference_code_still_matches_without_its_separator()
     {
-        (await _repository.TryUseRecoveryCodeAsync(_fixture.RecoveryCodeRows[UsedIndex].Id, _fixture.InstantUtc)).ShouldBeTrue();
+        (await UseAsync(_fixture.RecoveryCodeRows[UsedIndex].Id)).ShouldBeTrue();
 
         for (var index = 0; index < _fixture.RecoveryCodesPlain.Count; index++)
         {

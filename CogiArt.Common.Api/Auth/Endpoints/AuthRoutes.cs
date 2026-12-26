@@ -19,4 +19,8 @@ public static class AuthRoutes
     public const string Totp = "api/session/totp";
     public const string TotpDisable = "api/session/totp/disable";
     public const string RecoveryCodes = "api/session/recovery-codes";
+    public const string Passkeys = "api/session/passkeys";
+    public const string PasskeyOptions = "api/session/passkeys/options";
+    public const string PasskeyProof = "api/session/passkeys/proof";
+    public const string Passkey = "api/session/passkeys/{id:guid}";
 }

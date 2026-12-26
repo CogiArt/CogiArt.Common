@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using Microsoft.EntityFrameworkCore;
@@ -30,14 +31,15 @@ internal static class OwnerCredentials
         && await context.Set<OwnerSession>().Where(OwnerSession.ActiveAt(nowUtc)).AnyAsync(session => session.Id == sessionId, CancellationToken.None);
 
     /// <summary>
-    /// Removes the owner's sign-in in this app (password hash, authenticator, recovery codes), marks the owner as coming from the house and
+    /// Removes the owner's sign-in in this app (password hash, authenticator, recovery codes, passkeys), marks the owner as coming from the house and
     /// raises the number. Only while the own door is closed, and only when there is something to remove; the row, access tokens, devices
     /// and connected apps stay. Only inside a transaction that holds the lock.
     /// </summary>
     /// <param name="context">The app's database context</param>
     /// <param name="atHouseBySetting">The app's setting <c>Auth.SignInAtHouse</c>; the mark of the row closes the door as well</param>
+    /// <param name="session">The session from the house, for the row of the sign-in log about the passkeys</param>
     /// <returns>True when something was removed</returns>
-    internal static async Task<bool> RemoveOwnSignInAsync(DbContext context, bool atHouseBySetting)
+    internal static async Task<bool> RemoveOwnSignInAsync(DbContext context, bool atHouseBySetting, OwnerSession session)
     {
         var none = CancellationToken.None;
         var codes = context.Set<OwnerRecoveryCode>();
@@ -58,6 +60,8 @@ internal static class OwnerCredentials
         }
 
         await codes.ExecuteDeleteAsync(none);
+        await PasskeyRemoval.RemoveAllAsync(
+            context, session.CreatedUtc, session.AuthMethod, new SignInDevice(session.DevicePlatform, session.DeviceBrowser, session.CreatedIp));
         await RaiseAsync(context);
         return true;
     }

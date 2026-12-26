@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using System.Globalization;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
@@ -64,7 +65,7 @@ public static class LlmEndpoints
         Locked(create, KcEndpointKind.SecretWrite, configure);
         if (options.Auth.Enabled)
         {
-            create.RequireFreshOwnerSignIn();
+            create.RequireFreshOwnerSignIn().AllowPasskeyProof();
         }
         else
         {
@@ -78,12 +79,12 @@ public static class LlmEndpoints
             configure);
 
         Locked(
-            routes.MapPut(LlmRoutes.Provider, UpdateProviderAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPut(LlmRoutes.Provider, UpdateProviderAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
             KcEndpointKind.SecretWrite,
             configure);
 
-        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync).RequireOwnPage(), KcEndpointKind.Destructive, configure);
+        Locked(routes.MapDelete(LlmRoutes.Provider, DeleteProviderAsync).AllowPasskeyProof().RequireOwnPage(), KcEndpointKind.Destructive, configure);
 
         configure(
             routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
@@ -102,24 +103,24 @@ public static class LlmEndpoints
 
         configure(
             routes.MapPost(LlmRoutes.ModelSync, (HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(http, service, null, cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+                SyncAsync(http, service, null, cancellationToken)).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(
             routes.MapPost(LlmRoutes.ProviderModelSync, (string providerId, HttpContext http, LlmModelSyncService service, CancellationToken cancellationToken) =>
-                SyncAsync(http, service, providerId, cancellationToken)).WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
+                SyncAsync(http, service, providerId, cancellationToken)).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
         configure(routes.MapGet(LlmRoutes.ModelSyncLog, ListSyncLogAsync).AllowRecoveryRestrictedSession(), KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPut(LlmRoutes.ModelEnabled, SetModelEnabledAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)),
             KcEndpointKind.Destructive);
 
-        configure(routes.MapDelete(LlmRoutes.Model, DeleteModelAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
+        configure(routes.MapDelete(LlmRoutes.Model, DeleteModelAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
 
-        configure(routes.MapPut(LlmRoutes.ModelDefault, SetDefaultModelAsync).WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
+        configure(routes.MapPut(LlmRoutes.ModelDefault, SetDefaultModelAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary), KcEndpointKind.Destructive);
 
         configure(
             routes.MapGet(LlmRoutes.Tasks, (LlmTaskModelService service, CancellationToken cancellationToken) =>
@@ -127,7 +128,7 @@ public static class LlmEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPut(LlmRoutes.Task, SetTaskModelAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPut(LlmRoutes.Task, SetTaskModelAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxTaskBodyBytes)),
             KcEndpointKind.Destructive);
 

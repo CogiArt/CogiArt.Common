@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
@@ -67,7 +68,7 @@ public static class McpEndpoints
             McpRoutes.Tokens,
             (HttpRequest request, McpTokenService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
                 CreateAsync(request, service, json, librarySessions, cancellationToken));
-        Owner(create.ProvenAtHouse(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
+        Owner(create.ProvenAtHouse().AllowPasskeyProof(), ownerScheme, KcEndpointKind.SecretWrite, configure, NeedsFreshSignIn(endpoints, ownerScheme), OwnProofPerAction(endpoints));
         Owner(endpoints.MapDelete(McpRoutes.Token, RevokeAsync).RequireOwnPage(), ownerScheme, KcEndpointKind.Destructive, configure);
 
         endpoints.MapMcp(mcp.Route)

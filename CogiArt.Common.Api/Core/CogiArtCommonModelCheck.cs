@@ -13,6 +13,7 @@ using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.Profile;
@@ -124,6 +125,10 @@ public static class CogiArtCommonModelCheck
         "The owner notices are off (CogiArtCommonOptions.OwnerNotices.Enabled = false) but the app's model has the table for them: call " +
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.OwnerNotices, or switch them on in the AddCogiArtCommon callback.";
 
+    public const string PasskeysWithoutTableMessage =
+        "Passkeys are on (CogiArtCommonOptions.Auth.PasskeyOrigin is set) but the app's model has no table for them: pass " +
+        "CogiArtCommonAreas.Passkeys to ApplyCogiArtCommonConfigurations, or leave the origin empty.";
+
     private static readonly Type[] OwnerNoticesEntities = [typeof(OwnerNotice)];
 
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
@@ -159,11 +164,13 @@ public static class CogiArtCommonModelCheck
     /// <param name="appLinkLinkedEnabled">The switch of the linked side of AppLink</param>
     /// <param name="signInOnlyEnabled">The switch of the sign-in-only side</param>
     /// <param name="ownerNoticesEnabled">The switch of the owner notices</param>
+    /// <param name="passkeysEnabled">True when the origin of the passkeys is set; the table alone, with the origin empty, is no mismatch</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
         bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
-        bool profileEnabled = false, bool signInOnlyEnabled = false, bool ownerNoticesEnabled = false)
+        bool profileEnabled = false, bool signInOnlyEnabled = false, bool ownerNoticesEnabled = false,
+        bool passkeysEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -192,6 +199,11 @@ public static class CogiArtCommonModelCheck
         AddMismatch(mismatches, model, ProfileEntities, profileEnabled, ProfileWithoutTablesMessage, ProfileTablesWithoutAreaMessage);
         AddMismatch(
             mismatches, model, OwnerNoticesEntities, ownerNoticesEnabled, OwnerNoticesWithoutTablesMessage, OwnerNoticesTablesWithoutAreaMessage);
+        if (passkeysEnabled && model.FindEntityType(typeof(OwnerPasskey)) is null)
+        {
+            mismatches.Add(PasskeysWithoutTableMessage);
+        }
+
         return mismatches;
     }
 

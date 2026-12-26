@@ -13,7 +13,7 @@ namespace CogiArt.Common.Api.Auth.Throttle;
 /// <c>rc:shadow</c>, which never locks, so both do the same work); every attempt on the recovery-code way also counts like the password way
 /// (<c>pw:global</c> and <c>pw:ip</c>, strike rule included), so that way opens no second door for guessing passwords; the password change of a
 /// session on <c>pwchange:session:&lt;id&gt;</c>; the step-up of a session on <c>stepup:session:&lt;id&gt;</c>,
-/// that of a session of the shared sign-in also on <c>stepup:linked</c>. The whole password way
+/// that of a session of the shared sign-in also on <c>stepup:linked</c>; a passkey as own proof on <c>passkey:session:&lt;id&gt;</c>. The whole password way
 /// escalates only in the server mode. The address is the one the server knows (after the trusted proxy): IPv4 as it is, IPv6 cut to its
 /// /64 network (also for the strike markers and the remembered addresses); an unknown or unreadable address counts in one shared bucket,
 /// never in none.
@@ -28,6 +28,7 @@ public static class AuthThrottleCounters
     public const string RecoveryPathShadowKey = "rc:shadow";
     public const string RecoveryAddressKeyPrefix = "rc:ip:";
     public const string StepUpKeyPrefix = "stepup:session:";
+    public const string PasskeyKeyPrefix = "passkey:session:";
     public const string DerivedStepUpKey = "stepup:linked";
     public const string StrikeMarkerKeyPrefix = "pw:strike:";
     public const string StrikeBudgetKey = "pw:strikes";
@@ -94,6 +95,10 @@ public static class AuthThrottleCounters
     public static string SessionStepUpKey(Guid sessionId) =>
         StepUpKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);
 
+    /// <summary>The key of the passkey brake of one session.</summary>
+    public static string SessionPasskeyKey(Guid sessionId) =>
+        PasskeyKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);
+
     /// <summary>The key of the password-change brake of one session.</summary>
     public static string SessionPasswordChangeKey(Guid sessionId) =>
         PasswordChangeKeyPrefix + sessionId.ToString(SessionKeyFormat, CultureInfo.InvariantCulture);
@@ -136,6 +141,11 @@ public static class AuthThrottleCounters
     /// <param name="escalates">True when every lock after the first is twice as long</param>
     public static IReadOnlyList<AuthThrottleCounter> ForStepUp(Guid sessionId, bool escalates = false) =>
         [new(SessionStepUpKey(sessionId), escalates ? EscalatingStepUpPolicy : StepUpPolicy, AuthThrottleScope.StepUp)];
+
+    /// <param name="sessionId">The session that answers with a passkey</param>
+    /// <returns>A brake of its own: it never closes the way with password and code</returns>
+    public static IReadOnlyList<AuthThrottleCounter> ForPasskey(Guid sessionId) =>
+        [new(SessionPasskeyKey(sessionId), StepUpPolicy, AuthThrottleScope.StepUp)];
 
     /// <summary>The brake all sessions of the shared sign-in share for their step-ups; only they can count on it.</summary>
     /// <param name="serverMode">True in the server mode: the lock escalates there</param>

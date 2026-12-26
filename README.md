@@ -1161,7 +1161,7 @@ Facts from PC 1 (2026-12-17): Dictor has ONE row in `llm_setting` (`id = 1`, che
 #### Own proof per action (`Auth.OwnProofPerAction`, default off)
 
 For a place whose settings count for other apps. Every request that otherwise needs a fresh sign-in (step-up) needs a proof of
-its own instead: `Authorization: KcProof <base64url of {"password","code"}>`, exactly one header of at most 1 KB, checked after
+its own instead: `Authorization: KcProof <base64url of {"password","code"}>`, exactly one header of at most 6 KB, checked after
 every other refusal of the route (recovery restriction, the app's own filters, a flood limit of 30 per minute and address) through
 the step-up brake; a code works once; the sign-in time is not renewed. Answers carry `X-Kc-Fresh-Sign-In: proof` and
 `Cache-Control: no-store`: 403 no proof, 422 wrong, 429 locked, 409 `authenticatorRequired` (only setting up an authenticator
@@ -1175,6 +1175,45 @@ backend); it sends a proof only to the page's own origin and refuses redirects. 
 Server requirements (acceptance points):
 - the service **never** sits behind HTTP Basic authentication in the proxy (it would take the `Authorization` header);
 - the proxy **does not log** the `Authorization` header (check the `log_format` of nginx and any debug logging).
+
+#### Passkeys as own proof (`Auth.PasskeyOrigin`, default off)
+
+With `Auth.OwnProofPerAction` the owner may confirm an action with a passkey in place of password and code. It is no way to sign in.
+
+1. `o.Auth.PasskeyOrigin`: the exact address of the app's own page, `https://<name>` or in the local mode `http://localhost:<port>`.
+   Passkeys do not work under an IP address, `127.0.0.1` included, and a passkey counts for this one address only.
+2. `CogiArtCommonAreas.Passkeys` in `ApplyCogiArtCommonConfigurations`, then a migration of the app for the table `owner_passkey`.
+3. The page needs `Permissions-Policy: publickey-credentials-create=(self), publickey-credentials-get=(self)` when it sends that header.
+
+Routes (closed for a restricted session; with `Hosting.FrameOrigins` the writing ones on the app's own page only): `GET api/session/passkeys`; `POST api/session/passkeys/options`
+(password and code), then `POST api/session/passkeys` within 2 minutes; `DELETE api/session/passkeys/{id}` (password and code). At most 20.
+
+To confirm: `POST api/session/passkeys/proof` with `{"method","path","bodySha256"}` gives a challenge for exactly that request, once and for
+2 minutes; then the request itself with `Authorization: KcProof <base64url of {"passkey":{"challengeId","credential"}}>` and exactly the
+bytes that were hashed (at most 1 MB). The 403 without a proof says `X-Kc-Passkey: offered` when the route takes a passkey and one is
+stored. 422 `passkeyRefused`: it does not count for this request; 403 `passwordAndCodeRequired`: this route takes no passkey. Failed
+passkeys have a brake of their own per session.
+
+A route takes a passkey only with `.AllowPasskeyProof()` next to `.RequireFreshOwnerSignIn()`; the routes of the library that ask for the
+proof have it, except `POST api/app-link/sign-in/approve-fresh`: a passkey confirms one action, and that yes counts for a time in the linked
+app, so it is given with password and code. The password, the authenticator, the recovery codes and the passkeys themselves are never
+changed with a passkey. The way back in removes them all in the same transaction, with a row in the sign-in log: the sign-in with a recovery
+code and the owner reset; they have to be set up again, and every challenge that waited in any session has ended. The sign-in
+with a recovery code also ends every other session; the code, the passkeys and the sessions change together or not at all. The first sign-in at the house removes them
+as well, with its row. A password changed with the old one and the authenticator keeps them. Adding and removing are written to the sign-in
+log (`PasskeyAdded`, `PasskeyRemoved`); the library sends no notice of its own.
+
+A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks for password and code. Where the passkey does not work
+there, its dialog offers "Confirm on the whole page" as soon as the app provides `KC_OWN_PROOF_WHOLE_PAGE`; for the confirmation page that
+is `provideKcConfirmWholePage('/login')`, which also says that this page is a small window unless its address carries `whole=1`. It opens the fixed
+page at the app's own address in a tab without a tie to the window, the page reads the content anew from the server, and the window ends
+without having sent anything; what waits stays open until the app ends it. Signed out, the whole page goes to the named sign-in page with
+`returnUrl` set to this confirmation, so the app's sign-in has to accept `/modal/confirm` there.
+
+`Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
+app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages and is published with
+every app as `CogiArt.Common.THIRD-PARTY-NOTICES.txt`. No metadata
+service of the package is registered and the library makes no request for a passkey; an app registers none either.
 
 #### AppLink: a model service on the same computer
 
@@ -2046,7 +2085,7 @@ services answer without a sign-in: the demo therefore refuses the server mode un
 
 One owner per installation signs in with a password, optionally (local mode) or necessarily (server mode) with an authenticator
 app (TOTP, RFC 6238) and single-use recovery codes. Ported from Auditus `3e584f76` (login, setup code, sessions, brake, sign-in log,
-TOTP, step-up, owner reset) without app names. Passkeys are **not** part of the library (6c deferred, see below).
+TOTP, step-up, owner reset) without app names. Signing in with a passkey is **not** part of the library; confirming an action with one is, see "Passkeys as own proof".
 
 #### API
 
@@ -2090,8 +2129,8 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   by a new password, setting up or removing the authenticator, new recovery codes and signing out everywhere (not by a rehash). A
   sign-in opens a session only while the number it was checked against is stored; a change of the password, the authenticator or the
   recovery codes also needs its own session to be active. Raising it also deletes every waiting link code of a source, one offered by root
-  included; connected apps stay. Ending a single session (signing out, a sign-off from a linked app) deletes the waiting
-  codes too, without raising the number; a sign-in that replaces or pushes out a session leaves them. A link code is stored only while its session and
+  included; connected apps stay. Ending a single session (signing out, a sign-off from a linked app) and a sign-in with a recovery code delete the waiting
+  codes too, without raising the number; any other sign-in that replaces or pushes out a session leaves them. A link code is stored only while its session and
   the number hold (401 when the session ended, 409 with `code: "access-data-moved"` when only the number moved). An app with sessions of its own does both itself, see `AppLinkSourceService.CreateCodeAsync`. A new
   access token, a new tool connection or its new address or token, a new link to a source and the sign-in right given to a connected app are
   stored under the same check, with the same answers; what is already stored stays when a session ends. With the Auth area on, token or
@@ -2172,8 +2211,9 @@ its whole life. Rules ported from Auditus `46ed2599` (`Domain/Models/OwnerSessio
   by `OwnerSessionIssuer.OpenAsync(..., recoveryRestricted)` when the row is inserted: true for the recovery-code sign-in, false for
   password + code, password alone and the setup. Never derived from `auth_method` and never changed later: a step-up and setting up a new
   authenticator (which turns `auth_method` into `PasswordTotp`) keep it. `ValidatedOwnerSession.RecoveryRestricted` carries it to the request.
-- **Places:** a restricted sign-in pushes out only restricted sessions when the 10 places are full and is refused (401) when too few are
-  active, so it never ends the owner's own sessions (Auditus `OwnerSessionRepository.AddAsync`).
+- **Places:** a sign-in with a recovery code ends every other session, so it always finds a place. A restricted session from the house
+  pushes out only restricted ones when the 10 places are full and is refused when too few are active. The session of an emergency link
+  takes no place.
 - **Gate, fail closed:** every owner route of the library carries the recovery gate (`RequireUnrestrictedOwnerSession`, metadata
   `KcRecoveryGateMetadata`); a restricted session passes only routes marked `AllowRecoveryRestrictedSession` (`KcRecoveryAllowedMetadata`).
   Refused: **403**, `X-Kc-Restricted: recovery`, no body (Auditus: 403 + `X-Auditus-Restricted: recovery`, no body); the gate runs before the
@@ -2247,8 +2287,8 @@ password and one recovery code could set up a new authenticator (ten new recover
 3. **Auditus' waiting period:** the set-up (and password, removal, new codes) is announced and done only after 48 hours; any unrestricted
    sign-in or the authenticator code cancels it; reminders and alerts (needs `pending_security_change`, a cancel route and an alert channel).
 
-A restricted sign-in refused for lack of a place answers 401 without a failed `SignIn` row in the log, after its recovery code was used
-(Auditus logs it as a failed `SignIn`).
+A sign-in whose recovery code was used by another request meanwhile answers 401, changes nothing and leaves a `SecondFactorRefused` row in
+the log.
 
 #### UI (`@cogiart/common/auth`, separate entry)
 
@@ -2287,7 +2327,7 @@ which does not change the payload). Tests: `ReferenceAppTotpSecretTests`, `Refer
 | --- | --- | --- |
 | TOTP secret | `DataProtectionOwnerTotpSecretProtector` with `SecretPurpose = "CogiArt.Auditus.Secrets.v1"` opens Auditus' stored value; `OwnerSecondFactor.MatchTotp` accepts Auditus' code of the step and the steps ±1, refuses ±2 and a step at or before `totp_last_step` | The Data Protection **application name** is part of the purpose chain: it must stay `CogiArt.Auditus` (Auditus `Infrastructure/Security/DataProtectionSetup.cs:20,55`); another name or purpose does not open it (tested). A key past its expiry still opens it, with automatic key generation off (tested) |
 | `Totp` / `Base32` | Library `Totp.Code` gives Auditus' codes for five steps, `Base32` round-trips Auditus' text | Same rules (6 digits, 30 s, ±1 step, last-step rule, SHA-1, no padding written, case/space/padding ignored on read). Only API differences: Auditus `Totp.Code` takes an optional `digits` (`Domain/Services/Totp.cs:32`, library `Auth/SecondFactor/Totp.cs:29` fixed 6); the issuer is a constant `"Auditus"` there (`Domain/Constants/TotpDefaults.cs:23`) and `Auth.TotpIssuer` here; enrolment ids are checked to 64 characters there (`TotpDefaults.cs:22`) and made of 16 random bytes here (`TotpDefaults.cs:21`), in memory only |
-| Recovery codes | Each Auditus row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, `TryUseRecoveryCodeAsync` is true once, then false, and the code no longer matches | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
+| Recovery codes | Each Auditus row verifies with the library hasher against its own code only (no rehash); inserted rows match any case and without the separator, a code opens a session once and no longer matches afterwards | Same alphabet, length 10, groups 5, count 10, input 32, PBKDF2 hash of the normalized form. Generation: `RandomNumberGenerator.GetItems<char>` there (`Domain/Services/RecoveryCodes.cs:22`), `GetString` here (`Auth/SecondFactor/RecoveryCodes.cs:20`), same uniform draw |
 | Password hash | Auditus' owner hash verifies as `Correct` (not `CorrectRehashNeeded`), a wrong password as `Wrong` | Both `PasswordHasher<T>` V3 with default options (Auditus `Infrastructure/Security/AspNetOwnerPasswordHasher.cs`, library `Auth/Accounts/AspNetOwnerPasswordHasher.cs`) |
 | Enum numbers | `OwnerAuthMethod` 0–3, `SignInEventKind` 0–19, `DevicePlatform` 0–6, `DeviceBrowser` 0–4, `OwnerPasswordCheck` 0–2 equal | Auditus-only: kinds 20–25 (its app kinds), outcomes `Announced = 2`, `Reminder = 3` (`Domain/Enums/SignInEventOutcome.cs:17,18`); the library's checks (`>= 0`) allow them and the log answers them as numbers |
 | Throttle keys | `pw:global`, `pw:ip:`, `pwchange:session:`, `rc:global`, `rc:shadow`, `rc:ip:`, `stepup:session:`, session ids as `N`, IPv6 by /64 equal | Auditus-only `pk:ip:`, `cx:ip:` (`Domain/Services/AuthThrottleCounters.cs:40,41`) stay its own; library-only `pw:strike:`, `pw:strikes`, `pw:good:` (`Auth/Throttle/AuthThrottleCounters.cs:30-32`) are new rows in the same table, no schema change |
@@ -2335,7 +2375,7 @@ must pass `recoveryRestricted: true` to `OwnerSessionIssuer.OpenAsync` through i
 
 #### Not verified / residual risks
 
-- Passkeys (6c) deferred (2026-12-18, PC 1 and PC 2): no second app needs passkeys in the library. Auditus keeps its live passkey sign-in; Dictor and the master agent use the password + TOTP and MCP tokens. When Auditus switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session (no Fido2 reference). That port is built only when the switch needs it; passkeys move into the library only when a second app needs them. The owner can still overturn this.
+- Signing in with a passkey (6c) deferred (2026-12-18, PC 1 and PC 2); confirming one action with a passkey is in the library. Auditus keeps its live passkey sign-in; Dictor and the master agent use the password + TOTP and MCP tokens. When Auditus switches to this area, its passkey sign-in needs one app-neutral port that turns an identity the app has already checked into a library session . That port is built only when the switch needs it. The owner can still overturn this.
 - Auditus take-over: proven with data its code produced, not with a copy of a live Auditus database; the DPAPI/certificate wrap of
   its key files and the foreign keys of its own tables into the Auth tables were not run through the library; the session cookie and
   token-hash format and the meaning of existing `auth_throttle` rows were not compared (at worst, open sessions end and counters
@@ -2474,7 +2514,7 @@ signed-out pages to the sign-in. A request the client shell hands over arrives t
 
 **One confirmation in a window of its own** (`@cogiart/common/confirm`): the route `KC_CONFIRM_PAGE_PATH` (`modal/confirm`) with
 `KcConfirmPageComponent`, outside the app's frame, without a guard or resolver and exempt from any move of signed-out pages to the
-sign-in, also the one an HTTP interceptor makes on a 401. It shows title and text of the app's server as plain text; yes counts only
+sign-in, also the one an HTTP interceptor makes on a 401 (the whole page, `whole=1`, goes there by itself, see `provideKcConfirmWholePage`). It shows title and text of the app's server as plain text; yes counts only
 after the page has been visible and in front for a second without a break. In a browser it closes itself, or says that the window can be
 closed; in a window of the client (`window=1` and `id` in the address, no
 marker needed) it tells the client its height and its end.

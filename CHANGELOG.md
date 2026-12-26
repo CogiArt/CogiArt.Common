@@ -37,6 +37,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **New on `kc-panel-frame`:** the slot `kcPanelActions` for the app's own icon commands, and `newDisabled`, `showClose`, `showNotice`
   and `follow`. A held Escape no longer closes. The bin command now reads "New conversation" and turns red on hover.
 
+## Unreleased (passkeys as own proof)
+
+- **New: `Auth.PasskeyOrigin`** lets the owner confirm an action with a passkey in place of password and code, together with
+  `Auth.OwnProofPerAction`. Off by default. It needs `CogiArtCommonAreas.Passkeys` and a migration of the app; nobody else gets a new table.
+  Routes of the app take a passkey with `.AllowPasskeyProof()`. See the README, "Passkeys as own proof".
+- **UI:** `KC_OWN_PROOF_WHOLE_PAGE` and `provideKcConfirmWholePage(signInPage)`: a small window leads to the whole page when the passkey does not work there;
+  signed out, the whole page goes to the sign-in and comes back to the same confirmation.
+- The header of an own proof may hold 6 KB instead of 1 KB.
+- The sign-in with a recovery code and the owner reset remove every passkey; they have to be set up again. So does the first sign-in at the
+  house. The sign-in with a recovery code ends every other session, deletes the waiting link codes of a source and always finds a place, and the sign-in card says so before; the code is
+  used up in the same transaction (`IOwnerSessionRepository.AddAsync` takes the code;
+  `IOwnerSecondFactorRepository.TryUseRecoveryCodeAsync` is gone).
+- The library now depends on the package `Fido2` 4.3.3 (MIT). An app with a package allow-list adds it, and one with its own licence page
+  adds what `THIRD-PARTY-NOTICES.txt` lists; the file is published with the app as `CogiArt.Common.THIRD-PARTY-NOTICES.txt`.
+
 ## Unreleased (fresh sign-in for cloud services)
 
 - **With the Auth area the API asks for a fresh sign-in before** a cloud speech model is chosen (or speech is switched on again with one,
