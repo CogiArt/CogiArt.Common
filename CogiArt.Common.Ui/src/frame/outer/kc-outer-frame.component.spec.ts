@@ -97,7 +97,8 @@ describe('KcOuterFrameComponent', () => {
     await settle(fixture);
 
     expect(host.querySelector('.kc-frame-logo svg')).not.toBeNull();
-    expect(host.querySelectorAll('.kc-frame-sign-out, .kc-frame-nav-active, .kc-frame-nav [aria-current]').length).toBe(0);
+    expect(host.querySelectorAll('.kc-frame-sign-out, .kc-frame-nav-active, .kc-frame-nav [aria-current], .kc-frame-nav a').length).toBe(0);
+    expect(host.querySelectorAll('.kc-frame-nav button:disabled').length).toBe(2);
   });
 
   it('offers a switch only with more than one app', async () => {

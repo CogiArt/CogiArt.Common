@@ -297,7 +297,8 @@ a.kc-frame-logo {
   padding-top: var(--cardInset);
 }
 
-.kc-frame-sign-out:disabled {
+.kc-frame-sign-out:disabled,
+.kc-frame-nav-link:disabled {
   cursor: default;
   opacity: 0.5;
 }
