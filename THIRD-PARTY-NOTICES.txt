@@ -191,7 +191,7 @@ Source: https://libsodium.org/
  */
 
 ====================================================================================================
-System.Formats.Cbor 9.0.24 (where the framework does not bring it)
+System.Formats.Cbor 9.0.24 (where the framework does not bring it), Microsoft.Bcl.TimeProvider 8.0.1
 Licence: MIT
 Source: https://github.com/dotnet/runtime
 

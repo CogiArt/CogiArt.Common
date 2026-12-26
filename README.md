@@ -1201,7 +1201,8 @@ they have to be set up again. A password changed with the old one and the authen
 `PasskeyRemoved`); the library sends no notice of its own.
 
 `Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
-app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages.
+app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages. No metadata
+service of the package is registered and the library makes no request for a passkey; an app registers none either.
 
 #### AppLink: a model service on the same computer
 
