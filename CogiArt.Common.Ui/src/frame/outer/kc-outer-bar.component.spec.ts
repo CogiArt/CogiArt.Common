@@ -317,6 +317,30 @@ describe('a bar the frame draws for the app in front', () => {
     expect(app().dropped).toEqual([]);
   });
 
+  it('marks itself while a file the app takes is dragged over it, and no longer after it left or was dropped', async () => {
+    const bar = () => (frame.nativeElement as HTMLElement).classList;
+    const drag = (name: string, types: readonly string[] = ['Files'], to: EventTarget | null = null): void => {
+      const made = new Event(name, { bubbles: true, cancelable: true });
+      Object.defineProperties(made, { dataTransfer: { value: { types, files: [], dropEffect: 'none', getData: () => '' } }, relatedTarget: { value: to } });
+      field().dispatchEvent(made);
+      frame.detectChanges();
+    };
+    drag('dragover');
+    expect(bar()).not.toContain('kc-outer-bar-dragging');
+    app().acceptsFiles.set(true);
+    await settle();
+
+    drag('dragover');
+    expect(bar()).toContain('kc-outer-bar-dragging');
+    drag('dragleave', ['Files'], field().parentElement);
+    expect(bar()).toContain('kc-outer-bar-dragging');
+    drag('dragleave');
+    expect(bar()).not.toContain('kc-outer-bar-dragging');
+    drag('dragover');
+    drag('drop');
+    expect(bar()).not.toContain('kc-outer-bar-dragging');
+  });
+
   it('shows what the app holds after it built its bar anew, although the new one has taken up nothing yet', async () => {
     await type('typed before');
     app().built.set(false);
