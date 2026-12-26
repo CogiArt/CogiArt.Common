@@ -48,6 +48,8 @@ render() {
     blocked+="${blocked:+\n}$(closed_to_others "$SAME_SERVER_PATHS")"
     same="\t@same_server {\n\t\tpath$paths\n\t\tremote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @same_server {\n\t\timport ${APP}_upstream\n\t}\n"
   fi
+  # What the site of the window lets through goes to the window's socket (frame.sh). Paths closed above stay closed there.
+  [[ -z "$FRAME_SETTINGS" ]] || blocked+="${blocked:+\n}\t@window vars kc_window yes\n\thandle @window {\n\t\treverse_proxy unix//run/$APP/frame.sock {\n\t\t\theader_up X-Forwarded-For {remote_host}\n\t\t\theader_up -Forwarded\n\t\t}\n\t}"
   # The daily look may wait 600 seconds twice for each app, beside its commands.
   local private="" entry limit=600
   for entry in $CONNECTS_TO; do limit=$((limit + 2000)); done
@@ -69,7 +71,7 @@ refuse() { die "$1 exists and was not created by these scripts; nothing was chan
 refuse_foreign() {
   local thing command unit
   for thing in "$CONF_DIR" "$BASE" "$DATA" "$site" "$allowlist"; do [[ ! -e "$thing" ]] || refuse "$thing"; done
-  for command in install-release backup restore owner connect speech; do
+  for command in install-release backup restore owner connect speech frame; do
     [[ ! -e "/usr/local/sbin/$APP-$command" ]] || refuse "/usr/local/sbin/$APP-$command"
   done
   ! id "$APP" >/dev/null 2>&1 || refuse "the user $APP"
@@ -90,7 +92,7 @@ is_set_up || refuse_foreign
   || die "PRIVATE_HOSTS needs a line 'hosts: files ...' in /etc/nsswitch.conf."
 install_scripts() {
   local script
-  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh owner-command.sh speech.sh; do
+  for script in lib.sh install-release.sh backup.sh restore.sh connect.sh connections.sh way-back.sh join-house.sh move-sign-in.sh run-command.sh owner-command.sh speech.sh frame.sh; do
     install_text "$LIB_DIR/$script" 0755 "$(cat "$here/$script")"
   done
 }
@@ -304,6 +306,10 @@ fi
 if [[ -n "$SPEECH_APP" ]]; then
   install_text "/usr/local/sbin/$APP-speech" 0755 "#!/bin/sh
 exec bash $LIB_DIR/speech.sh $CONF_DIR/server.conf \"\$@\""
+fi
+if [[ -n "$FRAME_SETTINGS" ]]; then
+  install_text "/usr/local/sbin/$APP-frame" 0755 "#!/bin/sh
+exec bash $LIB_DIR/frame.sh $CONF_DIR/server.conf \"\$@\""
 fi
 owner_hosts=""
 [[ "$PRIVATE_HOSTS" != yes ]] || owner_hosts="-p BindReadOnlyPaths=$CONF_DIR/hosts:/etc/hosts"
