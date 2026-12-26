@@ -65,6 +65,7 @@ RETENTION_DAYS=14
   update that changes either, run `setup.sh` of the new release first: it writes the new question, and only then may `<app>-connect` ask.
 - `SAME_MACHINE_HOSTS_SETTING`, on the app that connects: the name of its setting that lists the public hosts of this server it may call,
   as in the env file and without the number, for example `Notes__Hosting__SameMachineHosts`.
+- `FRAME_SETTINGS` (the house only), `FRAME_NAME` and `FRAME_ORIGIN_SETTING` (the apps in it): see "The window of the house".
 - `SPEECH_APP`: the app of this server that brings the speech service, for example `SPEECH_APP=auditus`. Setup then adds `<app>-speech`.
   `APP` may hold underscores then; without them it must be a lower-case letter, then letters or digits. See "The speech service of
   another app".
@@ -117,6 +118,7 @@ because another program holds port 443), it runs as before, the app's site file 
 <app>-owner <arguments of the app's command line>
 <app>-connect <other app>                        # [--answer yes|no] [--again], only with CONNECTS_TO
 <app>-speech                                     # [--remove] [--check], only with SPEECH_APP
+<app>-frame --on <host> <app>... | --off         # [--check], only with FRAME_SETTINGS
 ```
 
 Then add your address to `/etc/caddy/<app>-allowlist.caddy` (empty means 403 for everybody) and reload Caddy.
@@ -380,6 +382,34 @@ What it does, each step only when needed:
 - When the service is down later, only dictation and voice of `notes` are; `notes` stays healthy. After a rollback of `auditus` to a
   release with a service before 1.2.0 the keys are refused until a newer one is back; nothing has to be run again.
 - The unit of `notes` needs no change: it denies link-local addresses only (`IPAddressDeny=link-local`), so `127.0.0.1` is open to it.
+
+## The window of the house
+
+The house's program can serve a second web server under a host name of its own, which passes requests on to the apps over their
+sockets. The `app.conf` of the house has `FRAME_SETTINGS=Home__Frame` (the prefix of its settings for it), the one of each app in the
+window `FRAME_NAME=Notes` (its name under `Home__Frame__Apps`) and `FRAME_ORIGIN_SETTING=Notes__Hosting__FrameOrigins__0` (its
+setting that lets the window show it). Run setup again after adding them. The apps are joined to the house (`<app>-join-house`), the
+host has a DNS entry for this server, and as root:
+
+```
+home-frame --on window.example.org notes calendar --check     # what would change
+home-frame --on window.example.org notes calendar
+home-frame --off
+```
+
+**What this gives:** the house's user gets to the socket of each named app by an access list on `/run/<app>`, as the proxy's user
+does, set by a drop-in of the app's unit (never by group membership). The house's program can then reach **every route** of that app
+and name any client address to it.
+
+- `--on` also sets the window's address in each app and `Enabled`, `Origin`, the sockets and the addresses in the house's env file,
+  and adds `/etc/caddy/sites/<house>.window.caddy`, then restarts the apps and the house. The house's allowlist says who reaches the
+  window; its `BLOCKED_PATHS` stay blocked there, and `SAME_SERVER_PATHS` stay closed to other computers. The largest `BODY_LIMIT` counts.
+- It sets no preview switch of the house. A house that does not start with the window says why; the command shows that and takes
+  everything back, as after any other failure.
+- `--off` also finishes a half done run. To change the host or the apps, or after a new `BODY_LIMIT` or host name of one of them,
+  switch off and on again.
+- Releases, rollbacks, restores and setup leave the window as it is. `<app>-way-back` takes the app's access and window address away;
+  the house lists the app until the window is switched off and on without it.
 
 ## Extensions
 

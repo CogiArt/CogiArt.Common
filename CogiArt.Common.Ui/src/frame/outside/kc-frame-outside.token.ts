@@ -8,6 +8,8 @@ export interface KcFrameOutside {
   report(shell: KcFrameShell | null): void;
   onAction(handler: (action: KcFrameAction) => void): () => void;
   othersUnsaved(): boolean;
+  /** Only there when the frame draws the bar: every state reported is drawn, and the app's own bar steps aside. */
+  bar?(state: object | null): void;
   toast(toast: KcFrameToast): void;
   confirm(request: KcFrameConfirm): Promise<void>;
   readonly ownAddress?: string;

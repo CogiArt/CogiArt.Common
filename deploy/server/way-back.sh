@@ -55,6 +55,13 @@ grep -qx 'house-setting=off' <<< "$(tr -d '\r' <<< "$state")" \
   || die "$HOUSE_SIGN_IN_SETTING is still on, set somewhere else than $ENV_FILE (unit, installation settings of $APP): turn it off there and run this again. $UNIT stays stopped."
 trap - EXIT
 rm -f -- "$JOIN_MARK"
+# An app that leaves the house takes its window access and frame origin along.
+window=""
+[[ -z "$HOUSE_APP" || ! -f "$(window_record "$HOUSE_APP")" ]] || window="$(sed -n "s/^app $APP [^ ]* //p" "$(window_record "$HOUSE_APP")")"
+if [[ -n "$window" ]]; then
+  window_put_back "$HOUSE_APP" "$APP" "$window" && window_take_access "$APP" || die "$APP could not leave the window of $HOUSE_APP; $UNIT stays stopped. Run this again."
+  note "the window of $HOUSE_APP still lists $APP: $HOUSE_APP-frame --off, then --on without it."
+fi
 systemctl start "$UNIT"
 healthy || die "$UNIT does not get healthy; see journalctl -u $UNIT. Then: $APP-owner --setup-link"
 # The link is a key to the app: it goes to a terminal only, never into a log or a file.
