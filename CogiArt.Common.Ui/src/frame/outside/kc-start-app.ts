@@ -51,6 +51,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
     othersUnsaved: () => start.othersUnsaved(),
     ownAddress: start.ownAddress,
     ...(start.bar ? { bar: start.bar } : {}),
+    ...(start.chat ? { chat: start.chat } : {}),
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
