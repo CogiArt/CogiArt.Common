@@ -721,7 +721,7 @@ public sealed class SignInFreshLibraryTests
     }
 
     [Test]
-    public async Task Without_the_house_none_of_these_steps_asks_for_a_proof()
+    public async Task Without_the_house_the_steps_of_a_cloud_service_ask_for_a_fresh_sign_in_and_the_others_do_not()
     {
         await WithAppAsync(async (context, _) =>
         {
@@ -731,15 +731,20 @@ public sealed class SignInFreshLibraryTests
         await SeedModelsAsync(Local, (WritingTask, "local-too"));
 
         await ShouldSaveAsync(ProviderPath(Cloud), new { isEnabled = false });
-        await ShouldSaveAsync(ProviderPath(Cloud), new { isEnabled = true });
-        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, Cloud), new { });
-        await ShouldSaveAsync(TaskPath(LlmTaskKeys.SpeechCorrection), new { modelId = ModelOf(OtherCloud) });
+        await ShouldRefuseAsync(await PutAsync(ProviderPath(Cloud), new { isEnabled = true }), KcFreshSignIn.HeaderValue);
+        await ShouldSaveAsync(ModelPath(LlmRoutes.ModelDefault, OtherCloud), new { });
+        await ShouldSaveAsync(TaskPath(WritingTask), new { modelId = ModelOf(OtherCloud) });
+        await ShouldRefuseAsync(
+            await PutAsync(TaskPath(LlmTaskKeys.SpeechCorrection), new { modelId = ModelOf(OtherCloud) }), KcFreshSignIn.HeaderValue);
         await ShouldSaveAsync(ModelPath(LlmRoutes.ModelEnabled, "local-too"), new { isEnabled = false });
-        await ShouldSaveAsync(
-            SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" });
-        using var agreed = await _app.PostAsync(
-            "/" + SpeechRoutes.CloudConsent, new { kind = "recognition", service = "Any", host = "other.test" }, _cookie);
-        agreed.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        await ShouldRefuseAsync(
+            await PutAsync(
+                SpeechRoutes.Settings, new { engine = "LocalStt", recognitionModel = CloudSpeech.Id, recognitionHost = "cloud.test" }),
+            KcFreshSignIn.HeaderValue);
+        await ShouldRefuseAsync(
+            await _app.PostAsync(
+                "/" + SpeechRoutes.CloudConsent, new { kind = "recognition", service = "Any", host = "other.test" }, _cookie),
+            KcFreshSignIn.HeaderValue);
     }
 
     [TestCase("POST", LlmRoutes.Providers)]

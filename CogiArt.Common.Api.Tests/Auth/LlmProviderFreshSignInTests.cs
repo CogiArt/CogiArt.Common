@@ -14,8 +14,8 @@ using Shouldly;
 namespace CogiArt.Common.Api.Tests.Auth;
 
 /// <summary>
-/// With the library's Auth area, adding a provider and changing where its data goes (address or key) need a fresh sign-in: a stolen
-/// session cannot redirect content. Reading, switching, renaming, deleting and the default model do not.
+/// With the library's Auth area, adding a provider, changing where its data goes (address or key) and switching one on the
+/// internet on again need a fresh sign-in. Reading, switching off or a local one on, renaming, deleting and the default model do not.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -82,7 +82,7 @@ public class LlmProviderFreshSignInTests
     }
 
     [Test]
-    public async Task An_older_session_still_switches_renames_and_deletes()
+    public async Task An_older_session_still_switches_off_renames_and_deletes()
     {
         var host = await StartAsync();
         var cookie = await AddedAsync(host);
@@ -90,6 +90,23 @@ public class LlmProviderFreshSignInTests
         (await PutAsync(host, cookie, new { providerName = "Renamed", baseUrl = Address.TrimEnd('/'), priority = 7, isEnabled = false }))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await host.SendAsync(HttpMethod.Delete, Provider, cookie: cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Test]
+    public async Task Switching_a_provider_on_the_internet_on_again_needs_a_fresh_sign_in()
+    {
+        var host = await StartAsync();
+        var cookie = await AddedAsync(host);
+        (await PutAsync(host, cookie, new { isEnabled = false })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        ShouldAskForFreshSignIn(await PutAsync(host, cookie, new { isEnabled = true }));
+        (await StoredAsync(host, cookie)).GetProperty("isEnabled").GetBoolean().ShouldBeFalse();
+
+        (await host.PostAsync("/api/session/step-up", new { password = AuthTestHost.Password }, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PutAsync(host, cookie, new { isEnabled = true })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        _time.Advance(Later);
+        (await PutAsync(host, cookie, new { isEnabled = true, priority = 2 })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
     [Test]
@@ -122,10 +139,13 @@ public class LlmProviderFreshSignInTests
         return cookie;
     }
 
-    private static async Task<string?> StoredAddressAsync(AuthTestHost host, string cookie)
+    private static async Task<string?> StoredAddressAsync(AuthTestHost host, string cookie) =>
+        (await StoredAsync(host, cookie)).GetProperty("baseUrl").GetString();
+
+    private static async Task<JsonElement> StoredAsync(AuthTestHost host, string cookie)
     {
         var listed = await host.GetAsync(Providers, cookie);
-        return JsonDocument.Parse(await listed.Content.ReadAsStringAsync()).RootElement[0].GetProperty("baseUrl").GetString();
+        return JsonDocument.Parse(await listed.Content.ReadAsStringAsync()).RootElement[0];
     }
 
     private static void ShouldAskForFreshSignIn(HttpResponseMessage answer)

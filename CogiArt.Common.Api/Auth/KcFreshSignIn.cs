@@ -68,7 +68,23 @@ public static class KcFreshSignIn
     internal static async ValueTask<bool> AsksAtHouseAsync(HttpContext http) =>
         await IsRefusedHereAsync(http, closed: false) || IsAtHouse(http) || KcOwnPage.IsElsewhere(http);
 
+    /// <summary>
+    /// Asks for a fresh sign-in before a step that sends content out: with the Auth area as <see cref="RequireFreshOwnerSignIn"/> does,
+    /// without it as <see cref="ProvenAtHouse{TBuilder}"/>.
+    /// </summary>
+    internal static TBuilder ProvenWhereSignedIn<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder =>
+        builder.WithMetadata(KcProvenAtHouseMetadata.Instance).AddEndpointFilter(async (context, next) =>
+            (await AsksAsync(context.HttpContext) ? await RefusalAsync(context.HttpContext) : null) ?? await next(context));
+
+    /// <returns>True when such a step needs a proof in this request: always with the Auth area, else as <see cref="AsksAtHouseAsync"/></returns>
+    internal static async ValueTask<bool> AsksAsync(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth.Enabled || await AsksAtHouseAsync(http);
+
     private static readonly object Proven = new();
+
+    /// <returns>True when this request was let through on a proof given for it</returns>
+    internal static bool IsProven(HttpContext http) => http.Items.ContainsKey(Proven);
 
     /// <param name="builder">The route (or group) that needs a fresh sign-in</param>
     public static TBuilder RequireFreshOwnerSignIn<TBuilder>(this TBuilder builder)

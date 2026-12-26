@@ -387,7 +387,7 @@ public class OwnProofTests
     }
 
     [Test]
-    public async Task A_provider_is_added_and_redirected_with_a_proof_and_switching_needs_none_but_is_recorded()
+    public async Task A_provider_is_added_redirected_and_switched_on_with_a_proof()
     {
         await EnrolledAsync();
 
@@ -396,12 +396,15 @@ public class OwnProofTests
         var asked = await SendAsync(HttpMethod.Put, Provider, redirect);
         (await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = false }))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var switched = await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = true });
+        var unproven = await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = true });
+        var switched = await SendAsync(
+            HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = true }, Proof(AuthTestHost.Password, NextCode()));
 
         added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync());
         ShouldAsk(asked, HttpStatusCode.Forbidden);
+        ShouldAsk(unproven, HttpStatusCode.Forbidden);
         switched.StatusCode.ShouldBe(HttpStatusCode.NoContent, await switched.Content.ReadAsStringAsync());
-        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(1);
+        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(0);
         (await SendAsync(HttpMethod.Put, Provider, redirect, Proof(AuthTestHost.Password, NextCode())))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }

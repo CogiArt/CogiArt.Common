@@ -119,6 +119,31 @@ public class FrameOriginsTests
         (await SendAsync(HttpMethod.Put, Providers + "/cloud", new { isEnabled = true }, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
+    [Test]
+    public async Task Changing_between_two_enabled_providers_is_an_ordinary_write()
+    {
+        var cookie = await StartWithTwoProvidersAsync();
+
+        foreach (var model in new[] { "other-model", "cloud-model" })
+        {
+            (await SendAsync(HttpMethod.Put, DefaultOf(model), new { }, Frame, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent, model);
+        }
+    }
+
+    [Test]
+    public async Task Adding_switching_on_or_redirecting_a_provider_is_done_on_the_own_page()
+    {
+        var cookie = await StartWithTwoProvidersAsync();
+        (await SendAsync(HttpMethod.Put, Providers + "/other", new { isEnabled = false }, Frame, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        ShouldNameTheOwnPage(await SendAsync(HttpMethod.Post, Providers, ProviderOf("third"), Frame, cookie));
+        ShouldNameTheOwnPage(await SendAsync(HttpMethod.Put, Providers + "/other", new { isEnabled = true }, Frame, cookie));
+        ShouldNameTheOwnPage(await SendAsync(
+            HttpMethod.Put, Providers + "/cloud", new { isEnabled = true, baseUrl = "https://elsewhere.example.com/v1/" }, Frame, cookie));
+        ShouldNameTheOwnPage(await SendAsync(HttpMethod.Put, Providers + "/cloud", new { isEnabled = true, apiKey = "key-two" }, Frame, cookie));
+        (await SendAsync(HttpMethod.Put, DefaultOf("other-model"), new { }, Frame, cookie)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+    }
+
     [TestCase("/" + AuthRoutes.Login)]
     [TestCase("/" + AuthRoutes.StepUp)]
     [TestCase("/" + AuthRoutes.Password)]
@@ -257,6 +282,29 @@ public class FrameOriginsTests
         }
 
         return _host!.Client.SendAsync(request);
+    }
+
+    private static object ProviderOf(string id) => new
+    {
+        providerId = id, providerName = id, apiKey = "key-one", requiresApiKey = true, baseUrl = $"https://{id}.example.com/v1/",
+        isEnabled = true, priority = 1,
+    };
+
+    private static string DefaultOf(string model) => "/" + LlmRoutes.ModelDefault.Replace("{modelId}", model, StringComparison.Ordinal);
+
+    private async Task<string> StartWithTwoProvidersAsync()
+    {
+        var cookie = await StartSignedInAsync([Frame]);
+        foreach (var id in new[] { "cloud", "other" })
+        {
+            (await SendAsync(HttpMethod.Post, Providers, ProviderOf(id), Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var model = new { modelId = id + "-model", modelName = id, apiModelId = id, providerId = id };
+            var added = await SendAsync(HttpMethod.Post, "/" + LlmRoutes.Models, model, Own, cookie);
+            added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync());
+        }
+
+        (await SendAsync(HttpMethod.Put, DefaultOf("cloud-model"), new { }, Own, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        return cookie;
     }
 
     private async Task<string> StartSignedInAsync(IReadOnlyList<string> frames)
