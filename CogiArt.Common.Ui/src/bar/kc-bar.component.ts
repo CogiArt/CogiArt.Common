@@ -246,7 +246,7 @@ export class KcBarComponent {
     const dock = inject(KC_BAR_DOCK, { optional: true });
     if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
     this.docked = dock !== null;
-    this.remoteActive = kcBarRemote({ bar: this, field: () => this.fieldDirective(), microphonePressed: () => this.onMicrophoneClick(), send: () => this.send() }, this.docked);
+    this.remoteActive = kcBarRemote({ bar: this, field: () => this.fieldDirective(), microphonePressed: () => this.onMicrophoneClick(), send: () => this.send() });
     afterRenderEffect(() => {
       const hints = this.content().field;
       const field = this.fieldDirective();

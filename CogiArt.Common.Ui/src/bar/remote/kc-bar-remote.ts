@@ -17,10 +17,10 @@ export interface KcBarRemoteParts {
   readonly send: () => void;
 }
 
-export function kcBarRemote(parts: KcBarRemoteParts, inDock: boolean): Signal<boolean> {
+export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
   const outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   const active = signal(false);
-  if (!inDock || outside?.bar === undefined) return active.asReadonly();
+  if (outside?.bar === undefined) return active.asReadonly();
   const { bar } = parts;
   const element = (): HTMLInputElement | HTMLTextAreaElement | null => bar.rowElement().querySelector('.kc-bar-field');
   let told = '';
