@@ -11,6 +11,9 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcExplanationComponent } from '../../../core/explanation';
+import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
+import { KcOwnPageNoteComponent } from '../../../frame/own-page/kc-own-page-note.component';
+import { KcSettingsCardComponent } from '../../../frame/settings-card/kc-settings-card.component';
 import { KcLlmModelsCardComponent } from '../../models/kc-llm-models-card/kc-llm-models-card.component';
 import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-card/kc-llm-providers-card.component';
 import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/kc-llm-sync-log-card.component';
@@ -31,6 +34,8 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
     KcLlmModelsCardComponent,
     KcLlmTaskModelsCardComponent,
     KcLlmSyncLogCardComponent,
+    KcOwnPageNoteComponent,
+    KcSettingsCardComponent,
   ],
   providers: [LlmSettingsPageService],
   templateUrl: './kc-llm-settings-section.component.html',
@@ -39,6 +44,8 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
 })
 export class KcLlmSettingsSectionComponent implements OnInit {
   protected readonly page = inject(LlmSettingsPageService);
+  /** Inside a frame around several apps the providers stand on the shared page and nothing of this can be changed: only what answers is shown. */
+  protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
   readonly loaded = output<void>();
 
   protected readonly unassigned = computed<readonly LlmTask[]>(() => {
@@ -63,6 +70,7 @@ export class KcLlmSettingsSectionComponent implements OnInit {
 
   ngOnInit(): void {
     this.page.load();
+    if (this.framed) return;
     this.page.loadSyncLog();
     this.page.loadAdministration();
   }
