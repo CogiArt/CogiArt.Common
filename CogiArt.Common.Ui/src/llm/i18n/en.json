@@ -232,7 +232,7 @@
   "ai-settings.task.no-model-option": "No model",
   "ai-settings.task.no-postprocess-hint": "No model: the text stays as recognised, no smoothing and no correction",
   "ai-settings.task.no-postprocess-option": "No post-processing",
-  "ai-settings.task.slow-model": "slow (reasoning model)",
   "ai-settings.task.none-ready": "No model ready",
+  "ai-settings.task.slow-model": "slow (reasoning model)",
   "ai-settings.task.title": "Model per task"
 }
