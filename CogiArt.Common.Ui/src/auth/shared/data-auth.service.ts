@@ -6,6 +6,7 @@
  * secrets and recovery codes pass through and are never kept or logged here.
  * @param page - The page of the sign-in log, counted from 1
  * @param pageSize - Rows per page
+ * @param background - True where nobody asked for the read, so it does not count as use of the session
  * @param ids - The notices the owner has seen
  */
 import { KC_OWN_PROOF_ACTIONS } from '../own-proof/kc-own-proof-actions.constants';
@@ -13,7 +14,7 @@ import { ownProofContext } from '../own-proof/kc-own-proof-context.helper';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { KC_API_BASE } from '../../core';
+import { KC_API_BASE, kcBackgroundContext } from '../../core';
 import { AuthRoutes } from './auth-routes.constants';
 import { OwnerNotices } from './owner-notices.interface';
 import { RecoveryCodes } from './recovery-codes.interface';
@@ -82,8 +83,8 @@ export class DataAuthService {
     return this.http.get<SignInEventPage>(this.url(AuthRoutes.EVENTS), { params });
   }
 
-  notices(): Observable<OwnerNotices> {
-    return this.http.get<OwnerNotices>(this.url(AuthRoutes.NOTICES));
+  notices(background = false): Observable<OwnerNotices> {
+    return this.http.get<OwnerNotices>(this.url(AuthRoutes.NOTICES), { context: kcBackgroundContext(background) });
   }
 
   noticesSeen(ids: readonly string[]): Observable<void> {
