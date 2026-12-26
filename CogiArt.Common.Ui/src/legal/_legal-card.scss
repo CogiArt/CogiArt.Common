@@ -1,0 +1,17 @@
+// The look shared by the legal window and a legal page standing alone: a card over a photo. The photo is the app's: it sets
+// --kcLegalPhoto in its global styles to a url(); without one the window colour shows.
+
+@mixin backdrop {
+  box-sizing: border-box;
+  background-color: var(--backgroundColorWindow);
+  background-image: var(--kcLegalPhoto);
+  background-position: center;
+  background-size: cover;
+}
+
+@mixin card {
+  box-sizing: border-box;
+  background-color: var(--backgroundColorCard);
+  border-radius: var(--radiusMd);
+  color: var(--standartTextColor);
+}

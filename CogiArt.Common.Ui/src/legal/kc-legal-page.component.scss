@@ -1,0 +1,63 @@
+@use './legal-card';
+
+:host {
+  display: block;
+}
+
+:host(.kc-legal-alone) {
+  @include legal-card.backdrop;
+
+  display: flex;
+  height: 100vh;
+  overflow-y: auto;
+  padding: var(--spaceXl);
+}
+
+:host(.kc-legal-alone) .kc-legal-page {
+  @include legal-card.card;
+
+  width: 100%;
+  height: max-content;
+  margin: auto;
+}
+
+.kc-legal-page {
+  box-sizing: border-box;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space2xl);
+  overflow-wrap: anywhere;
+  color: var(--standartTextColor);
+}
+
+h1 {
+  margin: 0 0 var(--spaceXl);
+  font-size: var(--fontSizeHeadline);
+  font-weight: 600;
+  color: var(--colorHeadline);
+}
+
+h2 {
+  margin: var(--space2xl) 0 var(--spaceMd);
+  font-size: var(--fontSizeCardHeader);
+  font-weight: 600;
+  color: var(--colorHeadline);
+}
+
+.kc-legal-text {
+  white-space: pre-line;
+}
+
+a {
+  color: var(--standartTextColor);
+  text-decoration: underline;
+}
+
+ul {
+  margin: 0;
+  padding-inline-start: var(--space2xl);
+}
+
+li + li {
+  margin-block-start: var(--spaceXs);
+}

@@ -1,0 +1,35 @@
+<div class="kc-legal-page">
+  <h1 [id]="titleId()">{{ titleKey() | translate: params() }}</h1>
+  @for (section of sections(); track $index) {
+    <section [attr.id]="section.id">
+      @if (section.titleKey; as heading) {
+        <h2>{{ heading | translate: params() }}</h2>
+      }
+      @for (block of section.blocks; track $index) {
+        @switch (block.kind) {
+          @case ('text') {
+            <p class="kc-legal-text">{{ block.key | translate: params() }}</p>
+          }
+          @case ('list') {
+            <ul [attr.id]="block.id">
+              @for (key of block.keys; track key) {
+                <li>{{ key | translate: params() }}</li>
+              }
+            </ul>
+          }
+          @case ('links') {
+            @for (link of block.links; track $index) {
+              <p>
+                @if (link.path; as path) {
+                  <a [attr.id]="link.id" [routerLink]="path">{{ link.labelKey ? (link.labelKey | translate: params()) : link.text }}</a>
+                } @else {
+                  <a [attr.id]="link.id" [href]="link.href" target="_blank" rel="noopener noreferrer">{{ link.labelKey ? (link.labelKey | translate: params()) : link.text }}</a>
+                }
+              </p>
+            }
+          }
+        }
+      }
+    </section>
+  }
+</div>
