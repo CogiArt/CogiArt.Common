@@ -325,7 +325,7 @@ export class KcAppFrameComponent {
       this.filterValue.set(action.value);
     } else if (action.type === 'bell') {
       this.selectNotifications();
-    } else {
+    } else if (action.type === 'signOut') {
       this.signOutSelected.emit();
     }
   }
