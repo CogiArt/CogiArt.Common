@@ -52,7 +52,10 @@ describe('KcLinkedWatchService', () => {
   });
 
   it('asks nothing inside a frame around several apps', () => {
-    TestBed.overrideProvider(KC_FRAME_OUTSIDE, { useValue: {} });
+    TestBed.resetTestingModule().configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), { provide: KC_FRAME_OUTSIDE, useValue: {} }],
+    });
+    http = TestBed.inject(HttpTestingController);
     TestBed.inject(KcLinkedWatchService).start();
     window.dispatchEvent(new Event('focus'));
 
