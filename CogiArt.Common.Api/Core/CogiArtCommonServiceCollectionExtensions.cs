@@ -105,6 +105,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => !value.Auth.SignInAtHouse || !value.Auth.OwnProofPerAction, KcAuthOptions.HouseWithOwnProofMessage)
             .Validate(value => value.Auth.PasskeyOrigin is null || value.Auth.OwnProofPerAction, KcAuthOptions.PasskeyWithoutOwnProofMessage)
             .Validate(value => value.Auth.IsPasskeyOriginValid(value.Hosting), KcAuthOptions.InvalidPasskeyOriginMessage)
+            .Validate(value => value.Auth.IsPasskeyOriginOwn(value.Hosting), KcAuthOptions.PasskeyOriginNotPublicOriginMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)

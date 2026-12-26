@@ -59,6 +59,30 @@ describe('KcOwnProofDialogComponent', () => {
     expect(host.querySelector('#kc-own-proof-action')?.textContent).toContain('15 minutes');
   });
 
+  it.each([
+    [1, true],
+    [0, false],
+  ])('says before a new password that %s passkeys stay', async (count, says) => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.passwordChange } });
+    http.expectOne('/api/session/passkeys').flush({ address: 'https://app.example.org', maxPasskeys: 20, items: Array.from({ length: count }, () => ({})) });
+    await settle(fixture);
+
+    expect(host.querySelector('#kc-own-proof-passkeys-stay') !== null).toBe(says);
+    if (says) expect(textOf(host)).toContain('stay valid');
+  });
+
+  it('says nothing about passkeys where there are none to ask for, nor for another action', async () => {
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.passwordChange } });
+    http.expectOne('/api/session/passkeys').flush(null, { status: 404, statusText: 'Not Found' });
+    await settle(fixture);
+
+    expect(host.querySelector('#kc-own-proof-passkeys-stay')).toBeNull();
+    host.remove();
+    TestBed.resetTestingModule();
+    await create({ action: { ...KC_OWN_PROOF_ACTIONS.recoveryCodes } });
+    http.expectNone('/api/session/passkeys');
+  });
+
   it('focuses the password and closes with both on Enter, keeping neither', async () => {
     await create();
     expect(document.activeElement).toBe(password());

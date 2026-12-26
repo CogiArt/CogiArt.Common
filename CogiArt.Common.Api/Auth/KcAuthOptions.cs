@@ -117,8 +117,8 @@ public sealed class KcAuthOptions
     /// <summary>
     /// Lets the owner confirm with a passkey in place of password and code, on the routes that take one
     /// (<see cref="KcPasskeyProof.AllowPasskeyProof"/>). The exact address of the app's own page, scheme, host and port: https with a DNS
-    /// name, in the local mode also <c>http://localhost:&lt;port&gt;</c> (never an address like 127.0.0.1). Needs
-    /// <see cref="OwnProofPerAction"/> and the table of <see cref="CogiArtCommonAreas.Passkeys"/>. Null: no passkeys. The password, the
+    /// name, in the local mode also <c>http://localhost:&lt;port&gt;</c> (never an address like 127.0.0.1); in the server
+    /// mode exactly <see cref="KcHostingOptions.PublicOrigin"/>. Needs <see cref="OwnProofPerAction"/> and the table of <see cref="CogiArtCommonAreas.Passkeys"/>. Null: no passkeys. The password, the
     /// authenticator, the recovery codes and the passkeys are never changed with a passkey.
     /// </summary>
     public string? PasskeyOrigin { get; set; }
@@ -128,8 +128,14 @@ public sealed class KcAuthOptions
     internal const string InvalidPasskeyOriginMessage =
         "Auth.PasskeyOrigin must be the exact origin of the app's own page without a path: https with a DNS name, or in the local mode http://localhost:<port>.";
 
+    internal const string PasskeyOriginNotPublicOriginMessage =
+        "Auth.PasskeyOrigin must be Hosting.PublicOrigin in the server mode: passkeys belong to the address of the app's own page.";
+
     internal bool IsPasskeyOriginValid(KcHostingOptions hosting) =>
         PasskeyOrigin is null || PasskeyRules.IsOriginValid(PasskeyOrigin, hosting.IsServer);
+
+    internal bool IsPasskeyOriginOwn(KcHostingOptions hosting) =>
+        PasskeyOrigin is null || !hosting.IsServer || string.Equals(PasskeyOrigin, hosting.NormalizedPublicOrigin, StringComparison.Ordinal);
 
     internal const string HouseWithoutAuthMessage =
         "Auth.SignInAtHouse is set, but the Auth area is not enabled: the setting would close nothing. An app with a sign-in of its own does not use it.";

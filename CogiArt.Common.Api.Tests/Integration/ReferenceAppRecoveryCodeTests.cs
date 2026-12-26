@@ -80,7 +80,7 @@ public class ReferenceAppRecoveryCodeTests
         var used = await RecoveryCodeUse.TryUseAsync(
             _context, id, _fixture.InstantUtc, new SignInDevice(DevicePlatform.Unknown, DeviceBrowser.Other, null));
         await transaction.CommitAsync();
-        return used;
+        return used is not null;
     }
 
     [Test]

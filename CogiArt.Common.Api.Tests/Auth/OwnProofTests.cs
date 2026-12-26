@@ -633,6 +633,13 @@ public class OwnProofTests
         (await CountAsync("sign_in_event WHERE kind = 10001 AND outcome = 1")).ShouldBe(0);
     }
 
+    // Given with password and code, as the sign-in itself.
+    private static readonly string[] LastingAccess =
+    [
+        AppLinkRoutes.Codes, AppLinkRoutes.Source, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right, SignInRoutes.ApproveFresh,
+        McpRoutes.Tokens, DevicesRoutes.PairingCode, McpClientRoutes.Connections, McpClientRoutes.Endpoint, McpClientRoutes.Token,
+    ];
+
     [TestCase(false, false)]
     [TestCase(true, false)]
     [TestCase(false, true)]
@@ -654,8 +661,9 @@ public class OwnProofTests
             .ShouldBeEmpty("a route that demands a proof needs an action text in kc-own-proof-routes.constants.ts");
         foreach (var endpoint in demanding)
         {
+            var route = endpoint.RoutePattern.RawText!.TrimStart('/');
             (endpoint.Metadata.GetMetadata<KcPasskeyProofMetadata>() is not null).ShouldBe(
-                !endpoint.RoutePattern.RawText!.TrimStart('/').StartsWith(AuthRoutes.State, StringComparison.Ordinal), endpoint.RoutePattern.RawText);
+                !route.StartsWith(AuthRoutes.State, StringComparison.Ordinal) && !LastingAccess.Contains(route), route);
             var path = "/" + Regex.Replace(endpoint.RoutePattern.RawText!.TrimStart('/'), "\\{[^}]+\\}", "6f9619ff-8b86-d011-b42d-00c04fc964ff");
             var method = endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0];
             var answer = await SendAsync(new HttpMethod(method), path, BodyFor(path));

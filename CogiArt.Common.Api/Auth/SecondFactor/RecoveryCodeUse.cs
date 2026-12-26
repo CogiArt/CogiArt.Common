@@ -17,16 +17,15 @@ internal static class RecoveryCodeUse
     /// <param name="id">The code</param>
     /// <param name="usedUtc">The moment</param>
     /// <param name="device">The device and address of the request, for the sign-in log</param>
-    /// <returns>True when the code was unused</returns>
-    internal static async Task<bool> TryUseAsync(DbContext context, Guid id, DateTime usedUtc, SignInDevice device)
+    /// <returns>The names of the removed passkeys; null when the code was used before</returns>
+    internal static async Task<IReadOnlyList<string>?> TryUseAsync(DbContext context, Guid id, DateTime usedUtc, SignInDevice device)
     {
         if (await context.Set<OwnerRecoveryCode>().Where(code => code.Id == id && code.UsedUtc == null)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(code => code.UsedUtc, usedUtc), CancellationToken.None) != 1)
         {
-            return false;
+            return null;
         }
 
-        await PasskeyRemoval.RemoveAllAsync(context, usedUtc, OwnerAuthMethod.PasswordRecoveryCode, device);
-        return true;
+        return await PasskeyRemoval.RemoveAllAsync(context, usedUtc, OwnerAuthMethod.PasswordRecoveryCode, device);
     }
 }

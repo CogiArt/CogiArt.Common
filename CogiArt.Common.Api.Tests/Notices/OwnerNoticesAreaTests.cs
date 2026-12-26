@@ -17,6 +17,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.Notices;
@@ -69,6 +70,30 @@ public class OwnerNoticesAreaTests
 
         await SeenAsync(notice.GetProperty("id").GetGuid());
 
+        (await NamesAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task With_frame_origins_a_notice_is_read_everywhere_and_marked_as_seen_on_the_own_page()
+    {
+        const string frame = "http://localhost:5600";
+        await using var app = Build<OwnerNoticesTestDbContext>(
+            enabled: true, services => services.Configure<CogiArtCommonOptions>(options => options.Hosting.FrameOrigins = [frame]));
+        app.MapCogiArtCommonOwnerNotices((_, _) => { });
+        await app.StartAsync();
+        using var framed = app.GetTestClient();
+        framed.DefaultRequestHeaders.Add(HeaderNames.Origin, frame);
+        using var own = app.GetTestClient();
+        own.DefaultRequestHeaders.Add(HeaderNames.Origin, "http://localhost");
+        var id = Guid.NewGuid();
+        await TellAsync(id, "Example");
+
+        using var elsewhere = await framed.PostAsJsonAsync(SeenRoute, new { ids = new[] { id } });
+        elsewhere.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        elsewhere.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.OwnPageValue]);
+        Names(await framed.GetFromJsonAsync<JsonElement>(Route)).ShouldBe(["Example"]);
+
+        (await own.PostAsJsonAsync(SeenRoute, new { ids = new[] { id } })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await NamesAsync()).ShouldBeEmpty();
     }
 

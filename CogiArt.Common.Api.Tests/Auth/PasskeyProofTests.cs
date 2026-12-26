@@ -24,6 +24,7 @@ using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
 using CogiArt.Common.Api.Tests.Api;
@@ -55,7 +56,9 @@ public class PasskeyProofTests
     private const string Passkeys = "/" + AuthRoutes.Passkeys;
     private const string Options = "/" + AuthRoutes.PasskeyOptions;
     private const string Challenge = "/" + AuthRoutes.PasskeyProof;
-    private const string Codes = "/" + AppLinkRoutes.Codes;
+    private const string LinkCodes = "/" + AppLinkRoutes.Codes;
+    private const string SharedSettings = "/api/app-link/clients/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings";
+    private const string SignInRight = "/api/app-link/clients/6f9619ff-8b86-d011-b42d-00c04fc964ff/sign-in";
     private const string Bound = "/api/test/bound";
     private const string Open = "/api/test/open";
     private const string Unmarked = "/api/test/unmarked";
@@ -64,6 +67,7 @@ public class PasskeyProofTests
     private static readonly DateTimeOffset Start = new(2026, 12, 26, 3, 0, 0, TimeSpan.Zero);
 
     private readonly LogCapture _logs = new();
+    private FakeSecurityNotices _notices = null!;
     private AuthTestHost _host = null!;
     private ManualTimeProvider _time = null!;
     private SoftwarePasskey _passkey = null!;
@@ -82,6 +86,7 @@ public class PasskeyProofTests
         await TestDatabase.ResetAsync();
         _time = new ManualTimeProvider(Start);
         _passkey = new SoftwarePasskey();
+        _notices = new FakeSecurityNotices();
         _host = await StartAsync(Origin);
         _cookie = await _host.SetUpOwnerAsync();
         var started = await JsonAsync(await SendAsync(HttpMethod.Post, "/api/session/totp/enrolment", new { }, Password(null)));
@@ -101,10 +106,10 @@ public class PasskeyProofTests
     public async Task A_passkey_confirms_one_action_once()
     {
         await AddAsync();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
 
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof), HttpStatusCode.OK);
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof), HttpStatusCode.OK);
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
 
         (await CountAsync("sign_in_event WHERE kind = 10001 AND outcome = 0 AND method = 3")).ShouldBe(1);
         var listed = (await JsonAsync(await SendAsync(HttpMethod.Get, Passkeys))).GetProperty("items")[0];
@@ -191,10 +196,10 @@ public class PasskeyProofTests
     {
         await AddAsync();
         await SqlAsync("UPDATE owner_passkey SET credential_id = '\\x01'");
-        var proof = await AnswerAsync(HttpMethod.Post, Codes, new { }, Origin, RpId);
+        var proof = await AnswerAsync(HttpMethod.Post, Bound, new { }, Origin, RpId);
         proof["credential"] = JsonNode.Parse(credential);
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, Header(new JsonObject { ["passkey"] = proof })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, Header(new JsonObject { ["passkey"] = proof })));
 
         var started = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
         var added = await SendAsync(HttpMethod.Post, Passkeys, new
@@ -208,13 +213,13 @@ public class PasskeyProofTests
     public async Task Nothing_of_a_passkey_reaches_a_log()
     {
         await AddAsync();
-        var answer = await AnswerAsync(HttpMethod.Post, Codes, new { }, Origin, RpId);
+        var answer = await AnswerAsync(HttpMethod.Post, Bound, new { }, Origin, RpId);
         var secrets = new[] { answer["challengeId"]!.GetValue<string>(), answer["credential"]!["response"]!["signature"]!.GetValue<string>() };
         var proof = Header(new JsonObject { ["passkey"] = answer });
         _logs.Clear();
 
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof), HttpStatusCode.OK);
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof), HttpStatusCode.OK);
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
 
         var logged = _logs.AllText.ToList();
         logged.ShouldNotBeEmpty();
@@ -229,10 +234,14 @@ public class PasskeyProofTests
     {
         await AddAsync();
 
-        await UseAsync(async context => await new OwnerReset<PasskeyTestDbContext>((PasskeyTestDbContext)context).ResetAsync(_time.GetUtcNow().UtcDateTime));
+        await using (var scope = _host.App.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IOwnerReset>().ResetAsync(_time.GetUtcNow().UtcDateTime);
+        }
 
         (await CountAsync("owner_passkey")).ShouldBe(0);
         (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
+        ShouldBeTold(OwnerSecurityNoticeKind.PasskeyAdded, OwnerSecurityNoticeKind.PasskeyRemoved);
     }
 
     [Test]
@@ -251,6 +260,7 @@ public class PasskeyProofTests
         (await CountAsync("owner_passkey")).ShouldBe(0);
         (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
         (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(1);
+        ShouldBeTold(OwnerSecurityNoticeKind.PasskeyAdded, OwnerSecurityNoticeKind.PasskeyRemoved);
         // After an ordinary sign-in they are set up anew.
         await SignInAgainAsync();
         await ShouldBeAsync(await TryAddAsync(_passkey, Origin, RpId), HttpStatusCode.Created);
@@ -271,7 +281,7 @@ public class PasskeyProofTests
                 challengeId = started.GetProperty("challengeId").GetString(), name = "Other",
                 credential = other.Register(started.GetProperty("options").GetRawText(), Origin, RpId),
             };
-            waiting.Add((_cookie, body, await ProofAsync(HttpMethod.Post, Codes, new { })));
+            waiting.Add((_cookie, body, await ProofAsync(HttpMethod.Post, Bound, new { })));
         }
 
         await ShouldBeAsync(await SignInWithRecoveryCodeAsync(), HttpStatusCode.NoContent);
@@ -279,7 +289,7 @@ public class PasskeyProofTests
         foreach (var (cookie, body, proof) in waiting)
         {
             _cookie = cookie;
-            await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof), HttpStatusCode.Unauthorized);
+            await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof), HttpStatusCode.Unauthorized);
         }
 
         // The challenges have ended by themselves, not only with their sessions.
@@ -287,7 +297,7 @@ public class PasskeyProofTests
         foreach (var (cookie, body, proof) in waiting)
         {
             _cookie = cookie;
-            await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+            await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
             await ShouldBeAsync(await SendAsync(HttpMethod.Post, Passkeys, body), HttpStatusCode.UnprocessableEntity);
         }
 
@@ -311,6 +321,7 @@ public class PasskeyProofTests
         (await CountAsync(ActiveSessions)).ShouldBe(1);
         (await CountAsync("owner_passkey")).ShouldBe(1);
         (await CountAsync("owner_recovery_code WHERE used_utc IS NOT NULL")).ShouldBe(0);
+        ShouldBeTold(OwnerSecurityNoticeKind.PasskeyAdded);
         await ShouldBeAsync(await SendAsync(HttpMethod.Get, Passkeys, null), HttpStatusCode.OK);
     }
 
@@ -341,6 +352,8 @@ public class PasskeyProofTests
         var atHouse = new CogiArtCommonOptions();
         atHouse.Auth.SignInAtHouse = true;
 
+        await using var scope = _host.App.Services.CreateAsyncScope();
+        var notifier = scope.ServiceProvider.GetRequiredService<OwnerSecurityNotifier>();
         (await UseAsync(async context =>
         {
             var version = await context.Set<OwnerAccount>().Select(owner => owner.CredentialVersion).SingleAsync();
@@ -350,11 +363,12 @@ public class PasskeyProofTests
                 CreatedUtc = now, LastSeenUtc = now, AuthenticatedUtc = now, IdleExpiresUtc = now.AddHours(1), AbsoluteExpiresUtc = now.AddDays(1),
             };
             return await new OwnerSessionRepository<PasskeyTestDbContext>(
-                (PasskeyTestDbContext)context, options: Microsoft.Extensions.Options.Options.Create(atHouse)).AddAsync(session, version, OwnerSessionDefaults.MaxActive, null);
+                (PasskeyTestDbContext)context, options: Microsoft.Extensions.Options.Options.Create(atHouse), notifier: notifier).AddAsync(session, version, OwnerSessionDefaults.MaxActive, null);
         })).ShouldBeTrue();
 
         (await CountAsync("owner_passkey")).ShouldBe(0);
         (await CountAsync($"sign_in_event WHERE kind = 18 AND outcome = 0 AND method = {(int)OwnerAuthMethod.Linked}")).ShouldBe(1);
+        ShouldBeTold(OwnerSecurityNoticeKind.PasskeyAdded, OwnerSecurityNoticeKind.PasskeyRemoved);
     }
 
     [Test]
@@ -475,7 +489,7 @@ public class PasskeyProofTests
 
         (await CountAsync("owner_passkey")).ShouldBe(1);
         (await CountAsync("sign_in_event WHERE kind = 18")).ShouldBe(0);
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })), HttpStatusCode.OK);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })), HttpStatusCode.OK);
     }
 
     [Test]
@@ -485,9 +499,9 @@ public class PasskeyProofTests
         await AddAsync();
         await SqlAsync($"UPDATE owner_passkey SET public_key = '\\x{Convert.ToHexString(SoftwarePasskey.Ed25519Key())}'");
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })));
 
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, NextPassword()), HttpStatusCode.OK);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, NextPassword()), HttpStatusCode.OK);
     }
 
     [TestCase("A0")]
@@ -499,7 +513,7 @@ public class PasskeyProofTests
         await AddAsync();
         await SqlAsync($"UPDATE owner_passkey SET public_key = '\\x{publicKey}'");
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })));
     }
 
     [Test]
@@ -514,31 +528,31 @@ public class PasskeyProofTests
     public async Task A_challenge_ends_after_two_minutes()
     {
         await AddAsync();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
 
         _time.Advance(TimeSpan.FromMinutes(PasskeyDefaults.ChallengeMinutes));
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
     }
 
     [Test]
     public async Task A_challenge_counts_only_in_its_session()
     {
         await AddAsync();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
         await SignInAgainAsync();
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
     }
 
     [Test]
     public async Task A_change_of_the_sign_in_ends_a_waiting_challenge()
     {
         await AddAsync();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
         await SqlAsync("UPDATE owner_account SET credential_version = credential_version + 1");
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
     }
 
     [TestCase("http://localhost:5211", RpId, true, false)]
@@ -553,7 +567,7 @@ public class PasskeyProofTests
         _passkey.VerifiesUser = verifiesUser;
         _passkey.CrossOrigin = framed;
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { }, origin, rpId)));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { }, origin, rpId)));
         await ShouldBeAsync(await TryAddAsync(new SoftwarePasskey { VerifiesUser = verifiesUser, CrossOrigin = framed }, origin, rpId), HttpStatusCode.UnprocessableEntity);
     }
 
@@ -564,7 +578,7 @@ public class PasskeyProofTests
         adding.GetProperty("options").GetProperty("authenticatorSelection").GetProperty("userVerification").GetString().ShouldBe("required");
         await AddAsync();
 
-        var confirming = await JsonAsync(await SendAsync(HttpMethod.Post, Challenge, new { method = "POST", path = Codes }));
+        var confirming = await JsonAsync(await SendAsync(HttpMethod.Post, Challenge, new { method = "POST", path = Bound }));
 
         confirming.GetProperty("options").GetProperty("userVerification").GetString().ShouldBe("required");
     }
@@ -573,22 +587,22 @@ public class PasskeyProofTests
     public async Task A_counter_that_stands_still_and_an_unknown_passkey_are_refused()
     {
         await AddAsync();
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })), HttpStatusCode.OK);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })), HttpStatusCode.OK);
         _passkey.SignCount--;
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })));
 
         await SqlAsync("UPDATE owner_passkey SET credential_id = '\\x01'");
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { })));
     }
 
     [Test]
     public async Task A_passkey_together_with_the_password_is_refused()
     {
         await AddAsync();
-        var credential = await AnswerAsync(HttpMethod.Post, Codes, new { }, Origin, RpId);
+        var credential = await AnswerAsync(HttpMethod.Post, Bound, new { }, Origin, RpId);
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, Header(new JsonObject { ["password"] = AuthTestHost.Password, ["passkey"] = credential })));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, Header(new JsonObject { ["password"] = AuthTestHost.Password, ["passkey"] = credential })));
     }
 
     [TestCase("POST", "/api/session/password")]
@@ -614,8 +628,59 @@ public class PasskeyProofTests
         (await StateAsync()).ShouldBe(before);
     }
 
+    [TestCase("POST", LinkCodes)]
+    [TestCase("PUT", SignInRight)]
+    [TestCase("POST", SharedSettings)]
+    public async Task Lasting_access_is_given_with_password_and_code(string method, string path)
+    {
+        await AddAsync();
+        var waiting = await CountAsync("app_link_client");
+
+        var bare = await SendAsync(new HttpMethod(method), path, new { });
+        var answer = await SendAsync(new HttpMethod(method), path, new { }, await ProofAsync(new HttpMethod(method), path, new { }));
+
+        bare.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        bare.Headers.Contains(OwnProofTexts.PasskeyHeaderName).ShouldBeFalse();
+        await ShouldBeAsync(answer, HttpStatusCode.Forbidden);
+        (await answer.Content.ReadAsStringAsync()).ShouldContain(OwnProofTexts.PasswordAndCodeRequiredTitle);
+        (await CountAsync("app_link_client")).ShouldBe(waiting);
+        var proven = await SendAsync(new HttpMethod(method), path, new { }, NextPassword());
+        await ShouldBeAsync(proven, path == LinkCodes ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+    }
+
     [Test]
-    public void No_route_of_the_sign_in_takes_a_passkey_and_every_other_that_asks_for_a_proof_does()
+    public async Task The_answer_to_one_challenge_counts_for_no_other()
+    {
+        await AddAsync();
+        var first = await AnswerAsync(HttpMethod.Post, Bound, new { }, Origin, RpId);
+        var second = await AnswerAsync(HttpMethod.Post, Bound, new { }, Origin, RpId);
+        var mixed = new JsonObject { ["challengeId"] = first["challengeId"]!.DeepClone(), ["credential"] = second["credential"]!.DeepClone() };
+
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, Header(new JsonObject { ["passkey"] = mixed })));
+
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, Header(new JsonObject { ["passkey"] = second })), HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task The_answer_to_one_challenge_adds_no_passkey_for_another()
+    {
+        var first = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
+        var second = await JsonAsync(await SendAsync(HttpMethod.Post, Options, null, NextPassword()));
+        var credential = _passkey.Register(second.GetProperty("options").GetRawText(), Origin, RpId);
+
+        await ShouldBeAsync(
+            await SendAsync(HttpMethod.Post, Passkeys, new { challengeId = first.GetProperty("challengeId").GetString(), name = "Laptop", credential }),
+            HttpStatusCode.UnprocessableEntity);
+        (await CountAsync("owner_passkey")).ShouldBe(0);
+        _notices.Told.ShouldBeEmpty();
+
+        await ShouldBeAsync(
+            await SendAsync(HttpMethod.Post, Passkeys, new { challengeId = second.GetProperty("challengeId").GetString(), name = "Laptop", credential }),
+            HttpStatusCode.Created);
+    }
+
+    [Test]
+    public void No_route_of_the_sign_in_and_none_that_gives_lasting_access_takes_a_passkey_and_every_other_that_asks_for_a_proof_does()
     {
         var endpoints = _host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
         var taking = endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<KcPasskeyProofMetadata>() is not null).Select(Route).ToList();
@@ -623,7 +688,7 @@ public class PasskeyProofTests
         taking.Where(route => route.StartsWith(AuthRoutes.State, StringComparison.Ordinal)).ShouldBeEmpty();
         endpoints.Where(endpoint => endpoint.Metadata.GetMetadata<KcFreshSignInMetadata>() is not null).Select(Route)
             .Where(route => !route.StartsWith(AuthRoutes.State, StringComparison.Ordinal) && "/" + route != Unmarked)
-            .Except(taking).ShouldBeEmpty();
+            .Except(taking).ShouldBe([AppLinkRoutes.Codes, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right], ignoreOrder: true);
         KcWriteKinds.Unclassified(_host.App.Services.GetRequiredService<EndpointDataSource>().Endpoints)
             .Where(route => route.Contains(AuthRoutes.Passkeys, StringComparison.Ordinal)).ShouldBeEmpty();
     }
@@ -659,24 +724,24 @@ public class PasskeyProofTests
         await AddAsync();
         for (var attempt = 0; attempt < AuthThrottleDefaults.StepUpMaxFailures; attempt++)
         {
-            await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, Header(new JsonObject { ["passkey"] = new JsonObject() })));
+            await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, Header(new JsonObject { ["passkey"] = new JsonObject() })));
         }
 
-        var locked = await SendAsync(HttpMethod.Post, Codes, new { }, await ProofAsync(HttpMethod.Post, Codes, new { }));
+        var locked = await SendAsync(HttpMethod.Post, Bound, new { }, await ProofAsync(HttpMethod.Post, Bound, new { }));
 
         locked.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         locked.Headers.RetryAfter.ShouldNotBeNull();
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, NextPassword()), HttpStatusCode.OK);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, NextPassword()), HttpStatusCode.OK);
     }
 
     [Test]
     public async Task A_passkey_is_offered_only_when_there_is_one()
     {
-        var without = await SendAsync(HttpMethod.Post, Codes, new { });
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Challenge, new { method = "POST", path = Codes }), HttpStatusCode.NotFound);
+        var without = await SendAsync(HttpMethod.Post, Bound, new { });
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Challenge, new { method = "POST", path = Bound }), HttpStatusCode.NotFound);
         await AddAsync();
 
-        var with = await SendAsync(HttpMethod.Post, Codes, new { });
+        var with = await SendAsync(HttpMethod.Post, Bound, new { });
 
         without.Headers.Contains(OwnProofTexts.PasskeyHeaderName).ShouldBeFalse();
         with.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -688,10 +753,10 @@ public class PasskeyProofTests
     public async Task Without_an_authenticator_a_passkey_confirms_nothing()
     {
         await AddAsync();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
         await SqlAsync("UPDATE owner_account SET protected_totp_secret = NULL, totp_enrolled_utc = NULL, totp_last_step = NULL");
 
-        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof), HttpStatusCode.Conflict);
+        await ShouldBeAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof), HttpStatusCode.Conflict);
     }
 
     [Test]
@@ -743,7 +808,7 @@ public class PasskeyProofTests
     {
         var store = new PasskeyChallengeStore(_time);
         var session = Guid.NewGuid();
-        var action = PasskeyAction.Of("POST", Codes, null);
+        var action = PasskeyAction.Of("POST", Bound, null);
         string Add(PasskeyAction? made) => store.Add(new PendingPasskeyChallenge(session, 1, 0, made, "{}", _time.GetUtcNow().UtcDateTime.AddMinutes(1)));
 
         store.Take(Add(action), session, null).ShouldBeNull();
@@ -757,19 +822,21 @@ public class PasskeyProofTests
     {
         await AddAsync();
         var id = (await JsonAsync(await SendAsync(HttpMethod.Get, Passkeys))).GetProperty("items")[0].GetProperty("id").GetString();
-        var proof = await ProofAsync(HttpMethod.Post, Codes, new { });
+        var proof = await ProofAsync(HttpMethod.Post, Bound, new { });
 
         await ShouldBeAsync(await SendAsync(HttpMethod.Delete, $"{Passkeys}/{id}", null, NextPassword()), HttpStatusCode.NoContent);
 
-        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Codes, new { }, proof));
+        await ShouldRefuseAsync(await SendAsync(HttpMethod.Post, Bound, new { }, proof));
         await ShouldBeAsync(await SendAsync(HttpMethod.Delete, $"{Passkeys}/{id}", null, NextPassword()), HttpStatusCode.NotFound);
         (await CountAsync("sign_in_event WHERE kind = 18 AND outcome = 0")).ShouldBe(1);
+        ShouldBeTold(OwnerSecurityNoticeKind.PasskeyAdded, OwnerSecurityNoticeKind.PasskeyRemoved);
+        _notices.Told.Select(told => told.Id).Distinct().Count().ShouldBe(2);
     }
 
-    [TestCase("post", Codes, null)]
+    [TestCase("post", Bound, null)]
     [TestCase("POST", "https://elsewhere.test/x", null)]
-    [TestCase("POST", Codes, "short")]
-    [TestCase(null, Codes, null)]
+    [TestCase("POST", Bound, "short")]
+    [TestCase(null, Bound, null)]
     public async Task An_action_that_cannot_be_read_gets_no_challenge(string? method, string path, string? bodySha256) =>
         await ShouldBeAsync(await SendAsync(HttpMethod.Post, Challenge, new { method, path, bodySha256 }), HttpStatusCode.BadRequest);
 
@@ -814,16 +881,35 @@ public class PasskeyProofTests
         }))).ToString().ShouldContain(CogiArtCommonModelCheck.PasskeysWithoutTableMessage);
     }
 
-    private Task<AuthTestHost> StartAsync(string? origin) => AuthTestHost.StartAsync<PasskeyTestDbContext>(
+    [TestCase("https://app.example.org", true)]
+    [TestCase("https://other.example.org", false)]
+    [TestCase("https://app.example.org:8443", false)]
+    public async Task In_the_server_mode_the_origin_is_the_public_one(string origin, bool starts)
+    {
+        await _host.DisposeAsync();
+        if (starts)
+        {
+            _host = await StartAsync(origin, server: true);
+        }
+        else
+        {
+            (await Should.ThrowAsync<Exception>(() => StartAsync(origin, server: true))).ToString().ShouldContain(KcAuthOptions.PasskeyOriginNotPublicOriginMessage);
+        }
+    }
+
+    private Task<AuthTestHost> StartAsync(string? origin, bool server = false) => AuthTestHost.StartAsync<PasskeyTestDbContext>(
         auth =>
         {
             auth.OwnProofPerAction = true;
             auth.PasskeyOrigin = origin;
+            auth.SetupCodeFile = server ? Path.Combine(Path.GetTempPath(), "kc-passkey-" + Guid.NewGuid().ToString("N"), "code.txt") : null;
         },
         _time,
         logs: _logs,
         common: options =>
         {
+            options.Hosting.Mode = server ? KcHostingMode.Server : KcHostingMode.Local;
+            options.Hosting.PublicOrigin = server ? "https://App.example.org/" : null;
             options.Llm.Enabled = true;
             options.Llm.SecretPurpose = TestHost.TestSecretPurpose;
             options.AppLink.SourceEnabled = true;
@@ -833,6 +919,7 @@ public class PasskeyProofTests
         {
             app.MapCogiArtCommonLlm((endpoint, _) => endpoint.RequireScheme(KcAuthOptions.DefaultSchemeName));
             app.MapCogiArtCommonAppLinkSource(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
+            app.MapCogiArtCommonSignInRight(KcAuthOptions.DefaultSchemeName, KcAppLinkFreshSignIn.LibraryAuth, (_, _) => { });
             app.MapPost(Bound, (JsonElement body) => Results.Json(body)).RequireScheme(KcAuthOptions.DefaultSchemeName)
                 .RequireFreshOwnerSignIn().AllowPasskeyProof();
             app.MapPost("/api/test/items/{id}", (string id) => Results.Ok(id)).RequireScheme(KcAuthOptions.DefaultSchemeName)
@@ -840,7 +927,13 @@ public class PasskeyProofTests
             app.MapPost(Open, () => Results.NoContent()).RequireScheme(KcAuthOptions.DefaultSchemeName).RequireFreshOwnerSignIn().AllowPasskeyProof();
             app.MapPost(Unmarked, () => Results.NoContent()).RequireScheme(KcAuthOptions.DefaultSchemeName).RequireFreshOwnerSignIn();
         },
-        services: services => services.WithoutModelInstaller().AddCogiArtCommonLibrarySourcePorts());
+        services: services =>
+        {
+            services.WithoutModelInstaller().AddCogiArtCommonLibrarySourcePorts();
+            services.AddCogiArtCommonSignInSource<PasskeyTestDbContext>();
+            services.AddSingleton<IOwnerSecurityNotices>(_notices);
+        },
+        serverMode: server);
 
     private async Task AddAsync() => await ShouldBeAsync(await TryAddAsync(_passkey, Origin, RpId), HttpStatusCode.Created);
 
@@ -946,6 +1039,12 @@ public class PasskeyProofTests
         }
 
         return _host.Client.SendAsync(request);
+    }
+
+    private void ShouldBeTold(params OwnerSecurityNoticeKind[] kinds)
+    {
+        _notices.Told.Select(told => told.Kind).ShouldBe(kinds);
+        _notices.Told.ShouldAllBe(told => told.Name == "Laptop");
     }
 
     private static string Route(RouteEndpoint endpoint) => endpoint.RoutePattern.RawText!.TrimStart('/');

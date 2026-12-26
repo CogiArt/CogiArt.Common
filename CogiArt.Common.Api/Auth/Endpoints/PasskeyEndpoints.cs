@@ -9,6 +9,7 @@ using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Core.Notices;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
@@ -18,7 +19,7 @@ namespace CogiArt.Common.Api.Auth.Endpoints;
 /// <summary>
 /// The passkey routes (mapped only with <see cref="KcAuthOptions.PasskeyOrigin"/>): the list; adding one, which starts with password and
 /// code and ends with the browser's answer to the challenge of the same session; removing one, with password and code; and the challenge
-/// for confirming one request. Every change is written to the sign-in log.
+/// for confirming one request. Every change is written to the sign-in log and told to the owner.
 /// </summary>
 public static class PasskeyEndpoints
 {
@@ -50,7 +51,7 @@ public static class PasskeyEndpoints
 
     public static async Task<IResult> AddAsync(
         HttpRequest request, IOwnerPasskeyRepository passkeys, PasskeyRelyingParty relyingParty, PasskeyChallengeStore challenges,
-        SignInEventRecorder events, TimeProvider time, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        SignInEventRecorder events, OwnerSecurityNotifier notifier, TimeProvider time, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
         if (OwnerSessionFeature.Of(request.HttpContext) is not { } session)
         {
@@ -91,6 +92,7 @@ public static class PasskeyEndpoints
         {
             case PasskeyChange.Done:
                 await events.RecordAsync(SignInEventKind.PasskeyAdded, SignInEventOutcome.Succeeded, OwnerAuthMethod.Passkey, device, session.Id);
+                await notifier.TellAsync(passkey.Id, OwnerSecurityNoticeKind.PasskeyAdded, passkey.Name);
                 return Results.Json(ItemOf(passkey), json.Value.SerializerOptions, statusCode: StatusCodes.Status201Created);
             case PasskeyChange.ChallengeEnded:
                 return await RefusedAsync(events, device, session.Id);
@@ -102,18 +104,21 @@ public static class PasskeyEndpoints
     }
 
     public static async Task<IResult> RemoveAsync(
-        Guid id, HttpContext http, IOwnerAccountRepository owners, IOwnerPasskeyRepository passkeys, SignInEventRecorder events, TimeProvider time)
+        Guid id, HttpContext http, IOwnerAccountRepository owners, IOwnerPasskeyRepository passkeys, SignInEventRecorder events,
+        OwnerSecurityNotifier notifier, TimeProvider time)
     {
         if (OwnerSessionFeature.Of(http) is not { } session || await owners.FindAsync(http.RequestAborted) is not { } owner)
         {
             return Results.Unauthorized();
         }
 
+        var name = (await passkeys.ListAsync(http.RequestAborted)).FirstOrDefault(passkey => passkey.Id == id)?.Name ?? string.Empty;
         switch (await passkeys.RemoveAsync(id, OwnProofGate.CredentialVersionOf(http, owner), session.Id, time.GetUtcNow().UtcDateTime))
         {
             case PasskeyChange.Done:
                 await events.RecordAsync(
                     SignInEventKind.PasskeyRemoved, SignInEventOutcome.Succeeded, OwnerAuthMethod.PasswordTotp, SignInDeviceReader.Read(http), session.Id);
+                await notifier.TellAsync(Guid.NewGuid(), OwnerSecurityNoticeKind.PasskeyRemoved, name);
                 return Results.NoContent();
             case PasskeyChange.NotFound:
                 return Results.NotFound();
