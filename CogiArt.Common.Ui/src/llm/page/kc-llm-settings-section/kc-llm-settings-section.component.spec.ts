@@ -127,16 +127,14 @@ describe('KcLlmSettingsSectionComponent', () => {
   });
 
   it('inside a frame only says which model answers, without a control the frame would refuse', async () => {
-    TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: {} }] });
+    TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100' } }] });
     await open();
     http.expectOne('/api/llm/providers').flush([providerOf()]);
     http.expectOne('/api/llm/models').flush([modelOf()]);
-    http.expectOne('/api/llm/tasks').flush([taskOf({ effectiveModelName: 'Quill' }), taskOf({ taskKey: 'other', effectiveModelId: null, effectiveModelName: null })]);
-    await settle(fixture);
-    http.expectOne('/api/app-link/sign-in/source').flush({ returnOrigin: 'http://localhost:5100' });
+    http.expectOne('/api/llm/tasks').flush([taskOf({ effectiveModelName: 'Quill' }), taskOf({ taskKey: 'other', effectiveModelId: null, effectiveModelName: null }), taskOf({ taskKey: 'speech-postprocess', fallbackToDefault: false, effectiveModelId: null, effectiveModelName: null })]);
     await settle(fixture);
 
-    expect(Array.from(host.querySelectorAll('.framed-model')).map(textOf)).toEqual(['Quill', 'No model ready']);
+    expect(Array.from(host.querySelectorAll('.framed-model')).map(textOf)).toEqual(['Quill', 'No model ready', 'No post-processing']);
     expect(host.querySelectorAll('button:not(.explanation-toggle), select, input, .app-card')).toHaveLength(0);
     expect(host.querySelector('kc-own-page-note a')?.getAttribute('href')).toBe('http://localhost:5100/settings');
     expect(fixture.componentInstance.loadedCount).toBe(1);

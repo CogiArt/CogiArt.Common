@@ -1,36 +1,33 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KC_FRAME_OUTSIDE } from '../outside/kc-frame-outside.token';
 import { KcOwnPageNoteComponent } from './kc-own-page-note.component';
 
 describe('KcOwnPageNoteComponent', () => {
-  let fixture: ComponentFixture<KcOwnPageNoteComponent>;
-
-  const link = (): HTMLAnchorElement | null => (fixture.nativeElement as HTMLElement).querySelector('a');
-
-  const answer = (returnOrigin: string | null): void => {
-    TestBed.configureTestingModule({ imports: [KcOwnPageNoteComponent], providers: [provideHttpClient(), provideHttpClientTesting(), kcTestTranslation()] });
+  const show = (ownAddress: string | undefined): HTMLElement => {
+    TestBed.configureTestingModule({
+      imports: [KcOwnPageNoteComponent],
+      providers: [kcTestTranslation(), { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress } }],
+    });
     useEnglish();
-    fixture = TestBed.createComponent(KcOwnPageNoteComponent);
+    const fixture = TestBed.createComponent(KcOwnPageNoteComponent);
     fixture.detectChanges();
-    TestBed.inject(HttpTestingController).expectOne('/api/app-link/sign-in/source').flush({ returnOrigin });
-    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
   };
 
-  it('leads to the settings at the address the server named, in a window of its own', () => {
-    answer('http://localhost:5100');
+  it('leads to the settings at the address the frame named, in a window of its own', () => {
+    const link = show('http://localhost:5100').querySelector('a');
 
-    expect(link()?.getAttribute('href')).toBe('http://localhost:5100/settings');
-    expect(link()?.rel).toBe('noopener noreferrer');
+    expect(link?.getAttribute('href')).toBe('http://localhost:5100/settings');
+    expect(link?.rel).toBe('noopener noreferrer');
   });
 
-  it.each([null, 'javascript:alert(1)//'])('shows only the sentence for the address %s', (origin) => {
-    answer(origin);
+  it.each([undefined, 'javascript:alert(1)//'])('shows only the sentence for the address %s', (address) => {
+    const host = show(address);
 
-    expect(link()).toBeNull();
-    expect((fixture.nativeElement as HTMLElement).textContent?.trim()).not.toBe('');
+    expect(host.querySelector('a')).toBeNull();
+    expect(host.textContent?.trim()).not.toBe('');
   });
 });

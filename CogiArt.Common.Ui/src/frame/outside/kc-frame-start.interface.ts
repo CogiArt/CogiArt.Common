@@ -22,4 +22,6 @@ export interface KcFrameStart {
   readonly toast?: (toast: KcFrameToast) => void;
   /** Ends when the window is gone or the person came back; what changed is read from the server again. */
   readonly confirm?: (request: KcFrameConfirm) => Promise<void>;
+  /** The app's own address, where what the frame refuses is changed; missing when the frame does not know it. */
+  readonly ownAddress?: string;
 }

@@ -27,7 +27,7 @@
           @for (task of page.tasks(); track task.taskKey) {
             <li>
               <span>{{ task.labelKey | translate }}</span>
-              <span class="framed-model">{{ task.effectiveModelName ?? ('ai-settings.task.none-ready' | translate) }}</span>
+              <span class="framed-model">{{ task.effectiveModelName ?? ((noModelTexts(task)?.option ?? 'ai-settings.task.none-ready') | translate) }}</span>
             </li>
           }
         </ul>

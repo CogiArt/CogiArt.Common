@@ -49,6 +49,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
       return () => actions.delete(handler);
     },
     othersUnsaved: () => start.othersUnsaved(),
+    ownAddress: start.ownAddress,
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
