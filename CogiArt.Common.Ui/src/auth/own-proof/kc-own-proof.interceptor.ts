@@ -3,7 +3,8 @@
 /**
  * Answers the API's demand for an own proof: asks for password and code in a dialog and sends the same request once more with them.
  * Where the API says a passkey is offered, the dialog only confirms or cancels and the request is proven with a passkey bound to its
- * method, path and body; a small window then never asks for password and code.
+ * method, path and body; a small window then never asks for password and code. Inside the frame around the apps there is no passkey:
+ * such a demand goes to the caller, the proof is given on the own page.
  * A wrong answer asks again, a cancel gives the caller the first refusal. The proof only goes to the page's own origin, over the
  * fetch backend with redirects refused (XMLHttpRequest would follow them unseen, so nothing is sent there). An app of a place with
  * the own proof registers it with withInterceptors; it never acts on other answers.
@@ -13,6 +14,7 @@ import { inject, Injector } from '@angular/core';
 import { catchError, from, map, Observable, of, switchMap, throwError } from 'rxjs';
 import { HttpStatus, problemTitle } from '../../core';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { DataPasskeyService } from '../passkey/data-passkey.service';
 import { KcPasskeyBrowser } from '../passkey/kc-passkey-browser.service';
 import { bodySha256, canBindBody, passkeyHeaderValue, proofPath } from '../passkey/kc-passkey-request.helper';
@@ -49,6 +51,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
   const passkeys = inject(DataPasskeyService);
   const browser = inject(KcPasskeyBrowser);
   const smallWindow = inject(KC_OWN_PROOF_SMALL_WINDOW);
+  const inFrame = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
 
   const open = (question: Omit<KcOwnProofQuestion, 'action'>): Observable<Answer | null> =>
     new Observable((subscriber) => {
@@ -108,6 +111,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
     const needsPassword = usedPasskey && error.status === HttpStatus.FORBIDDEN && problemTitle(error.error) === PASSWORD_REQUIRED_TITLE;
     const refused = usedPasskey && error.status === UNPROCESSABLE && problemTitle(error.error) === PASSKEY_REFUSED_TITLE;
     if (!offered && !own && !needsPassword && !refused) return throwError(() => error);
+    if (offered && inFrame) return throwError(() => error);
     const noAuthenticator = error.status === HttpStatus.CONFLICT && problemTitle(error.error) === AUTHENTICATOR_REQUIRED_TITLE;
     const locked = error.status === HttpStatus.TOO_MANY_REQUESTS;
     if (noAuthenticator || locked) {
@@ -120,6 +124,8 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
     }
     if (refused) return passkey(PASSKEY_FAILED_KEY, first);
     if (offered && canBindBody(request)) return passkey(null, first);
+    // A body whose bytes are not known beforehand takes no passkey; a small window then does not ask for password and code either.
+    if (offered && smallWindow) return ask({ mode: 'whole-page', errorKey: null }).pipe(switchMap(() => throwError(() => first)));
     const wrong = problemTitle(error.error) === CODE_USED_TITLE ? CODE_USED_KEY : WRONG_KEY;
     return password(error.status !== UNPROCESSABLE ? null : wrong, first);
   };

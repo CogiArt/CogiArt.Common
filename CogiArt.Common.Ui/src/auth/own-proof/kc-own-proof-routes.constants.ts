@@ -30,7 +30,7 @@ export const KC_OWN_PROOF_ROUTES: Readonly<Record<keyof typeof KC_OWN_PROOF_ACTI
   totpDisable: ['POST api/session/totp/disable'],
   recoveryCodes: ['POST api/session/recovery-codes'],
   passkeyAdd: ['POST api/session/passkeys/options'],
-  passkeyRemove: ['DELETE api/session/passkeys/{id}'],
+  passkeyRemove: ['DELETE api/session/passkeys/{id:guid}'],
   passwordChange: ['POST api/session/password'],
 };
 

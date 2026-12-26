@@ -2,6 +2,7 @@
 
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { configureAuthTest } from '../shared/auth-test-setup.testing';
 import { KcPasskeyBrowser } from './kc-passkey-browser.service';
@@ -39,6 +40,15 @@ describe('KcPasskeyCardComponent', () => {
     await settle(fixture);
 
     expect(host.querySelector('section')).toBeNull();
+  });
+
+  it('inside the frame shows nothing and calls no passkey route', async () => {
+    const context = configureAuthTest(KcPasskeyCardComponent, [{ provide: KC_FRAME_OUTSIDE, useValue: {} }]);
+    http = context.http;
+    fixture = TestBed.createComponent(KcPasskeyCardComponent);
+    await settle(fixture);
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('section')).toBeNull();
   });
 
   it('lists the passkeys with the way back in and adds one under its name', async () => {

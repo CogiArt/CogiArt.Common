@@ -4,6 +4,7 @@ import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } fr
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { kcOwnProofInterceptor } from '../own-proof/kc-own-proof.interceptor';
 import { KC_OWN_PROOF_SMALL_WINDOW } from '../own-proof/kc-own-proof-small-window.token';
 import { KcPasskeyBrowser } from './kc-passkey-browser.service';
@@ -19,6 +20,7 @@ describe('kcOwnProofInterceptor with a passkey', () => {
   let answers: (unknown | null)[];
   let asked: { mode: string; errorKey: string | null }[];
   let smallWindow: boolean;
+  let inFrame: boolean;
 
   const setup = (): void => {
     const open = (_: unknown, options: { configure: (dialog: unknown) => void }) => {
@@ -32,6 +34,7 @@ describe('kcOwnProofInterceptor with a passkey', () => {
         provideHttpClientTesting(),
         { provide: KC_DIALOG_OPENER, useValue: { open } },
         { provide: KC_OWN_PROOF_SMALL_WINDOW, useValue: smallWindow },
+        ...(inFrame ? [{ provide: KC_FRAME_OUTSIDE, useValue: {} }] : []),
         { provide: KcPasskeyBrowser, useValue: { available: true, use: () => Promise.resolve({ id: 'key' }) } },
       ],
     });
@@ -41,6 +44,7 @@ describe('kcOwnProofInterceptor with a passkey', () => {
     answers = [];
     asked = [];
     smallWindow = true;
+    inFrame = false;
   });
 
   const controller = () => TestBed.inject(HttpTestingController);
@@ -98,6 +102,36 @@ describe('kcOwnProofInterceptor with a passkey', () => {
 
     expect(asked.map((question) => question.mode)).toEqual(['passkey', 'passkey', 'whole-page']);
     expect(seen.failure?.status).toBe(403);
+    controller().verify();
+  });
+
+  it('inside the frame offers no passkey, asks nothing and calls no passkey route', async () => {
+    inFrame = true;
+    smallWindow = false;
+    setup();
+    const seen: { failure?: HttpErrorResponse } = {};
+    send(seen);
+
+    await refuse(403, null, OFFERED);
+    await settle();
+
+    expect(asked).toEqual([]);
+    expect(seen.failure?.status).toBe(403);
+    controller().verify();
+  });
+
+  it('leads a small window to the whole page for a body no passkey can be bound to', async () => {
+    setup();
+    let failure: HttpErrorResponse | undefined;
+    TestBed.inject(HttpClient)
+      .post(URL_PATH, new FormData())
+      .subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
+
+    await refuse(403, null, OFFERED);
+    await settle();
+
+    expect(asked.map((question) => question.mode)).toEqual(['whole-page']);
+    expect(failure?.status).toBe(403);
     controller().verify();
   });
 

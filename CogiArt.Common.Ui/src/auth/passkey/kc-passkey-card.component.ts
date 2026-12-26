@@ -3,7 +3,8 @@
 /**
  * Card "Passkeys": the owner's passkeys with name, creation and last use; adds one (name, then the browser's passkey dialog) and
  * removes one. Adding and removing ask for password and code through the own proof. The card hides where the API has no passkeys, and
- * adds nothing where the passkeys belong to another address. It says how to get in when every passkey is lost.
+ * adds nothing where the passkeys belong to another address. It says how to get in when every passkey is lost. Inside the frame
+ * around the apps it shows nothing and calls nothing: passkeys are managed on the own page.
  */
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -13,6 +14,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { finalize, from, Observable, switchMap } from 'rxjs';
 import { HttpStatus, KcTimestampPipe, problemTitle } from '../../core';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { LanguageService } from '../../language';
 import { inputValue } from '../shared/auth-form.helper';
 import { DataPasskeyService } from './data-passkey.service';
@@ -39,7 +41,8 @@ export class KcPasskeyCardComponent implements OnInit {
   protected readonly nameMax = KC_PASSKEY_NAME_MAX;
   protected readonly inputValue = inputValue;
   protected readonly list = signal<KcPasskeyList | null>(null);
-  protected readonly absent = signal(false);
+  private readonly inFrame = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
+  protected readonly absent = signal(this.inFrame);
   protected readonly loadFailed = signal(false);
   protected readonly name = signal('');
   protected readonly busy = signal(false);
@@ -55,7 +58,7 @@ export class KcPasskeyCardComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.load();
+    if (!this.inFrame) this.load();
   }
 
   protected load(): void {
