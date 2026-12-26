@@ -43,12 +43,28 @@ describe('an app inside a page shared by several apps', () => {
     language.start();
     theme.setTheme('dark');
     language.setLanguage('it');
-    TestBed.inject(PreferenceSyncService).load();
 
     expect([theme.theme(), language.language()]).toEqual(['light', 'de']);
     expect([root.getAttribute('data-theme'), root.lang]).toEqual(['light', 'de']);
     expect(storage.write).not.toHaveBeenCalled();
-    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('passes the values of the page on to its own server, at the sign-in and at every change, and only what differs', async () => {
+    const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(PreferenceSyncService).load();
+    TestBed.tick();
+    http.expectOne('/api/preferences').flush({ theme: 'dark', language: 'de' });
+    TestBed.tick();
+    const theme = http.expectOne('/api/preferences/theme');
+    expect(theme.request.body).toEqual({ theme: 'light' });
+    theme.flush(null, { status: 500, statusText: 'Server Error' });
+
+    root.lang = 'fr';
+    await Promise.resolve();
+    TestBed.tick();
+    expect(http.expectOne('/api/preferences/language').request.body).toEqual({ language: 'fr' });
+    http.verify();
+    expect(TestBed.inject(KC_NOTIFIER).error).not.toHaveBeenCalled();
   });
 
   it('follows a change of the page', async () => {

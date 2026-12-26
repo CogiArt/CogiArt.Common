@@ -18,13 +18,15 @@
  * A refused write goes back to what was shown before and is not sent again; a restricted session and an unreachable server are named as the reason.
  * A 401 shows and emits nothing, because the sign-in page takes over, and so does a failure the app handles itself
  * (KC_ERROR_HANDLED_BY_APP). The app does not wire failures to its notifier itself.
- * Inside a page shared by several apps (KC_FOLLOWS_PAGE) load does nothing: that page's own values hold.
+ * Inside a page shared by several apps (KC_FOLLOWS_PAGE) that page's own values hold, and
+ * they are passed on to the app's own server, now and at every change, so what the app shows in a window of its own looks and speaks
+ * the same; a failure of that is silent, the next load tries again.
  * @param failures - The i18n keys of failed loads and writes, for an app that wants to observe them in addition
  * @param load - Reads the stored values, takes them over or queues the missing ones
  * @param changeTheme - Applies the given theme and queues its write
  * @param changeLanguage - Applies the given UI language and queues its write
  */
-import { inject, Injectable } from '@angular/core';
+import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
 import { errorKeyFor, HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcShellBridgeService, KcShellMessageType, statusOf, UiLanguage } from '../core';
 import { KC_FOLLOWS_PAGE } from '../core/page-appearance/kc-follows-page.token';
@@ -51,6 +53,7 @@ export class PreferenceSyncService {
   private readonly handledByApp = injectErrorHandledByApp();
   private readonly failureKeys = new Subject<string>();
   private readonly follows = inject(KC_FOLLOWS_PAGE);
+  private readonly mirrored = signal<OwnerPreferences | null>(null);
   private loads = 0;
   private readonly themeWrites = new PreferenceWriteQueue<ThemeMode>(
     (theme) => this.api.updateTheme({ theme }),
@@ -78,15 +81,27 @@ export class PreferenceSyncService {
     inject(KcShellBridgeService).onMessage((message) => {
       if (message.type === KcShellMessageType.SIGNED_OUT) this.forgetSession();
     });
+    if (this.follows) {
+      effect(() => {
+        const stored = this.mirrored();
+        const theme = this.themeService.theme();
+        const language = this.languageService.language();
+        if (stored) untracked(() => this.mirror(stored, theme, language));
+      });
+    }
   }
 
   private forgetSession(): void {
+    this.mirrored.set(null);
     this.themeWrites.forgetSession();
     this.languageWrites.forgetSession();
   }
 
   load(): void {
-    if (this.follows) return;
+    if (this.follows) {
+      this.api.get().subscribe({ next: (stored) => this.mirrored.set(stored), error: () => undefined });
+      return;
+    }
     const load = ++this.loads;
     const themeMark = this.themeWrites.markLoad();
     const languageMark = this.languageWrites.markLoad();
@@ -112,6 +127,13 @@ export class PreferenceSyncService {
     this.languageService.setLanguage(language);
     this.languageWrites.enqueue(language, before);
     this.reportChoice();
+  }
+
+  private mirror(stored: OwnerPreferences, theme: ThemeMode, language: UiLanguage): void {
+    if (stored.theme === theme && stored.language === language) return;
+    this.mirrored.set({ ...stored, theme, language });
+    if (stored.theme !== theme) this.api.updateTheme({ theme }).subscribe({ error: () => undefined });
+    if (stored.language !== language) this.api.updateLanguage({ language }).subscribe({ error: () => undefined });
   }
 
   private reportChoice(): void {
