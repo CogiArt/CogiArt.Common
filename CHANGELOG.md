@@ -11,6 +11,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **`[kcOpensElsewhere]`:** inside a frame the fields of the speech and linked apps cards are no longer disabled; they look as usual,
   are announced as read only and a press opens the own page.
 - Dialogs keep head and foot in sight, only their body scrolls.
+- `[kcOpensElsewhere]` is exported from `frame`.
+- `provideKcConfirmWholePage` takes a second, optional argument for further small windows of an app.
 
 ## Unreleased (settings cards inside a frame)
 

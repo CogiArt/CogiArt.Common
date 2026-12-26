@@ -39,6 +39,7 @@ export * from './app-sections/kc-sections-config.interface';
 export * from './app-sections/kc-sections-config.token';
 export * from './leave-guard/kc-unsaved-input.guard';
 export * from './outside';
+export * from './own-page/kc-opens-elsewhere.directive';
 export * from './own-page/kc-own-page-note.component';
 export * from './outer/kc-outer-frame.component';
 export * from './outer/kc-outer-bar.component';
