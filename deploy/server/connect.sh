@@ -219,9 +219,9 @@ if ((MADE == 4)); then
   pipe_secret "$partner" renew "$again" pair "$address" || true
   ((MADE != 5)) || say "$partner does not renew this access, for example because what $APP may do has changed. To issue anew: $APP-connect $partner --answer no, then $APP-connect $partner --again"
 fi
-if ((MADE == 0 && TAKEN == 0)); then
-  # Now that the tools of the other app answer, a site that passes other computers on would show.
-  [[ "$closed" == 403 ]] || for own in "${outward[@]}"; do
+# Now that the tools of the other app answer, a site that passes other computers on would show. Also when only the secret was made.
+if [[ "$closed" == 404 ]] && ((MADE == 0)); then
+  for own in "${outward[@]}"; do
     code="$(code_at "$own")"
     [[ "$code" != "$closed" ]] || continue
     owner_of "$partner" --app-token deny "$APP" || say "The access could not be ended; run at once: $partner-owner --app-token deny $APP"
@@ -231,6 +231,8 @@ if ((MADE == 0 && TAKEN == 0)); then
     fi
     die "$address answers other computers with ${code:-nothing} instead of $closed, so the access of $APP was ended. $site_help"
   done
+fi
+if ((MADE == 0 && TAKEN == 0)); then
   echo "$APP is connected to $partner." || true
   exit 0
 fi
