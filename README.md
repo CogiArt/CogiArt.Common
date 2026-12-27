@@ -2767,7 +2767,8 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
   the setup asks before has to name what is read without asking, what asks every time, and where the read text goes** (the language model
   the owner chose). Names that are not in `Tools` stop the start. A tool that does not say it only reads asks all the same. Only the first
   `pair` sets "allowed": `tools`, `accept`, pairing again and an update of the app never do, and the owner can set each tool back to
-  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text.
+  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text, unless it takes no
+  input at all ("Reaching outside" below).
 - `me --app-connection tools other-key` does the tools alone, when the other app did not run yet; all of them ask then. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
@@ -2823,7 +2824,10 @@ content to the internet or to other people. It is on for every new and every exi
 is never taken from the server, and is on again after a new address. Turning it off needs a fresh sign-in. The one rule, decided when
 a call is about to run (not when the model asked for it): **the run carries foreign content and the connection reaches outside** →
 the call waits for the owner like `Confirm`, also a read-only `Allowed` one; the pending call says why (`reason`:
-`ForeignContentOutward`, otherwise `ToolPolicy`; the UI entry exports `MCP_CLIENT_CONFIRM_REASON_KEYS` for the app's card). A run is
+`ForeignContentOutward`, otherwise `ToolPolicy`; the UI entry exports `MCP_CLIENT_CONFIRM_REASON_KEYS` for the app's card). One
+exception, because such a call can carry nothing away: an `Allowed` tool that only reads, whose accepted schema takes no input at all
+(`{"type":"object","properties":{},"additionalProperties":false}`, no other keyword but an empty `required`) and that is called without
+any argument runs at once. A tool that could take input waits also when it is called without. A run is
 marked by every call that goes out (also a confirmed one, whatever it answers) and by the app with `run.MarkForeignContent()`: for
 pasted or remembered text, and for every run that continues a conversation that was marked, before its first call. The mark is never
 taken back. An app that cannot tell whether a conversation is marked marks the run. A new run is unmarked, and a run that is no
