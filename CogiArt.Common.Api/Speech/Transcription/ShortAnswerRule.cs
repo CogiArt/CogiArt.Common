@@ -25,11 +25,11 @@ public static partial class ShortAnswerRule
     public static string Apply(string text, string language)
     {
         var answer = SingleWord().Match(text);
-        return language == SpeechRules.German && answer.Success && GermanAnswers.TryGetValue(answer.Groups[1].Value, out var german)
-            ? german + answer.Groups[2].Value
+        return language == SpeechRules.German && answer.Success && GermanAnswers.TryGetValue(answer.Groups["word"].Value, out var german)
+            ? german + answer.Groups["end"].Value
             : text;
     }
 
-    [GeneratedRegex(@"^\s*(\p{L}+)([.!?]?)\s*$")]
+    [GeneratedRegex(@"^\s*(?<word>\p{L}+)(?<end>[.!?]?)\s*$")]
     private static partial Regex SingleWord();
 }
