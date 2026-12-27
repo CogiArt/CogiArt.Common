@@ -16,4 +16,8 @@ public sealed class AppLinkCodeCreated
     /// <summary>With the own proof on: the rights whoever redeems the code gets; otherwise left out.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Rights { get; init; }
+
+    /// <summary>The app whose details of the owner whoever redeems the code gets; left out without a mark.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AboutMeApp { get; init; }
 }

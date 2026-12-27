@@ -13,4 +13,5 @@ export interface AppLinkClient {
   readonly revocationDeliverable: boolean;
   readonly sharedSections: readonly string[];
   readonly signIn?: boolean;
+  readonly aboutMeApp?: string;
 }

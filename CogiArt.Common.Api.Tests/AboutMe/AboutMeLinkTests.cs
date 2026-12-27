@@ -193,6 +193,38 @@ public class AboutMeLinkTests
         (await MarksAsync()).ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task The_list_and_the_new_code_name_the_app_of_a_mark_and_disconnecting_removes_it()
+    {
+        using var created = await _owner.PostAsJsonAsync(
+            AppLinkRoutes.Codes, new { sections = new[] { AppLinkProtocol.AiProvidersSection, AppLinkProtocol.ProfileSection }, appKind = OwnApp });
+        var code = await created.Content.ReadFromJsonAsync<JsonElement>();
+        code.GetProperty("aboutMeApp").GetString().ShouldBe(AppLinkLinkedHost.AppName);
+        var list = await _owner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        var client = list.GetProperty("clients").EnumerateArray().Single();
+        client.GetProperty("aboutMeApp").GetString().ShouldBe(AppLinkLinkedHost.AppName);
+
+        using var revoked = await _owner.DeleteAsync($"{AppLinkRoutes.Clients}/{client.GetProperty("id").GetGuid()}");
+
+        revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await MarksAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_pairing_mark_is_listed_and_goes_with_disconnect_all()
+    {
+        Recipients(new KcAboutMeRecipient(OwnApp, "Shown Name", AboutMeKind.CallName) { PairingNames = ["Planner"] });
+        using var scope = _source.Services.CreateScope();
+        var source = scope.ServiceProvider.GetRequiredService<AppLinkSourceService>();
+        var (_, offered) = await source.OfferPairingAsync("Planner", "https://planner.example.com", CancellationToken.None);
+        offered!.AboutMeApp.ShouldBe("Shown Name");
+        (await source.ListAsync(CancellationToken.None)).Clients.Single().AboutMeApp.ShouldBe("Shown Name");
+
+        await source.RevokeAllAsync(CancellationToken.None);
+
+        (await MarksAsync()).ShouldBeEmpty();
+    }
+
     [TestCase("planner", "planner-app")]
     [TestCase("Not Listed", null)]
     public async Task A_pairing_command_marks_the_connection_for_the_app_it_names(string command, string? expected)

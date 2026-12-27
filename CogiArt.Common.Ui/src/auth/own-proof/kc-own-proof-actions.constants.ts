@@ -3,6 +3,7 @@
 /** Every action of the library that may ask for an own proof, with the words the dialog shows for it. */
 export const KC_OWN_PROOF_ACTIONS = {
   appCode: { text: 'auth.proof.action.app-code', button: 'auth.proof.button.app-code' },
+  appCodeAboutMe: { text: 'auth.proof.action.app-code-about-me', button: 'auth.proof.button.app-code' },
   appShare: { text: 'auth.proof.action.app-share', button: 'auth.proof.button.app-share' },
   appSignIn: { text: 'auth.proof.action.app-sign-in', button: 'auth.proof.button.app-sign-in' },
   appFresh: { text: 'auth.proof.action.app-fresh', button: 'auth.proof.button.app-fresh', hint: 'auth.proof.hint-app-fresh' },

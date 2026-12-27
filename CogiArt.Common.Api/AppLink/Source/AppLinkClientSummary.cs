@@ -7,7 +7,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <summary>
 /// A connected app as the owner sees it. <c>RevocationDeliverable</c> is false when the link key cannot be opened any more: then a
 /// revocation never reaches that app, and the owner has to change the provider keys it received. <c>SharedSections</c> are the
-/// sections of shared settings the link may read.
+/// sections of shared settings the link may read. <c>AboutMeApp</c> names the app whose details of the owner this link gets.
 /// </summary>
 public sealed record AppLinkClientSummary(
     Guid Id,
@@ -19,4 +19,5 @@ public sealed record AppLinkClientSummary(
     DateTime? RevokedUtc,
     bool RevocationDeliverable,
     IReadOnlyList<string> SharedSections,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SignIn = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SignIn = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AboutMeApp = null);

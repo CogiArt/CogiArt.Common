@@ -126,6 +126,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   protected readonly sharesSignIn = signal(false);
   /** Which app the next code is for; empty when the owner names none. */
   protected readonly appKind = signal('');
+  protected readonly appName = computed(() => this.list()?.appChoices?.find((choice) => choice.kind === this.appKind())?.name ?? '');
   protected readonly signIns = signal<ReadonlyMap<string, boolean>>(new Map());
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keysKeptBy = signal<string | null>(null);
@@ -200,6 +201,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
         [...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])],
         wantsSignIn && !withSignIn,
         this.appKind(),
+        this.appName(),
       )
       .pipe(tap(() => this.appKind.set('')))
       .pipe(

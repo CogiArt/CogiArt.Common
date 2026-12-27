@@ -42,9 +42,10 @@ export class DataAppLinkService {
     return this.http.get<unknown>(this.url(AppLinkRoutes.CLIENTS)).pipe(map(normalizeAppLinkClients));
   }
 
-  createCode(sections: readonly string[], signIn = false, appKind = ''): Observable<AppLinkCodeCreated> {
+  createCode(sections: readonly string[], signIn = false, appKind = '', appName = ''): Observable<AppLinkCodeCreated> {
     const rights = signIn ? [...sections, SIGN_IN_RIGHT] : sections;
-    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.appCode, '', [...rights.map(appLinkRightKey), RIGHTS_NOTE_KEY]);
+    const action = appKind ? KC_OWN_PROOF_ACTIONS.appCodeAboutMe : KC_OWN_PROOF_ACTIONS.appCode;
+    const context = ownProofContext(action, appName, [...rights.map(appLinkRightKey), RIGHTS_NOTE_KEY]);
     const body = { sections, ...(signIn ? { signIn } : {}), ...(appKind ? { appKind } : {}) };
     return this.http.post<AppLinkCodeCreated>(this.url(AppLinkRoutes.CODES), body, { context });
   }

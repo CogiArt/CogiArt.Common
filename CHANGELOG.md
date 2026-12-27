@@ -16,6 +16,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   connections as `appChoices`). The form of address goes to every connection; everything else only to a marked one, so connections
   made before need pairing again. Writing and deleting need a full owner session and the app's own request mark; the
   card shows when the details were last changed.
+  A chosen app is named in the confirmation of a new code and with the new code, the list of connections shows the mark
+  (`aboutMeApp`), and ending a connection removes it.
 - **UI:** `<kc-about-me-card [notes]="..."/>` from `@cogiart/common/app-link` (the profile page of the source); texts
   `app-link.about-me.*`.
 - **Linked app:** `services.AddCogiArtCommonAboutMeReader(kinds...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,

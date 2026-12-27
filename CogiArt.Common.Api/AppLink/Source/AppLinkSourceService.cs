@@ -5,6 +5,7 @@ using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using System.Buffers.Text;
+using System.Data.Common;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Sections;
@@ -130,6 +131,7 @@ public sealed class AppLinkSourceService(
         {
             Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc!.Value,
             Rights = ownProof ? AppLinkSections.Entries(granted) : null,
+            AboutMeApp = appMarks is null ? null : options.Value.AboutMe.AppNameOf(appKind),
         });
     }
 
@@ -187,6 +189,7 @@ public sealed class AppLinkSourceService(
         return (AppLinkPairingOfferOutcome.Created, new AppLinkCodeCreated
         {
             Id = client.Id, Code = code.Format(), ExpiresUtc = client.CodeExpiresUtc!.Value,
+            AboutMeApp = appMarks is null ? null : options.Value.AboutMe.AppNameOf(options.Value.AboutMe.AppKindOfPairing(name)),
         });
     }
 
@@ -282,6 +285,7 @@ public sealed class AppLinkSourceService(
                 && string.Equals(earlier.PairingAppName ?? earlier.Label, paired.PairingAppName, StringComparison.OrdinalIgnoreCase))
             {
                 await repository.RevokeAsync(earlier.Id, now, cancellationToken);
+                await UnmarkAsync(earlier.Id, cancellationToken);
             }
         }
     }
@@ -331,6 +335,9 @@ public sealed class AppLinkSourceService(
 
     private async Task<bool> ReceivesAsync(Guid linkId, AboutMeKind kind, CancellationToken cancellationToken) =>
         options.Value.AboutMe.Receives(appMarks is null ? null : await appMarks.ReadAsync(linkId, cancellationToken), kind);
+
+    private Task UnmarkAsync(Guid linkId, CancellationToken cancellationToken) =>
+        appMarks?.RemoveAsync(linkId, cancellationToken) ?? Task.CompletedTask;
 
     private async Task MarkAsync(Guid linkId, string? appKind, CancellationToken cancellationToken)
     {
@@ -433,13 +440,15 @@ public sealed class AppLinkSourceService(
     {
         await PurgeAsync(Now(), cancellationToken);
         var clients = await repository.ListAsync(cancellationToken);
+        var marks = appMarks is null ? null : await appMarks.ReadAllAsync(cancellationToken);
         return new AppLinkClientList(
             await reader.IsLockedAsync(cancellationToken),
             await upstream.IsLinkedAsync(cancellationToken),
             clients.Select(client => new AppLinkClientSummary(
                 client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client),
                 AppLinkSections.SharedOf(client.AllowedSections),
-                options.Value.Auth.OwnProofPerAction && AppLinkSections.Allows(client.AllowedSections, AllowedSectionSignInRight.Section)))
+                options.Value.Auth.OwnProofPerAction && AppLinkSections.Allows(client.AllowedSections, AllowedSectionSignInRight.Section),
+                AboutMeApp: options.Value.AboutMe.AppNameOf(marks?.GetValueOrDefault(client.Id))))
                 .ToList(),
             AppLinkSections.SharedAmong(sections.Select(source => source.Section)),
             OwnProof: options.Value.Auth.OwnProofPerAction);
@@ -484,6 +493,7 @@ public sealed class AppLinkSourceService(
         var revoked = await repository.RevokeAsync(id, Now(), cancellationToken);
         if (revoked)
         {
+            await UnmarkAsync(id, cancellationToken);
             logger.LogInformation("Link {LinkId} was disconnected", id);
             if (await repository.FindAsync(id, cancellationToken) is { } client && !IsDeliverable(client))
             {
@@ -508,6 +518,19 @@ public sealed class AppLinkSourceService(
     {
         // Without reading the rows: the command also runs on restored data of a version from before the pairing.
         var ended = await repository.RevokeAllAsync(Now(), cancellationToken);
+        if (appMarks is not null)
+        {
+            try
+            {
+                await appMarks.RemoveAllAsync(cancellationToken);
+            }
+            catch (DbException)
+            {
+                // Restored data of a version without the marks has no table and no marks.
+                logger.LogInformation("There are no marks of connections to remove");
+            }
+        }
+
         logger.LogInformation("{Count} links were disconnected", ended);
         return ended;
     }

@@ -11,4 +11,11 @@ public interface IAboutMeAppMarks
 
     /// <returns>Null for a connection without a mark</returns>
     Task<string?> ReadAsync(Guid linkId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<Guid, string>> ReadAllAsync(CancellationToken cancellationToken);
+
+    /// <summary>Called when a connection ends, so nothing of it stays.</summary>
+    Task RemoveAsync(Guid linkId, CancellationToken cancellationToken);
+
+    Task RemoveAllAsync(CancellationToken cancellationToken);
 }

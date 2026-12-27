@@ -5,4 +5,5 @@ export interface AppLinkCodeCreated {
   readonly code: string;
   readonly expiresUtc: string;
   readonly rights?: readonly string[];
+  readonly aboutMeApp?: string;
 }

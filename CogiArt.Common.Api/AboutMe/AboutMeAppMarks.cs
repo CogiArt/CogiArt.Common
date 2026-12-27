@@ -9,10 +9,24 @@ namespace CogiArt.Common.Api.AboutMe;
 public sealed class AboutMeAppMarks<TContext>(TContext context) : IAboutMeAppMarks
     where TContext : DbContext
 {
-    public async Task AddAsync(Guid linkId, string appKind, CancellationToken cancellationToken) =>
+    public async Task AddAsync(Guid linkId, string appKind, CancellationToken cancellationToken)
+    {
+        // Codes that were replaced or lapsed leave no row behind.
+        await context.Database.ExecuteSqlRawAsync(
+            "DELETE FROM owner_about_me_app WHERE link_id NOT IN (SELECT id FROM app_link_client)", cancellationToken);
         await context.Database.ExecuteSqlAsync(
             $"INSERT INTO owner_about_me_app (link_id, app_kind) VALUES ({linkId}, {appKind}) ON CONFLICT (link_id) DO NOTHING",
             cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, string>> ReadAllAsync(CancellationToken cancellationToken) =>
+        await context.Set<AboutMeAppMark>().AsNoTracking().ToDictionaryAsync(mark => mark.LinkId, mark => mark.AppKind, cancellationToken);
+
+    public async Task RemoveAsync(Guid linkId, CancellationToken cancellationToken) =>
+        await context.Set<AboutMeAppMark>().Where(mark => mark.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);
+
+    public async Task RemoveAllAsync(CancellationToken cancellationToken) =>
+        await context.Set<AboutMeAppMark>().ExecuteDeleteAsync(cancellationToken);
 
     public async Task<string?> ReadAsync(Guid linkId, CancellationToken cancellationToken) =>
         await context.Set<AboutMeAppMark>().AsNoTracking().Where(mark => mark.LinkId == linkId).Select(mark => mark.AppKind)

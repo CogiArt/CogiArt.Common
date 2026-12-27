@@ -155,6 +155,7 @@
   "auth.passkey.used": "Last used: {{date}}",
   "auth.password": "Password",
   "auth.proof.action.app-code": "Create a code for another app",
+  "auth.proof.action.app-code-about-me": "Create a code for {{target}}. The connection gets the “About me” details meant for {{target}}.",
   "auth.proof.action.app-fresh": "The app may then make sensitive changes for 15 minutes.",
   "auth.proof.action.app-revoke": "Disconnect {{target}}",
   "auth.proof.action.app-share": "Share the common settings with {{target}}",

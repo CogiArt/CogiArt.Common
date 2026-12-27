@@ -33,6 +33,10 @@ public sealed class KcAboutMeOptions
     public string? AppKindOfPairing(string commandName) =>
         Recipients.FirstOrDefault(recipient => recipient.IsPairedAs(commandName))?.AppKind;
 
+    /// <returns>The name shown for a mark; the mark itself when no app of the list has it</returns>
+    public string? AppNameOf(string? appKind) =>
+        appKind is null ? null : Recipients.FirstOrDefault(recipient => recipient.AppKind == appKind)?.Name ?? appKind;
+
     public IReadOnlyList<AboutMeAppChoice> AppChoices =>
         Recipients.Select(recipient => new AboutMeAppChoice(recipient.AppKind, recipient.Name)).ToList();
 }

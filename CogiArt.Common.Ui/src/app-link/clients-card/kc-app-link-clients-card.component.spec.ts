@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -80,14 +81,18 @@ describe('KcAppLinkClientsCardComponent', () => {
     select.value = 'planner-app';
     select.dispatchEvent(new Event('change'));
     await settle(fixture);
+    expect(textOf(byId('kc-app-link-app-kind-hint'))).toBe('This connection gets the “About me” details meant for Planner.');
 
     await click(byId('kc-app-link-create'));
     const post = http.expectOne(CODES_URL);
     expect(post.request.body).toEqual({ sections: ['ai-providers', ...OFFERED], appKind: 'planner-app' });
-    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    expect(post.request.context.get(KC_OWN_PROOF_ACTION)).toMatchObject({ text: 'auth.proof.action.app-code-about-me', target: 'Planner' });
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z', aboutMeApp: 'Planner' });
     await settle(fixture);
-    http.expectOne(CLIENTS_URL).flush(list([WAITING, ACTIVE], { appChoices: CHOICES }));
+    http.expectOne(CLIENTS_URL).flush(list([WAITING, { ...ACTIVE, aboutMeApp: 'Planner' }], { appChoices: CHOICES }));
     await settle(fixture);
+    expect(textOf(byId('kc-app-link-code-about-me'))).toBe('Gets “About me” details as Planner');
+    expect(textOf(host.querySelector('.client-about-me'))).toBe('Gets “About me” details as Planner');
     expect(byId<HTMLSelectElement>('kc-app-link-app-kind').value).toBe('');
   });
 

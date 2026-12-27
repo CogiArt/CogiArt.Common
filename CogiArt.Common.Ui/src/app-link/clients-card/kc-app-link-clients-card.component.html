@@ -77,7 +77,13 @@
             <option [value]="choice.kind" [selected]="choice.kind === appKind()">{{ choice.name }}</option>
           }
         </select>
-        <p class="note" id="kc-app-link-app-kind-hint">{{ 'app-link.clients.app-kind-hint' | translate }}</p>
+        <p class="note" id="kc-app-link-app-kind-hint">
+          @if (appName(); as name) {
+            {{ 'app-link.clients.app-kind-releases' | translate: { app: name } }}
+          } @else {
+            {{ 'app-link.clients.app-kind-hint' | translate }}
+          }
+        </p>
       }
       @if (data.ownProof) {
         <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
@@ -107,6 +113,9 @@
         <p class="created-text" id="kc-app-link-code-hint">
           {{ 'app-link.clients.code-hint' | translate: { time: (created.expiresUtc | kcTimestamp: language()) } }}
         </p>
+        @if (created.aboutMeApp; as app) {
+          <p class="created-text" id="kc-app-link-code-about-me">{{ 'app-link.clients.about-me-app' | translate: { app: app } }}</p>
+        }
         @if (created.rights; as rights) {
           <ul class="created-rights" id="kc-app-link-code-rights">
             @for (right of rights; track right) {
@@ -157,6 +166,9 @@
                   <span class="chip" [attr.data-state]="client.state">{{ stateKey(client) | translate }}</span>
                 </span>
                 <span class="meta">{{ 'app-link.clients.created' | translate }}: {{ client.createdUtc | kcTimestamp: language() }}</span>
+                @if (client.aboutMeApp && client.state !== 'Revoked') {
+                  <span class="meta client-about-me">{{ 'app-link.clients.about-me-app' | translate: { app: client.aboutMeApp } }}</span>
+                }
                 @if (client.state === 'Waiting') {
                   <span class="meta">{{ 'app-link.clients.expires' | translate }}: {{ client.codeExpiresUtc | kcTimestamp: language() }}</span>
                 } @else {

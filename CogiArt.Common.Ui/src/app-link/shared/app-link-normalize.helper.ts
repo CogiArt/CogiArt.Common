@@ -110,6 +110,7 @@ export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
       revocationDeliverable: client['revocationDeliverable'] !== false,
       sharedSections: textsOf(client['sharedSections']),
       ...(client['signIn'] === true ? { signIn: true } : {}),
+      ...(textOf(client['aboutMeApp']) ? { aboutMeApp: textOf(client['aboutMeApp']) } : {}),
     })),
     offeredSharedSections: textsOf(list['offeredSharedSections']),
     offersSignIn: list['offersSignIn'] === true,
