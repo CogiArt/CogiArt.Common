@@ -52,6 +52,8 @@ export { KcBarDockAboveDirective } from './dock/kc-bar-dock-above.directive';
 export { KcBarDockOverlayDirective } from './dock/kc-bar-dock-overlay.directive';
 export type { KcBarDockSide } from './dock/kc-bar-dock-side.type';
 
+export { KcChatLineComponent } from './chat/kc-chat-line.component';
+
 export { KcPanelFrameComponent } from './panel/kc-panel-frame.component';
 export { KC_PANEL_ESCAPE_KEY, KC_PANEL_FOLLOW_THRESHOLD } from './panel/kc-panel-frame.constants';
 

@@ -1,0 +1,100 @@
+:host {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  min-width: 0;
+}
+
+:host(.kc-chat-line-own) {
+  flex-direction: row-reverse;
+}
+
+:host([data-role='listen']) {
+  --kcChatOwnFill: var(--kcRoleFillListen);
+}
+
+:host([data-role='write']) {
+  --kcChatOwnFill: var(--kcRoleFillWrite);
+}
+
+:host([data-role='conduct']) {
+  --kcChatOwnFill: var(--kcRoleFillConduct);
+}
+
+:host([data-role='research']) {
+  --kcChatOwnFill: var(--kcRoleFillResearch);
+}
+
+.kc-chat-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space4xl);
+  height: var(--space4xl);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: 50%;
+  background-color: var(--backgroundColorCard);
+  color: var(--colorLabel);
+  font-size: var(--fontSizeSmall);
+  --kcRoleIconSize: var(--space2xl);
+}
+
+:host(.kc-chat-line-own) .kc-chat-avatar {
+  border-color: var(--kcChatOwnFill);
+  background-color: var(--kcChatOwnFill);
+  color: var(--kcRoleFillText);
+}
+
+.kc-chat-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  min-width: 0;
+  max-width: 85%;
+}
+
+:host(.kc-chat-line-own) .kc-chat-content {
+  align-items: flex-end;
+}
+
+.kc-chat-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space2xs);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--spaceSm) var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusLg);
+  background-color: var(--backgroundColorSubCards);
+  color: var(--standartTextColor);
+  overflow-wrap: anywhere;
+}
+
+:host(.kc-chat-line-own) .kc-chat-bubble {
+  border-color: var(--kcChatOwnFill);
+  background-color: var(--kcChatOwnFill);
+  color: var(--kcRoleFillText);
+}
+
+.kc-chat-time {
+  align-self: flex-end;
+  font-size: var(--fontSizeXSmall);
+  color: var(--colorLabel);
+}
+
+:host(.kc-chat-line-own) .kc-chat-time {
+  color: inherit;
+}
+
+.kc-chat-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.kc-chat-actions:empty {
+  display: none;
+}

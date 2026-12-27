@@ -122,6 +122,11 @@ the app handles.
   for the marker property `openItemFromPanel`) and call `jump(role, item)`; the other app is brought up by the shell. A failed jump
   is shown by the frame as an alert. A panel without `kc-panel-frame` shows `KcShellNoticeService.text` (an i18n key) itself and sets
   it to null on dismissal; the library empties it at the next jump and when the page is hidden. The panel never sends an appearance.
+- **Chat line.** `kc-chat-line` is the shared look of one message, so the conversations of the apps look alike: beside an own message a
+  person (`own`), beside an answer the icon of the app's role (`appRole`), a bubble (own messages in the fill colour of the role), the
+  time when the app passes one (`time` already formatted, `timeIso`) and, below the bubble, elements marked `kcChatActions`.
+  `roleLabel` is the app's translated name of the speaker, visually hidden for screen readers (global class `sr-only`). Cards, lists,
+  scrolling and data stay with the app; the line brings no container and no texts.
 - **What the bar cannot attribute.** Typed means "arrived as a typing event", not "proven by a keyboard".
   - Operating-system dictation and input-method voice input arrive as `insertText` or composition events and count as `Typed`.
   - Events dispatched by scripts or browser extensions are not distinguished from the person's own (there is no `isTrusted` check, because the library's own tests dispatch synthetic events).

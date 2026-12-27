@@ -32,6 +32,7 @@ const INTENDED_RUNTIME_EXPORTS = [
   'KcBarAboveDirective',
   'KcBarBelowDirective',
   'KcBarCircleComponent',
+  'KcChatLineComponent',
   'KcBarComponent',
   'KcBarDockAboveDirective',
   'KcBarDockComponent',
