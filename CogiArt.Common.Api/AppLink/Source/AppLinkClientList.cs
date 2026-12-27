@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text.Json.Serialization;
+using CogiArt.Common.Api.AboutMe;
 
 namespace CogiArt.Common.Api.AppLink.Source;
 
@@ -9,4 +10,5 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// the shared sign-in, which is told by its routes being mapped.
 /// </summary>
 public sealed record AppLinkClientList(bool Locked, bool Linked, IReadOnlyList<AppLinkClientSummary> Clients, IReadOnlyList<string> OfferedSharedSections, bool OffersSignIn = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OwnProof = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool OwnProof = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AboutMeAppChoice>? AppChoices = null);

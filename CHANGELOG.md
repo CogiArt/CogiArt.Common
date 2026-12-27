@@ -10,8 +10,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   short label), work place, occupation, marital status, children, hobbies, interests and a short other text. Every row can be changed
   and deleted on its own. The source offers one link section per kind (`me-...`); the right of the `profile` section covers them, so
   existing links need no new code. They are mapped only when the app registers `IOwnerAboutMeReader`.
-  `options.AboutMe.Recipients` names which linked app gets which kind: the card says it at each kind, the source hands out nothing
-  else, and a link with another name gets none. Writing and deleting need a full owner session and the app's own request mark; the
+  `options.AboutMe.Recipients` lists the apps and the kinds each gets: the card says it at each kind and the source hands out nothing
+  else. A connection belongs to an app by the mark the source notes when the connection is made (table `owner_about_me_app`): from the
+  app name in a pairing command (`PairingNames`), or from the owner's choice when creating a code (`appKind`, offered by the list of
+  connections as `appChoices`). The form of address goes to every connection; everything else only to a marked one, so connections
+  made before need pairing again. Writing and deleting need a full owner session and the app's own request mark; the
   card shows when the details were last changed.
 - **UI:** `<kc-about-me-card [notes]="..."/>` from `@cogiart/common/app-link` (the profile page of the source); texts
   `app-link.about-me.*`.

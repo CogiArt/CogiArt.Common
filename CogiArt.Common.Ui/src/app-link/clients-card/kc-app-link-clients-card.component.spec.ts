@@ -71,6 +71,34 @@ describe('KcAppLinkClientsCardComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  const CHOICES = [{ kind: 'planner-app', name: 'Planner' }];
+
+  it('sends the app the code is for only when the owner names one, and not with the next code', async () => {
+    await create(list([ACTIVE], { appChoices: CHOICES }));
+    const select = byId<HTMLSelectElement>('kc-app-link-app-kind');
+    expect(select.value).toBe('');
+    select.value = 'planner-app';
+    select.dispatchEvent(new Event('change'));
+    await settle(fixture);
+
+    await click(byId('kc-app-link-create'));
+    const post = http.expectOne(CODES_URL);
+    expect(post.request.body).toEqual({ sections: ['ai-providers', ...OFFERED], appKind: 'planner-app' });
+    post.flush({ id: 'w1', code: CODE, expiresUtc: '2026-12-02T10:10:00Z' });
+    await settle(fixture);
+    http.expectOne(CLIENTS_URL).flush(list([WAITING, ACTIVE], { appChoices: CHOICES }));
+    await settle(fixture);
+    expect(byId<HTMLSelectElement>('kc-app-link-app-kind').value).toBe('');
+  });
+
+  it('offers no choice of the app inside a frame', async () => {
+    await create(list([ACTIVE], { appChoices: CHOICES }));
+    fixture.componentRef.setInput('windowAt', 'https://house.example');
+    await settle(fixture);
+
+    expect(byId('kc-app-link-app-kind')).toBeNull();
+  });
+
   it('shares only the AI providers when the shared settings are unticked', async () => {
     await create();
     const box = byId<HTMLInputElement>('kc-app-link-share-settings');

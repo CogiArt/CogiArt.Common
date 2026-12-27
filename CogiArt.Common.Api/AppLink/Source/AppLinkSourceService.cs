@@ -34,6 +34,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="profile">The app's profile; null when it shares none</param>
 /// <param name="signInRight">Which link may use the sign-in; null when this app does not offer it</param>
 /// <param name="aboutMe">The owner's details; null when this app keeps none</param>
+/// <param name="appMarks">Which app each connection was made for; null when this app keeps no details</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -47,7 +48,8 @@ public sealed class AppLinkSourceService(
     AppLinkSameMachineFolder sameMachine,
     ISharedProfileReader? profile = null,
     ISignInLinkRight? signInRight = null,
-    IOwnerAboutMeReader? aboutMe = null)
+    IOwnerAboutMeReader? aboutMe = null,
+    IAboutMeAppMarks? appMarks = null)
 {
     // Not part of the offered list: a code never grants them by name, the right of the profile does.
     private readonly IReadOnlyList<IAppLinkSectionSource> aboutSections = aboutMe is null
@@ -68,7 +70,7 @@ public sealed class AppLinkSourceService(
     /// <param name="cancellationToken">Cancels</param>
     /// <param name="signIn">The sign-in right goes with the code; only with the own proof on</param>
     public async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)> CreateCodeAsync(
-        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken, bool signIn = false) =>
+        IReadOnlyList<string?>? chosen, CancellationToken cancellationToken, bool signIn = false, string? appKind = null) =>
         (await CreateCodeWhileAsync(
             chosen, signIn,
             async store =>
@@ -76,7 +78,7 @@ public sealed class AppLinkSourceService(
                 await store();
                 return true;
             },
-            cancellationToken))!.Value;
+            cancellationToken, appKind))!.Value;
 
     /// <summary>As <see cref="CreateCodeAsync"/>, with a condition on the write.</summary>
     /// <param name="chosen">The rights the owner chose; null takes what a link gets without a choice</param>
@@ -85,7 +87,8 @@ public sealed class AppLinkSourceService(
     /// <param name="cancellationToken">Cancels</param>
     /// <returns>Null when the guard refused</returns>
     internal async Task<(AppLinkCodeOutcome Outcome, AppLinkCodeCreated? Created)?> CreateCodeWhileAsync(
-        IReadOnlyList<string?>? chosen, bool signIn, Func<Func<Task>, Task<bool>> guard, CancellationToken cancellationToken)
+        IReadOnlyList<string?>? chosen, bool signIn, Func<Func<Task>, Task<bool>> guard, CancellationToken cancellationToken,
+        string? appKind = null)
     {
         var granted = AppLinkSections.Grant(chosen, sections.Select(source => source.Section));
         if (granted is null)
@@ -121,6 +124,7 @@ public sealed class AppLinkSourceService(
             }
         }
 
+        await MarkAsync(client.Id, appKind, cancellationToken);
         logger.LogInformation("A link code was created for link {LinkId}", client.Id);
         return (AppLinkCodeOutcome.Created, new AppLinkCodeCreated
         {
@@ -177,6 +181,8 @@ public sealed class AppLinkSourceService(
             await repository.ReplaceWaitingAsync(client, cancellationToken);
         }
 
+        // From the command of this machine's administrator, before the code exists anywhere else.
+        await MarkAsync(client.Id, options.Value.AboutMe.AppKindOfPairing(name), cancellationToken);
         logger.LogInformation("A pairing was offered for link {LinkId}", client.Id);
         return (AppLinkPairingOfferOutcome.Created, new AppLinkCodeCreated
         {
@@ -324,8 +330,15 @@ public sealed class AppLinkSourceService(
     }
 
     private async Task<bool> ReceivesAsync(Guid linkId, AboutMeKind kind, CancellationToken cancellationToken) =>
-        await repository.FindAsync(linkId, cancellationToken) is { } client
-        && options.Value.AboutMe.Receives(client.PairingAppName ?? client.Label, kind);
+        options.Value.AboutMe.Receives(appMarks is null ? null : await appMarks.ReadAsync(linkId, cancellationToken), kind);
+
+    private async Task MarkAsync(Guid linkId, string? appKind, CancellationToken cancellationToken)
+    {
+        if (appMarks is not null && appKind is not null)
+        {
+            await appMarks.AddAsync(linkId, appKind, cancellationToken);
+        }
+    }
 
     /// <summary>
     /// The sealed list of the other apps the owner can open with the same sign-in: name, role for the icon and origin, nothing else.

@@ -32,6 +32,8 @@ namespace CogiArt.Common.Api.Tests.AboutMe;
 public class AboutMeLinkTests
 {
     private const string Marker = "Marker-Zqx";
+    private const string OwnApp = "planner-app";
+    private const string OtherApp = "other-app";
 
     private readonly FakeSharedProviders _providers = new();
     private readonly LogCapture _logs = new();
@@ -55,7 +57,7 @@ public class AboutMeLinkTests
             configure: options =>
             {
                 options.AboutMe.Enabled = true;
-                options.AboutMe.Recipients = [new KcAboutMeRecipient(AppLinkLinkedHost.AppName,
+                options.AboutMe.Recipients = [new KcAboutMeRecipient(OwnApp, AppLinkLinkedHost.AppName,
                     AboutMeKind.AddressForm, AboutMeKind.CallName, AboutMeKind.HomeTown, AboutMeKind.Hobby, AboutMeKind.Other, AboutMeKind.Phone)];
             },
             map: app =>
@@ -125,14 +127,85 @@ public class AboutMeLinkTests
     }
 
     [Test]
-    public async Task A_program_the_house_does_not_name_gets_no_detail_though_its_link_has_the_profile_right()
+    public async Task A_connection_without_a_mark_gets_the_form_of_address_only_though_it_has_the_name()
+    {
+        await ConnectAsync(appKind: null, sections: []);
+        await SaveAsync(AboutMeKind.AddressForm, AboutMeRules.Formal);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        await SaveAsync(AboutMeKind.HomeTown, "Exampleton");
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeKind.AddressForm).ShouldBe(AboutMeRules.Formal);
+        details.Of(AboutMeKind.CallName).ShouldBeNull();
+        details.Of(AboutMeKind.HomeTown).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_mark_of_another_app_gets_that_apps_kinds_whatever_name_the_connection_states()
+    {
+        Recipients(
+            new KcAboutMeRecipient(OwnApp, AppLinkLinkedHost.AppName, AboutMeKind.CallName),
+            new KcAboutMeRecipient(OtherApp, "Some Other Program", AboutMeKind.HomeTown));
+        await ConnectAsync(appKind: OtherApp);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        await SaveAsync(AboutMeKind.HomeTown, "Exampleton");
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeKind.CallName).ShouldBeNull();
+        details.Of(AboutMeKind.HomeTown).ShouldBe("Exampleton");
+    }
+
+    [Test]
+    public async Task A_new_code_without_a_choice_inherits_no_mark_of_an_earlier_one()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeKind.CallName, "Sam");
-        _source.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.AboutMe.Recipients =
-            [new KcAboutMeRecipient("Some Other Program", AboutMeKind.CallName)];
+        using (var left = await _linked.DeleteAsync(AppLinkRoutes.Source))
+        {
+            left.EnsureSuccessStatusCode();
+        }
 
-        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
+        await ConnectAsync(appKind: null, sections: []);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.CallName).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Redeeming_a_used_code_again_changes_no_mark()
+    {
+        var code = await ConnectAsync();
+        using var again = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.CallName).ShouldBe("Sam");
+        (await MarksAsync()).ShouldBe([OwnApp]);
+    }
+
+    [Test]
+    public async Task A_code_for_an_app_the_house_does_not_offer_is_refused()
+    {
+        using var refused = await _owner.PostAsJsonAsync(
+            AppLinkRoutes.Codes, new { sections = new[] { AppLinkProtocol.ProfileSection }, appKind = "made-up" });
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await MarksAsync()).ShouldBeEmpty();
+    }
+
+    [TestCase("planner", "planner-app")]
+    [TestCase("Not Listed", null)]
+    public async Task A_pairing_command_marks_the_connection_for_the_app_it_names(string command, string? expected)
+    {
+        Recipients(new KcAboutMeRecipient(OwnApp, "Shown Name", AboutMeKind.CallName) { PairingNames = ["Planner"] });
+        using (var scope = _source.Services.CreateScope())
+        {
+            var (outcome, _) = await scope.ServiceProvider.GetRequiredService<AppLinkSourceService>()
+                .OfferPairingAsync(command, "https://planner.example.com", CancellationToken.None);
+            outcome.ShouldBe(AppLinkPairingOfferOutcome.Created);
+        }
+
+        (await MarksAsync()).ShouldBe(expected is null ? [] : [expected]);
     }
 
     [Test]
@@ -186,7 +259,7 @@ public class AboutMeLinkTests
     [Test]
     public async Task A_link_without_the_profile_right_gets_nothing()
     {
-        await ConnectAsync(AppLinkProtocol.AiProvidersSection);
+        await ConnectAsync(OwnApp, AppLinkProtocol.AiProvidersSection);
         await SaveAsync(AboutMeKind.CallName, "Sam");
 
         (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
@@ -333,10 +406,22 @@ public class AboutMeLinkTests
         return (await context.Set<AppLinkClient>().SingleAsync()).AllowedSections;
     }
 
-    private async Task ConnectAsync(params string[] sections)
+    private void Recipients(params KcAboutMeRecipient[] recipients) =>
+        _source.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.AboutMe.Recipients = recipients;
+
+    private async Task<List<string>> MarksAsync()
+    {
+        using var scope = _source.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>();
+        return await context.Set<AboutMeAppMark>().Select(mark => mark.AppKind).ToListAsync();
+    }
+
+    private Task<string?> ConnectAsync(params string[] sections) => ConnectAsync(OwnApp, sections);
+
+    private async Task<string?> ConnectAsync(string? appKind, params string[] sections)
     {
         var chosen = sections.Length == 0 ? [AppLinkProtocol.AiProvidersSection, AppLinkProtocol.ProfileSection] : sections;
-        using var created = await _owner.PostAsJsonAsync(AppLinkRoutes.Codes, new { sections = chosen });
+        using var created = await _owner.PostAsJsonAsync(AppLinkRoutes.Codes, new { sections = chosen, appKind });
         created.EnsureSuccessStatusCode();
         var code = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
         using var connected = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
@@ -345,5 +430,6 @@ public class AboutMeLinkTests
         using var applied = await _linked.PostAsJsonAsync(
             AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
         applied.EnsureSuccessStatusCode();
+        return code;
     }
 }

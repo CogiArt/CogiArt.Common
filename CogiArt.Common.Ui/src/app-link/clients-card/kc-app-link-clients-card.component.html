@@ -68,6 +68,17 @@
         </div>
         <p class="note" id="kc-app-link-sign-in-hint">{{ 'app-link.clients.sign-in-hint' | translate }}</p>
       }
+      @if (!framed() && data.appChoices?.length) {
+        <label class="form-label" for="kc-app-link-app-kind">{{ 'app-link.clients.app-kind' | translate }}</label>
+        <select #chosen class="form-select" id="kc-app-link-app-kind" aria-describedby="kc-app-link-app-kind-hint"
+          (change)="appKind.set(chosen.value)">
+          <option value="" [selected]="appKind() === ''">{{ 'app-link.clients.app-kind-none' | translate }}</option>
+          @for (choice of data.appChoices; track choice.kind) {
+            <option [value]="choice.kind" [selected]="choice.kind === appKind()">{{ choice.name }}</option>
+          }
+        </select>
+        <p class="note" id="kc-app-link-app-kind-hint">{{ 'app-link.clients.app-kind-hint' | translate }}</p>
+      }
       @if (data.ownProof) {
         <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
       }

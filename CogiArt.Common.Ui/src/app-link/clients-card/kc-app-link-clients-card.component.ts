@@ -42,7 +42,7 @@ import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-h
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { catchError, finalize, forkJoin, map, of, Subscription } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subscription, tap } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcIconCommandDirective, KcTimestampPipe, LoadedResource, statusOf } from '../../core';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
@@ -124,6 +124,8 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private readonly creating = signal(false);
   protected readonly sharesSettings = signal(true);
   protected readonly sharesSignIn = signal(false);
+  /** Which app the next code is for; empty when the owner names none. */
+  protected readonly appKind = signal('');
   protected readonly signIns = signal<ReadonlyMap<string, boolean>>(new Map());
   protected readonly errorKey = signal<string | null>(null);
   protected readonly keysKeptBy = signal<string | null>(null);
@@ -197,7 +199,9 @@ export class KcAppLinkClientsCardComponent implements OnInit {
       .createCode(
         [...APP_LINK_BASE_SECTIONS, ...(this.sharesSettings() ? (this.list()?.offeredSharedSections ?? []) : [])],
         wantsSignIn && !withSignIn,
+        this.appKind(),
       )
+      .pipe(tap(() => this.appKind.set('')))
       .pipe(
         finalize(() => this.creating.set(false)),
         takeUntilDestroyed(this.destroyRef),

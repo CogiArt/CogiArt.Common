@@ -7,7 +7,15 @@ namespace CogiArt.Common.Api.AboutMe;
 /// <summary>Maps <see cref="OwnerAboutMe"/> to <c>owner_about_me</c>.</summary>
 internal static class AboutMeModelConfiguration
 {
-    internal static void Apply(ModelBuilder modelBuilder) =>
+    internal static void Apply(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AboutMeAppMark>(entity =>
+        {
+            entity.ToTable(AboutMeTables.AppMarks);
+            entity.HasKey(mark => mark.LinkId);
+            entity.Property(mark => mark.LinkId).ValueGeneratedNever();
+            entity.Property(mark => mark.AppKind).HasMaxLength(AboutMeTables.AppKindLength);
+        });
         modelBuilder.Entity<OwnerAboutMe>(entity =>
         {
             entity.ToTable(AboutMeTables.AboutMe);
@@ -18,4 +26,5 @@ internal static class AboutMeModelConfiguration
             entity.Property(row => row.Label).HasMaxLength(AboutMeTables.LabelLength);
             entity.Property(row => row.Origin).HasMaxLength(AboutMeTables.OriginLength);
         });
+    }
 }

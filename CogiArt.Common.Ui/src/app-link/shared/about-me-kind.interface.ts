@@ -7,6 +7,7 @@ export interface AboutMeKind {
   readonly multiple: boolean;
   readonly maxLength: number;
   readonly labelled: boolean;
+  readonly everyApp: boolean;
   readonly recipients: readonly string[];
   readonly rows: readonly AboutMeRow[];
 }

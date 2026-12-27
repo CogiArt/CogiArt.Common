@@ -9,4 +9,7 @@ public sealed class AppLinkCodeRequest
 
     /// <summary>With the own proof on: whoever redeems the code may also sign the owner in. Ignored otherwise.</summary>
     public bool SignIn { get; init; }
+
+    /// <summary>Which app the code is for, one of the offered ones; without it the connection gets no detail meant for one app.</summary>
+    public string? AppKind { get; init; }
 }

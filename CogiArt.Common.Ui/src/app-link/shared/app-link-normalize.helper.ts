@@ -4,6 +4,7 @@
  * Turns the answers of the AppLink routes into what the cards work with: enum values become names, missing lists become empty.
  * @param wire - The answer as the API sent it
  */
+import { AppLinkAppChoice } from './app-link-app-choice.interface';
 import {
   APP_LINK_CLIENT_STATES,
   APP_LINK_ENTRY_KINDS,
@@ -86,6 +87,13 @@ export function normalizeAppLinkPreview(wire: unknown): AppLinkPreview {
   };
 }
 
+function appChoicesOf(value: unknown): { appChoices?: AppLinkAppChoice[] } {
+  const choices = listOf(value)
+    .map((choice) => ({ kind: textOf(choice['kind']), name: textOf(choice['name']) }))
+    .filter((choice) => choice.kind !== '' && choice.name !== '');
+  return choices.length > 0 ? { appChoices: choices } : {};
+}
+
 export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
   const list = objectOf(wire);
   return {
@@ -106,5 +114,6 @@ export function normalizeAppLinkClients(wire: unknown): AppLinkClientList {
     offeredSharedSections: textsOf(list['offeredSharedSections']),
     offersSignIn: list['offersSignIn'] === true,
     ...(list['ownProof'] === true ? { ownProof: true } : {}),
+    ...appChoicesOf(list['appChoices']),
   };
 }

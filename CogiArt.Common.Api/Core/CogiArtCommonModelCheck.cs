@@ -141,7 +141,7 @@ public static class CogiArtCommonModelCheck
     private static readonly Type[] OwnerNoticesEntities = [typeof(OwnerNotice)];
 
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
-    private static readonly Type[] AboutMeEntities = [typeof(OwnerAboutMe)];
+    private static readonly Type[] AboutMeEntities = [typeof(OwnerAboutMe), typeof(AboutMeAppMark)];
 
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
     private static readonly Type[] SignInOnlyEntities = [typeof(AppLinkSource), typeof(SignInDerivedSession), typeof(SignInOwnSignOutState), typeof(EmergencyLink)];

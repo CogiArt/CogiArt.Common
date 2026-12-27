@@ -97,8 +97,15 @@ public static class AppLinkSourceEndpoints
     }
 
     private static async Task<AppLinkClientList> ListAsync(
-        AppLinkSourceService service, EndpointDataSource routes, CancellationToken cancellationToken) =>
-        await service.ListAsync(cancellationToken) with { OffersSignIn = OffersSignIn(routes) };
+        AppLinkSourceService service, EndpointDataSource routes, IOptions<CogiArtCommonOptions> options,
+        CancellationToken cancellationToken) =>
+        await service.ListAsync(cancellationToken) with
+        {
+            OffersSignIn = OffersSignIn(routes),
+            AppChoices = options.Value.AboutMe.Enabled && options.Value.AboutMe.Recipients.Count > 0
+                ? options.Value.AboutMe.AppChoices
+                : null,
+        };
 
     private static bool OffersSignIn(EndpointDataSource routes) => Maps(routes, SignInRoutes.Right) && Maps(routes, SignInRoutes.Approve);
 
@@ -148,6 +155,7 @@ public static class AppLinkSourceEndpoints
 
         IReadOnlyList<string?>? sections = null;
         var signIn = false;
+        string? appKind = null;
         if (request.HasJsonContentType() || request.ContentLength > 0)
         {
             var (input, refusal) = await JsonRequestBody.ReadAsync<AppLinkCodeRequest>(
@@ -160,6 +168,12 @@ public static class AppLinkSourceEndpoints
 
             sections = input.Sections;
             signIn = input.SignIn && options.Value.Auth.OwnProofPerAction;
+            appKind = input.AppKind;
+        }
+
+        if (appKind is not null && !options.Value.AboutMe.AppChoices.Any(choice => choice.Kind == appKind))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: AppLinkErrorTexts.UnknownAppTitle);
         }
 
         if (signIn && !OffersSignIn(routes))
@@ -168,8 +182,8 @@ public static class AppLinkSourceEndpoints
         }
 
         var result = session is null
-            ? await service.CreateCodeAsync(sections, cancellationToken, signIn)
-            : await service.CreateCodeWhileAsync(sections, signIn, session.StoreAsync, cancellationToken);
+            ? await service.CreateCodeAsync(sections, cancellationToken, signIn, appKind)
+            : await service.CreateCodeWhileAsync(sections, signIn, session.StoreAsync, cancellationToken, appKind);
         if (result is not { } answer)
         {
             return await session!.ChangedAsync(cancellationToken);

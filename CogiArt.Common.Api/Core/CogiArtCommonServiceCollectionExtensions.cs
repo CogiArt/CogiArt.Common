@@ -243,6 +243,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         {
             services.AddScoped<IOwnerAboutMeStore, OwnerAboutMeStore<TContext>>();
             services.TryAddScoped<IOwnerAboutMeReader, OwnerAboutMeStore<TContext>>();
+            services.AddScoped<IAboutMeAppMarks, AboutMeAppMarks<TContext>>();
         }
 
         if (ownerNoticesEnabled)

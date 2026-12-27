@@ -14,14 +14,25 @@ public sealed class KcAboutMeOptions
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Which linked app gets which kind, by the name it connected with. The one list behind both what is handed out and what the
-    /// owner's page says at each kind; a link with a name that is not listed gets nothing.
+    /// Which app gets which kind. The one list behind both what is handed out and what the owner's page says at each kind. An app is
+    /// told by the mark the source noted when the connection was made, never by a name the app states. The form of address goes to
+    /// every connection that has the right of the profile; everything else only to a marked one.
     /// </summary>
     public IReadOnlyList<KcAboutMeRecipient> Recipients { get; set; } = [];
 
-    public bool Receives(string linkName, AboutMeKind kind) =>
-        Recipients.Any(recipient => recipient.Is(linkName) && recipient.Kinds.Contains(kind));
+    public static bool GoesToEveryApp(AboutMeKind kind) => kind == AboutMeKind.AddressForm;
+
+    public bool Receives(string? appKind, AboutMeKind kind) =>
+        GoesToEveryApp(kind)
+        || Recipients.Any(recipient => recipient.AppKind == appKind && recipient.Kinds.Contains(kind));
 
     public IReadOnlyList<string> NamesFor(AboutMeKind kind) =>
         Recipients.Where(recipient => recipient.Kinds.Contains(kind)).Select(recipient => recipient.Name).ToList();
+
+    /// <returns>The app a pairing command with this name is for; null when it names none of the list</returns>
+    public string? AppKindOfPairing(string commandName) =>
+        Recipients.FirstOrDefault(recipient => recipient.IsPairedAs(commandName))?.AppKind;
+
+    public IReadOnlyList<AboutMeAppChoice> AppChoices =>
+        Recipients.Select(recipient => new AboutMeAppChoice(recipient.AppKind, recipient.Name)).ToList();
 }

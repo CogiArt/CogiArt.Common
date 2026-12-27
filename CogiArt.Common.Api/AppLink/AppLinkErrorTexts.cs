@@ -10,6 +10,7 @@ public static class AppLinkErrorTexts
     public const string SettingsLockedTitle = "appLinkSettingsLocked";
     public const string IsLinkedTitle = "appLinkIsLinked";
     public const string UnknownSectionTitle = "appLinkUnknownSection";
+    public const string UnknownAppTitle = "appLinkUnknownApp";
     public const string AlreadyConnectedTitle = "appLinkAlreadyConnected";
     public const string CodeNotValidTitle = "appLinkCodeNotValid";
     public const string CodeRefusedTitle = "appLinkCodeRefused";

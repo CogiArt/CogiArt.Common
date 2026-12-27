@@ -28,7 +28,9 @@
               <div class="field">
                 <label class="form-label" [for]="'kc-about-me-' + block.key">{{ block.labelKey | translate }}</label>
                 <p class="recipients" [id]="'kc-about-me-' + block.key + '-for'">
-                  @if (block.recipients.length > 0) {
+                  @if (block.everyApp) {
+                    {{ 'app-link.about-me.for-every' | translate }}
+                  } @else if (block.recipients.length > 0) {
                     {{ 'app-link.about-me.for' | translate: { apps: apps(block.recipients) } }}
                   } @else {
                     {{ 'app-link.about-me.for-nobody' | translate }}
