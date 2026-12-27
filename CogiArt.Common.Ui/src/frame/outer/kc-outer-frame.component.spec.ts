@@ -95,6 +95,22 @@ describe('KcOuterFrameComponent', () => {
     }
   });
 
+  it('shows the picture it is given in the navigation, and none while signed out', async () => {
+    const { fixture, host } = await create(2);
+    const picture = () => host.querySelector('.kc-frame-nav-picture')?.getAttribute('src') ?? null;
+    fixture.componentRef.setInput('shell', { ...SHELL, profilePicture: '/app.png' });
+    await settle(fixture);
+    expect(picture()).toBeNull();
+
+    fixture.componentRef.setInput('profilePicture', '/me.png');
+    await settle(fixture);
+    expect(picture()).toBe('/me.png');
+
+    fixture.componentRef.setInput('signedOut', true);
+    await settle(fixture);
+    expect(picture()).toBeNull();
+  });
+
   it('keeps the logo of the app in front while signed out, without a sign-out button or a marked place', async () => {
     const { fixture, host } = await create(2);
     await TestBed.inject(Router).navigateByUrl('/');

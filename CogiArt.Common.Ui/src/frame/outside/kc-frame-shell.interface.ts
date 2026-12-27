@@ -17,4 +17,6 @@ export interface KcFrameShell {
   readonly filter: { readonly label: string; readonly value: string; readonly hidden: boolean; readonly options: readonly { readonly value: string; readonly label: string }[] } | null;
   readonly bell: { readonly count: number; readonly problem: boolean } | null;
   readonly signOut: { readonly busy: boolean };
+  /** Address of the profile picture the app shows in its rail; empty without one, absent from an app built before it was reported. */
+  readonly profilePicture?: string;
 }

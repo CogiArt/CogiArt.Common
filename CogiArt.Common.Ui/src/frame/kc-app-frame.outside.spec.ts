@@ -13,7 +13,7 @@ import { KC_FRAME_OUTSIDE } from './outside/kc-frame-outside.token';
 @Component({
   selector: 'kc-outside-host-stub',
   imports: [KcAppFrameComponent],
-  template: '<kc-app-frame role="write" logoLabel="Notes" [pages]="pages" (signOutSelected)="signedOut = true"><p class="page-content">Body</p></kc-app-frame>',
+  template: '<kc-app-frame role="write" logoLabel="Notes" [pages]="pages" profilePicture="/me.png" (signOutSelected)="signedOut = true"><p class="page-content">Body</p></kc-app-frame>',
 })
 class HostComponent {
   readonly pages = [{ id: 'drafts', path: '/drafts', label: 'Drafts', icon: KcIconTrayComponent }];
@@ -37,7 +37,7 @@ describe('KcAppFrameComponent with the frame outside', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelectorAll('header, .kc-frame-nav, footer').length).toBe(0);
     expect(host.querySelector('.page-content')?.textContent).toBe('Body');
-    expect(reports.at(-1)).toMatchObject({ role: 'write', title: 'Notes', pages: [{ id: 'drafts', label: 'Drafts', path: '/drafts', symbol: 'notes' }] });
+    expect(reports.at(-1)).toMatchObject({ role: 'write', title: 'Notes', profilePicture: '/me.png', pages: [{ id: 'drafts', label: 'Drafts', path: '/drafts', symbol: 'notes' }] });
     // Actions meant for something else in the app never sign the person out.
     act({ type: 'bar', command: { type: 'draft' } });
     expect(fixture.componentInstance.signedOut).toBe(false);

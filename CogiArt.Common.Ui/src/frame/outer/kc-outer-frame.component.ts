@@ -6,7 +6,9 @@
  * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
  * the frame's own legal links, then the app's link to its source code (or, while the app shows none, the one the frame
  * knows). Where the app in front has no search or no filter, or nobody is signed in, their room stays, unseen: the app symbols never
- * move. A frame that counts for all apps gives its own bell, which then stands in place of the app's.
+ * move. A frame that counts for all apps gives its own bell, which then stands in place of the app's. The profile picture of the
+ * rail is the one the frame is given, never the one of the app in front.
+ * @param profilePicture - Address of the profile picture; empty shows the user icon, as does nobody being signed in
  */
 import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal, untracked } from '@angular/core';
 import { NgComponentOutlet } from '@angular/common';
@@ -68,6 +70,7 @@ const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '
       [(notificationsOpen)]="bellOpen"
       (notificationsSelected)="bellSelected()"
       [signOutBusy]="shell()?.signOut?.busy ?? false"
+      [profilePicture]="profilePicture()"
       (signOutSelected)="action.emit({ type: 'signOut' })"
     >
       <ng-content />
@@ -84,6 +87,7 @@ export class KcOuterFrameComponent {
   /** True on a page that is not the app's working place (settings, profile, legal): search and filter keep their room, unseen. */
   readonly quietHead = input(false);
   readonly signedOut = input(false);
+  readonly profilePicture = input('');
   /** The link to the source of the app in front, for the footer while the app shows none of its own (signed out, not loaded). */
   readonly sourceLink = input<KcFrameLink | null>(null);
   /** One bell for all apps; null shows the bell of the app in front. */

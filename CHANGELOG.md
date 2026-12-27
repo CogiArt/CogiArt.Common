@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (profile picture in the shared navigation)
+
+- **UI:** `KcFrameShell` has the optional field `profilePicture` and `<kc-outer-frame />` the input of the same name. A frame around
+  several apps passes its own address there; without it the navigation keeps the user icon. An app that reports none stays valid.
+
 ## Unreleased (own page and the app's rules)
 
 - **With `Hosting.FrameOrigins` set, `POST api/session/notices/seen` is done on the app's own page**: 403 with

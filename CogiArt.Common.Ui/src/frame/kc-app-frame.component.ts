@@ -309,6 +309,7 @@ export class KcAppFrameComponent {
         filter: this.showFilter() ? { label: this.filterLabel(), value: this.filterValue(), hidden: this.filterHidden(), options: this.filterOptions() } : null,
         bell: this.showNotifications() ? { count: this.notificationCount(), problem: this.notificationProblem() } : null,
         signOut: { busy: this.signOutBusy() },
+        profilePicture: this.profilePicture(),
       };
       untracked(() => outside.report(shell));
     });
