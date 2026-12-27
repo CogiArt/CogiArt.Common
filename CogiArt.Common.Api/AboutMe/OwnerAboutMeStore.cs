@@ -4,70 +4,96 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>Stores the details in the app's database and reads them for the about-me sections of a source.</summary>
+/// <summary>Stores the facts in the app's database and reads them for the about-me sections of a source.</summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="time">Dates a change</param>
 public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider time) : IOwnerAboutMeStore
     where TContext : DbContext
 {
-    // A row of its own that holds no value, so a deletion is dated too. It is no field and is never read as one.
+    // A row of its own without a kind, so a deletion is dated too. It is no fact and is never read as one.
     private const string ChangeStamp = "changed";
+
+    public async Task<IReadOnlyList<string>> ReadAsync(AboutMeKind kind, CancellationToken cancellationToken) =>
+        (await OfKind(kind).OrderBy(row => row.ChangedUtc).ThenBy(row => row.Id).ToListAsync(cancellationToken))
+            .Select(row => row.Label.Length == 0 ? row.Value : row.Label + AboutMeKinds.LabelSeparator + row.Value)
+            .ToList();
+
+    public async Task<IReadOnlyList<OwnerAboutMe>> ReadRowsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await context.Set<OwnerAboutMe>().AsNoTracking().OrderBy(row => row.ChangedUtc).ThenBy(row => row.Id)
+            .ToListAsync(cancellationToken);
+        return rows.Where(row => AboutMeKinds.Parse(row.Kind) is not null).ToList();
+    }
 
     public async Task<DateTime?> ReadChangedUtcAsync(CancellationToken cancellationToken)
     {
-        var stamp = await context.Set<OwnerAboutMe>().AsNoTracking().FirstOrDefaultAsync(row => row.Field == ChangeStamp, cancellationToken);
-        return stamp is null ? null : DateTime.SpecifyKind(stamp.UpdatedUtc, DateTimeKind.Utc);
+        var stamp = await context.Set<OwnerAboutMe>().AsNoTracking().FirstOrDefaultAsync(row => row.Id == ChangeStamp, cancellationToken);
+        return stamp is null ? null : DateTime.SpecifyKind(stamp.ChangedUtc, DateTimeKind.Utc);
     }
 
-    public async Task<string?> ReadAsync(AboutMeField field, CancellationToken cancellationToken)
+    public async Task<bool> SaveAsync(AboutMeKind kind, string? id, string value, string label, CancellationToken cancellationToken)
     {
-        var key = AboutMeFields.Key(field);
-        return await context.Set<OwnerAboutMe>().AsNoTracking().Where(row => row.Field == key).Select(row => row.Value)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    public async Task<AboutMeDetails> ReadAllAsync(CancellationToken cancellationToken)
-    {
-        var rows = await context.Set<OwnerAboutMe>().AsNoTracking().ToListAsync(cancellationToken);
-        var values = new Dictionary<AboutMeField, string>();
-        foreach (var row in rows)
+        var key = AboutMeKinds.Key(kind);
+        var multiple = AboutMeKinds.Multiple(kind);
+        var rowId = multiple ? id : key;
+        if (multiple && rowId is null)
         {
-            if (AboutMeFields.Parse(row.Field) is { } field)
+            if (value.Length == 0)
             {
-                values[field] = row.Value;
+                return true;
             }
+
+            if (await OfKind(kind).CountAsync(cancellationToken) >= AboutMeKinds.MaxRowsPerKind)
+            {
+                return false;
+            }
+
+            rowId = Guid.NewGuid().ToString("N");
+        }
+        else if (multiple && !await OfKind(kind).AnyAsync(row => row.Id == rowId, cancellationToken))
+        {
+            return false;
         }
 
-        return new AboutMeDetails(values);
-    }
+        if (value.Length > 0)
+        {
+            await StampAsync(cancellationToken);
+            await WriteAsync(rowId!, key, value, label, cancellationToken);
+        }
+        else if (await OfKind(kind).AnyAsync(row => row.Id == rowId, cancellationToken))
+        {
+            await StampAsync(cancellationToken);
+            await OfKind(kind).Where(row => row.Id == rowId).ExecuteDeleteAsync(cancellationToken);
+        }
 
-    public async Task SaveAsync(AboutMeField field, string value, CancellationToken cancellationToken)
-    {
-        var key = AboutMeFields.Key(field);
-        await WriteAsync(ChangeStamp, string.Empty, cancellationToken);
-        if (value.Length == 0)
-        {
-            await context.Set<OwnerAboutMe>().Where(row => row.Field == key).ExecuteDeleteAsync(cancellationToken);
-        }
-        else
-        {
-            await WriteAsync(key, value, cancellationToken);
-        }
+        return true;
     }
 
     public async Task DeleteAllAsync(CancellationToken cancellationToken)
     {
-        await WriteAsync(ChangeStamp, string.Empty, cancellationToken);
-        await context.Set<OwnerAboutMe>().Where(row => row.Field != ChangeStamp).ExecuteDeleteAsync(cancellationToken);
+        var facts = context.Set<OwnerAboutMe>().Where(row => row.Id != ChangeStamp);
+        if (await facts.AnyAsync(cancellationToken))
+        {
+            await StampAsync(cancellationToken);
+            await facts.ExecuteDeleteAsync(cancellationToken);
+        }
     }
 
-    private Task<int> WriteAsync(string key, string value, CancellationToken cancellationToken)
+    private IQueryable<OwnerAboutMe> OfKind(AboutMeKind kind)
+    {
+        var key = AboutMeKinds.Key(kind);
+        return context.Set<OwnerAboutMe>().AsNoTracking().Where(row => row.Kind == key);
+    }
+
+    private Task<int> StampAsync(CancellationToken cancellationToken) => WriteAsync(ChangeStamp, string.Empty, string.Empty, string.Empty, cancellationToken);
+
+    private Task<int> WriteAsync(string id, string kind, string value, string label, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow().UtcDateTime;
         return context.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO owner_about_me (field, value, updated_utc) VALUES ({key}, {value}, {now})
-            ON CONFLICT (field) DO UPDATE SET value = EXCLUDED.value, updated_utc = EXCLUDED.updated_utc
+            INSERT INTO owner_about_me (id, kind, value, label, changed_utc, origin) VALUES ({id}, {kind}, {value}, {label}, {now}, {AboutMeOrigins.Owner})
+            ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value, label = EXCLUDED.label, changed_utc = EXCLUDED.changed_utc, origin = EXCLUDED.origin
             """,
             cancellationToken);
     }

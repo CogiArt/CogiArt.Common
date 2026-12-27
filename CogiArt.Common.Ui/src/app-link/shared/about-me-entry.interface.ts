@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-export interface AboutMeField {
+export interface AboutMeEntry {
   readonly key: string;
-  readonly maxLength: number;
   readonly value: string;
-  readonly recipients: readonly string[];
+  readonly id?: string;
+  readonly label?: string;
 }

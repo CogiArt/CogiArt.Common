@@ -2,6 +2,6 @@
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>The fields an app asks for; the source hands out only those it lists for the app.</summary>
-/// <param name="Fields">The fields</param>
-public sealed record AboutMeWanted(IReadOnlyList<AboutMeField> Fields);
+/// <summary>The kinds an app asks for; the source hands out only those it lists for the app.</summary>
+/// <param name="Kinds">The kinds</param>
+public sealed record AboutMeWanted(IReadOnlyList<AboutMeKind> Kinds);

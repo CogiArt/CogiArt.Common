@@ -84,9 +84,9 @@ public static class AppLinkSourceEndpoints
         Shared(endpoints, AppLinkRoutes.SpeechGlossarySection, AppLinkProtocol.SpeechGlossarySection);
         if (endpoints.ServiceProvider.GetService<IServiceProviderIsService>()?.IsService(typeof(IOwnerAboutMeReader)) == true)
         {
-            foreach (var field in AboutMeFields.All)
+            foreach (var kind in AboutMeKinds.All)
             {
-                var section = AboutMeFields.Section(field);
+                var section = AboutMeKinds.Section(kind);
                 Shared(endpoints, AppLinkRoutes.SectionOf(section), section);
             }
         }

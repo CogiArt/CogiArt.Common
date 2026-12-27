@@ -1,11 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The owner's own details for all apps, on the profile page of the house: every field optional, each changeable and deletable by
- * emptying it, and everything at once after a question. Only changed fields are sent. Shows nothing where the server knows no details.
+ * The owner's own details for all apps, on the profile page of the house: every entry optional, each changeable and deletable on its
+ * own, and everything at once after a question. Only changed entries are sent. Shows nothing where the server knows no details.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, WritableSignal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { concatMap, finalize, from, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
@@ -16,8 +16,12 @@ import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-h
 import { LanguageService } from '../../language';
 import { AboutMe } from '../shared/about-me.interface';
 import { DataAboutMeService } from '../shared/data-about-me.service';
-import { ABOUT_ME_ADDRESS_CHOICES, ABOUT_ME_FIELD_LOOKS } from './kc-about-me-card.constants';
-import { AboutMeRow } from './kc-about-me-row.interface';
+import { AboutMeKind } from '../shared/about-me-kind.interface';
+import { AboutMeEntry } from '../shared/about-me-entry.interface';
+import { AboutMeBlock } from './kc-about-me-block.interface';
+import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS } from './kc-about-me-card.constants';
+import { AboutMeGroup } from './kc-about-me-group.interface';
+import { AboutMeLine } from './kc-about-me-line.interface';
 
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
 const DELETE_FAILED_KEY = 'app-link.about-me.delete-failed';
@@ -49,22 +53,52 @@ export class KcAboutMeCardComponent implements OnInit {
   protected readonly busy = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   private readonly typed = signal<Readonly<Record<string, string>>>({});
-  protected readonly choices = ABOUT_ME_ADDRESS_CHOICES;
+  private readonly typedLabels = signal<Readonly<Record<string, string>>>({});
+  protected readonly maxLabelLength = ABOUT_ME_MAX_LABEL_LENGTH;
   protected readonly language = inject(LanguageService).language;
 
-  protected readonly rows = computed<readonly AboutMeRow[]>(() =>
-    (this.loaded()?.fields ?? [])
-      .filter((field) => field.key in ABOUT_ME_FIELD_LOOKS)
-      .map((field) => ({ ...field, ...ABOUT_ME_FIELD_LOOKS[field.key], value: this.typed()[field.key] ?? field.value })),
-  );
-
-  private readonly changes = computed(() => {
-    const stored = new Map((this.loaded()?.fields ?? []).map((field) => [field.key, field.value]));
-    return Object.entries(this.typed()).filter(([key, value]) => value !== stored.get(key));
+  private readonly blocks = computed<readonly AboutMeBlock[]>(() => {
+    const kinds = new Map((this.loaded()?.kinds ?? []).map((kind) => [kind.key, kind]));
+    return ABOUT_ME_LOOKS.flatMap((look) => {
+      const kind = kinds.get(look.key);
+      return kind ? [{ ...kind, ...look, lines: this.linesOf(kind) }] : [];
+    });
   });
 
+  protected readonly groups = computed<readonly AboutMeGroup[]>(() =>
+    this.blocks().reduce<AboutMeGroup[]>((groups, block) => {
+      const titleKey = block.groupKey ?? null;
+      const last = groups.at(-1);
+      if (titleKey !== null && last?.titleKey === titleKey) {
+        return [...groups.slice(0, -1), { ...last, blocks: [...last.blocks, block] }];
+      }
+      return [...groups, { id: block.key, titleKey, blocks: [block] }];
+    }, []),
+  );
+
+  private readonly changes = computed<readonly AboutMeEntry[]>(() =>
+    this.blocks().flatMap((block) =>
+      block.lines.flatMap((line) => {
+        const stored = block.rows.find((row) => (block.multiple ? row.id === line.id : true));
+        const value = stored?.value ?? '';
+        const label = stored?.label ?? '';
+        const isNew = block.multiple && line.id === null;
+        const unchanged = isNew ? line.value === '' : line.value === value && line.label === label;
+        if (unchanged) return [];
+        return [
+          {
+            key: block.key,
+            value: line.value,
+            ...(line.id === null ? {} : { id: line.id }),
+            ...(block.labelled ? { label: line.label } : {}),
+          },
+        ];
+      }),
+    ),
+  );
+
   protected readonly changed = computed(() => this.changes().length > 0);
-  protected readonly anything = computed(() => (this.loaded()?.fields ?? []).some((field) => field.value !== ''));
+  protected readonly anything = computed(() => (this.loaded()?.kinds ?? []).some((kind) => kind.rows.length > 0));
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.changed() });
@@ -79,10 +113,12 @@ export class KcAboutMeCardComponent implements OnInit {
     return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(names);
   }
 
-  protected type(key: string, event: Event): void {
-    const value = (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
-    this.errorKey.set(null);
-    this.typed.update((typed) => ({ ...typed, [key]: value }));
+  protected type(slot: string, event: Event): void {
+    this.keep(this.typed, slot, event);
+  }
+
+  protected typeLabel(slot: string, event: Event): void {
+    this.keep(this.typedLabels, slot, event);
   }
 
   protected save(): void {
@@ -91,13 +127,32 @@ export class KcAboutMeCardComponent implements OnInit {
     this.errorKey.set(null);
     from(this.changes())
       .pipe(
-        concatMap(([key, value]) => this.api.save(key, value)),
+        concatMap((entry) => this.api.save(entry)),
         toArray(),
         finalize(() => this.busy.set(false)),
       )
       .subscribe({
         next: () => this.reload(),
         error: () => this.errorKey.set(SAVE_FAILED_KEY),
+      });
+  }
+
+  /** Deletes one row of a kind with several; what is typed elsewhere stays. */
+  protected remove(key: string, line: AboutMeLine): void {
+    if (this.busy() || line.id === null) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    focusCardHeading(this.focusRoot);
+    this.api
+      .save({ key, id: line.id, value: '' })
+      .pipe(finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => {
+          this.typed.update(({ [line.slot]: _, ...rest }) => rest);
+          this.typedLabels.update(({ [line.slot]: _, ...rest }) => rest);
+          this.details.load();
+        },
+        error: () => this.errorKey.set(DELETE_FAILED_KEY),
       });
   }
 
@@ -122,8 +177,31 @@ export class KcAboutMeCardComponent implements OnInit {
     );
   }
 
+  private keep(target: WritableSignal<Readonly<Record<string, string>>>, slot: string, event: Event): void {
+    const value = (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
+    this.errorKey.set(null);
+    target.update((typed) => ({ ...typed, [slot]: value }));
+  }
+
+  private linesOf(kind: AboutMeKind): readonly AboutMeLine[] {
+    const line = (slot: string, domId: string, id: string | null, value: string, label: string): AboutMeLine => ({
+      slot,
+      domId,
+      id,
+      value: this.typed()[slot] ?? value,
+      label: this.typedLabels()[slot] ?? label,
+    });
+    const domId = 'kc-about-me-' + kind.key;
+    if (!kind.multiple) {
+      return [line(kind.key, domId, null, kind.rows[0]?.value ?? '', kind.rows[0]?.label ?? '')];
+    }
+    const kept = kind.rows.map((row, index) => line(`${kind.key}|${row.id}`, `${domId}-${index}`, row.id, row.value, row.label));
+    return kept.length < ABOUT_ME_MAX_ROWS ? [...kept, line(kind.key, domId, null, '', '')] : kept;
+  }
+
   private reload(): void {
     this.typed.set({});
+    this.typedLabels.set({});
     this.details.load();
   }
 }

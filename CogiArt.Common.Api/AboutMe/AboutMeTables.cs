@@ -6,6 +6,9 @@ namespace CogiArt.Common.Api.AboutMe;
 public static class AboutMeTables
 {
     public const string AboutMe = "owner_about_me";
-    public const int FieldKeyLength = 20;
-    public const int ValueLength = 1000;
+    public const int IdLength = 40;
+    public const int KindLength = 32;
+    public const int ValueLength = 200;
+    public const int OriginLength = 16;
+    public const int LabelLength = 20;
 }

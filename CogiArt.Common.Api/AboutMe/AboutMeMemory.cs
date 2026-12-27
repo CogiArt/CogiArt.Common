@@ -13,12 +13,12 @@ public sealed class AboutMeMemory(TimeProvider time)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(60);
 
-    private readonly ConcurrentDictionary<(Guid Link, AboutMeField Field), (string? Value, DateTimeOffset Read)> held = new();
+    private readonly ConcurrentDictionary<(Guid Link, AboutMeKind Kind), (IReadOnlyList<string> Value, DateTimeOffset Read)> held = new();
 
-    public bool TryGet(Guid link, AboutMeField field, out string? value)
+    public bool TryGet(Guid link, AboutMeKind kind, out IReadOnlyList<string> value)
     {
-        value = null;
-        if (!held.TryGetValue((link, field), out var entry) || time.GetUtcNow() - entry.Read >= Lifetime)
+        value = [];
+        if (!held.TryGetValue((link, kind), out var entry) || time.GetUtcNow() - entry.Read >= Lifetime)
         {
             return false;
         }
@@ -27,7 +27,7 @@ public sealed class AboutMeMemory(TimeProvider time)
         return true;
     }
 
-    public void Keep(Guid link, AboutMeField field, string? value) => held[(link, field)] = (value, time.GetUtcNow());
+    public void Keep(Guid link, AboutMeKind kind, IReadOnlyList<string> value) => held[(link, kind)] = (value, time.GetUtcNow());
 
-    public void Forget(Guid link, AboutMeField field) => held.TryRemove((link, field), out _);
+    public void Forget(Guid link, AboutMeKind kind) => held.TryRemove((link, kind), out _);
 }

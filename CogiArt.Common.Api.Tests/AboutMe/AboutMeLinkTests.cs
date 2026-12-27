@@ -56,7 +56,7 @@ public class AboutMeLinkTests
             {
                 options.AboutMe.Enabled = true;
                 options.AboutMe.Recipients = [new KcAboutMeRecipient(AppLinkLinkedHost.AppName,
-                    AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown, AboutMeField.Notes)];
+                    AboutMeKind.AddressForm, AboutMeKind.CallName, AboutMeKind.HomeTown, AboutMeKind.Hobby, AboutMeKind.Other, AboutMeKind.Phone)];
             },
             map: app =>
             {
@@ -83,7 +83,7 @@ public class AboutMeLinkTests
             },
             _logs, _time,
             services: services => services.AddCogiArtCommonAboutMeReader(
-                AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown));
+                AboutMeKind.AddressForm, AboutMeKind.CallName, AboutMeKind.HomeTown, AboutMeKind.Hobby, AboutMeKind.Phone));
         _linked = Signed(_app);
         _owner = Signed(_source);
     }
@@ -98,57 +98,66 @@ public class AboutMeLinkTests
     }
 
     [Test]
-    public async Task A_linked_app_gets_only_the_fields_it_asks_for()
+    public async Task A_linked_app_gets_only_the_kinds_it_asks_for()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.AddressForm, AboutMeRules.Formal);
-        await SaveAsync(AboutMeField.CallName, "Sam");
-        await SaveAsync(AboutMeField.HomeTown, "Exampleton");
-        await SaveAsync(AboutMeField.Notes, "private notes");
+        await SaveAsync(AboutMeKind.AddressForm, AboutMeRules.Formal);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        await SaveAsync(AboutMeKind.HomeTown, "Exampleton");
+        await SaveAsync(AboutMeKind.Other, "private notes");
+        await SaveAsync(AboutMeKind.Hobby, "chess");
+        await SaveAsync(AboutMeKind.Hobby, "rowing");
+
+        using (var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "phone", value = "+00 123", label = "mobile" }))
+        {
+            saved.EnsureSuccessStatusCode();
+        }
 
         var details = await ReadAsync();
 
-        details.Of(AboutMeField.AddressForm).ShouldBe(AboutMeRules.Formal);
-        details.Of(AboutMeField.CallName).ShouldBe("Sam");
-        details.Of(AboutMeField.HomeTown).ShouldBe("Exampleton");
-        details.Of(AboutMeField.Notes).ShouldBeNull();
-        SectionsAsked().ShouldBe(["me-address-form", "me-call-name", "me-home-town"], ignoreOrder: true);
+        details.Of(AboutMeKind.Phone).ShouldBe("mobile: +00 123");
+        details.Of(AboutMeKind.AddressForm).ShouldBe(AboutMeRules.Formal);
+        details.Of(AboutMeKind.CallName).ShouldBe("Sam");
+        details.Of(AboutMeKind.HomeTown).ShouldBe("Exampleton");
+        details.Of(AboutMeKind.Other).ShouldBeNull();
+        details.AllOf(AboutMeKind.Hobby).ShouldBe(["chess", "rowing"]);
+        SectionsAsked().ShouldBe(["me-address-form", "me-call-name", "me-hobby", "me-home-town", "me-phone"], ignoreOrder: true);
     }
 
     [Test]
     public async Task A_program_the_house_does_not_name_gets_no_detail_though_its_link_has_the_profile_right()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         _source.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.AboutMe.Recipients =
-            [new KcAboutMeRecipient("Some Other Program", AboutMeField.CallName)];
+            [new KcAboutMeRecipient("Some Other Program", AboutMeKind.CallName)];
 
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
     }
 
     [Test]
-    public async Task What_the_card_says_at_a_field_is_what_is_handed_out()
+    public async Task What_the_card_says_at_a_kind_is_what_is_handed_out()
     {
         await ConnectAsync();
-        foreach (var field in Enum.GetValues<AboutMeField>())
+        foreach (var (kind, value) in Samples)
         {
-            await SaveAsync(field, field == AboutMeField.AddressForm ? AboutMeRules.Formal : "Word");
+            await SaveAsync(kind, value);
         }
 
         var view = await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe);
-        var said = view.GetProperty("fields").EnumerateArray()
-            .Where(field => field.GetProperty("recipients").EnumerateArray().Any(name => name.GetString() == AppLinkLinkedHost.AppName))
-            .Select(field => field.GetProperty("key").GetString())
+        var said = view.GetProperty("kinds").EnumerateArray()
+            .Where(kind => kind.GetProperty("recipients").EnumerateArray().Any(name => name.GetString() == AppLinkLinkedHost.AppName))
+            .Select(kind => kind.GetProperty("key").GetString())
             .ToList();
         var details = await ReadAsync();
-        var asked = new[] { AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown };
+        var asked = new[] { AboutMeKind.AddressForm, AboutMeKind.CallName, AboutMeKind.HomeTown };
 
-        foreach (var field in asked)
+        foreach (var kind in asked)
         {
-            (details.Of(field) is not null).ShouldBe(said.Contains(AboutMeFields.Key(field)), field.ToString());
+            (details.Of(kind) is not null).ShouldBe(said.Contains(AboutMeKinds.Key(kind)), kind.ToString());
         }
 
-        said.ShouldBe(["addressForm", "callName", "homeTown", "notes"], ignoreOrder: true);
+        said.ShouldBe(["addressForm", "callName", "homeTown", "hobby", "other", "phone"], ignoreOrder: true);
     }
 
     [Test]
@@ -158,7 +167,7 @@ public class AboutMeLinkTests
             .Where(endpoint => KcRecoveryRestriction.RouteKey(endpoint).Contains("sections/me-", StringComparison.Ordinal))
             .ToList();
 
-        routes.Count.ShouldBe(AboutMeFields.All.Count);
+        routes.Count.ShouldBe(AboutMeKinds.All.Count);
         routes.ShouldAllBe(endpoint => KcRecoveryRestriction.RouteKey(endpoint).StartsWith("GET ", StringComparison.Ordinal));
         routes.ShouldAllBe(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
             .All(data => data.AuthenticationSchemes == KcAppLinkAuthentication.SchemeName));
@@ -168,47 +177,47 @@ public class AboutMeLinkTests
     public async Task A_link_that_was_made_with_the_profile_right_needs_no_new_code()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         (await StoredSectionsAsync()).ShouldBe("ai-providers,profile");
 
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Sam");
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe("Sam");
     }
 
     [Test]
     public async Task A_link_without_the_profile_right_gets_nothing()
     {
         await ConnectAsync(AppLinkProtocol.AiProvidersSection);
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
 
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
     }
 
     [Test]
     public async Task A_house_that_is_too_old_to_know_the_sections_leaves_the_app_without_details()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
 
         var details = await ReadAsync();
 
-        details.Of(AboutMeField.CallName).ShouldBeNull();
+        details.Of(AboutMeKind.CallName).ShouldBeNull();
     }
 
     [Test]
     public async Task A_house_that_cannot_be_reached_leaves_the_app_without_details()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         _way.Instead = _ => throw new HttpRequestException("down");
 
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
     }
 
     [Test]
     public async Task An_app_without_a_house_has_no_details()
     {
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBeNull();
         SectionsAsked().ShouldBeEmpty();
     }
 
@@ -216,7 +225,7 @@ public class AboutMeLinkTests
     public async Task An_app_that_never_asks_works_as_before_at_a_house_with_details()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         _time.Advance(TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds));
 
         using var refreshed = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
@@ -232,35 +241,35 @@ public class AboutMeLinkTests
     public async Task What_was_read_is_held_in_memory_for_sixty_seconds_only()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeKind.CallName, "Sam");
         await ReadAsync();
-        await SaveAsync(AboutMeField.CallName, "Kim");
+        await SaveAsync(AboutMeKind.CallName, "Kim");
 
         _time.Advance(TimeSpan.FromSeconds(59));
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Sam");
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe("Sam");
 
         _time.Advance(TimeSpan.FromSeconds(1));
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Kim");
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe("Kim");
     }
 
     [Test]
     public async Task A_fresh_read_goes_past_the_memory()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.HomeTown, "Exampleton");
+        await SaveAsync(AboutMeKind.HomeTown, "Exampleton");
         await ReadAsync();
-        await SaveAsync(AboutMeField.HomeTown, "");
+        await SaveAsync(AboutMeKind.HomeTown, "");
 
-        (await ReadAsync(fresh: true)).Of(AboutMeField.HomeTown).ShouldBeNull();
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.HomeTown).ShouldBeNull();
     }
 
     [Test]
     public async Task Nothing_of_the_details_is_written_into_the_linked_apps_database_or_a_log()
     {
         await ConnectAsync();
-        await SaveAsync(AboutMeField.CallName, Marker);
-        await SaveAsync(AboutMeField.HomeTown, Marker + "-town");
-        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe(Marker);
+        await SaveAsync(AboutMeKind.CallName, Marker);
+        await SaveAsync(AboutMeKind.HomeTown, Marker + "-town");
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe(Marker);
         using (var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "callName", value = Marker + new string('x', 80) }))
         {
             refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
@@ -278,6 +287,15 @@ public class AboutMeLinkTests
         _app.Services.CreateScope().ServiceProvider.GetServices<IAppLinkSectionConsumer>()
             .ShouldAllBe(consumer => !consumer.Section.StartsWith("me-", StringComparison.Ordinal));
     }
+
+    private static readonly (AboutMeKind Kind, string Value)[] Samples =
+    [
+        (AboutMeKind.CallName, "Word"), (AboutMeKind.AddressForm, AboutMeRules.Formal), (AboutMeKind.Gender, "diverse"),
+        (AboutMeKind.BirthYear, "1970"), (AboutMeKind.HomeTown, "Word"), (AboutMeKind.Occupation, "Word"),
+        (AboutMeKind.MaritalStatus, "single"), (AboutMeKind.Child, "unknown"), (AboutMeKind.Hobby, "Word"),
+        (AboutMeKind.Interest, "Word"), (AboutMeKind.Other, "Word"), (AboutMeKind.Street, "Word 1"), (AboutMeKind.PostalCode, "1000"),
+        (AboutMeKind.Country, "Word"), (AboutMeKind.Phone, "+00 123"), (AboutMeKind.WorkPlace, "Word"),
+    ];
 
     private static HttpClient Signed(WebApplication app)
     {
@@ -302,9 +320,9 @@ public class AboutMeLinkTests
         return await scope.ServiceProvider.GetRequiredService<IAboutMeReader>().ReadAsync(fresh, CancellationToken.None);
     }
 
-    private async Task SaveAsync(AboutMeField field, string value)
+    private async Task SaveAsync(AboutMeKind kind, string value)
     {
-        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = AboutMeFields.Key(field), value });
+        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = AboutMeKinds.Key(kind), value });
         saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 

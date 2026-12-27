@@ -7,6 +7,7 @@
     <div class="card-body">
       <p class="note">{{ 'app-link.about-me.note-provider' | translate }}</p>
       <p class="note">{{ 'app-link.about-me.note-restraint' | translate }}</p>
+      <p class="note">{{ 'app-link.about-me.note-sensitive' | translate }}</p>
       <p class="note">{{ 'app-link.about-me.note-delete' | translate }}</p>
       @for (note of notes(); track note) {
         <p class="app-note">{{ note | translate }}</p>
@@ -17,48 +18,62 @@
       }
 
       <form (submit)="$event.preventDefault(); save()">
-        @for (row of rows(); track row.key) {
-          <div class="field">
-            <label class="form-label" [for]="'kc-about-me-' + row.key">{{ row.labelKey | translate }}</label>
-            <p class="recipients" [id]="'kc-about-me-' + row.key + '-for'">
-              @if (row.recipients.length > 0) {
-                {{ 'app-link.about-me.for' | translate: { apps: apps(row.recipients) } }}
-              } @else {
-                {{ 'app-link.about-me.for-nobody' | translate }}
-              }
-            </p>
-            @switch (row.control) {
-              @case ('choice') {
-                <select class="form-select" [id]="'kc-about-me-' + row.key"
-                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'" (change)="type(row.key, $event)">
-                  @for (choice of choices; track choice.value) {
-                    <option [value]="choice.value" [selected]="choice.value === row.value">{{ choice.labelKey | translate }}</option>
+        @for (group of groups(); track group.id) {
+          <div class="group" [attr.role]="group.titleKey ? 'group' : null"
+            [attr.aria-labelledby]="group.titleKey ? 'kc-about-me-group-' + group.id : null">
+            @if (group.titleKey; as titleKey) {
+              <p class="group-title" [id]="'kc-about-me-group-' + group.id">{{ titleKey | translate }}</p>
+            }
+            @for (block of group.blocks; track block.key) {
+              <div class="field">
+                <label class="form-label" [for]="'kc-about-me-' + block.key">{{ block.labelKey | translate }}</label>
+                <p class="recipients" [id]="'kc-about-me-' + block.key + '-for'">
+                  @if (block.recipients.length > 0) {
+                    {{ 'app-link.about-me.for' | translate: { apps: apps(block.recipients) } }}
+                  } @else {
+                    {{ 'app-link.about-me.for-nobody' | translate }}
                   }
-                </select>
-              }
-              @case ('area') {
-                <textarea
-                  class="form-control"
-                  rows="3"
-                  [id]="'kc-about-me-' + row.key"
-                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'"
-                  [maxLength]="row.maxLength"
-                  [value]="row.value"
-                  (input)="type(row.key, $event)"
-                ></textarea>
-              }
-              @default {
-                <input
-                  class="form-control"
-                  type="text"
-                  autocomplete="off"
-                  [id]="'kc-about-me-' + row.key"
-                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'"
-                  [maxLength]="row.maxLength"
-                  [value]="row.value"
-                  (input)="type(row.key, $event)"
-                />
-              }
+                </p>
+                @for (line of block.lines; track line.slot) {
+                  <div class="line">
+                    @if (block.labelled) {
+                      <input class="form-control line-label" type="text" autocomplete="off" [id]="line.domId + '-label'"
+                        [attr.aria-label]="'app-link.about-me.row-label' | translate"
+                        [attr.placeholder]="'app-link.about-me.row-label' | translate"
+                        [maxLength]="maxLabelLength" [value]="line.label" (input)="typeLabel(line.slot, $event)" />
+                    }
+                    @switch (block.control) {
+                      @case ('choice') {
+                        <select class="form-select" [id]="line.domId" [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'"
+                          [attr.aria-label]="block.labelKey | translate" (change)="type(line.slot, $event)">
+                          @for (choice of block.choices; track choice.value) {
+                            <option [value]="choice.value" [selected]="choice.value === line.value">
+                              {{ choice.labelKey ? (choice.labelKey | translate) : choice.value }}
+                            </option>
+                          }
+                        </select>
+                      }
+                      @case ('area') {
+                        <textarea class="form-control" rows="2" [id]="line.domId"
+                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'" [maxLength]="block.maxLength"
+                          [value]="line.value" (input)="type(line.slot, $event)"></textarea>
+                      }
+                      @default {
+                        <input class="form-control" type="text" autocomplete="off" [id]="line.domId"
+                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'"
+                          [attr.aria-label]="block.labelKey | translate"
+                          [maxLength]="block.maxLength" [value]="line.value" (input)="type(line.slot, $event)" />
+                      }
+                    }
+                    @if (line.id !== null) {
+                      <button type="button" class="btn btn-outline-danger remove" [id]="line.domId + '-remove'" [disabled]="busy()"
+                        (click)="remove(block.key, line)">
+                        {{ 'app-link.about-me.remove' | translate }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
             }
           </div>
         }

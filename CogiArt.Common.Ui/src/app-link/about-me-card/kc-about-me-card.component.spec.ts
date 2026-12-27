@@ -10,15 +10,28 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { KcAboutMeCardComponent } from './kc-about-me-card.component';
 
 const URL = '/api/about-me';
-const field = (key: string, maxLength: number, value = '', recipients = ['Writer', 'Planner']) => ({ key, maxLength, value, recipients });
+const row = (value: string, id = value, label = '') => ({ id, value, label, origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' });
+const kind = (key: string, maxLength: number, rows: unknown[] = [], recipients = ['Writer', 'Planner']) => ({
+  key,
+  maxLength,
+  multiple: ['child', 'hobby', 'interest', 'phone'].includes(key),
+  labelled: key === 'phone',
+  recipients,
+  rows,
+});
 const ALL = [
-  field('addressForm', 8),
-  field('callName', 40, 'Sam'),
-  field('salutation', 40),
-  field('occupation', 120),
-  field('homeTown', 60, 'Exampleton'),
-  field('interests', 300),
-  field('notes', 1000, '', []),
+  kind('callName', 40, [row('Sam', 'callName')]),
+  kind('addressForm', 8),
+  kind('gender', 8),
+  kind('street', 120),
+  kind('postalCode', 12),
+  kind('homeTown', 60, [row('Exampleton', 'homeTown')]),
+  kind('country', 60),
+  kind('phone', 40, [row('+00 123', 'p1', 'mobile')]),
+  kind('occupation', 120),
+  kind('hobby', 60, [row('chess', 'h1'), row('rowing', 'h2')]),
+  kind('other', 200, [], []),
+  kind('later', 10, [row('unknown kind', 'later')]),
 ];
 
 describe('KcAboutMeCardComponent', () => {
@@ -26,7 +39,7 @@ describe('KcAboutMeCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = async (fields: unknown[] | null = ALL, notes: string[] = [], changedUtc: string | null = null): Promise<void> => {
+  const create = async (kinds: unknown[] | null = ALL, notes: string[] = [], changedUtc: string | null = null): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcAboutMeCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
@@ -38,10 +51,10 @@ describe('KcAboutMeCardComponent', () => {
     host = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     const request = http.expectOne(URL);
-    if (fields === null) {
+    if (kinds === null) {
       request.flush('', { status: 404, statusText: 'Not Found' });
     } else {
-      request.flush({ fields, changedUtc });
+      request.flush({ kinds, changedUtc });
     }
     await settle(fixture);
   };
@@ -51,23 +64,37 @@ describe('KcAboutMeCardComponent', () => {
   const control = <T extends HTMLElement>(key: string): T => host.querySelector('#kc-about-me-' + key) as T;
   const save = (): HTMLButtonElement => host.querySelector('#kc-about-me-save') as HTMLButtonElement;
 
-  it('shows every field with its value and its limit, and no gender field', async () => {
+  it('shows the known kinds with their rows and limits and leaves a later one out', async () => {
     await create();
 
     expect(control<HTMLInputElement>('callName').value).toBe('Sam');
     expect(control<HTMLInputElement>('callName').maxLength).toBe(40);
-    expect(control<HTMLTextAreaElement>('notes').maxLength).toBe(1000);
-    expect(control('gender')).toBeNull();
+    expect(control<HTMLInputElement>('hobby-1').value).toBe('rowing');
+    expect(control<HTMLInputElement>('hobby').value).toBe('');
+    expect(control<HTMLInputElement>('phone-0-label').value).toBe('mobile');
+    expect(control('later')).toBeNull();
+    expect(control('salutation')).toBeNull();
     expect(save().disabled).toBe(true);
+  });
+
+  it('shows the address as one group and says that sensitive matters do not belong here', async () => {
+    await create();
+
+    const group = host.querySelector('[role="group"]') as HTMLElement;
+    expect(textOf(group.querySelector('.group-title'))).toBe('Address');
+    expect(Array.from(group.querySelectorAll('.line > input'), (input) => input.id)).toEqual(
+      ['street', 'postalCode', 'homeTown', 'country'].map((key) => 'kc-about-me-' + key),
+    );
+    expect(textOf(host)).toContain('do not belong here');
   });
 
   it('says at every field, before it, which apps get it', async () => {
     await create();
 
-    const order = Array.from(host.querySelectorAll('.field')[1].children, (child) => child.tagName);
-    expect(order).toEqual(['LABEL', 'P', 'INPUT']);
+    const order = Array.from(host.querySelectorAll('.field')[0].children, (child) => child.tagName);
+    expect(order).toEqual(['LABEL', 'P', 'DIV']);
     expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('For: Writer and Planner');
-    expect(textOf(host.querySelector('#kc-about-me-notes-for'))).toBe('No app receives this detail.');
+    expect(textOf(host.querySelector('#kc-about-me-other-for'))).toBe('No app receives this detail.');
     expect(control('callName').getAttribute('aria-describedby')).toBe('kc-about-me-callName-for');
   });
 
@@ -83,6 +110,7 @@ describe('KcAboutMeCardComponent', () => {
 
     const options = Array.from(control<HTMLSelectElement>('addressForm').options).map((option) => option.value);
     expect(options).toEqual(['', 'informal', 'formal']);
+    expect(Array.from(control<HTMLSelectElement>('gender').options, (option) => option.value)).toEqual(['', 'female', 'male', 'diverse']);
   });
 
   it('says that deleting changes no earlier answer and shows the notes of the app', async () => {
@@ -93,25 +121,44 @@ describe('KcAboutMeCardComponent', () => {
     expect(host.querySelectorAll('.app-note')).toHaveLength(1);
   });
 
-  it('saves only what was changed, and an emptied field is sent empty', async () => {
+  const nextPut = async (): Promise<unknown> => {
+    const request = http.expectOne((each) => each.method === 'PUT' && each.url === URL);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+    return request.request.body;
+  };
+
+  it('saves only what was changed, with the row id where there are several and an emptied field sent empty', async () => {
     await create();
-    typeInto(control<HTMLInputElement>('occupation'), 'Baker');
     typeInto(control<HTMLInputElement>('homeTown'), '');
+    typeInto(control<HTMLInputElement>('hobby-0'), 'go');
+    typeInto(control<HTMLInputElement>('hobby'), 'sailing');
+    typeInto(control<HTMLInputElement>('phone-0-label'), 'private');
     await settle(fixture);
 
     save().click();
     await settle(fixture);
 
-    const first = http.expectOne((request) => request.method === 'PUT' && request.url === URL);
-    expect(first.request.body).toEqual({ key: 'occupation', value: 'Baker' });
-    first.flush(null, { status: 204, statusText: 'No Content' });
+    expect(await nextPut()).toEqual({ key: 'homeTown', value: '' });
+    expect(await nextPut()).toEqual({ key: 'phone', value: '+00 123', id: 'p1', label: 'private' });
+    expect(await nextPut()).toEqual({ key: 'hobby', value: 'go', id: 'h1' });
+    expect(await nextPut()).toEqual({ key: 'hobby', value: 'sailing' });
+    http.expectOne(URL).flush({ kinds: ALL });
     await settle(fixture);
-    const second = http.expectOne((request) => request.method === 'PUT');
-    expect(second.request.body).toEqual({ key: 'homeTown', value: '' });
-    second.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('removes one row on its own and keeps what is typed elsewhere', async () => {
+    await create();
+    typeInto(control<HTMLInputElement>('occupation'), 'Baker');
     await settle(fixture);
-    http.expectOne(URL).flush({ fields: ALL });
+
+    (control<HTMLButtonElement>('hobby-0-remove')).click();
     await settle(fixture);
+
+    expect(await nextPut()).toEqual({ key: 'hobby', id: 'h1', value: '' });
+    http.expectOne(URL).flush({ kinds: ALL });
+    await settle(fixture);
+    expect(control<HTMLInputElement>('occupation').value).toBe('Baker');
   });
 
   it('keeps what was typed and says why when a value is refused, without repeating it', async () => {
@@ -144,7 +191,7 @@ describe('KcAboutMeCardComponent', () => {
 
     http.expectOne((request) => request.method === 'DELETE' && request.url === URL).flush(null);
     await settle(fixture);
-    http.expectOne(URL).flush({ fields: ALL.map((each) => ({ ...each, value: '' })) });
+    http.expectOne(URL).flush({ kinds: ALL.map((each) => ({ ...(each as object), rows: [] })) });
     await settle(fixture);
     expect(control<HTMLInputElement>('callName').value).toBe('');
   });

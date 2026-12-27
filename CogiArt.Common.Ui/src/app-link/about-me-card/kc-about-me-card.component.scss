@@ -35,3 +35,29 @@
   gap: var(--spaceMd);
   justify-content: space-between;
 }
+
+.group {
+  min-width: 0;
+}
+
+.group-title {
+  margin-bottom: var(--spaceSm);
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceMd);
+  margin-bottom: var(--spaceMd);
+
+  > .form-control,
+  > .form-select {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  > .line-label {
+    flex: 0 1 10rem;
+  }
+}

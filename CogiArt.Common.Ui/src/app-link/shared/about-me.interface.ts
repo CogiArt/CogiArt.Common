@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { AboutMeField } from './about-me-field.interface';
+import { AboutMeKind } from './about-me-kind.interface';
 
 export interface AboutMe {
-  readonly fields: readonly AboutMeField[];
+  readonly kinds: readonly AboutMeKind[];
   readonly changedUtc?: string | null;
 }

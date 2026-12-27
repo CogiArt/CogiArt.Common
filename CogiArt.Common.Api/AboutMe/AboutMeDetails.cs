@@ -2,14 +2,16 @@
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>The details an app may use. No record, so no text form ever holds a value.</summary>
-/// <param name="values">The fields that have a value</param>
-public sealed class AboutMeDetails(IReadOnlyDictionary<AboutMeField, string> values)
+/// <summary>The facts an app may use. No record, so no text form ever holds a value.</summary>
+/// <param name="values">The kinds that have values</param>
+public sealed class AboutMeDetails(IReadOnlyDictionary<AboutMeKind, IReadOnlyList<string>> values)
 {
-    public static AboutMeDetails Empty { get; } = new(new Dictionary<AboutMeField, string>());
+    public static AboutMeDetails Empty { get; } = new(new Dictionary<AboutMeKind, IReadOnlyList<string>>());
 
-    /// <returns>Null when the field has no value or was not asked for</returns>
-    public string? Of(AboutMeField field) => values.GetValueOrDefault(field);
+    /// <returns>Null when the kind has no value or was not asked for</returns>
+    public string? Of(AboutMeKind kind) => AllOf(kind) is [var first, ..] ? first : null;
+
+    public IReadOnlyList<string> AllOf(AboutMeKind kind) => values.GetValueOrDefault(kind) ?? [];
 
     public override string ToString() => "[about me]";
 }

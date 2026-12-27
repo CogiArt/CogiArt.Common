@@ -14,14 +14,14 @@ public sealed class KcAboutMeOptions
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Which linked app gets which field, by the name it connected with. The one list behind both what is handed out and what the
-    /// owner's page says at each field; a link with a name that is not listed gets nothing.
+    /// Which linked app gets which kind, by the name it connected with. The one list behind both what is handed out and what the
+    /// owner's page says at each kind; a link with a name that is not listed gets nothing.
     /// </summary>
     public IReadOnlyList<KcAboutMeRecipient> Recipients { get; set; } = [];
 
-    public bool Receives(string linkName, AboutMeField field) =>
-        Recipients.Any(recipient => recipient.Is(linkName) && recipient.Fields.Contains(field));
+    public bool Receives(string linkName, AboutMeKind kind) =>
+        Recipients.Any(recipient => recipient.Is(linkName) && recipient.Kinds.Contains(kind));
 
-    public IReadOnlyList<string> NamesFor(AboutMeField field) =>
-        Recipients.Where(recipient => recipient.Fields.Contains(field)).Select(recipient => recipient.Name).ToList();
+    public IReadOnlyList<string> NamesFor(AboutMeKind kind) =>
+        Recipients.Where(recipient => recipient.Kinds.Contains(kind)).Select(recipient => recipient.Name).ToList();
 }

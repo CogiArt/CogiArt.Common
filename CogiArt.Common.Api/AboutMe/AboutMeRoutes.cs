@@ -10,7 +10,11 @@ public static class AboutMeRoutes
     public const string BodyKey = "body";
     public const string BodyNotValid = "The request is not valid.";
     public const string FieldKey = "key";
-    public const string UnknownField = "There is no such field.";
+    public const string UnknownField = "There is no such kind.";
     public const string ValueKey = "value";
-    public const string ValueNotValid = "The value does not fit this field.";
+    public const string ValueNotValid = "The value does not fit this kind.";
+    public const string LabelKey = "label";
+    public const string LabelNotValid = "The label does not fit.";
+    public const string RowKey = "id";
+    public const string RowNotValid = "There is no such entry, or there are too many of this kind.";
 }

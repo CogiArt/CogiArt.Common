@@ -10,11 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>
-/// Asks the house live and keeps nothing but the short memory: no database row, and nothing of a value in a log. Each field is a
+/// Asks the house live and keeps nothing but the short memory: no database row, and nothing of a value in a log. Each kind is a
 /// section of its own; a slow house is given a few seconds, then the app goes on without the details.
 /// </summary>
 /// <param name="services">The linked side of AppLink, absent in an app that has none</param>
-/// <param name="wanted">The fields this app asks for</param>
+/// <param name="wanted">The kinds this app asks for</param>
 /// <param name="memory">The short memory</param>
 /// <param name="logger">Receives failure kinds, never content</param>
 public sealed class LinkedAboutMeReader(
@@ -50,37 +50,55 @@ public sealed class LinkedAboutMeReader(
         }
 
         var client = services.GetRequiredService<AppLinkSourceClient>();
-        var values = await Task.WhenAll(wanted.Fields.Select(async field =>
+        var values = await Task.WhenAll(wanted.Kinds.Select(async kind =>
         {
-            if (!fresh && memory.TryGet(source.LinkId, field, out var held))
+            if (!fresh && memory.TryGet(source.LinkId, kind, out var held))
             {
-                return (Field: field, Value: held);
+                return (Kind: kind, Value: held);
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(AskTimeout);
-            string? value = null;
+            IReadOnlyList<string> value = [];
             try
             {
                 var fetched = await client.FetchSectionAsync(
-                    source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeFields.Section(field),
+                    source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
-                value = ValueOf(field, fetched.Answer);
+                value = ValuesOf(kind, fetched.Answer);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning("The house did not answer in time for a detail");
             }
 
-            memory.Keep(source.LinkId, field, value);
-            return (Field: field, Value: value);
+            memory.Keep(source.LinkId, kind, value);
+            return (Kind: kind, Value: value);
         }));
-        return new AboutMeDetails(values.Where(entry => entry.Value is { Length: > 0 })
-            .ToDictionary(entry => entry.Field, entry => entry.Value!));
+        return new AboutMeDetails(values.Where(entry => entry.Value.Count > 0)
+            .ToDictionary(entry => entry.Kind, entry => entry.Value));
     }
 
-    private static string? ValueOf(AboutMeField field, AppLinkSharedAnswer? answer) =>
+    private static IReadOnlyList<string> ValuesOf(AboutMeKind kind, AppLinkSharedAnswer? answer) =>
         answer is { State: AppLinkAnswerStates.Content, Content: { } content }
-            ? AboutMeRules.Clean(field, Encoding.UTF8.GetString(content))
-            : null;
+            ? Encoding.UTF8.GetString(content).Split('\n')
+                .Select(line => Checked(kind, line))
+                .OfType<string>()
+                .Where(value => value.Length > 0)
+                .Take(AboutMeKinds.Multiple(kind) ? AboutMeKinds.MaxRowsPerKind : 1)
+                .ToList()
+            : [];
+
+    private static string? Checked(AboutMeKind kind, string line)
+    {
+        var split = AboutMeKinds.Labelled(kind) ? line.IndexOf(AboutMeKinds.LabelSeparator, StringComparison.Ordinal) : -1;
+        if (split < 0)
+        {
+            return AboutMeRules.Clean(kind, line);
+        }
+
+        var label = AboutMeRules.CleanLabel(kind, line[..split]);
+        var value = AboutMeRules.Clean(kind, line[(split + AboutMeKinds.LabelSeparator.Length)..]);
+        return label is { Length: > 0 } && value is { Length: > 0 } ? label + AboutMeKinds.LabelSeparator + value : null;
+    }
 }

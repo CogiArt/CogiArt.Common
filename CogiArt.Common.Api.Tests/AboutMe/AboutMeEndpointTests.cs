@@ -57,52 +57,131 @@ public class AboutMeEndpointTests
     }
 
     [Test]
-    public async Task The_list_names_every_field_with_its_limit_and_value()
+    public async Task The_list_names_every_kind_with_its_limit_and_rows()
     {
         await SaveAsync("callName", "Sam");
 
-        var fields = await FieldsAsync();
+        var kinds = await KindsAsync();
 
-        fields.Count.ShouldBe(Enum.GetValues<AboutMeField>().Length);
-        var name = fields.Single(field => field.GetProperty("key").GetString() == "callName");
-        name.GetProperty("value").GetString().ShouldBe("Sam");
+        kinds.Count.ShouldBe(AboutMeKinds.All.Count);
+        var name = kinds.Single(kind => kind.GetProperty("key").GetString() == "callName");
+        name.GetProperty("multiple").GetBoolean().ShouldBeFalse();
         name.GetProperty("maxLength").GetInt32().ShouldBe(40);
-        fields.Single(field => field.GetProperty("key").GetString() == "notes").GetProperty("value").GetString().ShouldBeEmpty();
+        var row = name.GetProperty("rows").EnumerateArray().Single();
+        row.GetProperty("value").GetString().ShouldBe("Sam");
+        row.GetProperty("origin").GetString().ShouldBe(AboutMeOrigins.Owner);
+        row.GetProperty("changedUtc").GetDateTime().ShouldBe(_time.GetUtcNow().UtcDateTime);
+        (await ValuesAsync("hobby")).ShouldBeEmpty();
     }
 
     [Test]
-    public async Task An_empty_value_deletes_one_field_and_the_rest_stays()
+    public async Task A_kind_with_one_value_holds_exactly_one()
     {
         await SaveAsync("callName", "Sam");
-        await SaveAsync("occupation", "Baker");
+        await SaveAsync("callName", "Kim");
+        using var named = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "callName", id = "other-id", value = "Ali" });
 
-        await SaveAsync("callName", "  ");
+        named.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ValuesAsync("callName")).ShouldBe(["Ali"]);
+    }
 
-        (await ValueAsync("callName")).ShouldBeEmpty();
-        (await ValueAsync("occupation")).ShouldBe("Baker");
+    [Test]
+    public async Task A_kind_with_several_values_changes_and_deletes_one_row_on_its_own()
+    {
+        await SaveAsync("hobby", "chess");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await SaveAsync("hobby", "rowing");
+        var chess = await IdAsync("hobby", "chess");
+
+        await SaveAsync("hobby", "go", chess);
+        (await ValuesAsync("hobby")).ShouldBe(["go", "rowing"], ignoreOrder: true);
+        await SaveAsync("hobby", "", chess);
+
+        (await ValuesAsync("hobby")).ShouldBe(["rowing"]);
+    }
+
+    [Test]
+    public async Task Phone_numbers_keep_their_label()
+    {
+        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "phone", value = "+00 123", label = "mobile" });
+        using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", value = "chess", label = "mobile" });
+
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await RowsAsync("phone")).Single().GetProperty("label").GetString().ShouldBe("mobile");
+    }
+
+    [Test]
+    public async Task A_row_of_another_kind_or_no_row_is_refused()
+    {
+        await SaveAsync("callName", "Sam");
+        await SaveAsync("interest", "stars");
+        var interest = await IdAsync("interest", "stars");
+
+        using var foreign = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", id = interest, value = "x" });
+        using var missing = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", id = "callName", value = "" });
+
+        foreign.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ValuesAsync("callName")).ShouldBe(["Sam"]);
+        (await ValuesAsync("interest")).ShouldBe(["stars"]);
+    }
+
+    [Test]
+    public async Task A_kind_takes_no_more_than_its_limit_of_rows()
+    {
+        for (var row = 0; row < AboutMeKinds.MaxRowsPerKind; row++)
+        {
+            await SaveAsync("child", "unknown");
+        }
+
+        using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "child", value = "unknown" });
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ValuesAsync("child")).Count.ShouldBe(AboutMeKinds.MaxRowsPerKind);
+    }
+
+    [Test]
+    public async Task A_row_of_a_kind_a_newer_version_wrote_is_left_alone_and_not_shown()
+    {
+        using (var scope = _source.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>();
+            context.Add(new OwnerAboutMe
+            {
+                Id = "later", Kind = "later", Value = "x", Origin = AboutMeOrigins.Owner, ChangedUtc = _time.GetUtcNow().UtcDateTime,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var kinds = await KindsAsync();
+
+        kinds.Count.ShouldBe(AboutMeKinds.All.Count);
+        kinds.ShouldAllBe(kind => kind.GetProperty("rows").GetArrayLength() == 0);
     }
 
     [Test]
     public async Task Delete_all_leaves_nothing()
     {
         await SaveAsync("callName", "Sam");
-        await SaveAsync("occupation", "Baker");
+        await SaveAsync("hobby", "chess");
 
         using var deleted = await _owner.DeleteAsync(AboutMeRoutes.AboutMe);
 
         deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await FieldsAsync()).ShouldAllBe(field => field.GetProperty("value").GetString() == string.Empty);
+        (await KindsAsync()).ShouldAllBe(kind => kind.GetProperty("rows").GetArrayLength() == 0);
     }
 
-    [TestCase("gender", "x")]
+    [TestCase("salutation", "x")]
     [TestCase("homeTown", "Example 1")]
     [TestCase("addressForm", "du")]
+    [TestCase("birthYear", "2027")]
     public async Task What_is_not_allowed_is_refused_and_nothing_is_stored(string key, string value)
     {
         using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key, value });
 
         refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
-        (await FieldsAsync()).ShouldAllBe(field => field.GetProperty("value").GetString() == string.Empty);
+        (await KindsAsync()).ShouldAllBe(kind => kind.GetProperty("rows").GetArrayLength() == 0);
     }
 
     [TestCase("Sam")]
@@ -118,17 +197,17 @@ public class AboutMeEndpointTests
         saved.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         deleted.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         saved.Headers.GetValues(KcRecoveryRestriction.HeaderName).ShouldHaveSingleItem();
-        (await ValueAsync("callName")).ShouldBe("Sam");
+        (await ValuesAsync("callName")).ShouldBe(["Sam"]);
     }
 
     [Test]
     public async Task Control_and_hidden_characters_are_stripped()
     {
         await SaveAsync("callName", "Sa\u0007m\u202E\u200B");
-        await SaveAsync("notes", "one\u0000\u001B\ntwo\u2066");
+        await SaveAsync("other", "one\u0000\u001B\ntwo\u2066");
 
-        (await ValueAsync("callName")).ShouldBe("Sam");
-        (await ValueAsync("notes")).ShouldBe("one\ntwo");
+        (await ValuesAsync("callName")).ShouldBe(["Sam"]);
+        (await ValuesAsync("other")).ShouldBe(["one two"]);
     }
 
     [Test]
@@ -136,16 +215,27 @@ public class AboutMeEndpointTests
     {
         (await ChangedAsync()).ShouldBeNull();
 
-        await SaveAsync("callName", "Sam");
+        await SaveAsync("hobby", "chess");
         var written = (await ChangedAsync()).ShouldNotBeNull();
         _time.Advance(TimeSpan.FromHours(1));
+        await SaveAsync("callName", "Sam");
+        _time.Advance(TimeSpan.FromHours(1));
         await SaveAsync("callName", "");
-        var emptied = (await ChangedAsync()).ShouldNotBeNull();
+        var newestRowGone = (await ChangedAsync()).ShouldNotBeNull();
         _time.Advance(TimeSpan.FromHours(1));
         using var deleted = await _owner.DeleteAsync(AboutMeRoutes.AboutMe);
 
-        emptied.ShouldBe(written.AddHours(1));
-        (await ChangedAsync()).ShouldBe(written.AddHours(2));
+        newestRowGone.ShouldBe(written.AddHours(2));
+        (await ChangedAsync()).ShouldBe(written.AddHours(3));
+    }
+
+    [Test]
+    public async Task Deleting_what_is_not_there_is_no_change()
+    {
+        await SaveAsync("callName", "");
+        using var deleted = await _owner.DeleteAsync(AboutMeRoutes.AboutMe);
+
+        (await ChangedAsync()).ShouldBeNull();
     }
 
     private async Task<DateTime?> ChangedAsync()
@@ -163,15 +253,21 @@ public class AboutMeEndpointTests
         await StartAsync(restriction);
     }
 
-    private async Task<List<JsonElement>> FieldsAsync() =>
-        (await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe)).GetProperty("fields").EnumerateArray().ToList();
+    private async Task<List<JsonElement>> KindsAsync() =>
+        (await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe)).GetProperty("kinds").EnumerateArray().ToList();
 
-    private async Task<string?> ValueAsync(string key) =>
-        (await FieldsAsync()).Single(field => field.GetProperty("key").GetString() == key).GetProperty("value").GetString();
+    private async Task<List<JsonElement>> RowsAsync(string key) =>
+        (await KindsAsync()).Single(kind => kind.GetProperty("key").GetString() == key).GetProperty("rows").EnumerateArray().ToList();
 
-    private async Task SaveAsync(string key, string value)
+    private async Task<List<string?>> ValuesAsync(string key) =>
+        (await RowsAsync(key)).Select(row => row.GetProperty("value").GetString()).ToList();
+
+    private async Task<string> IdAsync(string key, string value) =>
+        (await RowsAsync(key)).Single(row => row.GetProperty("value").GetString() == value).GetProperty("id").GetString()!;
+
+    private async Task SaveAsync(string key, string value, string? id = null)
     {
-        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key, value });
+        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key, id, value });
         saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 }

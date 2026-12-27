@@ -1,19 +1,60 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { AboutMeFieldLook } from './kc-about-me-field-look.interface';
+import { AboutMeChoice } from './kc-about-me-choice.interface';
+import { AboutMeLook } from './kc-about-me-look.interface';
 
-export const ABOUT_ME_FIELD_LOOKS: Readonly<Record<string, AboutMeFieldLook>> = {
-  addressForm: { labelKey: 'app-link.about-me.field.address-form', control: 'choice' },
-  callName: { labelKey: 'app-link.about-me.field.call-name', control: 'line' },
-  salutation: { labelKey: 'app-link.about-me.field.salutation', control: 'line' },
-  occupation: { labelKey: 'app-link.about-me.field.occupation', control: 'line' },
-  homeTown: { labelKey: 'app-link.about-me.field.home-town', control: 'line' },
-  interests: { labelKey: 'app-link.about-me.field.interests', control: 'area' },
-  notes: { labelKey: 'app-link.about-me.field.notes', control: 'area' },
-};
+export const ABOUT_ME_MAX_ROWS = 20;
+export const ABOUT_ME_MAX_LABEL_LENGTH = 20;
 
-export const ABOUT_ME_ADDRESS_CHOICES: readonly { readonly value: string; readonly labelKey: string }[] = [
-  { value: '', labelKey: 'app-link.about-me.address.none' },
-  { value: 'informal', labelKey: 'app-link.about-me.address.informal' },
-  { value: 'formal', labelKey: 'app-link.about-me.address.formal' },
+const EARLIEST_YEAR = 1900;
+const PREFIX = 'app-link.about-me.';
+const ADDRESS_GROUP = PREFIX + 'group.address';
+const NONE: AboutMeChoice = { value: '', labelKey: PREFIX + 'choice.none' };
+
+const options = (group: string, values: readonly string[]): readonly AboutMeChoice[] => [
+  NONE,
+  ...values.map((value) => ({ value, labelKey: `${PREFIX}${group}.${value}` })),
+];
+
+const latestYear = new Date().getFullYear();
+const YEARS: readonly AboutMeChoice[] = Array.from({ length: latestYear - EARLIEST_YEAR + 1 }, (_, index) => ({
+  value: String(latestYear - index),
+}));
+
+const text = (key: string, label: string, groupKey?: string): AboutMeLook => ({
+  key,
+  labelKey: PREFIX + 'field.' + label,
+  control: 'text',
+  groupKey,
+});
+
+const choice = (key: string, label: string, choices: readonly AboutMeChoice[]): AboutMeLook => ({
+  key,
+  labelKey: PREFIX + 'field.' + label,
+  control: 'choice',
+  choices,
+});
+
+/** The kinds this card knows, in the order shown; a kind the server names beyond these is left out. */
+export const ABOUT_ME_LOOKS: readonly AboutMeLook[] = [
+  text('callName', 'call-name'),
+  choice('addressForm', 'address-form', options('address', ['informal', 'formal'])),
+  choice('gender', 'gender', options('gender', ['female', 'male', 'diverse'])),
+  choice('birthYear', 'birth-year', [NONE, ...YEARS]),
+  text('street', 'street', ADDRESS_GROUP),
+  text('postalCode', 'postal-code', ADDRESS_GROUP),
+  text('homeTown', 'home-town', ADDRESS_GROUP),
+  text('country', 'country', ADDRESS_GROUP),
+  text('phone', 'phone'),
+  text('workPlace', 'work-place'),
+  text('occupation', 'occupation'),
+  choice(
+    'maritalStatus',
+    'marital-status',
+    options('marital', ['single', 'married', 'partnership', 'separated', 'divorced', 'widowed']),
+  ),
+  choice('child', 'child', [NONE, { value: 'unknown', labelKey: PREFIX + 'choice.year-unknown' }, ...YEARS]),
+  text('hobby', 'hobby'),
+  text('interest', 'interest'),
+  { key: 'other', labelKey: PREFIX + 'field.other', control: 'area' },
 ];

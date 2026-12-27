@@ -34,16 +34,25 @@ public static class AboutMeEndpoints
                 IOwnerAboutMeStore store, IOptions<CogiArtCommonOptions> options, HttpContext context, CancellationToken cancellationToken) =>
             {
                 context.Response.Headers.CacheControl = "no-store";
-                var details = await store.ReadAllAsync(cancellationToken);
+                var rows = await store.ReadRowsAsync(cancellationToken);
                 return new AboutMeView
                 {
                     ChangedUtc = await store.ReadChangedUtcAsync(cancellationToken),
-                    Fields = AboutMeFields.All.Select(field => new AboutMeFieldView
+                    Kinds = AboutMeKinds.All.Select(kind => new AboutMeKindView
                     {
-                        Key = AboutMeFields.Key(field),
-                        MaxLength = AboutMeFields.MaxLength(field),
-                        Value = details.Of(field) ?? string.Empty,
-                        Recipients = options.Value.AboutMe.NamesFor(field),
+                        Key = AboutMeKinds.Key(kind),
+                        Multiple = AboutMeKinds.Multiple(kind),
+                        MaxLength = AboutMeKinds.MaxLength(kind),
+                        Labelled = AboutMeKinds.Labelled(kind),
+                        Recipients = options.Value.AboutMe.NamesFor(kind),
+                        Rows = rows.Where(row => row.Kind == AboutMeKinds.Key(kind)).Select(row => new AboutMeRowView
+                        {
+                            Id = row.Id,
+                            Value = row.Value,
+                            Label = row.Label,
+                            Origin = row.Origin,
+                            ChangedUtc = DateTime.SpecifyKind(row.ChangedUtc, DateTimeKind.Utc),
+                        }).ToList(),
                     }).ToList(),
                 };
             }).AllowRecoveryRestrictedSession(),
@@ -66,7 +75,7 @@ public static class AboutMeEndpoints
     }
 
     private static async Task<IResult> SaveAsync(
-        HttpRequest request, IOwnerAboutMeStore store, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, IOwnerAboutMeStore store, IOptions<JsonOptions> json, TimeProvider time, CancellationToken cancellationToken)
     {
         var (input, refusal) = await JsonRequestBody.ReadAsync<AboutMeInput>(
             request, AboutMeRoutes.MaxBodyBytes, json.Value.SerializerOptions, AboutMeRoutes.BodyKey, AboutMeRoutes.BodyNotValid,
@@ -76,17 +85,23 @@ public static class AboutMeEndpoints
             return refusal!;
         }
 
-        if (AboutMeFields.Parse(input.Key) is not { } field)
+        if (AboutMeKinds.Parse(input.Key) is not { } kind)
         {
             return JsonRequestBody.Refused(AboutMeRoutes.FieldKey, AboutMeRoutes.UnknownField);
         }
 
-        if (AboutMeRules.Clean(field, input.Value) is not { } value)
+        if (AboutMeRules.Clean(kind, input.Value, time.GetUtcNow().Year) is not { } value)
         {
             return JsonRequestBody.Refused(AboutMeRoutes.ValueKey, AboutMeRoutes.ValueNotValid);
         }
 
-        await store.SaveAsync(field, value, cancellationToken);
-        return Results.NoContent();
+        if (AboutMeRules.CleanLabel(kind, input.Label) is not { } label)
+        {
+            return JsonRequestBody.Refused(AboutMeRoutes.LabelKey, AboutMeRoutes.LabelNotValid);
+        }
+
+        return await store.SaveAsync(kind, input.Id, value, label, cancellationToken)
+            ? Results.NoContent()
+            : JsonRequestBody.Refused(AboutMeRoutes.RowKey, AboutMeRoutes.RowNotValid);
     }
 }

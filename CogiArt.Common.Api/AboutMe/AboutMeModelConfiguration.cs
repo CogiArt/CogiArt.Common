@@ -11,8 +11,11 @@ internal static class AboutMeModelConfiguration
         modelBuilder.Entity<OwnerAboutMe>(entity =>
         {
             entity.ToTable(AboutMeTables.AboutMe);
-            entity.HasKey(row => row.Field);
-            entity.Property(row => row.Field).HasMaxLength(AboutMeTables.FieldKeyLength);
+            entity.HasKey(row => row.Id);
+            entity.Property(row => row.Id).HasMaxLength(AboutMeTables.IdLength);
+            entity.Property(row => row.Kind).HasMaxLength(AboutMeTables.KindLength);
             entity.Property(row => row.Value).HasMaxLength(AboutMeTables.ValueLength);
+            entity.Property(row => row.Label).HasMaxLength(AboutMeTables.LabelLength);
+            entity.Property(row => row.Origin).HasMaxLength(AboutMeTables.OriginLength);
         });
 }

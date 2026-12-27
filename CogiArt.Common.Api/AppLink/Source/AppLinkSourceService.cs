@@ -52,7 +52,7 @@ public sealed class AppLinkSourceService(
     // Not part of the offered list: a code never grants them by name, the right of the profile does.
     private readonly IReadOnlyList<IAppLinkSectionSource> aboutSections = aboutMe is null
         ? []
-        : AboutMeFields.All.Select(field => (IAppLinkSectionSource)new AboutMeSectionSource(field, aboutMe)).ToList();
+        : AboutMeKinds.All.Select(kind => (IAppLinkSectionSource)new AboutMeSectionSource(kind, aboutMe)).ToList();
 
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
         [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
@@ -310,7 +310,7 @@ public sealed class AppLinkSourceService(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
         var offered = sections.Concat(aboutSections).FirstOrDefault(source => source.Section == section);
-        var withheld = offered is AboutMeSectionSource detail && !await ReceivesAsync(linkId, detail.Field, cancellationToken);
+        var withheld = offered is AboutMeSectionSource detail && !await ReceivesAsync(linkId, detail.Kind, cancellationToken);
         return await AnswerAsync(
             linkId, section, requestNumber,
             linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
@@ -323,9 +323,9 @@ public sealed class AppLinkSourceService(
             cancellationToken);
     }
 
-    private async Task<bool> ReceivesAsync(Guid linkId, AboutMeField field, CancellationToken cancellationToken) =>
+    private async Task<bool> ReceivesAsync(Guid linkId, AboutMeKind kind, CancellationToken cancellationToken) =>
         await repository.FindAsync(linkId, cancellationToken) is { } client
-        && options.Value.AboutMe.Receives(client.PairingAppName ?? client.Label, field);
+        && options.Value.AboutMe.Receives(client.PairingAppName ?? client.Label, kind);
 
     /// <summary>
     /// The sealed list of the other apps the owner can open with the same sign-in: name, role for the icon and origin, nothing else.

@@ -5,15 +5,19 @@ using CogiArt.Common.Api.AppLink.Sections;
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>Offers one detail as a section of its own, so a linked app gets no more than it asks for.</summary>
-/// <param name="detail">The detail</param>
-/// <param name="reader">The app's details</param>
-public sealed class AboutMeSectionSource(AboutMeField detail, IOwnerAboutMeReader reader) : IAppLinkSectionSource
+/// <summary>
+/// Offers one kind as a section of its own, so a linked app gets no more than it asks for. Several values stand on a line each.
+/// </summary>
+/// <param name="detail">The kind</param>
+/// <param name="reader">The app's facts</param>
+public sealed class AboutMeSectionSource(AboutMeKind detail, IOwnerAboutMeReader reader) : IAppLinkSectionSource
 {
-    public AboutMeField Field => detail;
+    public AboutMeKind Kind => detail;
 
-    public string Section => AboutMeFields.Section(detail);
+    public string Section => AboutMeKinds.Section(detail);
 
     public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken) =>
-        await reader.ReadAsync(detail, cancellationToken) is { Length: > 0 } value ? Encoding.UTF8.GetBytes(value) : null;
+        await reader.ReadAsync(detail, cancellationToken) is { Count: > 0 } values
+            ? Encoding.UTF8.GetBytes(string.Join('\n', values))
+            : null;
 }

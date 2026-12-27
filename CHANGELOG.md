@@ -4,19 +4,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
-- **Source:** new area `CogiArtCommonAreas.AboutMe` with `options.AboutMe.Enabled` (table `owner_about_me`, so the app needs a
-  migration) and `app.MapCogiArtCommonAboutMe(...)`: seven optional fields, limited in length; an empty value deletes a field. The source
-  offers one link section per field (`me-...`); the right of the `profile` section covers them, so existing links need no new code.
-  They are mapped only when the app registers `IOwnerAboutMeReader`.
-  `options.AboutMe.Recipients` names which linked app gets which field: the card says it at each field, the source hands out nothing
+- **Source:** new area `CogiArtCommonAreas.AboutMe` with `options.AboutMe.Enabled` (table `owner_about_me`, one row per fact, so the
+  app needs a migration; a new kind needs none) and `app.MapCogiArtCommonAboutMe(...)`. All kinds are optional and limited in length:
+  call name, form of address, gender, year of birth, street, postal code, home town, country, phone numbers (several, each with a
+  short label), work place, occupation, marital status, children, hobbies, interests and a short other text. Every row can be changed
+  and deleted on its own. The source offers one link section per kind (`me-...`); the right of the `profile` section covers them, so
+  existing links need no new code. They are mapped only when the app registers `IOwnerAboutMeReader`.
+  `options.AboutMe.Recipients` names which linked app gets which kind: the card says it at each kind, the source hands out nothing
   else, and a link with another name gets none. Writing and deleting need a full owner session and the app's own request mark; the
   card shows when the details were last changed.
 - **UI:** `<kc-about-me-card [notes]="..."/>` from `@cogiart/common/app-link` (the profile page of the source); texts
   `app-link.about-me.*`.
-- **Linked app:** `services.AddCogiArtCommonAboutMeReader(fields...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,
-  keep the answer 60 seconds in memory and never in a database; a source that is down or too old gives empty details.
-  `AboutMePrompt.Write` makes the block for the instructions of an AI call: a fixed sentence for the form of address, everything
-  typed framed as data. A field is only asked for when the app names it; the source does not enforce that.
+- **Linked app:** `services.AddCogiArtCommonAboutMeReader(kinds...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,
+  keep the answer 60 seconds in memory and never in a database; a source that is down or too old gives empty details, and an app
+  ignores a kind it does not ask for. `AboutMePrompt.Write` makes the block for the instructions of an AI call: a fixed sentence for
+  the form of address, everything typed framed as data, never the street or a phone number.
 
 ## Unreleased (signed out in the confirmation window)
 
