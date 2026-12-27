@@ -11,7 +11,7 @@
 # Test__BreakOn is a host with which the service does not start; Test__Busy is a file whose removal is the one time separate fails; Test__Own makes
 # the connection the owner's own for separate. Test__Fail=owner-import-late stores the sign-in and fails; reset-after-handover resets the house
 # right after it answered received; Test__Slow is a verb that waits while its pipe is open; Test__Catch makes a hanging verb answer SIGTERM
-# with exit code 0; Test__Lie is a verb that only says it is done; with Test__BreakOnSpeech the service does not start while it has the
+# with exit code 0; Test__Closed is what the closed /connect answers instead of 403; Test__Lie is a verb that only says it is done; with Test__BreakOnSpeech the service does not start while it has the
 # address of a speech service. With Alpha__Frame__Enabled=true it serves the house's window on a second socket, which passes
 # /apps/<name>/<path> on to that app's socket, and it does not start without Alpha__Frame__ServerPreview=true.
 
@@ -39,7 +39,7 @@ import uuid
 MARK = "cogiart-app-token:"
 PAIRING_MARK = "cogiart-pairing-code:"
 PAIRING = ("--pair-offer", "--link-to-house", "--disconnect-all-apps", "--forget-same-server")
-APPS = ("kcalpha", "kcbeta")
+APPS = ("kcalpha", "kcbeta", "kcown")
 NAME = pwd.getpwuid(os.geteuid()).pw_name
 # install-release asks the new release before it switches to it.
 if sys.argv[1:] == ["--check-key-ring"]:
@@ -514,7 +514,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif self.path in ("/connect/pair", "/connect/link"):
             self.answer(200 if house_knows(self.path, self.headers.get("Authorization", "")) else 401, "the house")
         elif self.path == "/connect" and os.environ.get("Alpha__Mcp__AllowFromSameMachine") != "true":
-            self.answer(403, "closed")
+            self.answer(int(os.environ.get("Test__Closed", "403")), "closed")
         elif self.path == "/connect":
             ok = signed_in(self.headers.get("Authorization", ""))
             self.answer(200 if ok else 401, "signed in" if ok else "not signed in")
