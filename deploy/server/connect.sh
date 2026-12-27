@@ -5,6 +5,7 @@
 # both apps need to reach each other on this server, restarts those that do not run with it yet, and the other app issues a secret that
 # goes through a pipe into this app's command line. A no is kept by both apps and stays a no; only --again, and a new yes, asks past it.
 # On a no, without an answer, or without a terminal and without --answer, no file changes. It never prints a secret.
+# An app that these scripts did not set up can be the other app with a file /etc/<app>/frame.conf (app_conf in lib.sh).
 #
 # Usage (as root): connect.sh <app.conf> <other app> [--answer yes|no] [--again]
 
@@ -38,7 +39,8 @@ if [[ -z "$answer" && ! -t 0 ]]; then
   echo "Nothing was done: there is no terminal to ask at. Use --answer yes or --answer no."
   exit 0
 fi
-require_partner "$partner"
+partner_conf="$(app_conf "$partner")"
+require_partner "$partner" "$partner_conf"
 [[ -e "$CURRENT" ]] || die "$APP has no release installed yet."
 require_connection_commands "$APP"
 require_connection_commands "$partner"
@@ -100,14 +102,17 @@ require_undecided
 # What the two app.conf files have to say; nothing changes when one of them does not fit.
 host="$(partner_host "$partner")"
 partner_env="/etc/$partner/$partner.env"
-switch="$(conf_value "/etc/$partner/server.conf" SAME_MACHINE_SWITCH)"
-same_paths="$(conf_value "/etc/$partner/server.conf" SAME_SERVER_PATHS)"
+switch="$(conf_value "$partner_conf" SAME_MACHINE_SWITCH)"
+same_paths="$(conf_value "$partner_conf" SAME_SERVER_PATHS)"
+# Where the values of the other app stand, and what root does when its site does not close the path.
+values="the app.conf of $partner" site_help="Run setup.sh for $partner again."
+if [[ "$partner_conf" == */frame.conf ]]; then values="$partner_conf" site_help="Close it in the site of $partner."; fi
 missing=() covered=0
 for same in $same_paths; do
   [[ "$path" != "$same" && "$path" != "$same"/* ]] || covered=1
 done
-((covered)) || missing+=("SAME_SERVER_PATHS in the app.conf of $partner has to cover $path")
-[[ "$switch" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || missing+=("SAME_MACHINE_SWITCH in the app.conf of $partner has to name its setting that lets programs of this server in")
+((covered)) || missing+=("SAME_SERVER_PATHS in $values has to cover $path")
+[[ "$switch" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || missing+=("SAME_MACHINE_SWITCH in $values has to name its setting that lets programs of this server in")
 [[ "$PRIVATE_HOSTS" == yes ]] || missing+=("PRIVATE_HOSTS=yes is missing in the app.conf of $APP")
 [[ -n "$SAME_MACHINE_HOSTS_SETTING" ]] || missing+=("SAME_MACHINE_HOSTS_SETTING in the app.conf of $APP has to name its setting for the hosts of this server")
 for file in "$ENV_FILE" "$partner_env"; do
@@ -119,18 +124,24 @@ if ((${#missing[@]})); then
   exit 1
 fi
 for app in "$APP" "$partner"; do
-  systemctl is-active --quiet "$app.service" || die "$app.service does not run; start it first. Nothing was changed."
+  unit="$(unit_of "$app")"
+  systemctl is-active --quiet "$unit" || die "$unit does not run; start it first. Nothing was changed."
 done
 
 # For other computers the path has to stay closed, before the other app lets programs of this server in. A 403 alone may also come from
-# the allowlist, so the site Caddy took over has to hold the block for exactly these paths.
-address="https://$host$path"
-site="/etc/caddy/sites/$partner.caddy"
-block="$(printf '%b' "$(closed_to_others "$same_paths")")"
-root_only "$site" && [[ "$(cat "$site")" == *"$block"* ]] \
-  || die "$site does not close $path for other computers; nothing was changed. Run setup.sh for $partner again."
-[[ "$(sha256sum "$site" | cut -d' ' -f1)" == "$(cat "/etc/$partner/caddy-site.sha256" 2>/dev/null || true)" ]] \
-  || die "$site is not what setup.sh had Caddy load; nothing was changed. Run setup.sh for $partner again."
+# the allowlist, so the site Caddy took over has to hold the block for exactly these paths. The site of an app that these scripts did not
+# set up is not known here: it has to answer 404, which no allowlist does, and is asked once more when the app lets programs in.
+address="https://$host$path" closed=403
+if [[ "$partner_conf" == */frame.conf ]]; then
+  closed=404
+else
+  site="/etc/caddy/sites/$partner.caddy"
+  block="$(printf '%b' "$(closed_to_others "$same_paths")")"
+  root_only "$site" && [[ "$(cat "$site")" == *"$block"* ]] \
+    || die "$site does not close $path for other computers; nothing was changed. Run setup.sh for $partner again."
+  [[ "$(sha256sum "$site" | cut -d' ' -f1)" == "$(cat "/etc/$partner/caddy-site.sha256" 2>/dev/null || true)" ]] \
+    || die "$site is not what setup.sh had Caddy load; nothing was changed. Run setup.sh for $partner again."
+fi
 # Asked with the server's own outward addresses, which are not loopback.
 outward=()
 own="$(ip -4 -o route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
@@ -138,12 +149,14 @@ own="$(ip -4 -o route get 192.0.2.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*
 own="$(ip -6 -o route get 2001:db8::1 2>/dev/null | sed -n 's/.* src \([0-9a-f:]*\).*/\1/p' || true)"
 [[ -z "$own" || "$own" == ::1 || "$own" == fe80:* ]] || outward+=("[$own]")
 ((${#outward[@]})) || die "This server has no outward address to ask with, so whether $address is closed for other computers is not known; nothing was changed."
+# A caller that names a loopback address in the header itself must not count as this server.
+code_at() { curl -sk --noproxy '*' --max-time 10 --resolve "$host:443:$1" -H 'X-Forwarded-For: 127.0.0.1' -o /dev/null -w '%{http_code}' "$address" || true; }
 for own in "${outward[@]}"; do
-  code="$(curl -sk --noproxy '*' --max-time 10 --resolve "$host:443:$own" -o /dev/null -w '%{http_code}' "$address" || true)"
+  code="$(code_at "$own")"
   case "$code" in
-    403) ;;
+    "$closed") ;;
     000|"") die "$address did not answer at $own, so whether it is closed for other computers is not known; nothing was changed." ;;
-    *) die "$address answers other computers with $code instead of 403; nothing was changed. Run setup.sh for $partner again." ;;
+    *) die "$address answers other computers with $code instead of $closed; nothing was changed. $site_help" ;;
   esac
 done
 
@@ -161,11 +174,11 @@ restart_when_needed() {
   older_than "$app" "${@:3}" || return 0
   if restart_app "$app"; then saved=(); return 0; fi
   if ((!${#saved[@]})); then
-    die "$app does not get healthy; see journalctl -u $app. This run changed none of its files; a file as before an earlier run lies beside it as .before-connect.$stays"
+    die "$app does not get healthy; see journalctl -u $(unit_of "$app"). This run changed none of its files; a file as before an earlier run lies beside it as .before-connect.$stays"
   fi
   for file in "${saved[@]}"; do mv -f -- "$file.before-connect" "$file" || say "$file could not be put back; it is as before in $file.before-connect."; done
   if restart_app "$app"; then die "$app did not get healthy with the new setting; as before again: ${saved[*]}.$stays"; fi
-  die "$app does not get healthy, also not with the files as before (${saved[*]}); see journalctl -u $app.$stays"
+  die "$app does not get healthy, also not with the files as before (${saved[*]}); see journalctl -u $(unit_of "$app").$stays"
 }
 
 # The other app first: this one asks it as soon as it runs again.
@@ -207,6 +220,17 @@ if ((MADE == 4)); then
   ((MADE != 5)) || say "$partner does not renew this access, for example because what $APP may do has changed. To issue anew: $APP-connect $partner --answer no, then $APP-connect $partner --again"
 fi
 if ((MADE == 0 && TAKEN == 0)); then
+  # Now that the tools of the other app answer, a site that passes other computers on would show.
+  [[ "$closed" == 403 ]] || for own in "${outward[@]}"; do
+    code="$(code_at "$own")"
+    [[ "$code" != "$closed" ]] || continue
+    owner_of "$partner" --app-token deny "$APP" || say "The access could not be ended; run at once: $partner-owner --app-token deny $APP"
+    # Only what this run opened is closed again.
+    if [[ "${value,,}" != true ]]; then
+      env_set "$partner_env" "$switch" false && restart_app "$partner" || say "$switch=false in $partner_env is not in effect yet; see to it at once."
+    fi
+    die "$address answers other computers with ${code:-nothing} instead of $closed, so the access of $APP was ended. $site_help"
+  done
   echo "$APP is connected to $partner." || true
   exit 0
 fi

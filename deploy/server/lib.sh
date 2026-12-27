@@ -401,7 +401,7 @@ connect_path() {
 }
 
 # Where the values of an app stand: what its setup left, or /etc/<app>/frame.conf, which root writes for an app that these scripts did not
-# set up (README.md, "The window of the house").
+# set up (README.md, "The window of the house" and "Connections between apps").
 app_conf() { # <app>
   if [[ ! -e "/etc/$1/server.conf" && -e "/etc/$1/frame.conf" ]]; then echo "/etc/$1/frame.conf"; else echo "/etc/$1/server.conf"; fi
 }

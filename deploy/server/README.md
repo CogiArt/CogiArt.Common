@@ -204,6 +204,20 @@ never connects. Asking waits until no other job of `notes` runs; renewing takes 
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
 
+The other app may be one that these scripts did not set up. It needs `<app>-owner` with `--app-token`, its release in
+`/opt/<app>/current` with `connections` in `RELEASE_COMMANDS` of `deploy/app.conf`, the lock `/run/kc/<app>.lock` for its own scripts, its
+settings in `/etc/<app>/<app>.env`, its socket at `/run/<app>/api.sock`, `/etc/<app>/host`, and the file `/etc/<app>/frame.conf`
+("The window of the house") with `APP`, `UNIT`, `HEALTH_PATH` and two more lines:
+
+```
+SAME_SERVER_PATHS=/mcp
+SAME_MACHINE_SWITCH=Auditus__Mcp__AllowFromSameMachine
+```
+
+`<app>-owner --app-token` must not take that lock, because the command holds it. The app's site has to answer other computers with 404
+on the path, before any allowlist. Its text is not read; instead the answer is asked before the first change and once more after
+connecting, and when it is not 404 then, the access is ended and a switch this run set goes off again. Its own restore has to end the access itself.
+
 **Pairing with the house.** One app of a server is the house: it says who may sign in and hands the others their settings. The house
 has `IS_HOUSE=yes`, an app that pairs with it `HOUSE_APP=<APP of the house>` and `PRIVATE_HOSTS=yes`. Set these keys only with a release
 that has the pairing commands (`KcPairingCommandLine`): a restore calls them. Setup of the app adds the house's host to

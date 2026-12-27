@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (connecting an app with scripts of its own)
+
+- **Server scripts:** `<app>-connect <other app>` also takes an app that these scripts did not set up, when its
+  `/etc/<other app>/frame.conf` names `SAME_SERVER_PATHS` and `SAME_MACHINE_SWITCH` ("Connections between apps" in
+  `deploy/server/README.md`). Nothing changes for apps with a `server.conf`.
+
 ## Unreleased (signed out in the confirmation window)
 
 - **UI:** with `KC_CONFIRM_SIGN_IN_PAGE` provided, the confirmation page goes to the app's sign-in page from the small window and the
