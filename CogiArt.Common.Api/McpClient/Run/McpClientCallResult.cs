@@ -16,4 +16,13 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// (<see cref="McpClientOutcomeUnknownTexts"/>, UI key <c>mcp-client.call.outcome-unknown</c>)</param>
 public sealed record McpClientCallResult(
     [property: JsonConverter(typeof(JsonStringEnumConverter<McpClientCallOutcome>))] McpClientCallOutcome Outcome, JsonObject? Content, McpClientPendingCall? Pending, string Text,
-    string? ConnectionName = null);
+    string? ConnectionName = null)
+{
+    /// <summary>
+    /// The names a server gave beside its answer (<see cref="McpClientReadableNames.MetaKey"/>), for Ok and ToolError; null when it gave
+    /// none. They are text of the other app: never part of <see cref="Content"/>, never serialized, never for a model. The app that reads
+    /// them decides from whom it accepts them.
+    /// </summary>
+    [JsonIgnore]
+    public McpClientReadableNames? ReadableNames { get; init; }
+}

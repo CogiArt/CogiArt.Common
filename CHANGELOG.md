@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (readable names beside a tool answer)
+
+- **API:** `McpClientCallResult` has the new property `ReadableNames`: the object a server put under `_meta`
+  `cogiart.com/readable-names`, placeholder by placeholder. It is never part of the framed content, never serialized and never logged.
+  The values are untrusted text; an app that reads them checks from which connection they come. Nothing to change in an app.
+
 ## Unreleased (connecting an app with scripts of its own)
 
 - **Server scripts:** `<app>-connect <other app>` also takes an app that these scripts did not set up, when its
