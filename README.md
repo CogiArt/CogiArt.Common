@@ -506,6 +506,11 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 | `POST api/speech/synthesize` | Write | JSON `{ "text", "language" }`, at most 4096 bytes; answers `audio/wav` (PCM mono 16 bit), 204 when nothing speakable is left; 415 not JSON, 413, 400 keys `$`/`Text`/`Language` (prepared text over 800 chars: `Text`); 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` like the transcription |
 | `GET api/speech/voice` | Read | `{ ready, reason, spokenReplies, replyVoice, models }`; refreshes the model list (at most every 30 s) and checks that Klacks.Stt lists the voice |
 
+The recognition model detects the language itself and can write a short word in another script. For a spoken language of Latin script
+(de, en, fr, it) no Cyrillic or Greek letter reaches the text (`LatinScriptSpeechRule`): known short answers become the word of that
+language (German "Я" → "Ja"), other letters are transliterated. A German answer of one
+word that the model wrote in English becomes German again (`ShortAnswerRule`: "Yeah." → "Ja."); a sentence is never changed that way.
+
 The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
 "corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone
 test sends without it and always gets `skipped`. Cleanup and AI correction share **one deadline of 3 s**
