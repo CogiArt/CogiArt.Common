@@ -11,6 +11,11 @@
   }
 }
 
+/// The only width a card has beside the single column.
+.container-setting-double {
+  @include page.card-double;
+}
+
 /// The card rows of settings and profile pages lie in the same grid.
 kc-app-sections .container-profilline {
   @include page.card-grid;

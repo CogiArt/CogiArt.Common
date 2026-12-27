@@ -40,6 +40,15 @@ describe('the looks every app shares', () => {
     expect(read('core', 'styles', '_page.scss')).toMatch(/@mixin card-grid \{[^@]*> \* \{\s*margin-inline: 0 !important;/);
   });
 
+  it('knows one wider card, of two columns, only where the grid has two', () => {
+    const page = read('core', 'styles', '_page.scss');
+    const gap = Number(/--spaceLg:\s*(\d+)px/.exec(read(...STYLES, 'standard-tokens.scss'))?.[1]);
+
+    expect(shared).toMatch(/\.container-setting-double \{\s*@include page\.card-double;/);
+    expect(page).toContain('container: kc-card-grid / inline-size;');
+    expect(page).toMatch(new RegExp(`@container kc-card-grid \\(min-width: ${2 * 380 + gap}px\\) \\{\\s*grid-column: span 2;`));
+  });
+
   it.each(['standard-search-input.scss', 'standard-button.scss', 'modal-buttons.scss', 'standard-bootstrap-accents.scss'])(
     'paints the filled buttons of %s in the colour of the role, not in the primary or accent colour',
     (file) => {

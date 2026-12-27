@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (card widths)
+
+- **UI:** a card on a settings or profile page is one column of the card grid or two (`container-setting-double`, from
+  `kc-shared-looks.scss`); the log of the model update is double. No card spans the whole width: replace a local
+  `grid-column: 1 / -1` with the shared class. The card grid is now a CSS query container, so it takes its width from the page
+  around it and never from its cards.
+
 ## Unreleased (profile picture in the shared navigation)
 
 - **UI:** `KcFrameShell` has the optional field `profilePicture` and `<kc-outer-frame />` the input of the same name. A frame around

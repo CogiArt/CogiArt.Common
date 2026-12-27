@@ -246,15 +246,25 @@
   }
 }
 
-// The one grid of note cards and settings cards: equal columns that fill the width, cards of a row equally high.
+// The one grid of note cards and settings cards: equal columns that fill the width, cards of a row equally high. It is a query
+// container, so a double card knows whether a second column exists.
 @mixin card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
   gap: var(--spaceLg);
+  container: kc-card-grid / inline-size;
 
   // Every card is as wide as the others: none takes an inline margin of its own, e.g. from a class that indents a page.
   > * {
     margin-inline: 0 !important;
+  }
+}
+
+// A card of exactly two columns and the gap between them; where the grid has one column it takes that one and never adds a second.
+// 772px are two columns of 380px and --spaceLg (12px): a container query cannot read a custom property.
+@mixin card-double {
+  @container kc-card-grid (min-width: 772px) {
+    grid-column: span 2;
   }
 }
 

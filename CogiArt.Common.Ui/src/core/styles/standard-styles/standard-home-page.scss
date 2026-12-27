@@ -84,6 +84,12 @@
   background-color:var(--backgroundColorCard);
 }
 
+/* The double card of the card grid; its width comes from kc-shared-looks.scss. */
+.container-setting-double {
+  border-radius: var(--radiusMd);
+  background-color: var(--backgroundColorCard);
+}
+
 .border-bottom-card{
  border-bottom: var(--borderWidthThin) solid var(--cardBorderColor);
 }
