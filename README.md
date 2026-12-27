@@ -125,6 +125,7 @@ the app handles.
 - **Chat line.** `kc-chat-line` is the shared look of one message, so the conversations of the apps look alike: beside an own message a
   person (`own`), beside an answer the icon of the app's role (`appRole`), a bubble (own messages in the fill colour of the role), the
   time when the app passes one (`time` already formatted, `timeIso`) and, below the bubble, elements marked `kcChatActions`.
+  `plain` leaves the bubble away for content with its own surface (a card): it stands beside the symbol, the time below it.
   `roleLabel` is the app's translated name of the speaker, visually hidden for screen readers (global class `sr-only`). Cards, lists,
   scrolling and data stay with the app; the line brings no container and no texts.
 - **What the bar cannot attribute.** Typed means "arrived as a typing event", not "proven by a keyboard".

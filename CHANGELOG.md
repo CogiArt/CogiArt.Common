@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (chat line without a bubble)
+
+- **UI:** `kc-chat-line` has the new input `plain`: no bubble around the content, for content with its own surface such as a card.
+  The symbol stays beside it, the time stands below it, on the end side. Lines without the input look as before.
+
 ## Unreleased (one chat line)
 
 - **UI:** new `kc-chat-line` in `@cogiart/common/bar`, the shared look of one message: a person beside an own message, the app's role
