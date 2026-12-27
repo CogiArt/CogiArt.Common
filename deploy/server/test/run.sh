@@ -1134,6 +1134,8 @@ own_connect() { kcbeta-connect kcown "$@" > "$out/connect.log" 2>&1; }
 systemctl restart caddy
 own_site "$own_rule"
 own_connection_files() { cat /etc/kcown/kcown.env /etc/kcbeta/kcbeta.env /etc/kcbeta/same-server-names /etc/kcbeta/hosts | sha256sum; }
+# The restores above wrote a no for every app this one could be connected to.
+sql kcbeta "DELETE FROM app_refusal WHERE app = 'kcown'"
 untouched="$(own_connection_files)"
 ! own_connect --answer yes || fail "connected although frame.conf does not name the switch"
 grep -q 'SAME_MACHINE_SWITCH in /etc/kcown/frame.conf' "$out/connect.log" || { cat "$out/connect.log" >&2; fail "the message does not name the missing line"; }
@@ -1996,6 +1998,30 @@ for app in kcalpha kcbeta; do
     expect "$(starts kcalpha)" "$alpha" "kcalpha was restarted without need"
   fi
 done
+
+step "a run that gets no secret, or is interrupted before it, turns the switch it turned on off again"
+switch_goes_off() { # <what>
+  expect "$(grep -i AllowFromSameMachine /etc/kcalpha/kcalpha.env)" Alpha__Mcp__AllowFromSameMachine=false "the switch after $1"
+  expect "$(web kcalpha /connect)" 403 "the running app after $1"
+  [[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.before-connect')" ]] || fail "a copy is left after $1"
+}
+expect "$(web kcalpha /connect)" 401 "the path while the switch is on"
+sed -i 's/^Alpha__Mcp__AllowFromSameMachine=.*/Alpha__Mcp__AllowFromSameMachine=false/' /etc/kcalpha/kcalpha.env
+env_line kcalpha Test__Fail=issue
+systemctl restart kcalpha
+status=0; connect --answer yes || status=$?
+expect "$status" 1 "an app that issues nothing"
+env_drop kcalpha Test__Fail
+switch_goes_off "a refusal"
+interrupt_at issue kcbeta-connect kcalpha --answer yes
+switch_goes_off "an interruption"
+connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected after the refusal"; }
+expect "$(web kcalpha /connect)" 401 "the path after a new run"
+env_line kcalpha Test__Fail=issue
+systemctl restart kcalpha
+! connect --answer yes || fail "connected although the app issues nothing"
+env_drop kcalpha Test__Fail
+expect "$(web kcalpha /connect)" 401 "a switch that was on before the run"
 
 step "an app that does not get healthy with the new setting gets its files back"
 env_drop kcbeta Beta__Hosting__SameMachineHosts__4=

@@ -193,7 +193,9 @@ Without a terminal and without `--answer` it does nothing. On a **yes** it does,
 4. lets `calendar` issue a secret that goes through a pipe into `notes`, never into an argument, a file or a log.
 
 A changed env file changes place as a whole, with owner and mode as before. The files as before lie beside it as `<file>.before-connect`
-until both apps run with the new ones; when an app does not get healthy, its files come back and the message names what stays. Running the
+until both apps run with the new ones; when an app does not get healthy, its files come back and the message names what stays. A switch the
+run itself turned on goes off again, with a restart of `calendar`, when the run fails or is interrupted before `calendar` issued a secret,
+or when `calendar` refuses one. Running the
 command again stores a new secret and changes no file; it restarts an app whose env or hosts file is newer than its last start, for
 example after a run that ended early. On a **no** no file changes; `calendar` keeps the no (and revokes an access that exists), and
 `notes` drops the secret it holds: a later yes is refused until `--again` is given as well. The same holds after the owner deleted the connection in `notes`. A connection the owner made in the

@@ -181,9 +181,30 @@ restart_when_needed() {
   die "$app does not get healthy, also not with the files as before (${saved[*]}); see journalctl -u $(unit_of "$app").$stays"
 }
 
+# A switch this run turned on goes off again however the run ends, unless the other app issued a secret.
+opened=0
+switch_is_on() { local value; value="$(env_value "$partner_env" "$switch")"; [[ "${value,,}" == true ]]; }
+close_again() {
+  local status=$?
+  trap '' HUP INT TERM PIPE
+  if ((opened)) && switch_is_on; then
+    change "set $switch=false in $partner_env again" || true
+    if env_set "$partner_env" "$switch" false && restart_app "$partner"; then
+      rm -f -- "$partner_env.before-connect" || true
+    else
+      say "$switch=false in $partner_env is not in effect yet; see to it at once."
+    fi
+  fi
+  exit "$status"
+}
+trap close_again EXIT
+
 # The other app first: this one asks it as soon as it runs again.
-value="$(env_value "$partner_env" "$switch")"
-if [[ "${value,,}" != true ]]; then
+stays=""
+if switch_is_on; then
+  stays=" What stays: $switch=true in $partner_env, so programs of this server reach $path of $partner; without a secret they get nothing."
+else
+  opened=1
   change "set $switch=true in $partner_env"
   keep_copy "$partner_env"
   env_set "$partner_env" "$switch" true || die "$partner_env could not be written; nothing was changed."
@@ -207,8 +228,7 @@ if ! env_list_has "$ENV_FILE" "$SAME_MACHINE_HOSTS_SETTING" "$host"; then
   keep_copy "$ENV_FILE"
   env_set "$ENV_FILE" "$setting" "$host" || die "$ENV_FILE could not be written; run the command again."
 fi
-restart_when_needed "$APP" " What stays: $switch=true in $partner_env, so programs of this server reach $path of $partner; without a secret they get nothing." \
-  "$ENV_FILE" "$hosts"
+restart_when_needed "$APP" "$stays" "$ENV_FILE" "$hosts"
 # Both run with the new settings; the copies hold secrets.
 rm -f -- "$partner_env.before-connect" "$ENV_FILE.before-connect" "$names.before-connect" "$hosts.before-connect"
 
@@ -225,13 +245,10 @@ if [[ "$closed" == 404 ]] && ((MADE == 0)); then
     code="$(code_at "$own")"
     [[ "$code" != "$closed" ]] || continue
     owner_of "$partner" --app-token deny "$APP" || say "The access could not be ended; run at once: $partner-owner --app-token deny $APP"
-    # Only what this run opened is closed again.
-    if [[ "${value,,}" != true ]]; then
-      env_set "$partner_env" "$switch" false && restart_app "$partner" || say "$switch=false in $partner_env is not in effect yet; see to it at once."
-    fi
     die "$address answers other computers with ${code:-nothing} instead of $closed, so the access of $APP was ended. $site_help"
   done
 fi
+((MADE)) || opened=0
 if ((MADE == 0 && TAKEN == 0)); then
   echo "$APP is connected to $partner." || true
   exit 0

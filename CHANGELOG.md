@@ -6,7 +6,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Server scripts:** `<app>-connect <other app>` also takes an app that these scripts did not set up, when its
   `/etc/<other app>/frame.conf` names `SAME_SERVER_PATHS` and `SAME_MACHINE_SWITCH` ("Connections between apps" in
-  `deploy/server/README.md`). Nothing changes for apps with a `server.conf`.
+  `deploy/server/README.md`). Nothing changes for apps with a `server.conf`,
+  except: when the other app issues no secret, or the run is interrupted before that, the switch the run turned on goes off again.
+- **Server scripts:** going back to the release before also brings the database back on a server with bash older than 5.3 (Ubuntu 24.04);
+  before, the app stayed stopped there, with the dump kept.
 
 ## Unreleased (one chat line)
 
