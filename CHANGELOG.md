@@ -5,7 +5,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 ## Unreleased (Latin script for spoken German, English, French, Italian)
 
 - **API:** a transcription for these languages no longer returns Cyrillic or Greek letters: the recognition model sometimes wrote a
-  short word such as "Ja" in Cyrillic. Nothing to change in an app.
+  short word such as "Ja" in Cyrillic. A German answer of one word written in English ("Yeah.") becomes German ("Ja."). Nothing to
+  change in an app.
 
 ## Unreleased (chat line without a bubble)
 

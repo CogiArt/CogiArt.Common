@@ -508,7 +508,8 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 
 The recognition model detects the language itself and can write a short word in another script. For a spoken language of Latin script
 (de, en, fr, it) no Cyrillic or Greek letter reaches the text (`LatinScriptSpeechRule`): known short answers become the word of that
-language (German "Я" → "Ja"), other letters are transliterated. Latin text is never changed.
+language (German "Я" → "Ja"), other letters are transliterated. A German answer of one
+word that the model wrote in English becomes German again (`ShortAnswerRule`: "Yeah." → "Ja."); a sentence is never changed that way.
 
 The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
 "corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone

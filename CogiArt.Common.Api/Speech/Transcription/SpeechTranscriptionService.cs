@@ -72,7 +72,8 @@ public sealed class SpeechTranscriptionService(
             return result;
         }
 
-        var cleaned = TextSanitizer.CleanName(LatinScriptSpeechRule.Apply(result.Text ?? string.Empty, language), SpeechRules.MaxTextLength);
+        var spoken = ShortAnswerRule.Apply(LatinScriptSpeechRule.Apply(result.Text ?? string.Empty, language), language);
+        var cleaned = TextSanitizer.CleanName(spoken, SpeechRules.MaxTextLength);
         var refined = await refiner.RefineAsync(
             cleaned, language, correct && settings.AiCorrection, correct && settings.Cleanup, cancellationToken);
         var text = TextSanitizer.CleanName(refined.Text, SpeechRules.MaxTextLength);
