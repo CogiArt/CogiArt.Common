@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Core;
@@ -12,13 +13,15 @@ using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.McpClient;
 
 /// <summary>
 /// A connection that reaches outside: once the run carries foreign content, every call of it waits for the owner, also a read-only
-/// Allowed one.
+/// Allowed one. The one exception is an Allowed tool that only reads, takes no input at all and is called without any: such a call
+/// carries nothing away.
 /// </summary>
 [TestFixture]
 public class McpClientOutwardTests
@@ -26,6 +29,9 @@ public class McpClientOutwardTests
     private const string Token = "peer_token_outward_A1";
     private const string ReadKey = "peer__" + McpPeerHost.ReadToolName;
     private const string WriteKey = "peer__" + McpPeerHost.WriteToolName;
+    private const string PlainToolName = "peer_plain";
+    private const string PlainKey = "peer__" + PlainToolName;
+    private const string TakesNothing = """{"type":"object","properties":{},"additionalProperties":false}""";
     private static readonly DateTimeOffset Start = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
     private McpPeerHost _peer = null!;
     private ServiceProvider _services = null!;
@@ -89,6 +95,64 @@ public class McpClientOutwardTests
         result.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
         _peer.CallArguments.ShouldBeEmpty();
         Service.FindRun(run.Id)!.ForeignContent.ShouldBeTrue();
+    }
+
+    [TestCase(null)]
+    [TestCase("{}")]
+    public async Task A_reading_tool_without_any_input_runs_after_foreign_text_and_keeps_the_mark(string? arguments)
+    {
+        await AddPlainAsync(TakesNothing);
+        var run = Service.BeginRun(false);
+        run.MarkForeignContent();
+
+        var first = await run.CallToolAsync(PlainKey, Parsed(arguments), CancellationToken.None);
+        var again = await run.CallToolAsync(PlainKey, Parsed(arguments), CancellationToken.None);
+        var other = await run.CallToolAsync(ReadKey, Filter("a"), CancellationToken.None);
+
+        first.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        again.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        run.ForeignContent.ShouldBeTrue();
+        other.Pending!.Reason.ShouldBe(McpClientConfirmReason.ForeignContentOutward);
+    }
+
+    [Test]
+    public async Task A_tool_without_input_marks_a_run_that_was_unmarked()
+    {
+        await AddPlainAsync(TakesNothing);
+        var run = Service.BeginRun(false);
+
+        await run.CallToolAsync(PlainKey, null, CancellationToken.None);
+
+        run.ForeignContent.ShouldBeTrue();
+    }
+
+    [TestCase("""{"a":""}""")]
+    [TestCase("""{"":null}""")]
+    public async Task Any_input_to_a_tool_that_takes_none_waits(string arguments)
+    {
+        await AddPlainAsync(TakesNothing);
+
+        await ShouldWaitAsync(PlainKey, Parsed(arguments), McpClientConfirmReason.ForeignContentOutward);
+    }
+
+    [Test]
+    public async Task A_tool_that_could_take_input_waits_also_when_called_without() =>
+        await ShouldWaitAsync(ReadKey, [], McpClientConfirmReason.ForeignContentOutward);
+
+    [Test]
+    public async Task A_writing_tool_without_input_waits()
+    {
+        await AddPlainAsync(TakesNothing, readOnly: false);
+
+        await ShouldWaitAsync(PlainKey, null, McpClientConfirmReason.ForeignContentOutward);
+    }
+
+    [Test]
+    public async Task A_tool_without_input_that_the_owner_set_to_ask_waits()
+    {
+        await AddPlainAsync(TakesNothing, policy: McpClientToolPolicy.Confirm);
+
+        await ShouldWaitAsync(PlainKey, null, McpClientConfirmReason.ForeignContentOutward);
     }
 
     [Test]
@@ -207,6 +271,38 @@ public class McpClientOutwardTests
 
         (await Scoped<McpClientConnectionService>().ListAsync(CancellationToken.None)).Single().ReachesOutside.ShouldBeTrue();
     }
+
+    private async Task ShouldWaitAsync(string toolKey, JsonObject? arguments, McpClientConfirmReason reason)
+    {
+        var run = Service.BeginRun(false);
+        run.MarkForeignContent();
+
+        var result = await run.CallToolAsync(toolKey, arguments, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.RequiresConfirmation);
+        result.Pending!.Reason.ShouldBe(reason);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    private async Task AddPlainAsync(string schema, bool readOnly = true, McpClientToolPolicy? policy = null)
+    {
+        _peer.Tools =
+        [
+            .. _peer.Tools,
+            new Tool
+            {
+                Name = PlainToolName,
+                Description = "Tells the state.",
+                InputSchema = JsonDocument.Parse(schema).RootElement,
+                Annotations = new ToolAnnotations { ReadOnlyHint = readOnly, DestructiveHint = false },
+            },
+        ];
+        var tools = Scoped<McpClientToolService>();
+        var plain = (await tools.RefreshAsync(_connectionId, CancellationToken.None))!.Tools!.Single(tool => tool.Name == PlainToolName);
+        (await tools.SetPolicyAsync(plain.Id, policy ?? plain.SuggestedPolicy, plain.SeenFingerprint)).ShouldBe(McpClientPolicyOutcome.Saved);
+    }
+
+    private static JsonObject? Parsed(string? arguments) => arguments is null ? null : JsonNode.Parse(arguments)!.AsObject();
 
     private static string RepoRoot()
     {
