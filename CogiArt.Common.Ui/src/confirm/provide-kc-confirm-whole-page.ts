@@ -5,7 +5,7 @@
  * whole page of the browser. The page is KC_CONFIRM_ADDRESS at the app's own address; only the reference of the shown confirmation goes
  * along, checked for its form, and the page reads the content anew from the server. The page keeps no tie to the window that opened it, so
  * it counts as a small window by its address, unless the address carries the mark of the whole page.
- * @param signInPage - The app's sign-in page, a path of the app that takes returnUrl; the whole page goes there when signed out
+ * @param signInPage - The app's sign-in page, a path of the app that takes returnUrl; the confirmation page goes there when signed out
  * @param otherWindow - For an app with further small windows of its own: answers the way to the whole page when the window is one of
  * them, null otherwise. Such a window counts as a small one; leave is run like the confirmation window's, past a leave question
  */

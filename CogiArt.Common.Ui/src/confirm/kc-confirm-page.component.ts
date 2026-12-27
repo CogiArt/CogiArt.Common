@@ -4,10 +4,12 @@
  * The page of one confirmation, in a window of its own on the app's address: title and text come from the app's server and are shown
  * as plain text, with yes and cancel. A yes needs no password; it counts only after the page has been in front for a moment
  * (KcConfirmFrontService) and stands for exactly the content shown. The owner's stored theme and language are shown first, only shown
- * and never written, and the server is told the language of the page. Cancelling only closes the window. Signed out, unknown or settled:
- * a fixed text, no sign-in; only the whole page goes to the app's sign-in (KC_CONFIRM_SIGN_IN_PAGE) and comes back to the same
- * confirmation. The app puts it on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, and exempt from any
- * move of signed-out pages to the sign-in.
+ * and never written, and the server is told the language of the page. Cancelling only closes the window. Unknown or settled: a fixed
+ * text. Signed out: the page goes to the app's sign-in (KC_CONFIRM_SIGN_IN_PAGE), which leads back to the same confirmation in the
+ * same kind of window; nobody is signed in without the person's own act there, and the yes stays a separate one. Without a sign-in
+ * page, or when still signed out on the way back, a fixed text. A client window is asked for room for the sign-in first. The app puts
+ * the page on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, exempt from any move of signed-out pages to the
+ * sign-in, and takes the way back (kcConfirmIsReturnAddress) as a return address.
  */
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -23,7 +25,14 @@ import { kcConfirmAddress, kcConfirmSignInAddress } from './kc-confirm-address.h
 import { KcConfirmContent } from './kc-confirm-content.interface';
 import { KcConfirmFrontService } from './kc-confirm-front.service';
 import { KC_CONFIRM_SIGN_IN_PAGE } from './kc-confirm-sign-in-page.token';
-import { KC_CONFIRM_API_PATH, KC_CONFIRM_LANGUAGE_HEADER, KC_SHELL_CONFIRM_END_PATH, KC_SHELL_CONFIRM_HEIGHT_PATH } from './kc-confirm.constants';
+import {
+  KC_CONFIRM_API_PATH,
+  KC_CONFIRM_LANGUAGE_HEADER,
+  KC_CONFIRM_SIGN_IN_HEIGHT,
+  KC_CONFIRM_SIGN_IN_WAIT_MS,
+  KC_SHELL_CONFIRM_END_PATH,
+  KC_SHELL_CONFIRM_HEIGHT_PATH,
+} from './kc-confirm.constants';
 
 const GONE_KEY = 'confirm.gone';
 const CHANGED_STATUS = 409;
@@ -75,6 +84,8 @@ export class KcConfirmPageComponent implements OnInit {
   private readonly address = kcConfirmAddress(this.view);
   private readonly signInAddress = kcConfirmSignInAddress(this.view, inject(KC_CONFIRM_SIGN_IN_PAGE));
   private readonly url = `${inject(KC_API_BASE)}${KC_CONFIRM_API_PATH}${this.address.ref}`;
+
+  private leaving = false;
 
   protected readonly content = signal<KcConfirmContent | null>(null);
   protected readonly notice = signal<string | null>('confirm.loading');
@@ -156,8 +167,26 @@ export class KcConfirmPageComponent implements OnInit {
     this.content.set(null);
     this.busy.set(false);
     this.notice.set(key);
-    const signIn = this.signInAddress;
-    if (key === SIGNED_OUT_KEY && signIn !== null) this.keptPage.run(() => this.view?.location.assign(signIn));
+    if (key === SIGNED_OUT_KEY && this.signInAddress !== null) this.goToSignIn(this.signInAddress);
+  }
+
+  private goToSignIn(signIn: string): void {
+    const go = (): void => this.keptPage.run(() => this.view?.location.assign(signIn));
+    const id = this.address.windowId;
+    if (id === null) {
+      go();
+      return;
+    }
+    this.leaving = true;
+    this.tellHeight(id, KC_CONFIRM_SIGN_IN_HEIGHT);
+    const timer = setTimeout(() => {
+      if (!this.left()) go();
+    }, KC_CONFIRM_SIGN_IN_WAIT_MS);
+    this.destroyRef.onDestroy(() => clearTimeout(timer));
+  }
+
+  private tellHeight(id: string, height: number): void {
+    this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
   }
 
   // The address alone says that the client opened this window; it cancels the load and reads the address.
@@ -171,9 +200,9 @@ export class KcConfirmPageComponent implements OnInit {
     let told = 0;
     const observer = new ResizeObserver(() => {
       const height = Math.ceil(this.host.nativeElement.getBoundingClientRect().height);
-      if (height === told || this.left()) return;
+      if (height === told || this.left() || this.leaving) return;
       told = height;
-      this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
+      this.tellHeight(id, height);
     });
     observer.observe(this.host.nativeElement);
     this.destroyRef.onDestroy(() => observer.disconnect());

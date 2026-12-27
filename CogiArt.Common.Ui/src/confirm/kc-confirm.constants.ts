@@ -13,6 +13,13 @@ export const KC_CONFIRM_WHOLE_PARAMETER = 'whole';
 export const KC_CONFIRM_WHOLE_VALUE = '1';
 /** The query of the sign-in page that names where it leads afterwards. */
 export const KC_CONFIRM_RETURN_PARAMETER = 'returnUrl';
+/** Marks the address the sign-in leads back to; a confirmation page that carries it goes to no sign-in again. */
+export const KC_CONFIRM_BACK_PARAMETER = 'back';
+export const KC_CONFIRM_BACK_VALUE = '1';
+/** The height the client window is asked to take for the sign-in page. */
+export const KC_CONFIRM_SIGN_IN_HEIGHT = 560;
+/** How long the client has to take the height before the page goes to the sign-in; a second navigation at once would replace it. */
+export const KC_CONFIRM_SIGN_IN_WAIT_MS = 200;
 export const KC_CONFIRM_API_PATH = '/common/confirm/';
 /** Names the language the page shows, so that the server words title and text in the same one. */
 export const KC_CONFIRM_LANGUAGE_HEADER = 'X-Kc-Language';

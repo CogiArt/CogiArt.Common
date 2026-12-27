@@ -9,7 +9,8 @@ import { kcTestConfig } from '../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../testing/kc-translation.testing';
 import { ThemeService } from '../theme';
 import { kcHouseReturnTarget } from '../house-return/kc-house-wanted-page.helper';
-import { kcConfirmAddress } from './kc-confirm-address.helper';
+import { kcConfirmAddress, kcConfirmIsReturnAddress } from './kc-confirm-address.helper';
+import { KC_CONFIRM_SIGN_IN_HEIGHT, KC_CONFIRM_SIGN_IN_WAIT_MS } from './kc-confirm.constants';
 import { KC_CONFIRM_SIGN_IN_PAGE } from './kc-confirm-sign-in-page.token';
 import { KcConfirmPageComponent } from './kc-confirm-page.component';
 
@@ -223,8 +224,7 @@ describe('KcConfirmPageComponent', () => {
     expect(button('yes')).toBeNull();
   });
 
-  it.each(['content', 'yes'])('goes from the whole page to the sign-in when the %s answers signed out, and comes back to the same confirmation', (step) => {
-    create('?ref=draft-1&whole=1&returnUrl=/other&page=https://elsewhere.example', { signInPage: '/login' });
+  const signedOut = (step: string): void => {
     if (step === 'content') http.expectOne(ITEM).flush(null, { status: 401, statusText: 'x' });
     else {
       show();
@@ -232,22 +232,133 @@ describe('KcConfirmPageComponent', () => {
       click('yes');
       answerYes(401);
     }
+    fixture.detectChanges();
+  };
+  const signIns = (): string[] => signals.filter((signal) => signal.startsWith('/login'));
 
-    expect(signals).toEqual(['/login?returnUrl=%2Fmodal%2Fconfirm%3Fref%3Ddraft-1%26whole%3D1']);
-    expect(kcHouseReturnTarget(new URL(signals[0], 'https://app.example'))).toBe('/modal/confirm?ref=draft-1&whole=1');
+  it.each(
+    [
+      ['?ref=draft-1&returnUrl=/other&page=https://elsewhere.example', '/modal/confirm?ref=draft-1&back=1'],
+      ['?ref=draft-1&whole=1&returnUrl=//elsewhere.example', '/modal/confirm?ref=draft-1&whole=1&back=1'],
+      [`${IN_WINDOW}&returnUrl=/other`, '/modal/confirm?id=request-1&ref=draft-1&window=1&back=1'],
+    ].flatMap(([search, back]) => ['content', 'yes'].map((step) => [search, step, back])),
+  )('goes from %s to the sign-in when the %s answers signed out, and names the same confirmation as the way back', (search, step, back) => {
+    create(search, { signInPage: '/login' });
+    signedOut(step);
+    wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
+
+    expect(signIns()).toEqual([`/login?returnUrl=${encodeURIComponent(back)}`]);
+    expect(kcHouseReturnTarget(new URL(signIns()[0], 'https://app.example'))).toBe(back);
+    expect(kcConfirmIsReturnAddress(back)).toBe(true);
   });
 
   it.each([
-    ['?ref=draft-1', '/login'],
-    [IN_WINDOW, '/login'],
+    ['?ref=draft-1&back=1', '/login'],
+    ['?ref=draft-1&whole=1&back=1', '/login'],
+    [`${IN_WINDOW}&back=1`, '/login'],
+    ['?ref=draft-1', null],
     ['?ref=draft-1&whole=1', null],
+    [IN_WINDOW, null],
   ])('stays at the text when signed out at %s with the sign-in page %s', (search, signInPage) => {
     create(search, { signInPage });
-    http.expectOne(ITEM).flush(null, { status: 401, statusText: 'x' });
-    fixture.detectChanges();
+    signedOut('content');
+    wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
 
-    expect(signals.filter((signal) => signal.startsWith('/login'))).toEqual([]);
+    expect(signIns()).toEqual([]);
     expect(textOf(element().querySelector('[role="status"]'))).toBe('confirm.signed-out');
+  });
+
+  it('shows the confirmation again after the way back and takes a yes only after the second in front', () => {
+    create(`${IN_WINDOW}&back=1`, { signInPage: '/login' });
+    show();
+    wait(999);
+    expect(button('yes')!.disabled).toBe(true);
+    wait(1);
+    click('yes');
+    const yes = http.expectOne({ method: 'POST', url: ITEM });
+    expect(yes.request.body).toEqual({ tag: CONTENT.tag });
+    yes.flush(null, { status: 204, statusText: 'x' });
+
+    expect(signals).toEqual(['/__shell/confirm-end?id=request-1&status=done']);
+  });
+
+  it.each([
+    ['?ref=draft-1', { top: {} }],
+    [IN_WINDOW, { top: {} }],
+    ['?ref=draft-1&whole=1', { top: {} }],
+  ])('offers no sign-in inside a frame at %s', (search, place) => {
+    create(search, { ...place, signInPage: '/login' });
+    wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
+
+    expect(signals).toEqual([]);
+    expect(textOf(element().querySelector('[role="status"]'))).toBe('confirm.gone');
+  });
+
+  it('gives the client window room for the sign-in before it goes there, and says nothing after that', () => {
+    let measured = (): void => undefined;
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) {
+        measured = callback;
+      }
+      observe(): void {
+        measured();
+      }
+      disconnect(): void {
+        measured = () => undefined;
+      }
+    });
+    const height = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
+    onTestFinished(() => {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    });
+    create(IN_WINDOW, { signInPage: '/login' });
+    TestBed.tick();
+    measured();
+    signedOut('content');
+    height.mockReturnValue({ height: 120 } as DOMRect);
+    measured();
+
+    expect(signals).toEqual([
+      '/__shell/confirm-height?id=request-1&px=90',
+      `/__shell/confirm-height?id=request-1&px=${KC_CONFIRM_SIGN_IN_HEIGHT}`,
+    ]);
+    wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
+    height.mockReturnValue({ height: 130 } as DOMRect);
+    measured();
+
+    expect(signals.slice(2)).toEqual([`/login?returnUrl=${encodeURIComponent('/modal/confirm?id=request-1&ref=draft-1&window=1&back=1')}`]);
+  });
+
+  it('goes to no sign-in once the person closes the client window', () => {
+    create(IN_WINDOW, { signInPage: '/login' });
+    signedOut('content');
+    click('close');
+    wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
+
+    expect(signIns()).toEqual([]);
+    expect(signals.at(-1)).toBe('/__shell/confirm-end?id=request-1&status=cancelled');
+  });
+
+  it.each([
+    'https://elsewhere.example/modal/confirm?ref=a&back=1',
+    '//elsewhere.example/modal/confirm?ref=a&back=1',
+    '/modal/confirm',
+    '/modal/confirm?ref=a',
+    '/modal/confirm?ref=a&whole=1',
+    '/modal/confirm?ref=a&back=1&returnUrl=/x',
+    '/modal/confirm?ref=a&back=1#x',
+    '/modal/confirm?ref=a.b&back=1',
+    '/modal/confirm?ref=a&ref=b&back=1',
+    '/modal/confirm?ref=a&window=1&back=1',
+    '/modal/confirm?id=b&ref=a&whole=1&back=1',
+    '/modal/confirm;x=1?ref=a&back=1',
+    '/modal/other?ref=a&back=1',
+    '/Modal/Confirm?ref=a&back=1',
+    `/modal/confirm?ref=${'a'.repeat(129)}&back=1`,
+    '',
+  ])('takes "%s" for no way back', (address) => {
+    expect(kcConfirmIsReturnAddress(address)).toBe(false);
   });
 
   it.each([

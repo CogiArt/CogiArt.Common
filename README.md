@@ -1213,8 +1213,8 @@ A small window (`KC_OWN_PROOF_SMALL_WINDOW`) with a passkey on offer never asks 
 there, its dialog offers "Confirm on the whole page" as soon as the app provides `KC_OWN_PROOF_WHOLE_PAGE`; for the confirmation page that
 is `provideKcConfirmWholePage('/login')`, which also says that this page is a small window unless its address carries `whole=1`. It opens the fixed
 page at the app's own address in a tab without a tie to the window, the page reads the content anew from the server, and the window ends
-without having sent anything; what waits stays open until the app ends it. Signed out, the whole page goes to the named sign-in page with
-`returnUrl` set to this confirmation, so the app's sign-in has to accept `/modal/confirm` there.
+without having sent anything; what waits stays open until the app ends it. Signed out, the confirmation page goes to the named sign-in page
+with `returnUrl` set to this confirmation, see the confirmation page below.
 
 `Fido2` brings `NSec.Cryptography` and the native `libsodium` along. Passkeys use ES256 and RS256 only, which need no native library: an
 app starts and passkeys work where it is missing. `THIRD-PARTY-NOTICES.txt` holds the licences of these packages and is published with
@@ -2521,10 +2521,17 @@ signed-out pages to the sign-in. A request the client shell hands over arrives t
 
 **One confirmation in a window of its own** (`@cogiart/common/confirm`): the route `KC_CONFIRM_PAGE_PATH` (`modal/confirm`) with
 `KcConfirmPageComponent`, outside the app's frame, without a guard or resolver and exempt from any move of signed-out pages to the
-sign-in, also the one an HTTP interceptor makes on a 401 (the whole page, `whole=1`, goes there by itself, see `provideKcConfirmWholePage`). It shows title and text of the app's server as plain text; yes counts only
+sign-in, also the one an HTTP interceptor makes on a 401 (the page goes there by itself, see below). It shows title and text of the app's server as plain text; yes counts only
 after the page has been visible and in front for a second without a break. In a browser it closes itself, or says that the window can be
 closed; in a window of the client (`window=1` and `id` in the address, no
 marker needed) it tells the client its height and its end.
+
+Signed out, the page goes to the sign-in an app names with `{ provide: KC_CONFIRM_SIGN_IN_PAGE, useValue: '/login' }` (or with
+`provideKcConfirmWholePage`), in the small window too; without a name it says that the person is signed out. `returnUrl` leads back to the
+same confirmation in the same kind of window (`ref`, `whole=1` of a whole page, `id` and `window=1` of the client) and carries `back=1`;
+a page that is still signed out with `back=1` stays at the text. The app's check of return addresses has to accept the confirmation page
+exactly when `kcConfirmIsReturnAddress` says so. Nobody is signed in without their own act on the sign-in page, and the yes stays a separate
+one. A client window is asked for a height of 560 before the page leaves.
 
 ### 12. Devices (device pairing, opt-in)
 

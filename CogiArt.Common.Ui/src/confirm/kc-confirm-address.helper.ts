@@ -1,6 +1,20 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { KC_CONFIRM_ADDRESS, KC_CONFIRM_RETURN_PARAMETER, KC_CONFIRM_VALUE, KC_CONFIRM_WHOLE_PARAMETER, KC_CONFIRM_WHOLE_VALUE } from './kc-confirm.constants';
+import {
+  KC_CONFIRM_ADDRESS,
+  KC_CONFIRM_BACK_PARAMETER,
+  KC_CONFIRM_BACK_VALUE,
+  KC_CONFIRM_RETURN_PARAMETER,
+  KC_CONFIRM_VALUE,
+  KC_CONFIRM_WHOLE_PARAMETER,
+  KC_CONFIRM_WHOLE_VALUE,
+} from './kc-confirm.constants';
+
+const VALUE = KC_CONFIRM_VALUE.source.slice(1, -1);
+const KC_CONFIRM_RETURN_ADDRESS = new RegExp(
+  `^${KC_CONFIRM_ADDRESS}\\?(?:ref=${VALUE}(?:&${KC_CONFIRM_WHOLE_PARAMETER}=${KC_CONFIRM_WHOLE_VALUE})?|id=${VALUE}&ref=${VALUE}&window=1)` +
+    `&${KC_CONFIRM_BACK_PARAMETER}=${KC_CONFIRM_BACK_VALUE}$`,
+);
 
 /**
  * Reads the address of the confirmation page. The page works only as the top page of its window and at its exact path; anywhere else
@@ -36,12 +50,28 @@ export function kcConfirmWholeAddress(ref: string): string {
 }
 
 /**
- * The sign-in page with the way back to the whole page of the same confirmation; null when this page is none or the app names no sign-in page.
+ * The sign-in page with the way back to the same confirmation in the same kind of window; null when this page is none, the app names no
+ * sign-in page, or the page already is that way back.
  * @param view - The window of the page
  * @param signInPage - The app's sign-in page (KC_CONFIRM_SIGN_IN_PAGE)
  */
 export function kcConfirmSignInAddress(view: Window | null, signInPage: string | null): string | null {
-  const { ref } = kcConfirmAddress(view);
-  if (ref === null || signInPage === null || kcConfirmIsSmallWindow(view) !== false) return null;
-  return `${signInPage}?${KC_CONFIRM_RETURN_PARAMETER}=${encodeURIComponent(kcConfirmWholeAddress(ref))}`;
+  const { ref, windowId } = kcConfirmAddress(view);
+  if (view === null || ref === null || signInPage === null || new URLSearchParams(view.location.search).has(KC_CONFIRM_BACK_PARAMETER)) return null;
+  const back = `${backBase(view, ref, windowId)}&${KC_CONFIRM_BACK_PARAMETER}=${KC_CONFIRM_BACK_VALUE}`;
+  return `${signInPage}?${KC_CONFIRM_RETURN_PARAMETER}=${encodeURIComponent(back)}`;
+}
+
+/**
+ * Whether a return address after sign-in is exactly one that kcConfirmSignInAddress names. An app's check of return addresses takes
+ * the confirmation page only so.
+ * @param address - The return address, percent-decoded once
+ */
+export function kcConfirmIsReturnAddress(address: string): boolean {
+  return KC_CONFIRM_RETURN_ADDRESS.test(address);
+}
+
+function backBase(view: Window, ref: string, windowId: string | null): string {
+  if (windowId !== null) return `${KC_CONFIRM_ADDRESS}?id=${windowId}&ref=${ref}&window=1`;
+  return kcConfirmIsSmallWindow(view) === false ? kcConfirmWholeAddress(ref) : `${KC_CONFIRM_ADDRESS}?ref=${ref}`;
 }

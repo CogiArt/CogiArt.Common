@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (signed out in the confirmation window)
+
+- **UI:** with `KC_CONFIRM_SIGN_IN_PAGE` provided, the confirmation page goes to the app's sign-in page from the small window and the
+  client window too, not only from the whole page, and comes back to the same confirmation (`back=1` marks the way back; signed out
+  there, the page stays at its text).
+- **An app that names the page** has to accept the way back as a return address after sign-in: `kcConfirmIsReturnAddress` from
+  `@cogiart/common/confirm` says which addresses that are.
+
 ## Unreleased (menu of the apps)
 
 - **UI:** the row of app symbols in the header is gone, in an app on its own address and in the frame around the apps. The logo at
