@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.LocalApps;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
@@ -78,6 +79,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var appLinkLinkedEnabled = probe.AppLink.LinkedEnabled;
         var signInOnlyEnabled = probe.AppLink.SignInOnlyEnabled;
         var profileEnabled = probe.Profile.Enabled;
+        var aboutMeEnabled = probe.AboutMe.Enabled;
         var ownerNoticesEnabled = probe.OwnerNotices.Enabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
@@ -94,6 +96,7 @@ public static class CogiArtCommonServiceCollectionExtensions
                 KcSpeechOptions.InvalidAdditionalModelIdMessage)
             .Validate(value => value.Speech.SettingsOnly == speechSettingsOnly, KcSpeechOptions.SettingsOnlyOutsideCallbackMessage)
             .Validate(value => value.Profile.Enabled == profileEnabled, KcProfileOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => value.AboutMe.Enabled == aboutMeEnabled, KcAboutMeOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.OwnerNotices.Enabled == ownerNoticesEnabled, KcOwnerNoticesOptions.EnabledOutsideCallbackMessage)
             .Validate(
                 value => !value.OwnerNotices.Enabled
@@ -234,6 +237,12 @@ public static class CogiArtCommonServiceCollectionExtensions
         {
             services.AddScoped<IOwnerProfileStore, OwnerProfileStore<TContext>>();
             services.TryAddScoped<ISharedProfileReader, OwnerProfileStore<TContext>>();
+        }
+
+        if (aboutMeEnabled)
+        {
+            services.AddScoped<IOwnerAboutMeStore, OwnerAboutMeStore<TContext>>();
+            services.TryAddScoped<IOwnerAboutMeReader, OwnerAboutMeStore<TContext>>();
         }
 
         if (ownerNoticesEnabled)

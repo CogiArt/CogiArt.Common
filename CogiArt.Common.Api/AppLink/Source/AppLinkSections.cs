@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
 using CogiArt.Common.Api.AppLink.Protocol;
 
@@ -59,4 +60,7 @@ internal static class AppLinkSections
     internal static IReadOnlyList<string> Entries(string allowed) => allowed.Split(Separator);
 
     internal static bool Allows(string allowed, string section) => allowed.Split(Separator).Contains(section, StringComparer.Ordinal);
+
+    /// <summary>The right a section needs: an about-me section travels with the right of the profile, so no link needs a new code.</summary>
+    internal static string RightOf(string section) => AboutMeFields.IsSection(section) ? AppLinkProtocol.ProfileSection : section;
 }

@@ -1,0 +1,69 @@
+@if (loaded()) {
+  <section class="card" aria-labelledby="kc-about-me-title">
+    <div class="card-head">
+      <h3 class="container-header" id="kc-about-me-title">{{ 'app-link.about-me.title' | translate }}</h3>
+    </div>
+    <div class="container-line"></div>
+    <div class="card-body">
+      <p class="note">{{ 'app-link.about-me.note-provider' | translate }}</p>
+      <p class="note">{{ 'app-link.about-me.note-restraint' | translate }}</p>
+      <p class="note">{{ 'app-link.about-me.note-delete' | translate }}</p>
+      @for (note of notes(); track note) {
+        <p class="app-note">{{ note | translate }}</p>
+      }
+
+      <form (submit)="$event.preventDefault(); save()">
+        @for (row of rows(); track row.key) {
+          <div class="field">
+            <label class="form-label" [for]="'kc-about-me-' + row.key">{{ row.labelKey | translate }}</label>
+            @switch (row.control) {
+              @case ('choice') {
+                <select class="form-select" [id]="'kc-about-me-' + row.key" (change)="type(row.key, $event)">
+                  @for (choice of choices; track choice.value) {
+                    <option [value]="choice.value" [selected]="choice.value === row.value">{{ choice.labelKey | translate }}</option>
+                  }
+                </select>
+              }
+              @case ('area') {
+                <textarea
+                  class="form-control"
+                  rows="3"
+                  [id]="'kc-about-me-' + row.key"
+                  [maxLength]="row.maxLength"
+                  [value]="row.value"
+                  (input)="type(row.key, $event)"
+                ></textarea>
+              }
+              @default {
+                <input
+                  class="form-control"
+                  type="text"
+                  autocomplete="off"
+                  [id]="'kc-about-me-' + row.key"
+                  [maxLength]="row.maxLength"
+                  [value]="row.value"
+                  (input)="type(row.key, $event)"
+                />
+              }
+            }
+          </div>
+        }
+
+        <div class="field-error" role="alert" aria-live="assertive">
+          @if (errorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
+          }
+        </div>
+
+        <div class="commands">
+          <button type="submit" class="btn btn-primary" id="kc-about-me-save" [disabled]="busy() || !changed()">
+            {{ 'app-link.about-me.save' | translate }}
+          </button>
+          <button type="button" class="btn btn-outline-danger" id="kc-about-me-delete-all" [disabled]="busy() || !anything()" (click)="deleteAll()">
+            {{ 'app-link.about-me.delete-all' | translate }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+}

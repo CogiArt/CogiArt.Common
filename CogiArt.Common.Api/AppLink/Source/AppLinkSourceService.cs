@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
@@ -32,6 +33,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="sameMachine">Where a linked app on this computer leaves its proof</param>
 /// <param name="profile">The app's profile; null when it shares none</param>
 /// <param name="signInRight">Which link may use the sign-in; null when this app does not offer it</param>
+/// <param name="aboutMe">The owner's details; null when this app keeps none</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -44,8 +46,14 @@ public sealed class AppLinkSourceService(
     IEnumerable<IAppLinkSectionSource> librarySections,
     AppLinkSameMachineFolder sameMachine,
     ISharedProfileReader? profile = null,
-    ISignInLinkRight? signInRight = null)
+    ISignInLinkRight? signInRight = null,
+    IOwnerAboutMeReader? aboutMe = null)
 {
+    // Not part of the offered list: a code never grants them by name, the right of the profile does.
+    private readonly IReadOnlyList<IAppLinkSectionSource> aboutSections = aboutMe is null
+        ? []
+        : AboutMeFields.All.Select(field => (IAppLinkSectionSource)new AboutMeSectionSource(field, aboutMe)).ToList();
+
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
         [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
 
@@ -301,14 +309,14 @@ public sealed class AppLinkSourceService(
     public Task<AppLinkSealedResponse?> FetchSharedAsync(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
-        var offered = sections.FirstOrDefault(source => source.Section == section);
+        var offered = sections.Concat(aboutSections).FirstOrDefault(source => source.Section == section);
         return AnswerAsync(
             linkId, section, requestNumber,
             linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
             new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked },
             allowed => offered is null
                 ? new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotOffered }
-                : AppLinkSections.Allows(allowed, section)
+                : AppLinkSections.Allows(allowed, AppLinkSections.RightOf(section))
                     ? null
                     : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
             cancellationToken);

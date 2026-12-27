@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
@@ -99,6 +100,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.Profile))
         {
             ProfileModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.AboutMe))
+        {
+            AboutMeModelConfiguration.Apply(modelBuilder);
         }
 
         if (areas.HasFlag(CogiArtCommonAreas.OwnerNotices))

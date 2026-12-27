@@ -2,6 +2,19 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (details about the owner)
+
+- **Source:** new area `CogiArtCommonAreas.AboutMe` with `options.AboutMe.Enabled` (table `owner_about_me`, so the app needs a
+  migration) and `app.MapCogiArtCommonAboutMe(...)`: seven optional fields, limited in length; an empty value deletes a field. The source
+  offers one link section per field (`me-...`); the right of the `profile` section covers them, so existing links need no new code.
+  They are mapped only when the app registers `IOwnerAboutMeReader`.
+- **UI:** `<kc-about-me-card [notes]="..."/>` from `@cogiart/common/app-link` (the profile page of the source); texts
+  `app-link.about-me.*`.
+- **Linked app:** `services.AddCogiArtCommonAboutMeReader(fields...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,
+  keep the answer 60 seconds in memory and never in a database; a source that is down or too old gives empty details.
+  `AboutMePrompt.Write` makes the block for the instructions of an AI call: a fixed sentence for the form of address, everything
+  typed framed as data. A field is only asked for when the app names it; the source does not enforce that.
+
 ## Unreleased (signed out in the confirmation window)
 
 - **UI:** with `KC_CONFIRM_SIGN_IN_PAGE` provided, the confirmation page goes to the app's sign-in page from the small window and the

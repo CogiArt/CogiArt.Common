@@ -1,0 +1,274 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using CogiArt.Common.Api.AboutMe;
+using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Linked;
+using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.Sections;
+using CogiArt.Common.Api.AppLink.Source;
+using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Tests.AppLink;
+using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Mcp;
+using CogiArt.Common.Api.Tests.Testing;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Shouldly;
+
+namespace CogiArt.Common.Api.Tests.AboutMe;
+
+/// <summary>The details reach a linked app live, only what it asks for, and never its database or a log.</summary>
+[TestFixture]
+[NonParallelizable]
+public class AboutMeLinkTests
+{
+    private const string Marker = "Marker-Zqx";
+
+    private readonly FakeSharedProviders _providers = new();
+    private readonly LogCapture _logs = new();
+    private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
+    private readonly List<string> _asked = [];
+    private WebApplication _source = null!;
+    private WebApplication _app = null!;
+    private HttpClient _linked = null!;
+    private HttpClient _owner = null!;
+    private SwitchableSourceHandler _way = null!;
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        await TestDatabase.ResetAsync();
+        _logs.Clear();
+        _asked.Clear();
+        _source = await AppLinkSourceHost.StartAsync<AboutMeSourceTestDbContext>(
+            _providers, _logs, _time,
+            services => services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile()),
+            configure: options => options.AboutMe.Enabled = true,
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonAboutMe((route, _) => route.RequireScheme(TestOwnerAuthenticationHandler.SchemeName));
+            });
+        _app = await AppLinkLinkedHost.StartAsync(
+            () =>
+            {
+                _way = new SwitchableSourceHandler(_source.GetTestServer().CreateHandler())
+                {
+                    Before = request =>
+                    {
+                        lock (_asked)
+                        {
+                            _asked.Add(request.RequestUri!.AbsolutePath);
+                        }
+
+                        return Task.CompletedTask;
+                    },
+                };
+                return _way;
+            },
+            _logs, _time,
+            services: services => services.AddCogiArtCommonAboutMeReader(
+                AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown));
+        _linked = Signed(_app);
+        _owner = Signed(_source);
+    }
+
+    [TearDown]
+    public async Task TearDown()
+    {
+        _linked.Dispose();
+        _owner.Dispose();
+        await _app.DisposeAsync();
+        await _source.DisposeAsync();
+    }
+
+    [Test]
+    public async Task A_linked_app_gets_only_the_fields_it_asks_for()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.AddressForm, AboutMeRules.Formal);
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        await SaveAsync(AboutMeField.HomeTown, "Exampleton");
+        await SaveAsync(AboutMeField.Notes, "private notes");
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeField.AddressForm).ShouldBe(AboutMeRules.Formal);
+        details.Of(AboutMeField.CallName).ShouldBe("Sam");
+        details.Of(AboutMeField.HomeTown).ShouldBe("Exampleton");
+        details.Of(AboutMeField.Notes).ShouldBeNull();
+        SectionsAsked().ShouldBe(["me-address-form", "me-call-name", "me-home-town"], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task A_link_that_was_made_with_the_profile_right_needs_no_new_code()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        (await StoredSectionsAsync()).ShouldBe("ai-providers,profile");
+
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Sam");
+    }
+
+    [Test]
+    public async Task A_link_without_the_profile_right_gets_nothing()
+    {
+        await ConnectAsync(AppLinkProtocol.AiProvidersSection);
+        await SaveAsync(AboutMeField.CallName, "Sam");
+
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_house_that_is_too_old_to_know_the_sections_leaves_the_app_without_details()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeField.CallName).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_house_that_cannot_be_reached_leaves_the_app_without_details()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        _way.Instead = _ => throw new HttpRequestException("down");
+
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task An_app_without_a_house_has_no_details()
+    {
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+        SectionsAsked().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_app_that_never_asks_works_as_before_at_a_house_with_details()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        _time.Advance(TimeSpan.FromSeconds(AppLinkLimits.RefreshBrakeSeconds));
+
+        using var refreshed = await _linked.PostAsync(AppLinkRoutes.SourceRefresh, null);
+
+        refreshed.EnsureSuccessStatusCode();
+        SectionsAsked().ShouldBeEmpty();
+        var status = await _linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Source);
+        status.GetProperty("problem").GetString().ShouldBe("None");
+        status.GetProperty("missingSections").GetArrayLength().ShouldBe(0);
+    }
+
+    [Test]
+    public async Task What_was_read_is_held_in_memory_for_sixty_seconds_only()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        await ReadAsync();
+        await SaveAsync(AboutMeField.CallName, "Kim");
+
+        _time.Advance(TimeSpan.FromSeconds(59));
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Sam");
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe("Kim");
+    }
+
+    [Test]
+    public async Task A_fresh_read_goes_past_the_memory()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.HomeTown, "Exampleton");
+        await ReadAsync();
+        await SaveAsync(AboutMeField.HomeTown, "");
+
+        (await ReadAsync(fresh: true)).Of(AboutMeField.HomeTown).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Nothing_of_the_details_is_written_into_the_linked_apps_database_or_a_log()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, Marker);
+        await SaveAsync(AboutMeField.HomeTown, Marker + "-town");
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBe(Marker);
+        using (var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "callName", value = Marker + new string('x', 80) }))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await refused.Content.ReadAsStringAsync()).ShouldNotContain(Marker);
+        }
+
+        _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        await ReadAsync(fresh: true);
+
+        _logs.AllText.ShouldAllBe(line => !line.Contains(Marker, StringComparison.Ordinal));
+        using var scope = _app.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppLinkLinkedTestDbContext>();
+        (await context.Set<AppLinkSharedSection>().ToListAsync())
+            .ShouldNotContain(row => row.Section.StartsWith("me-", StringComparison.Ordinal));
+        _app.Services.CreateScope().ServiceProvider.GetServices<IAppLinkSectionConsumer>()
+            .ShouldAllBe(consumer => !consumer.Section.StartsWith("me-", StringComparison.Ordinal));
+    }
+
+    private static HttpClient Signed(WebApplication app)
+    {
+        var client = app.GetTestClient();
+        client.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
+        return client;
+    }
+
+    private IReadOnlyList<string> SectionsAsked()
+    {
+        lock (_asked)
+        {
+            return _asked.Where(path => path.Contains("/sections/me-", StringComparison.Ordinal))
+                .Select(path => path[(path.LastIndexOf('/') + 1)..])
+                .ToList();
+        }
+    }
+
+    private async Task<AboutMeDetails> ReadAsync(bool fresh = false)
+    {
+        using var scope = _app.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IAboutMeReader>().ReadAsync(fresh, CancellationToken.None);
+    }
+
+    private async Task SaveAsync(AboutMeField field, string value)
+    {
+        using var saved = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = AboutMeFields.Key(field), value });
+        saved.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    private async Task<string> StoredSectionsAsync()
+    {
+        using var scope = _source.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>();
+        return (await context.Set<AppLinkClient>().SingleAsync()).AllowedSections;
+    }
+
+    private async Task ConnectAsync(params string[] sections)
+    {
+        var chosen = sections.Length == 0 ? [AppLinkProtocol.AiProvidersSection, AppLinkProtocol.ProfileSection] : sections;
+        using var created = await _owner.PostAsJsonAsync(AppLinkRoutes.Codes, new { sections = chosen });
+        created.EnsureSuccessStatusCode();
+        var code = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+        using var connected = await _linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
+        connected.EnsureSuccessStatusCode();
+        var preview = await _linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.SourcePreview);
+        using var applied = await _linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
+        applied.EnsureSuccessStatusCode();
+    }
+}

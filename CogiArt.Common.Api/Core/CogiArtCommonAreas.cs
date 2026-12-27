@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.Core;
 /// <see cref="Devices"/>; the McpClient tables (connections, tools, audit, audit key) only with <see cref="McpClient"/>; the table of the
 /// connected apps only with <see cref="AppLinkSource"/>; the table of the own source only with <see cref="AppLinkLinked"/>;
 /// the tables of the shared sign-in only with <see cref="SignInSource"/>, <see cref="SignInLinked"/> or <see cref="SignInOnly"/> (an app
-/// with sessions of its own, AppLink.SignInOnlyEnabled); the profile table only with <see cref="Profile"/>;
+/// with sessions of its own, AppLink.SignInOnlyEnabled); the profile table only with <see cref="Profile"/>; the table of the owner's details only with <see cref="AboutMe"/>;
 /// the table of the owner's notices only with <see cref="OwnerNotices"/>;
 /// the table of the owner's passkeys only with <see cref="Passkeys"/>, together with <see cref="Auth"/>.
 /// </summary>
@@ -32,4 +32,5 @@ public enum CogiArtCommonAreas
     SignInOnly = 2048,
     OwnerNotices = 4096,
     Passkeys = 8192,
+    AboutMe = 16384,
 }

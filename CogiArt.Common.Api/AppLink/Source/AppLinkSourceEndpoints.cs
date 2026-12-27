@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.Core.Endpoints;
 using System.Buffers.Text;
@@ -81,6 +82,15 @@ public static class AppLinkSourceEndpoints
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
         Shared(endpoints, AppLinkRoutes.SpeechSection, AppLinkProtocol.SpeechSection);
         Shared(endpoints, AppLinkRoutes.SpeechGlossarySection, AppLinkProtocol.SpeechGlossarySection);
+        if (endpoints.ServiceProvider.GetService<IServiceProviderIsService>()?.IsService(typeof(IOwnerAboutMeReader)) == true)
+        {
+            foreach (var field in AboutMeFields.All)
+            {
+                var section = AboutMeFields.Section(field);
+                Shared(endpoints, AppLinkRoutes.SectionOf(section), section);
+            }
+        }
+
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AppsSection, AppsAsync));
         LinkTokenOnly(endpoints.MapDelete(AppLinkRoutes.Link, LeaveAsync).WithWriteKind(KcWriteKind.Program));
         return endpoints;

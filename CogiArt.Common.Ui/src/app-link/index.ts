@@ -17,6 +17,7 @@ export * from './shared/kc-linked-watch.service';
 export * from './shared/app-link-preview.interface';
 export * from './shared/app-link-problem.type';
 export * from './shared/app-link-routes.constants';
+export * from './about-me-card/kc-about-me-card.component';
 export * from './profile-card/kc-linked-profile-card.component';
 export * from './shared/app-link-status.interface';
 export * from './shared/app-link-resting-provider.interface';
