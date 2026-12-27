@@ -122,6 +122,16 @@ the app handles.
   for the marker property `openItemFromPanel`) and call `jump(role, item)`; the other app is brought up by the shell. A failed jump
   is shown by the frame as an alert. A panel without `kc-panel-frame` shows `KcShellNoticeService.text` (an i18n key) itself and sets
   it to null on dismissal; the library empties it at the next jump and when the page is hidden. The panel never sends an appearance.
+  - The app's own commands are best given as data: `actions` (`KcFramePanelAction`: `key`, `label`, `icon` from the bar's symbol names,
+    `disabled`), output `actionChosen` with the key. `newLabel` renames the new-conversation command. `fill` makes the card take the
+    whole browser window but for a narrow edge, for a panel page of its own.
+  - **One panel for several apps.** A frame around the apps may draw card and head itself with `<kc-outer-panel />` from
+    `@cogiart/common/frame` (`role`, `roleName`, `state`, `showAll`, `plain`; outputs `asked`, `allAsked`, `escaped`) and put the apps
+    inside it. An app takes part with `kcStartApp(root, config, { panelOutside: true })`; the frame passes `chat.panel` when it mounts
+    the app and finds `panelOutside: true` in its handle. The app's `kc-panel-frame` then draws neither card nor head, takes the place of
+    the nearest positioned element (the content of `kc-outer-panel`; put no positioned element between), reports `KcFramePanelState` and
+    does the `panel` actions the frame passes to `act`. Clearing and closing therefore always run through the app. For an app without
+    `panelOutside` the frame sets `plain`: the app draws both itself. The scroll area stays in the app, so each keeps its position.
 - **Chat line.** `kc-chat-line` is the shared look of one message, so the conversations of the apps look alike: beside an own message a
   person (`own`), beside an answer the icon of the app's role (`appRole`), a bubble (own messages in the fill colour of the role), the
   time when the app passes one (`time` already formatted, `timeIso`) and, below the bubble, elements marked `kcChatActions`.

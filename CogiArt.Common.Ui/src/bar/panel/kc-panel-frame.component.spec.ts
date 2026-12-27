@@ -314,6 +314,73 @@ describe('KcPanelFrameComponent', () => {
     });
   });
 
+  describe('shown again after it was hidden', () => {
+    let resized: () => void;
+    const hideAndShow = async (part: ReturnType<typeof setup>, between: () => Promise<void>) => {
+      const height = (value: number, view: number) => {
+        Object.defineProperty(part.scroll, 'scrollHeight', { configurable: true, value });
+        Object.defineProperty(part.scroll, 'clientHeight', { configurable: true, value: view });
+      };
+      height(0, 0);
+      resized();
+      part.scroll.dispatchEvent(new Event('scroll'));
+      await between();
+      height(HEIGHT, VIEW);
+      resized();
+    };
+
+    beforeEach(() =>
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe(): void {}
+          disconnect(): void {}
+        },
+      ),
+    );
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('stands at the end of what came meanwhile', async () => {
+      const panel = setup();
+
+      await hideAndShow(panel, panel.add);
+
+      expect(panel.scroll.scrollTop).toBe(HEIGHT);
+    });
+
+    it('keeps its position without follow', async () => {
+      const panel = setup();
+      panel.host.follow.set(false);
+      panel.fixture.detectChanges();
+      panel.scrollTo(100);
+
+      await hideAndShow(panel, panel.add);
+
+      expect(panel.scroll.scrollTop).toBe(100);
+    });
+
+    it('keeps the position the person had scrolled up to', async () => {
+      const panel = setup();
+      panel.scrollTo(100);
+
+      await hideAndShow(panel, panel.add);
+
+      expect(panel.scroll.scrollTop).toBe(100);
+    });
+
+    it('does not move when only its size changes', () => {
+      const { scroll } = setup();
+      scroll.scrollTop = 100;
+
+      resized();
+
+      expect(scroll.scrollTop).toBe(100);
+    });
+  });
+
   it('has no inline style in its component sources', () => {
     const dir = join(process.cwd(), 'src', 'bar', 'panel');
     const html = readFileSync(join(dir, 'kc-panel-frame.component.html'), 'utf8');

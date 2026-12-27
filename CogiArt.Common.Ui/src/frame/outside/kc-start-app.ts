@@ -17,6 +17,7 @@ import { KcFrontEventManager } from './kc-front-event-manager';
 import { KcFrontTitle } from './kc-front-title';
 import { KcQuietLocationStrategy } from './kc-quiet-location-strategy';
 import { KcFrontService } from './kc-front.service';
+import { KcStartOptions } from './kc-start-options.interface';
 
 const API_URL = /^\/api(?=\/|\?|$)/;
 const ASSET_URL = /^(?:\.\/|\/)?assets\//;
@@ -25,11 +26,12 @@ const ASSET_URL = /^(?:\.\/|\/)?assets\//;
  * The start of an app in its main file. Without a frame around it this is bootstrapApplication. Inside a frame the app hands the
  * frame a way to mount it: as its own Angular application in an element of the frame, under its own prefix, with the frame
  * drawing everything around its content.
+ * @param options - What the app leaves to a frame that can do it; without a frame it changes nothing
  */
-export function kcStartApp(root: Type<unknown>, config: ApplicationConfig): Promise<unknown> {
+export function kcStartApp(root: Type<unknown>, config: ApplicationConfig, options: KcStartOptions = {}): Promise<unknown> {
   const host = (globalThis as { [KC_FRAME_HOST_PROPERTY]?: KcFrameHost })[KC_FRAME_HOST_PROPERTY];
   if (host === undefined) return bootstrapApplication(root, config);
-  host.register((element, start) => mount(root, config, element, start));
+  host.register((element, start) => mount(root, config, options, element, start));
   return Promise.resolve();
 }
 
@@ -39,7 +41,7 @@ export function kcFrameUrl(url: string, start: Pick<KcFrameStart, 'apiBase' | 'a
   return ASSET_URL.test(url) ? start.assetBase + url.replace(/^\.?\//, '') : url;
 }
 
-async function mount(root: Type<unknown>, config: ApplicationConfig, element: HTMLElement, start: KcFrameStart): Promise<KcFrameHandle> {
+async function mount(root: Type<unknown>, config: ApplicationConfig, options: KcStartOptions, element: HTMLElement, start: KcFrameStart): Promise<KcFrameHandle> {
   if (start.version !== KC_FRAME_CONTRACT_VERSION) throw new Error(`Frame contract ${start.version} is not supported.`);
   const actions = new Set<(action: KcFrameAction) => void>();
   const outside: KcFrameOutside = {
@@ -51,7 +53,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
     othersUnsaved: () => start.othersUnsaved(),
     ownAddress: start.ownAddress,
     ...(start.bar ? { bar: start.bar } : {}),
-    ...(start.chat ? { chat: start.chat } : {}),
+    ...(start.chat ? { chat: options.panelOutside ? start.chat : { ...start.chat, panel: undefined } } : {}),
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
   };
@@ -95,6 +97,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, element: HT
   const injector = app.injector;
   const front = injector.get(KcFrontService);
   return {
+    ...(options.panelOutside ? { panelOutside: true } : {}),
     navigate: (path) => void injector.get(Router).navigateByUrl(path),
     setVisible: (visible) => {
       front.set(visible);

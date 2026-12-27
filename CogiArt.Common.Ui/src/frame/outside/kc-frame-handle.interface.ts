@@ -8,4 +8,6 @@ export interface KcFrameHandle {
   act(action: KcFrameAction): void;
   unsaved(): boolean;
   destroy(): void;
+  /** True for an app that leaves the card and the head of its chat panel to the frame; missing for one that draws both itself. */
+  readonly panelOutside?: boolean;
 }
