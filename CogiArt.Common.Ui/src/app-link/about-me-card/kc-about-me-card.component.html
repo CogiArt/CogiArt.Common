@@ -12,13 +12,25 @@
         <p class="app-note">{{ note | translate }}</p>
       }
 
+      @if (loaded()?.changedUtc; as changed) {
+        <p class="note changed">{{ 'app-link.about-me.changed' | translate: { time: changed | kcTimestamp: language() } }}</p>
+      }
+
       <form (submit)="$event.preventDefault(); save()">
         @for (row of rows(); track row.key) {
           <div class="field">
             <label class="form-label" [for]="'kc-about-me-' + row.key">{{ row.labelKey | translate }}</label>
+            <p class="recipients" [id]="'kc-about-me-' + row.key + '-for'">
+              @if (row.recipients.length > 0) {
+                {{ 'app-link.about-me.for' | translate: { apps: apps(row.recipients) } }}
+              } @else {
+                {{ 'app-link.about-me.for-nobody' | translate }}
+              }
+            </p>
             @switch (row.control) {
               @case ('choice') {
-                <select class="form-select" [id]="'kc-about-me-' + row.key" (change)="type(row.key, $event)">
+                <select class="form-select" [id]="'kc-about-me-' + row.key"
+                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'" (change)="type(row.key, $event)">
                   @for (choice of choices; track choice.value) {
                     <option [value]="choice.value" [selected]="choice.value === row.value">{{ choice.labelKey | translate }}</option>
                   }
@@ -29,6 +41,7 @@
                   class="form-control"
                   rows="3"
                   [id]="'kc-about-me-' + row.key"
+                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'"
                   [maxLength]="row.maxLength"
                   [value]="row.value"
                   (input)="type(row.key, $event)"
@@ -40,6 +53,7 @@
                   type="text"
                   autocomplete="off"
                   [id]="'kc-about-me-' + row.key"
+                  [attr.aria-describedby]="'kc-about-me-' + row.key + '-for'"
                   [maxLength]="row.maxLength"
                   [value]="row.value"
                   (input)="type(row.key, $event)"

@@ -4,4 +4,5 @@ export interface AboutMeField {
   readonly key: string;
   readonly maxLength: number;
   readonly value: string;
+  readonly recipients: readonly string[];
 }

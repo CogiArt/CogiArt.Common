@@ -10,6 +10,15 @@ namespace CogiArt.Common.Api.AboutMe;
 public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider time) : IOwnerAboutMeStore
     where TContext : DbContext
 {
+    // A row of its own that holds no value, so a deletion is dated too. It is no field and is never read as one.
+    private const string ChangeStamp = "changed";
+
+    public async Task<DateTime?> ReadChangedUtcAsync(CancellationToken cancellationToken)
+    {
+        var stamp = await context.Set<OwnerAboutMe>().AsNoTracking().FirstOrDefaultAsync(row => row.Field == ChangeStamp, cancellationToken);
+        return stamp is null ? null : DateTime.SpecifyKind(stamp.UpdatedUtc, DateTimeKind.Utc);
+    }
+
     public async Task<string?> ReadAsync(AboutMeField field, CancellationToken cancellationToken)
     {
         var key = AboutMeFields.Key(field);
@@ -32,14 +41,28 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
         return new AboutMeDetails(values);
     }
 
-    public Task SaveAsync(AboutMeField field, string value, CancellationToken cancellationToken)
+    public async Task SaveAsync(AboutMeField field, string value, CancellationToken cancellationToken)
     {
         var key = AboutMeFields.Key(field);
+        await WriteAsync(ChangeStamp, string.Empty, cancellationToken);
         if (value.Length == 0)
         {
-            return context.Set<OwnerAboutMe>().Where(row => row.Field == key).ExecuteDeleteAsync(cancellationToken);
+            await context.Set<OwnerAboutMe>().Where(row => row.Field == key).ExecuteDeleteAsync(cancellationToken);
         }
+        else
+        {
+            await WriteAsync(key, value, cancellationToken);
+        }
+    }
 
+    public async Task DeleteAllAsync(CancellationToken cancellationToken)
+    {
+        await WriteAsync(ChangeStamp, string.Empty, cancellationToken);
+        await context.Set<OwnerAboutMe>().Where(row => row.Field != ChangeStamp).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    private Task<int> WriteAsync(string key, string value, CancellationToken cancellationToken)
+    {
         var now = time.GetUtcNow().UtcDateTime;
         return context.Database.ExecuteSqlAsync(
             $"""
@@ -48,7 +71,4 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
             """,
             cancellationToken);
     }
-
-    public Task DeleteAllAsync(CancellationToken cancellationToken) =>
-        context.Set<OwnerAboutMe>().ExecuteDeleteAsync(cancellationToken);
 }

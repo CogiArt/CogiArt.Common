@@ -8,6 +8,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   migration) and `app.MapCogiArtCommonAboutMe(...)`: seven optional fields, limited in length; an empty value deletes a field. The source
   offers one link section per field (`me-...`); the right of the `profile` section covers them, so existing links need no new code.
   They are mapped only when the app registers `IOwnerAboutMeReader`.
+  `options.AboutMe.Recipients` names which linked app gets which field: the card says it at each field, the source hands out nothing
+  else, and a link with another name gets none. Writing and deleting need a full owner session and the app's own request mark; the
+  card shows when the details were last changed.
 - **UI:** `<kc-about-me-card [notes]="..."/>` from `@cogiart/common/app-link` (the profile page of the source); texts
   `app-link.about-me.*`.
 - **Linked app:** `services.AddCogiArtCommonAboutMeReader(fields...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,

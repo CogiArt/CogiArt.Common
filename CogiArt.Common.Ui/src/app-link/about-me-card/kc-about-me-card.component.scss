@@ -20,7 +20,8 @@
 }
 
 .note,
-.app-note {
+.app-note,
+.recipients {
   @include page.settings-card-note;
 }
 

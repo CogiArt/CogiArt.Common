@@ -8,11 +8,12 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { concatMap, finalize, from, toArray } from 'rxjs';
-import { LoadedResource } from '../../core';
+import { KcTimestampPipe, LoadedResource } from '../../core';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
+import { LanguageService } from '../../language';
 import { AboutMe } from '../shared/about-me.interface';
 import { DataAboutMeService } from '../shared/data-about-me.service';
 import { ABOUT_ME_ADDRESS_CHOICES, ABOUT_ME_FIELD_LOOKS } from './kc-about-me-card.constants';
@@ -29,7 +30,7 @@ const DELETE_DIALOG = {
 @Component({
   selector: 'kc-about-me-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule],
+  imports: [TranslateModule, KcTimestampPipe],
   templateUrl: './kc-about-me-card.component.html',
   styleUrl: './kc-about-me-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +50,7 @@ export class KcAboutMeCardComponent implements OnInit {
   protected readonly errorKey = signal<string | null>(null);
   private readonly typed = signal<Readonly<Record<string, string>>>({});
   protected readonly choices = ABOUT_ME_ADDRESS_CHOICES;
+  protected readonly language = inject(LanguageService).language;
 
   protected readonly rows = computed<readonly AboutMeRow[]>(() =>
     (this.loaded()?.fields ?? [])
@@ -70,6 +72,11 @@ export class KcAboutMeCardComponent implements OnInit {
 
   ngOnInit(): void {
     this.details.load();
+  }
+
+  /** The names as one list in the language of the page. */
+  protected apps(names: readonly string[]): string {
+    return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(names);
   }
 
   protected type(key: string, event: Event): void {

@@ -10,7 +10,7 @@ import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.test
 import { KcAboutMeCardComponent } from './kc-about-me-card.component';
 
 const URL = '/api/about-me';
-const field = (key: string, maxLength: number, value = '') => ({ key, maxLength, value });
+const field = (key: string, maxLength: number, value = '', recipients = ['Writer', 'Planner']) => ({ key, maxLength, value, recipients });
 const ALL = [
   field('addressForm', 8),
   field('callName', 40, 'Sam'),
@@ -18,7 +18,7 @@ const ALL = [
   field('occupation', 120),
   field('homeTown', 60, 'Exampleton'),
   field('interests', 300),
-  field('notes', 1000),
+  field('notes', 1000, '', []),
 ];
 
 describe('KcAboutMeCardComponent', () => {
@@ -26,7 +26,7 @@ describe('KcAboutMeCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = async (fields: unknown[] | null = ALL, notes: string[] = []): Promise<void> => {
+  const create = async (fields: unknown[] | null = ALL, notes: string[] = [], changedUtc: string | null = null): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcAboutMeCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
@@ -41,7 +41,7 @@ describe('KcAboutMeCardComponent', () => {
     if (fields === null) {
       request.flush('', { status: 404, statusText: 'Not Found' });
     } else {
-      request.flush({ fields });
+      request.flush({ fields, changedUtc });
     }
     await settle(fixture);
   };
@@ -59,6 +59,23 @@ describe('KcAboutMeCardComponent', () => {
     expect(control<HTMLTextAreaElement>('notes').maxLength).toBe(1000);
     expect(control('gender')).toBeNull();
     expect(save().disabled).toBe(true);
+  });
+
+  it('says at every field, before it, which apps get it', async () => {
+    await create();
+
+    const order = Array.from(host.querySelectorAll('.field')[1].children, (child) => child.tagName);
+    expect(order).toEqual(['LABEL', 'P', 'INPUT']);
+    expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('Goes to: Writer and Planner');
+    expect(textOf(host.querySelector('#kc-about-me-notes-for'))).toBe('No app receives this detail.');
+    expect(control('callName').getAttribute('aria-describedby')).toBe('kc-about-me-callName-for');
+  });
+
+  it('says when the details were last changed, and nothing while they never were', async () => {
+    await create(ALL, [], '2026-03-01T08:00:00Z');
+
+    expect(textOf(host.querySelector('.changed'))).toContain('Last changed on');
+    expect(textOf(host.querySelector('.changed'))).toContain('2026');
   });
 
   it('offers no choice of the address form beside the fixed two and none', async () => {

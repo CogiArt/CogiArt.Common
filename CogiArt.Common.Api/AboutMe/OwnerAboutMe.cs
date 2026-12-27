@@ -2,7 +2,7 @@
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>One row of <c>owner_about_me</c>: one field with a value.</summary>
+/// <summary>One row of <c>owner_about_me</c>: one field with a value, or the date of the last change.</summary>
 public class OwnerAboutMe
 {
     public string Field { get; set; } = string.Empty;

@@ -10,5 +10,8 @@ public interface IOwnerAboutMeStore : IOwnerAboutMeReader
     /// <summary>Keeps a value that passed <see cref="AboutMeRules.Clean"/>; an empty one deletes the field.</summary>
     Task SaveAsync(AboutMeField field, string value, CancellationToken cancellationToken);
 
+    /// <returns>When a detail was last kept or deleted; null when never</returns>
+    Task<DateTime?> ReadChangedUtcAsync(CancellationToken cancellationToken);
+
     Task DeleteAllAsync(CancellationToken cancellationToken);
 }

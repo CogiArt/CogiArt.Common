@@ -10,4 +10,7 @@ public sealed class AboutMeFieldView
     public required int MaxLength { get; init; }
 
     public required string Value { get; init; }
+
+    /// <summary>The apps this field is handed to.</summary>
+    public required IReadOnlyList<string> Recipients { get; init; }
 }

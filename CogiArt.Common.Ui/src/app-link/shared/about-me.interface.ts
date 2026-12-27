@@ -4,4 +4,5 @@ import { AboutMeField } from './about-me-field.interface';
 
 export interface AboutMe {
   readonly fields: readonly AboutMeField[];
+  readonly changedUtc?: string | null;
 }

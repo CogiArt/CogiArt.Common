@@ -10,6 +10,8 @@ namespace CogiArt.Common.Api.AboutMe;
 /// <param name="reader">The app's details</param>
 public sealed class AboutMeSectionSource(AboutMeField detail, IOwnerAboutMeReader reader) : IAppLinkSectionSource
 {
+    public AboutMeField Field => detail;
+
     public string Section => AboutMeFields.Section(detail);
 
     public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken) =>

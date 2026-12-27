@@ -306,21 +306,26 @@ public sealed class AppLinkSourceService(
     /// <param name="contentTag">The tag of the content the linked app holds, if any</param>
     /// <param name="cancellationToken">Cancels</param>
     /// <returns>No answer when the link is gone or its key cannot be opened</returns>
-    public Task<AppLinkSealedResponse?> FetchSharedAsync(
+    public async Task<AppLinkSealedResponse?> FetchSharedAsync(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
         var offered = sections.Concat(aboutSections).FirstOrDefault(source => source.Section == section);
-        return AnswerAsync(
+        var withheld = offered is AboutMeSectionSource detail && !await ReceivesAsync(linkId, detail.Field, cancellationToken);
+        return await AnswerAsync(
             linkId, section, requestNumber,
             linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
             new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked },
             allowed => offered is null
                 ? new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotOffered }
-                : AppLinkSections.Allows(allowed, AppLinkSections.RightOf(section))
+                : !withheld && AppLinkSections.Allows(allowed, AppLinkSections.RightOf(section))
                     ? null
                     : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
             cancellationToken);
     }
+
+    private async Task<bool> ReceivesAsync(Guid linkId, AboutMeField field, CancellationToken cancellationToken) =>
+        await repository.FindAsync(linkId, cancellationToken) is { } client
+        && options.Value.AboutMe.Receives(client.PairingAppName ?? client.Label, field);
 
     /// <summary>
     /// The sealed list of the other apps the owner can open with the same sign-in: name, role for the icon and origin, nothing else.

@@ -30,17 +30,20 @@ public static class AboutMeEndpoints
         }
 
         configure(
-            routes.MapGet(AboutMeRoutes.AboutMe, async (IOwnerAboutMeStore store, HttpContext context, CancellationToken cancellationToken) =>
+            routes.MapGet(AboutMeRoutes.AboutMe, async (
+                IOwnerAboutMeStore store, IOptions<CogiArtCommonOptions> options, HttpContext context, CancellationToken cancellationToken) =>
             {
                 context.Response.Headers.CacheControl = "no-store";
                 var details = await store.ReadAllAsync(cancellationToken);
                 return new AboutMeView
                 {
+                    ChangedUtc = await store.ReadChangedUtcAsync(cancellationToken),
                     Fields = AboutMeFields.All.Select(field => new AboutMeFieldView
                     {
                         Key = AboutMeFields.Key(field),
                         MaxLength = AboutMeFields.MaxLength(field),
                         Value = details.Of(field) ?? string.Empty,
+                        Recipients = options.Value.AboutMe.NamesFor(field),
                     }).ToList(),
                 };
             }).AllowRecoveryRestrictedSession(),
@@ -48,7 +51,7 @@ public static class AboutMeEndpoints
 
         configure(
             routes.MapPut(AboutMeRoutes.AboutMe, SaveAsync).WithWriteKind(KcWriteKind.Ordinary)
-                .WithMetadata(new RequestSizeLimitAttribute(AboutMeRoutes.MaxBodyBytes)).AllowRecoveryRestrictedSession(),
+                .WithMetadata(new RequestSizeLimitAttribute(AboutMeRoutes.MaxBodyBytes)),
             KcEndpointKind.Write);
 
         configure(

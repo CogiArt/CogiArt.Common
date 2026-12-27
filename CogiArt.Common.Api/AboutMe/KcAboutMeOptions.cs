@@ -12,4 +12,16 @@ public sealed class KcAboutMeOptions
         "The about-me area is off: set options.AboutMe.Enabled = true in the AddCogiArtCommon callback.";
 
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Which linked app gets which field, by the name it connected with. The one list behind both what is handed out and what the
+    /// owner's page says at each field; a link with a name that is not listed gets nothing.
+    /// </summary>
+    public IReadOnlyList<KcAboutMeRecipient> Recipients { get; set; } = [];
+
+    public bool Receives(string linkName, AboutMeField field) =>
+        Recipients.Any(recipient => recipient.Is(linkName) && recipient.Fields.Contains(field));
+
+    public IReadOnlyList<string> NamesFor(AboutMeField field) =>
+        Recipients.Where(recipient => recipient.Fields.Contains(field)).Select(recipient => recipient.Name).ToList();
 }

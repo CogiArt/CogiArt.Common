@@ -17,6 +17,9 @@ using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -49,7 +52,12 @@ public class AboutMeLinkTests
         _source = await AppLinkSourceHost.StartAsync<AboutMeSourceTestDbContext>(
             _providers, _logs, _time,
             services => services.AddSingleton<ISharedProfileReader>(new FakeSharedProfile()),
-            configure: options => options.AboutMe.Enabled = true,
+            configure: options =>
+            {
+                options.AboutMe.Enabled = true;
+                options.AboutMe.Recipients = [new KcAboutMeRecipient(AppLinkLinkedHost.AppName,
+                    AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown, AboutMeField.Notes)];
+            },
             map: app =>
             {
                 app.MapCogiArtCommonAppLinkSource(
@@ -105,6 +113,55 @@ public class AboutMeLinkTests
         details.Of(AboutMeField.HomeTown).ShouldBe("Exampleton");
         details.Of(AboutMeField.Notes).ShouldBeNull();
         SectionsAsked().ShouldBe(["me-address-form", "me-call-name", "me-home-town"], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task A_program_the_house_does_not_name_gets_no_detail_though_its_link_has_the_profile_right()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeField.CallName, "Sam");
+        _source.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.AboutMe.Recipients =
+            [new KcAboutMeRecipient("Some Other Program", AboutMeField.CallName)];
+
+        (await ReadAsync()).Of(AboutMeField.CallName).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task What_the_card_says_at_a_field_is_what_is_handed_out()
+    {
+        await ConnectAsync();
+        foreach (var field in Enum.GetValues<AboutMeField>())
+        {
+            await SaveAsync(field, field == AboutMeField.AddressForm ? AboutMeRules.Formal : "Word");
+        }
+
+        var view = await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe);
+        var said = view.GetProperty("fields").EnumerateArray()
+            .Where(field => field.GetProperty("recipients").EnumerateArray().Any(name => name.GetString() == AppLinkLinkedHost.AppName))
+            .Select(field => field.GetProperty("key").GetString())
+            .ToList();
+        var details = await ReadAsync();
+        var asked = new[] { AboutMeField.AddressForm, AboutMeField.CallName, AboutMeField.HomeTown };
+
+        foreach (var field in asked)
+        {
+            (details.Of(field) is not null).ShouldBe(said.Contains(AboutMeFields.Key(field)), field.ToString());
+        }
+
+        said.ShouldBe(["addressForm", "callName", "homeTown", "notes"], ignoreOrder: true);
+    }
+
+    [Test]
+    public void The_link_sections_of_the_details_only_read_and_take_a_link_token_only()
+    {
+        var routes = _source.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .Where(endpoint => KcRecoveryRestriction.RouteKey(endpoint).Contains("sections/me-", StringComparison.Ordinal))
+            .ToList();
+
+        routes.Count.ShouldBe(AboutMeFields.All.Count);
+        routes.ShouldAllBe(endpoint => KcRecoveryRestriction.RouteKey(endpoint).StartsWith("GET ", StringComparison.Ordinal));
+        routes.ShouldAllBe(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .All(data => data.AuthenticationSchemes == KcAppLinkAuthentication.SchemeName));
     }
 
     [Test]
