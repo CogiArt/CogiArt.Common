@@ -7,7 +7,7 @@
 </span>
 <div class="kc-chat-content">
   <span class="kc-chat-role sr-only">{{ roleLabel() }}</span>
-  <div class="kc-chat-bubble">
+  <div [class.kc-chat-bubble]="!plain()" [class.kc-chat-body]="plain()">
     <ng-content />
     @if (time(); as shown) {
       <time class="kc-chat-time" [attr.datetime]="timeIso()">{{ shown }}</time>

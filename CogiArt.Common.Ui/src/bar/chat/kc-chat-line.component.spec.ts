@@ -10,7 +10,7 @@ const MOMENT = '2026-01-02T03:04:00Z';
 
 @Component({
   imports: [KcChatLineComponent],
-  template: `<kc-chat-line [appRole]="appRole()" [roleLabel]="'Speaker'" [own]="own()" [time]="time()" [timeIso]="iso()">
+  template: `<kc-chat-line [appRole]="appRole()" [roleLabel]="'Speaker'" [own]="own()" [time]="time()" [timeIso]="iso()" [plain]="plain()">
     <p class="said">Hello</p>
     @if (actions()) {
       <button kcChatActions type="button" class="act">Act</button>
@@ -23,6 +23,7 @@ class HostComponent {
   readonly time = signal<string | null>(null);
   readonly iso = signal<string | null>(null);
   readonly actions = signal(false);
+  readonly plain = signal(false);
 }
 
 describe('kc-chat-line', () => {
@@ -86,5 +87,21 @@ describe('kc-chat-line', () => {
 
     expect(find('.kc-chat-actions .act')).not.toBeNull();
     expect(find('.kc-chat-bubble .act')).toBeNull();
+  });
+
+  it('leaves_the_bubble_away_for_plain_content_and_keeps_the_time_below_it', () => {
+    const { fixture, host, line, find } = render();
+
+    host.plain.set(true);
+    host.time.set('04:04');
+    host.iso.set(MOMENT);
+    fixture.detectChanges();
+
+    expect(find('.kc-chat-bubble')).toBeNull();
+    expect(find('.kc-chat-avatar kc-icon-brain')).not.toBeNull();
+    const body = find('.kc-chat-body')!;
+    expect(body.querySelector('.said')!.textContent).toBe('Hello');
+    expect(body.lastElementChild!.tagName).toBe('TIME');
+    expect(line.classList.contains('kc-chat-line-plain')).toBe(true);
   });
 });

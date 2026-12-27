@@ -11,6 +11,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Server scripts:** going back to the release before also brings the database back on a server with bash older than 5.3 (Ubuntu 24.04);
   before, the app stayed stopped there, with the dump kept.
 
+## Unreleased (chat line without a bubble)
+
+- **UI:** `kc-chat-line` has the new input `plain`: no bubble around the content, for content with its own surface such as a card.
+  The symbol stays beside it, the time stands below it, on the end side. Lines without the input look as before.
+
 ## Unreleased (one chat line)
 
 - **UI:** new `kc-chat-line` in `@cogiart/common/bar`, the shared look of one message: a person beside an own message, the app's role
