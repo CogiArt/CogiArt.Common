@@ -66,7 +66,7 @@ describe('KcAboutMeCardComponent', () => {
 
     const order = Array.from(host.querySelectorAll('.field')[1].children, (child) => child.tagName);
     expect(order).toEqual(['LABEL', 'P', 'INPUT']);
-    expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('Goes to: Writer and Planner');
+    expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('For: Writer and Planner');
     expect(textOf(host.querySelector('#kc-about-me-notes-for'))).toBe('No app receives this detail.');
     expect(control('callName').getAttribute('aria-describedby')).toBe('kc-about-me-callName-for');
   });
