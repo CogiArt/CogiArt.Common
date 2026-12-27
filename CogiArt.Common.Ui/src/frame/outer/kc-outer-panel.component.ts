@@ -5,7 +5,8 @@
  * It decides nothing: what is done in the head is asked of the app in front, which asks its questions and closes as it always does.
  * @param role - The role of the app in front; null draws no symbol (a list that belongs to no app)
  * @param roleName - The name in the head and of the region
- * @param state - What the app in front reports about its panel; null (still loading) leaves the name and the cross
+ * @param state - What the app in front reports about its panel; null leaves the name and the cross; no app
+ *   listens then, so the frame closes the panel itself
  * @param showAll - True offers the list of all conversations
  * @param plain - True draws neither card nor head, for an app that still brings its own; the content stays the same elements
  * @param asked - What the app in front is asked to do, ready for its handle

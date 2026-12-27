@@ -130,7 +130,8 @@ the app handles.
     inside it. An app takes part with `kcStartApp(root, config, { panelOutside: true })`; the frame passes `chat.panel` when it mounts
     the app and finds `panelOutside: true` in its handle. The app's `kc-panel-frame` then draws neither card nor head, takes the place of
     the nearest positioned element (the content of `kc-outer-panel`; put no positioned element between), reports `KcFramePanelState` and
-    does the `panel` actions the frame passes to `act`. Clearing and closing therefore always run through the app. For an app without
+    does the `panel` actions the frame passes to `act`. Clearing and closing run through the app while it reports a state; while `state`
+    is null (still loading, or signed out on another page) nobody listens, so the frame closes the panel itself. For an app without
     `panelOutside` the frame sets `plain`: the app draws both itself. The scroll area stays in the app, so each keeps its position.
 - **Chat line.** `kc-chat-line` is the shared look of one message, so the conversations of the apps look alike: beside an own message a
   person (`own`), beside an answer the icon of the app's role (`appRole`), a bubble (own messages in the fill colour of the role), the
@@ -515,6 +516,11 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 | `DELETE api/speech/glossary/{id}` | Destructive | 404 unknown |
 | `POST api/speech/synthesize` | Write | JSON `{ "text", "language" }`, at most 4096 bytes; answers `audio/wav` (PCM mono 16 bit), 204 when nothing speakable is left; 415 not JSON, 413, 400 keys `$`/`Text`/`Language` (prepared text over 800 chars: `Text`); 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` like the transcription |
 | `GET api/speech/voice` | Read | `{ ready, reason, spokenReplies, replyVoice, models }`; refreshes the model list (at most every 30 s) and checks that Klacks.Stt lists the voice |
+
+The recognition model detects the language itself and can write a short word in another script. For a spoken language of Latin script
+(de, en, fr, it) no Cyrillic or Greek letter reaches the text (`LatinScriptSpeechRule`): known short answers become the word of that
+language (German "Я" → "Ja"), other letters are transliterated. A German answer of one
+word that the model wrote in English becomes German again (`ShortAnswerRule`: "Yeah." → "Ja."); a sentence is never changed that way.
 
 The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
 "corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone

@@ -16,6 +16,21 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **UI:** a panel that was hidden and is shown again stands at the end of what came meanwhile, unless the person had scrolled up or
   `follow` is false. A long name in the head is cut with an ellipsis instead of wrapping.
 
+## Unreleased (connecting an app with scripts of its own)
+
+- **Server scripts:** `<app>-connect <other app>` also takes an app that these scripts did not set up, when its
+  `/etc/<other app>/frame.conf` names `SAME_SERVER_PATHS` and `SAME_MACHINE_SWITCH` ("Connections between apps" in
+  `deploy/server/README.md`). Nothing changes for apps with a `server.conf`,
+  except: when the other app issues no secret, or the run is interrupted before that, the switch the run turned on goes off again.
+- **Server scripts:** going back to the release before also brings the database back on a server with bash older than 5.3 (Ubuntu 24.04);
+  before, the app stayed stopped there, with the dump kept.
+
+## Unreleased (Latin script for spoken German, English, French, Italian)
+
+- **API:** a transcription for these languages no longer returns Cyrillic or Greek letters: the recognition model sometimes wrote a
+  short word such as "Ja" in Cyrillic. A German answer of one word written in English ("Yeah.") becomes German ("Ja."). Nothing to
+  change in an app.
+
 ## Unreleased (chat line without a bubble)
 
 - **UI:** `kc-chat-line` has the new input `plain`: no bubble around the content, for content with its own surface such as a card.
