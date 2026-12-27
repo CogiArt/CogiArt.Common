@@ -294,7 +294,7 @@ pairing_of_release() { # <switch> <part>
 connection_of_release() { # <switch> <verb> <part>
   if release_has connections; then
     owner_of "$APP" "$1" "$2"
-    return
+    return $?
   fi
   remember_pending "$3" || return 1
   note "NOT ENDED: the installed release of $APP does not list the commands of the access between apps, so $1 $2 was not run; an access ended since the backup may be back. If this release has them ($APP was connected with it by <app>-connect), add the word connections to RELEASE_COMMANDS in /opt/$APP/current/deploy/app.conf and run now: $APP-owner $1 $2, delete the word $3 from $PENDING_MARK and connect anew. If not, never add it (the command would start a second server): install a release whose deploy/app.conf lists connections in RELEASE_COMMANDS, then run it."
@@ -590,8 +590,9 @@ restore_dump() { # <database> <dump>
     fi
   done
   if [[ -z "$DB_EXTENSIONS" ]]; then
+    # With its value: in an EXIT trap (going back) bash before 5.3 makes a bare return give the status from before the trap.
     as_app "${load[@]}" < "$2"
-    return
+    return $?
   fi
   # Readable by the app's role, writable by root alone. It holds names of tables, no data.
   list="$(mktemp /tmp/kc-contents-XXXXXX)" || return 1
