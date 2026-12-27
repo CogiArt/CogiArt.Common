@@ -18,7 +18,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Linked app:** `services.AddCogiArtCommonAboutMeReader(kinds...)` and `IAboutMeReader.ReadAsync(fresh, ...)` ask the source live,
   keep the answer 60 seconds in memory and never in a database; a source that is down or too old gives empty details, and an app
   ignores a kind it does not ask for. `AboutMePrompt.Write` makes the block for the instructions of an AI call: a fixed sentence for
-  the form of address, everything typed framed as data, never the street or a phone number.
+  the form of address, one that asks for neutral language while no gender is stated (so it is never empty then), everything typed
+  framed as data, never the street or a phone number.
 
 ## Unreleased (signed out in the confirmation window)
 

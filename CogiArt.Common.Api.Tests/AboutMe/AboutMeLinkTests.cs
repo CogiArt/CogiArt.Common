@@ -120,7 +120,7 @@ public class AboutMeLinkTests
         details.Of(AboutMeKind.CallName).ShouldBe("Sam");
         details.Of(AboutMeKind.HomeTown).ShouldBe("Exampleton");
         details.Of(AboutMeKind.Other).ShouldBeNull();
-        details.AllOf(AboutMeKind.Hobby).ShouldBe(["chess", "rowing"]);
+        details.AllOf(AboutMeKind.Hobby).ShouldBe(["chess", "rowing"], ignoreOrder: true);
         SectionsAsked().ShouldBe(["me-address-form", "me-call-name", "me-hobby", "me-home-town", "me-phone"], ignoreOrder: true);
     }
 

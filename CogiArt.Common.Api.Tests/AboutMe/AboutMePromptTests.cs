@@ -12,15 +12,29 @@ public class AboutMePromptTests
     private const string Marker = "Marker-Zqx";
 
     [Test]
-    public void Writes_nothing_without_details() => AboutMePrompt.Write(AboutMeDetails.Empty).ShouldBeEmpty();
+    public void Without_a_stated_gender_the_block_asks_for_neutral_language_and_no_guess_from_the_name()
+    {
+        AboutMePrompt.Write(AboutMeDetails.Empty).ShouldBe(AboutMePrompt.NeutralGenderSentence);
+        AboutMePrompt.Write(Details((AboutMeKind.CallName, Marker))).ShouldContain(AboutMePrompt.NeutralGenderSentence);
+        AboutMePrompt.NeutralGenderSentence.ShouldContain("never infer a gender from their name");
+    }
+
+    [Test]
+    public void A_stated_gender_is_listed_and_nothing_asks_for_neutral_language()
+    {
+        var text = AboutMePrompt.Write(Details((AboutMeKind.Gender, "female")));
+
+        text.ShouldContain("Gender: female");
+        text.ShouldNotContain(AboutMePrompt.NeutralGenderSentence);
+    }
 
     [Test]
     public void The_address_form_is_a_fixed_sentence_outside_the_frame()
     {
         var text = AboutMePrompt.Write(Details((AboutMeKind.AddressForm, AboutMeRules.Informal)));
 
-        text.ShouldBe(AboutMePrompt.InformalSentence);
-        AboutMePrompt.Write(Details((AboutMeKind.AddressForm, AboutMeRules.Formal))).ShouldBe(AboutMePrompt.FormalSentence);
+        text.ShouldBe(AboutMePrompt.InformalSentence + "\n" + AboutMePrompt.NeutralGenderSentence);
+        AboutMePrompt.Write(Details((AboutMeKind.AddressForm, AboutMeRules.Formal))).ShouldStartWith(AboutMePrompt.FormalSentence);
     }
 
     [Test]
