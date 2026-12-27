@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (reading tools without input)
+
+- **MCP client:** once a run carries foreign content, an `Allowed` tool that only reads and takes no input at all runs without a
+  question when it is called without arguments. Its schema has to say so: an object, no `properties`, `additionalProperties: false`. Every
+  other call waits for the owner as before, and such a call marks the run like any other.
+
 ## Unreleased (chat line without a bubble)
 
 - **UI:** `kc-chat-line` has the new input `plain`: no bubble around the content, for content with its own surface such as a card.
