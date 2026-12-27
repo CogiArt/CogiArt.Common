@@ -11,8 +11,9 @@
  * filter, header control or footer links. An app that says sharedInHouse reports its pages (one without a symbol gets the general one) and its settings
  * sections, opens them when the shell asks, and leads its settings and profile to the house, whose pages
  * list the sections of the app in front themselves. A section on the app's profile path is reported with the user symbol.
- * In a plain browser with a full session of the shared sign-in the head shows the other apps next to the logo (app-switcher); the frame
- * asks the app's server for them itself, the app passes in nothing for it. The gear and the picture of an app that says sharedInHouse
+ * With more than one app the logo carries the menu of all apps (kc-app-menu): a right click or the context key on the logo, or the
+ * arrow beside it, opens it. A frame around several apps gives the entries (appMenu); in a plain browser with a full session of the
+ * shared sign-in the frame asks the app's server for them itself, the app passes in nothing for it. The gear and the picture of an app that says sharedInHouse
  * lead to the house there too, once the server named it; until then, and without it, to the app's own pages.
  * While KC_SECTIONS_CONFIG.hasUnsavedInput of the app answers true, the window asks before it is closed or reloaded.
  * @param role - Role of the app; it gives the colour and the default logo icon. None (the house) keeps the frame neutral
@@ -49,6 +50,8 @@
  * cannot be loaded, shows the icon
  * @param searchMaxLength - Longest text of the search field; null does not limit it
  * @param plain - True gives the plain head on every page (the house)
+ * @param appMenu - The apps a surrounding frame offers, for the menu at the logo; empty lets the frame ask for them itself
+ * @param appChosen - An entry of appMenu was chosen, with its id
  * @param sharedInHouse - The app's settings and profile of the shared part are in the house; its own settings are then named in
  * settingsSections
  * @param settingsSections - The sections of the app's own settings, in their order
@@ -98,7 +101,10 @@ import { KC_SECTIONS_CONFIG } from './app-sections/kc-sections-config.token';
 import { KcBarDockSpaceService } from '../bar/dock/kc-bar-dock-space.service';
 import { kcBarRoleStyle } from '../bar/kc-bar-role-style.helper';
 import { KcBarRoleName } from '../bar/kc-bar-role.type';
-import { KcAppSwitcherComponent } from './app-switcher/kc-app-switcher.component';
+import { KcAppMenuChoice } from './app-switcher/kc-app-menu-choice.interface';
+import { KcAppMenuComponent } from './app-switcher/kc-app-menu.component';
+import { KcAppSwitcherItem } from './app-switcher/kc-app-switcher-item.interface';
+import { kcAppSwitcherItems } from './app-switcher/kc-app-switcher-items.helper';
 import { KcAppSwitcherService } from './app-switcher/kc-app-switcher.service';
 import { KcIconFilterComponent } from './icons/kc-icon-filter.component';
 import { KcIconNotificationComponent } from './icons/kc-icon-notification.component';
@@ -139,7 +145,7 @@ const PROFILE_SECTION_SYMBOL = 'user';
     RouterLink,
     RouterLinkActive,
     TranslateModule,
-    KcAppSwitcherComponent,
+    KcAppMenuComponent,
     KcIconFilterComponent,
     KcIconNotificationComponent,
     KcIconSettingComponent,
@@ -183,6 +189,8 @@ export class KcAppFrameComponent {
   readonly notificationsOpen = model(false);
   readonly barSpace = input(false);
   readonly profilePicture = input('');
+  readonly appMenu = input<readonly KcAppSwitcherItem[]>([]);
+  readonly appChosen = output<string>();
   readonly searchMaxLength = input<number | null>(null);
   readonly searchSubmitted = output<string>();
   readonly notificationsSelected = output<void>();
@@ -226,6 +234,12 @@ export class KcAppFrameComponent {
   /** With a house: a page of the app that holds settings of its own. The gear is the current point there. */
   protected readonly atSettings = computed(() => this.inHouse() && !this.plain() && this.settingsSections().some((section) => section.path === this.path()));
   protected readonly atProfile = computed(() => this.path() === this.profilePath());
+  private readonly appMenuView = viewChild(KcAppMenuComponent);
+  protected readonly apps = computed<readonly KcAppSwitcherItem[]>(() => {
+    if (this.appMenu().length > 0) return this.appMenu();
+    if (!this.switcher.offered()) return [];
+    return kcAppSwitcherItems({ name: this.logoLabel() || this.appName, role: this.role() }, this.switcher.entries(), this.inSettings());
+  });
   private readonly bellBox = viewChild<ElementRef<HTMLElement>>('bellBox');
   private readonly bell = viewChild<ElementRef<HTMLButtonElement>>('bell');
   protected readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
@@ -255,6 +269,18 @@ export class KcAppFrameComponent {
     if (config.hasUnsavedInput === undefined) return;
     const forget = inject(KcUnsavedInputService).watch(() => config.hasUnsavedInput?.() === true);
     inject(DestroyRef).onDestroy(forget);
+  }
+
+  protected openAppMenu(event: Event): void {
+    const menu = this.appMenuView();
+    if (menu === undefined) return;
+    event.preventDefault();
+    menu.open(event.currentTarget as HTMLElement);
+  }
+
+  protected chooseApp({ item, event }: KcAppMenuChoice): void {
+    if (item.href) void this.switcher.open(event, item.href);
+    else this.appChosen.emit(item.id);
   }
 
   protected symbolOf(name: string): Type<unknown> {

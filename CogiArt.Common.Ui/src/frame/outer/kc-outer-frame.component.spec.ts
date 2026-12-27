@@ -82,7 +82,7 @@ describe('KcOuterFrameComponent', () => {
       fixture.componentRef.setInput('quietHead', quiet);
       await settle(fixture);
       return {
-        parts: ['.kc-outer-app', '.kc-frame-bell', '.kc-frame-sign-out', '.kc-frame-search', 'footer a'].map((part) => host.querySelectorAll(part).length),
+        parts: ['.kc-app-menu-item', '.kc-frame-bell', '.kc-frame-sign-out', '.kc-frame-search', 'footer a'].map((part) => host.querySelectorAll(part).length),
         badge: host.querySelector('.kc-frame-badge')?.textContent?.trim(),
         concealed: host.querySelector('.kc-frame-search')?.classList.contains('kc-frame-concealed'),
       };
@@ -159,7 +159,7 @@ describe('KcOuterFrameComponent', () => {
 
   it('offers a switch only with more than one app', async () => {
     const { host } = await create(1);
-    expect(host.querySelectorAll('.kc-outer-app, .kc-frame-slot').length).toBe(0);
+    expect(host.querySelectorAll('.kc-app-menu-item, .kc-app-menu-toggle').length).toBe(0);
   });
 
   it('hands sign out and the chosen app on', async () => {
@@ -169,7 +169,7 @@ describe('KcOuterFrameComponent', () => {
     fixture.componentInstance.action.subscribe((action) => actions.push(action));
     fixture.componentInstance.appSelected.subscribe((id) => chosen.push(id));
     host.querySelector<HTMLButtonElement>('.kc-frame-sign-out')?.click();
-    host.querySelectorAll<HTMLButtonElement>('.kc-outer-app')[1].click();
+    host.querySelectorAll<HTMLButtonElement>('.kc-app-menu-item')[1].click();
     expect(actions).toEqual([{ type: 'signOut' }]);
     expect(chosen).toEqual(['talk']);
   });

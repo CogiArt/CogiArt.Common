@@ -1,33 +1,3 @@
 :host {
   display: block;
 }
-
-.kc-outer-apps {
-  display: flex;
-  gap: var(--spaceSm);
-}
-
-.kc-outer-app {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  border: var(--borderWidthThick) solid transparent;
-  border-radius: var(--radiusXs);
-  background: transparent;
-  color: inherit;
-}
-
-.kc-outer-app-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--kcRoleIconSize);
-  height: var(--kcRoleIconSize);
-}
-
-.kc-outer-app-front {
-  border-color: currentcolor;
-}

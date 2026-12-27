@@ -3,15 +3,13 @@
 $search-width: 400px;
 $slot-width: 260px;
 $filter-width: 230px;
-$logo-ring: 45px;
+$logo-ring: layout.$logo-ring;
 $bell-size: 34px;
 $sign-out-size: 36px;
 $nav-link-size: 40px;
 $picture-size: 40px;
 $panel-width: 320px;
 $search-min-width: 150px;
-$search-beside-switcher: 96px;
-$switcher-neighbours: $logo-ring + $bell-size + $sign-out-size + $search-beside-switcher;
 $panel-z-index: 1050;
 $compact-breakpoint: 479px;
 
@@ -114,6 +112,12 @@ a.kc-frame-logo {
   border-radius: 50%;
 }
 
+// The arrow stands in the free room of the logo's cell, directly beside the ring; the menu opens below the ring.
+.kc-frame-app-menu {
+  position: relative;
+  inset-inline-start: calc((#{$logo-ring} - #{layout.$rail-width}) / 2 - var(--spaceLg) + var(--spaceXs));
+}
+
 .kc-frame-search {
   flex: 0 1 $search-width;
   width: auto;
@@ -179,7 +183,7 @@ a.kc-frame-logo {
 }
 
 .kc-frame-logo + .kc-frame-actions,
-.kc-frame-switcher + .kc-frame-actions,
+.kc-frame-app-menu + .kc-frame-actions,
 .kc-frame-search + .kc-frame-actions {
   margin-inline-start: auto;
 }
@@ -416,13 +420,8 @@ a.kc-frame-logo {
     min-width: $search-min-width;
   }
 
-  .kc-frame-header:has(.kc-frame-switcher) .kc-frame-search {
-    flex-basis: $search-beside-switcher;
-    min-width: $search-beside-switcher;
-  }
-
-  .kc-frame-switcher {
-    max-width: calc(100vw - #{$switcher-neighbours} - 2 * var(--spaceLg) - 4 * var(--spaceSm));
+  .kc-frame-app-menu {
+    inset-inline-start: calc(var(--spaceXs) - var(--spaceSm));
   }
 
   /* Around several apps a hidden search or filter keeps its room on a wide screen, not on a phone. */

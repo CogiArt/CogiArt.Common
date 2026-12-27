@@ -2,6 +2,7 @@
   "frame.apps": "Apps",
   "frame.apps-current": "{{name}}, diese App",
   "frame.apps-house": "Gemeinsame Einstellungen ({{name}})",
+  "frame.apps-menu": "App wählen",
   "frame.apps-open": "{{name}} öffnen",
   "frame.discard-confirm": "Verwerfen",
   "frame.discard-message": "Die nicht gespeicherten Eingaben auf dieser Seite gehen verloren.",

@@ -1,0 +1,39 @@
+<div ngbDropdown #dropdown="ngbDropdown" display="static" class="kc-app-menu" (openChange)="openChanged($event)">
+  <button
+    #toggle
+    ngbDropdownAnchor
+    type="button"
+    class="kc-app-menu-toggle"
+    aria-haspopup="menu"
+    [attr.aria-expanded]="dropdown.isOpen()"
+    [attr.aria-label]="'frame.apps-menu' | translate"
+    (click)="press()"
+  >
+    <fa-icon [icon]="arrow" aria-hidden="true" />
+  </button>
+  <div ngbDropdownMenu class="kc-app-menu-list selector-dropdown-menu" role="menu" [attr.aria-label]="'frame.apps' | translate">
+    @for (item of items(); track item.id) {
+      @let label = (item.current ? 'frame.apps-current' : item.house ? 'frame.apps-house' : 'frame.apps-open') | translate: { name: item.name };
+      @if (item.href) {
+        <a ngbDropdownItem role="menuitem" class="kc-app-menu-item" [class]="item.styleClass" [href]="item.href" [attr.aria-label]="label" (click)="chosen.emit({ item, event: $event })">
+          <ng-container [ngTemplateOutlet]="entry" [ngTemplateOutletContext]="{ $implicit: item, label }" />
+        </a>
+      } @else {
+        <button ngbDropdownItem type="button" role="menuitem" class="kc-app-menu-item" [class]="item.styleClass" [class.kc-app-menu-current]="item.current" [attr.aria-current]="item.current ? 'true' : null" [attr.aria-label]="label" (click)="chosen.emit({ item, event: $event })">
+          <ng-container [ngTemplateOutlet]="entry" [ngTemplateOutletContext]="{ $implicit: item, label }" />
+        </button>
+      }
+    }
+  </div>
+</div>
+
+<ng-template #entry let-item let-label="label">
+  <span class="kc-app-menu-sign" aria-hidden="true">
+    @if (item.icon) {
+      <ng-container *ngComponentOutlet="item.icon" />
+    } @else {
+      <span class="kc-app-menu-letter">{{ item.letter }}</span>
+    }
+  </span>
+  <span class="kc-app-menu-name">{{ item.house ? label : item.name }}</span>
+</ng-template>

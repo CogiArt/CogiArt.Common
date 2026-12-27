@@ -1,19 +1,17 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * The frame drawn once around several apps: header with the app switcher, the pages of the app in front, profile, settings and
+ * The frame drawn once around several apps: header with the menu of the apps at the logo, the pages of the app in front, profile, settings and
  * footer. What it shows comes as plain data from the app in front (KcFrameShell); what the person does goes back as a
  * KcFrameAction. Addresses are those of the frame: the app's id before the app's own path. The footer is the same everywhere:
  * the frame's own legal links, then the app's link to its source code (or, while the app shows none, the one the frame
- * knows). Where the app in front has no search or no filter, or nobody is signed in, their room stays, unseen: the app symbols never
- * move. A frame that counts for all apps gives its own bell, which then stands in place of the app's. The profile picture of the
+ * knows). Where the app in front has no search or no filter, or nobody is signed in, their room stays, unseen. A frame that counts for all apps gives its own bell, which then stands in place of the app's. The profile picture of the
  * rail is the one the frame is given, never the one of the app in front.
  * @param profilePicture - Address of the profile picture; empty shows the user icon, as does nobody being signed in
  */
 import { ChangeDetectionStrategy, Component, computed, effect, input, model, output, signal, untracked } from '@angular/core';
-import { NgComponentOutlet } from '@angular/common';
 import { kcBarRoleStyle } from '../../bar/kc-bar-role-style.helper';
-import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
+import { KcAppSwitcherItem } from '../app-switcher/kc-app-switcher-item.interface';
 import { KcAppFrameComponent } from '../kc-app-frame.component';
 import { KC_NAV_GENERAL_SYMBOL, KC_NAV_SYMBOLS } from '../house/kc-nav-symbols.constants';
 import { KcFramePage } from '../kc-frame-page.interface';
@@ -27,19 +25,8 @@ const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '
 
 @Component({
   selector: 'kc-outer-frame',
-  imports: [KcAppFrameComponent, NgComponentOutlet, NgbTooltip],
-  template: `<ng-template #switcher>
-      <nav class="kc-outer-apps">
-        @for (app of switchable(); track app.id) {
-          <button type="button" class="kc-outer-app" [class]="app.style.stripeClass" [class.kc-outer-app-front]="app.id === front()"
-            [attr.aria-current]="app.id === front() ? 'true' : null" [attr.aria-label]="app.title" [ngbTooltip]="app.title" container="body"
-            (click)="appSelected.emit(app.id)">
-            <span class="kc-outer-app-icon"><ng-container *ngComponentOutlet="app.style.icon" /></span>
-          </button>
-        }
-      </nav>
-    </ng-template>
-    <kc-app-frame
+  imports: [KcAppFrameComponent],
+  template: `<kc-app-frame
       [steady]="true"
       [signedOut]="signedOut()"
       [role]="shell()?.role ?? frontApp()?.role ?? null"
@@ -49,7 +36,8 @@ const UNSEEN_FILTER: NonNullable<KcFrameShell['filter']> = { label: '', value: '
       [profilePath]="address(shell()?.profilePath ?? '/profile')"
       [settingsPath]="address(shell()?.settingsPath ?? '/settings')"
       [footerLinks]="footer()"
-      [headerSlot]="switchable().length > 0 ? switcher : null"
+      [appMenu]="menu()"
+      (appChosen)="appSelected.emit($event)"
       [showSearch]="!!head().search"
       [searchHidden]="quietHead() || signedOut() || (head().search?.hidden ?? false)"
       [searchPlaceholder]="head().search?.placeholder ?? ''"
@@ -114,7 +102,14 @@ export class KcOuterFrameComponent {
   });
   readonly action = output<KcFrameAction>();
 
-  protected readonly switchable = computed(() => (this.apps().length < 2 ? [] : this.apps().map((app) => ({ ...app, style: kcBarRoleStyle(app.role) }))));
+  protected readonly menu = computed<readonly KcAppSwitcherItem[]>(() =>
+    this.apps().length < 2
+      ? []
+      : this.apps().map(({ id, title, role }) => {
+          const style = kcBarRoleStyle(role);
+          return { id, name: title, current: id === this.front(), house: false, icon: style.icon, letter: title.charAt(0), styleClass: style.stripeClass, href: '' };
+        }),
+  );
   protected readonly search = signal('');
   protected readonly pages = computed<readonly KcFramePage[]>(() =>
     (this.shell()?.pages ?? []).map(({ id, label, path, symbol }) => ({

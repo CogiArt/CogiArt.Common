@@ -6,7 +6,7 @@
  * A click on another app or the house asks about unsaved input as leaving a page does, and about what the app holds beyond its pages
  * (KC_HELD_ON_APP_SWITCH), and then opens it in the same tab; with a modifier key the browser opens the link in a tab of its own.
  * @param entries - What the server named
- * @param offered - Whether the frame shows the switcher
+ * @param offered - Whether the frame shows the app menu
  * @param houseOrigin - Where the house is, for an app of its own too; null while it is not known or the session may not ask
  */
 import { DOCUMENT } from '@angular/common';

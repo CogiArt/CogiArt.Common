@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * An entry of the switcher as it is drawn.
- * @param current - The app this page belongs to; it has no link
+ * An entry of the app menu as it is drawn.
+ * @param current - The app in front; on an own address it has no link
  * @param house - The house, always last, which leads to the shared settings
  * @param icon - The icon of a known role; null shows the letter
  * @param styleClass - The class of a known role, from the library's own table; never built from what a server said

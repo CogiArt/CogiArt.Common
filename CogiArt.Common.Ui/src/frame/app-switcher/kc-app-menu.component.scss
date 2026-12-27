@@ -1,0 +1,128 @@
+@use "../../core/styles/layout";
+
+$toggle-width: 20px;
+$sign-size: 24px;
+$menu-width: 220px;
+
+:host {
+  display: block;
+  flex: none;
+}
+
+.kc-app-menu {
+  position: relative;
+}
+
+.kc-app-menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $toggle-width;
+  height: var(--controlHeight);
+  padding: 0;
+  border: none;
+  border-radius: var(--radiusXs);
+  background: transparent;
+  color: var(--colorInactive);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--iconStandartColor);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: var(--focusRingOffset);
+  }
+}
+
+/* The arrow is drawn by the template, not by Bootstrap's caret. */
+.kc-app-menu-toggle::after {
+  content: none;
+}
+
+/* Below the symbol, which stands before the arrow. */
+.kc-app-menu-list {
+  min-width: $menu-width;
+  max-width: calc(100vw - 2 * var(--spaceLg));
+
+  &[data-bs-popper] {
+    right: auto;
+    left: auto;
+    inset-inline-start: calc(-1 * (#{layout.$logo-ring} + var(--spaceXs)));
+  }
+}
+
+.kc-app-menu-item {
+  --kcAppMenuMark: var(--iconStandartColor);
+
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  border-inline-start: var(--borderWidthHeavy) solid transparent;
+}
+
+// The shared dropdown's hover colour does not follow the theme.
+.kc-app-menu-list .kc-app-menu-item {
+  &:hover,
+  &:focus {
+    background-color: var(--backgroundColorHover);
+  }
+
+  &:focus-visible {
+    outline: var(--focusRingWidth) solid var(--colorFocus);
+    outline-offset: calc(-1 * var(--focusRingWidth));
+  }
+}
+
+.kc-bar-role-listen {
+  --kcAppMenuMark: var(--kcRoleMarkListen);
+}
+
+.kc-bar-role-write {
+  --kcAppMenuMark: var(--kcRoleMarkWrite);
+}
+
+.kc-bar-role-conduct {
+  --kcAppMenuMark: var(--kcRoleMarkConduct);
+}
+
+.kc-bar-role-research {
+  --kcAppMenuMark: var(--kcRoleMarkResearch);
+}
+
+.kc-app-menu-current {
+  border-inline-start-color: var(--kcAppMenuMark);
+}
+
+.kc-app-menu-list .kc-app-menu-current {
+  font-weight: 600;
+}
+
+.kc-app-menu-sign {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: $sign-size;
+  height: $sign-size;
+  color: var(--kcAppMenuMark);
+
+  ::ng-deep svg {
+    width: $sign-size;
+    height: $sign-size;
+    color: var(--kcAppMenuMark);
+  }
+}
+
+.kc-app-menu-letter {
+  font-size: var(--fontSizeTitle);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.kc-app-menu-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

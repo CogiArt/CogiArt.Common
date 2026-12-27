@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (menu of the apps)
+
+- **UI:** the row of app symbols in the header is gone, in an app on its own address and in the frame around the apps. The logo at
+  the top left carries a menu of all apps: a right click or the context key on the logo, or the arrow beside it, opens it.
+  `kc-app-switcher` no longer exists (it was never exported); new text key `frame.apps-menu`.
+
 ## Unreleased (card widths)
 
 - **UI:** a card on a settings or profile page is one column of the card grid or two (`container-setting-double`, from

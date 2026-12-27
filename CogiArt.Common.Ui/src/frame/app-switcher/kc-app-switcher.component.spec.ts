@@ -26,7 +26,7 @@ const LISTENER = { name: 'Listener', role: 'listen', origin: 'https://listener.e
 const CONDUCTOR = { name: 'Conductor', role: 'conduct', origin: 'https://conductor.example.com:8443' };
 const HOUSE = { name: 'House', role: 'house', origin: 'https://house.example.com' };
 
-describe('the switcher in the app frame', () => {
+describe('the app menu in the app frame', () => {
   let shell: FakeShell;
   let http: HttpTestingController;
   let fixture: ComponentFixture<KcAppFrameComponent>;
@@ -72,8 +72,8 @@ describe('the switcher in the app frame', () => {
     await settle();
   };
 
-  const switcher = (): HTMLElement | null => host.querySelector('kc-app-switcher');
-  const signs = (): HTMLElement[] => Array.from(host.querySelectorAll<HTMLElement>('.kc-app-switcher-sign'));
+  const switcher = (): HTMLElement | null => host.querySelector('kc-app-menu');
+  const signs = (): HTMLElement[] => Array.from(host.querySelectorAll<HTMLElement>('.kc-app-menu-item'));
   const labels = (): (string | null)[] => signs().map((sign) => sign.getAttribute('aria-label'));
   const link = (name: string): HTMLAnchorElement =>
     signs().find((sign) => sign.getAttribute('aria-label')?.includes(name)) as HTMLAnchorElement;
@@ -101,7 +101,7 @@ describe('the switcher in the app frame', () => {
     await answer([CONDUCTOR, HOUSE, LISTENER]);
 
     expect(labels()).toEqual(['Open Listener', 'Writer, this app', 'Open Conductor', 'Shared settings (House)']);
-    expect(signs().map((sign) => sign.tagName)).toEqual(['A', 'SPAN', 'A', 'A']);
+    expect(signs().map((sign) => sign.tagName)).toEqual(['A', 'BUTTON', 'A', 'A']);
     expect(signs().map((sign) => sign.querySelector('svg')?.parentElement?.tagName.toLowerCase())).toEqual([
       'kc-icon-ear',
       'kc-icon-mouth',
@@ -109,7 +109,7 @@ describe('the switcher in the app frame', () => {
       'kc-icon-setting',
     ]);
     expect(host.querySelector('header')?.children[1]).toBe(switcher());
-    expect(switcher()?.querySelector('nav')?.getAttribute('aria-label')).toBe('Apps');
+    expect(switcher()?.querySelector('[role=menu]')?.getAttribute('aria-label')).toBe('Apps');
   });
 
   it.each([
@@ -187,7 +187,7 @@ describe('the switcher in the app frame', () => {
       { name: 'ctor', role: 'constructor', origin: 'https://ctor.example.com' },
     ]);
 
-    expect(signs().map((sign) => sign.querySelector('.kc-app-switcher-letter')?.textContent ?? null).sort()).toEqual(['C', 'P', 'Z', '😀', null].sort());
+    expect(signs().map((sign) => sign.querySelector('.kc-app-menu-letter')?.textContent ?? null).sort()).toEqual(['C', 'P', 'Z', '😀', null].sort());
     expect(link('zeta').getAttribute('aria-label')).toBe('Open zeta <b>x</b>');
     expect(switcher()?.querySelector('b')).toBeNull();
     expect(link('zeta').className).not.toContain('evil');
@@ -198,7 +198,50 @@ describe('the switcher in the app frame', () => {
     await setup({ role: null });
     await answer([LISTENER]);
 
-    expect(host.querySelector('.kc-app-switcher-current')?.textContent?.trim()).toBe('W');
+    expect(host.querySelector('.kc-app-menu-current .kc-app-menu-letter')?.textContent?.trim()).toBe('W');
+  });
+
+  it('opens at the logo with a right click and at the arrow, and gives the focus back on Escape', async () => {
+    await setup();
+    fixture.componentRef.setInput('logoPath', '/letters');
+    await answer([LISTENER]);
+    document.body.append(host);
+    const logo = host.querySelector<HTMLAnchorElement>('a.kc-frame-logo')!;
+    const arrow = host.querySelector<HTMLButtonElement>('.kc-app-menu-toggle')!;
+    const press = (key: string): boolean => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const rightClick = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    logo.focus();
+    logo.dispatchEvent(rightClick);
+    await settle();
+
+    expect(rightClick.defaultPrevented).toBe(true);
+    expect(arrow.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Writer, this app');
+    press('Home');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Open Listener');
+    press('Escape');
+    await settle();
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(logo);
+
+    arrow.click();
+    await settle();
+    expect(arrow.getAttribute('aria-expanded')).toBe('true');
+    press('Escape');
+    await settle();
+    expect(document.activeElement).toBe(arrow);
+    host.remove();
+  });
+
+  it('leaves the right click on the logo to the browser with one app only', async () => {
+    await setup();
+    fixture.componentRef.setInput('logoPath', '/letters');
+    await answer([HOUSE]);
+    const rightClick = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    host.querySelector('a.kc-frame-logo')!.dispatchEvent(rightClick);
+
+    expect(rightClick.defaultPrevented).toBe(false);
+    expect(host.querySelector('.kc-app-menu-toggle')).toBeNull();
   });
 
   it('opens another app at its start in the same tab', async () => {

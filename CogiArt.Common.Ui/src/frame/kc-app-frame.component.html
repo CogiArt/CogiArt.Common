@@ -9,20 +9,21 @@
         [ngbTooltip]="'frame.start-page' | translate"
         container="body"
         placement="bottom-start"
+        (contextmenu)="openAppMenu($event)"
       >
         @if (logoIcon(); as icon) {
           <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="icon" /></span>
         }
       </a>
     } @else {
-      <div class="kc-frame-logo" [attr.role]="logoLabel() ? 'img' : null" [attr.aria-label]="logoLabel() || null">
+      <div class="kc-frame-logo" [attr.role]="logoLabel() ? 'img' : null" [attr.aria-label]="logoLabel() || null" (contextmenu)="openAppMenu($event)">
         @if (logoIcon(); as icon) {
           <span class="kc-frame-logo-ring"><ng-container *ngComponentOutlet="icon" /></span>
         }
       </div>
     }
-    @if (switcher.offered()) {
-      <kc-app-switcher class="kc-frame-switcher" [entries]="switcher.entries()" [ownName]="logoLabel() || appName" [ownRole]="role()" [inSettings]="inSettings()" />
+    @if (apps().length > 1) {
+      <kc-app-menu class="kc-frame-app-menu" [items]="apps()" (chosen)="chooseApp($event)" />
     }
     @if (showSearch() && !plainHead()) {
       <div class="kc-frame-search container-search input-group" role="search" [class.kc-frame-concealed]="searchHidden()" [attr.inert]="searchHidden() ? '' : null" [attr.aria-label]="'frame.search-region' | translate">
