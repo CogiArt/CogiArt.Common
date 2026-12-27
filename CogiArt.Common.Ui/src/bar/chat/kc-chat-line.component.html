@@ -1,0 +1,17 @@
+<span class="kc-chat-avatar" aria-hidden="true">
+  @if (own()) {
+    <fa-icon [icon]="ownerIcon" />
+  } @else {
+    <ng-container *ngComponentOutlet="appIcon()" />
+  }
+</span>
+<div class="kc-chat-content">
+  <span class="kc-chat-role sr-only">{{ roleLabel() }}</span>
+  <div class="kc-chat-bubble">
+    <ng-content />
+    @if (time(); as shown) {
+      <time class="kc-chat-time" [attr.datetime]="timeIso()">{{ shown }}</time>
+    }
+  </div>
+  <div class="kc-chat-actions"><ng-content select="[kcChatActions]" /></div>
+</div>

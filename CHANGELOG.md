@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one chat line)
+
+- **UI:** new `kc-chat-line` in `@cogiart/common/bar`, the shared look of one message: a person beside an own message, the app's role
+  icon beside an answer, bubble, time and a place for actions below it. Inputs `appRole`, `roleLabel`, `own`, `time`, `timeIso`;
+  content goes into the bubble, elements with `kcChatActions` below it. An app removes its own bubble styles when it takes it.
+  It needs the global `.sr-only` class of `kc-global.scss`.
+
 ## Unreleased (signed out in the confirmation window)
 
 - **UI:** with `KC_CONFIRM_SIGN_IN_PAGE` provided, the confirmation page goes to the app's sign-in page from the small window and the
