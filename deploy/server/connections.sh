@@ -34,7 +34,7 @@ renew_partner() { # <app>
     none|own|off|refused) echo "$partner: nothing to renew (state=$state)."; return 0 ;;
     *) say "$partner: $APP gave no state of the connection."; return 1 ;;
   esac
-  ( require_partner "$partner" && require_connection_commands "$partner" ) || return 1
+  ( require_partner "$partner" "$(app_conf "$partner")" && require_connection_commands "$partner" ) || return 1
   owner_of "$APP" --app-connection due "$partner" || status=$?
   case "$status" in
     0) ;;

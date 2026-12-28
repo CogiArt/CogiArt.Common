@@ -138,7 +138,7 @@ public sealed class McpClientRun
         {
             var now = Now();
             // Decided here, when the call is about to run, not when the model asked for it: a call beside it may have marked the run.
-            var reason = McpClientConfirmRule.ReasonFor(tool.Policy, connection.ReachesOutside, _state.ForeignContent);
+            var reason = McpClientConfirmRule.ReasonFor(tool, connection.ReachesOutside, _state.ForeignContent, values.Count > 0);
             var same = reason is not null
                 ? _state.Pending.Values.FirstOrDefault(waiting => waiting.ToolId == tool.Id && waiting.ArgumentsHmac == argumentsHmac && waiting.ExpiresUtc > now)
                 : null;

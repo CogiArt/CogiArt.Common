@@ -16,7 +16,8 @@ namespace CogiArt.Common.Api.Speech.Transcription;
 /// (<see cref="SpeechModelInstallStatus.RecognitionModelFor"/>). A chosen cloud model sends the recording to its provider and to
 /// nobody else: it never falls back to the local service, nor the local service to the cloud. Without a local speech service the
 /// chosen cloud model is used. The text that comes back is cleaned like
-/// an untrusted name (<see cref="TextSanitizer.CleanName"/>) and cut to <see cref="SpeechRules.MaxTextLength"/>, then improved by the
+/// an untrusted name (<see cref="TextSanitizer.CleanName"/>) and cut to <see cref="SpeechRules.MaxTextLength"/>, with Cyrillic and
+/// Greek letters written in Latin ones for a language of Latin script (<see cref="LatinScriptSpeechRule"/>), then improved by the
 /// name list and, when the caller asks for it (the input bar, never the microphone test), by the local cleanup and the AI correction,
 /// each only while the owner's switch of it is on (<see cref="ISpeechTranscriptRefiner"/>); when the cleanup changed the text, the
 /// text before it is answered as well, cleaned the same way; a failure of the service passes through as its kind, explained by the
@@ -71,7 +72,8 @@ public sealed class SpeechTranscriptionService(
             return result;
         }
 
-        var cleaned = TextSanitizer.CleanName(result.Text, SpeechRules.MaxTextLength);
+        var spoken = ShortAnswerRule.Apply(LatinScriptSpeechRule.Apply(result.Text ?? string.Empty, language), language);
+        var cleaned = TextSanitizer.CleanName(spoken, SpeechRules.MaxTextLength);
         var refined = await refiner.RefineAsync(
             cleaned, language, correct && settings.AiCorrection, correct && settings.Cleanup, cancellationToken);
         var text = TextSanitizer.CleanName(refined.Text, SpeechRules.MaxTextLength);

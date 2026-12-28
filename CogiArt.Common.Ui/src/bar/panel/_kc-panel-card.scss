@@ -1,0 +1,9 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+// The card of a conversation panel, the same whether the app draws it or the frame around the apps.
+@mixin panel-card {
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusLg);
+  background-color: var(--backgroundColorCard);
+  box-shadow: var(--shadowFloating);
+}

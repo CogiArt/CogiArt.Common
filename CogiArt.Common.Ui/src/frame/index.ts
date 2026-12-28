@@ -43,6 +43,7 @@ export * from './own-page/kc-opens-elsewhere.directive';
 export * from './own-page/kc-own-page-note.component';
 export * from './outer/kc-outer-frame.component';
 export * from './outer/kc-outer-bar.component';
+export * from './outer/kc-outer-panel.component';
 export * from './outer/kc-outer-app.interface';
 export * from './outer/kc-outer-bell.interface';
 export * from './outer/kc-frame-front.service';

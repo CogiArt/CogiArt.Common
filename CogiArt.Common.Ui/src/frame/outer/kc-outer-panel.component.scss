@@ -1,0 +1,37 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+@use "../../bar/panel/kc-panel-card" as card;
+
+:host {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--spaceSm);
+}
+
+:host(.kc-outer-panel-plain) {
+  padding: 0;
+}
+
+.kc-outer-panel-card {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+
+  &.card-outline {
+    @include card.panel-card;
+  }
+}
+
+// The panel of an app that has stepped back takes exactly this place.
+.kc-outer-panel-content {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

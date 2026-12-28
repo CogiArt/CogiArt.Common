@@ -26,6 +26,41 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the form of address, one that asks for neutral language while no gender is stated (so it is never empty then), everything typed
   framed as data, never the street or a phone number.
 
+## Unreleased (one chat window)
+
+- **UI:** a frame around several apps can draw the card and the head of the chat window once for all of them: new `<kc-outer-panel />` in
+  `@cogiart/common/frame`. The apps are its content; `state` is what the app in front reports, `asked` goes to that app's `act`.
+- **An app takes part by saying so:** `kcStartApp(root, config, { panelOutside: true })`. Its `kc-panel-frame` then draws neither card nor
+  head in such a window and fills the place it is given; everywhere else it looks as before. The frame reads `KcFrameHandle.panelOutside`.
+  Raising the version alone changes nothing, and `KC_FRAME_CONTRACT_VERSION` stays 1.
+- **UI:** `kc-panel-frame` has the new inputs `actions` (the app's own commands as data, output `actionChosen`), `newLabel` (the app's
+  word for the new-conversation command) and `fill` (the card takes the whole window but for a narrow edge, so a panel page needs no
+  sizes of its own). Commands projected with `kcPanelActions` stay in the app's own head only: move them to `actions` before
+  `panelOutside`. New symbol names `cancel`, `open` and `back`.
+- **UI:** a panel that was hidden and is shown again stands at the end of what came meanwhile, unless the person had scrolled up or
+  `follow` is false. A long name in the head is cut with an ellipsis instead of wrapping.
+
+## Unreleased (reading tools without input)
+
+- **MCP client:** once a run carries foreign content, an `Allowed` tool that only reads and takes no input at all runs without a
+  question when it is called without arguments. Its schema has to say so: an object, no `properties`, `additionalProperties: false`. Every
+  other call waits for the owner as before, and such a call marks the run like any other.
+
+## Unreleased (connecting an app with scripts of its own)
+
+- **Server scripts:** `<app>-connect <other app>` also takes an app that these scripts did not set up, when its
+  `/etc/<other app>/frame.conf` names `SAME_SERVER_PATHS` and `SAME_MACHINE_SWITCH` ("Connections between apps" in
+  `deploy/server/README.md`). Nothing changes for apps with a `server.conf`,
+  except: when the other app issues no secret, or the run is interrupted before that, the switch the run turned on goes off again.
+- **Server scripts:** going back to the release before also brings the database back on a server with bash older than 5.3 (Ubuntu 24.04);
+  before, the app stayed stopped there, with the dump kept.
+
+## Unreleased (Latin script for spoken German, English, French, Italian)
+
+- **API:** a transcription for these languages no longer returns Cyrillic or Greek letters: the recognition model sometimes wrote a
+  short word such as "Ja" in Cyrillic. A German answer of one word written in English ("Yeah.") becomes German ("Ja."). Nothing to
+  change in an app.
+
 ## Unreleased (chat line without a bubble)
 
 - **UI:** `kc-chat-line` has the new input `plain`: no bubble around the content, for content with its own surface such as a card.

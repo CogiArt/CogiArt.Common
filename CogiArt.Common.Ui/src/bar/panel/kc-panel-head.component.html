@@ -1,0 +1,29 @@
+<header class="kc-panel-head">
+  @if (roleStyle(); as style) {
+    <span class="kc-panel-role-icon" aria-hidden="true" [attr.title]="roleName()">
+      <ng-container *ngComponentOutlet="style.icon" />
+    </span>
+  }
+  <span class="kc-panel-role-name">{{ roleName() }}</span>
+  <ng-content />
+  @for (action of actions(); track action.key) {
+    <button type="button" class="kc-panel-action" kcIconCommand [attr.data-key]="action.key" [label]="action.label" [disabled]="action.disabled === true" (click)="actionChosen.emit(action.key)">
+      <fa-icon [icon]="symbol(action.icon)" aria-hidden="true" />
+    </button>
+  }
+  @if (showAll()) {
+    <button type="button" class="kc-panel-all" kcIconCommand [label]="'bar.all-conversations' | translate" (click)="allAsked.emit()">
+      <fa-icon [icon]="allIcon" aria-hidden="true" />
+    </button>
+  }
+  @if (showNew()) {
+    <button type="button" class="kc-panel-new" kcIconCommand tone="danger" [label]="newLabel() ?? ('bar.panel-new' | translate)" [disabled]="newDisabled()" (click)="cleared.emit()">
+      <fa-icon [icon]="icons.clear" aria-hidden="true" />
+    </button>
+  }
+  @if (showClose()) {
+    <button type="button" class="kc-panel-close" kcIconCommand [label]="'bar.panel-close' | translate" (click)="closed.emit()">
+      <fa-icon [icon]="icons.close" aria-hidden="true" />
+    </button>
+  }
+</header>

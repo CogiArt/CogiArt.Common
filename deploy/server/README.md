@@ -193,7 +193,9 @@ Without a terminal and without `--answer` it does nothing. On a **yes** it does,
 4. lets `calendar` issue a secret that goes through a pipe into `notes`, never into an argument, a file or a log.
 
 A changed env file changes place as a whole, with owner and mode as before. The files as before lie beside it as `<file>.before-connect`
-until both apps run with the new ones; when an app does not get healthy, its files come back and the message names what stays. Running the
+until both apps run with the new ones; when an app does not get healthy, its files come back and the message names what stays. A switch the
+run itself turned on goes off again, with a restart of `calendar`, when the run fails or is interrupted before `calendar` issued a secret,
+or when `calendar` refuses one. Running the
 command again stores a new secret and changes no file; it restarts an app whose env or hosts file is newer than its last start, for
 example after a run that ended early. On a **no** no file changes; `calendar` keeps the no (and revokes an access that exists), and
 `notes` drops the secret it holds: a later yes is refused until `--again` is given as well. The same holds after the owner deleted the connection in `notes`. A connection the owner made in the
@@ -203,6 +205,20 @@ settings of `notes` is left alone.
 never connects. Asking waits until no other job of `notes` runs; renewing takes the locks of both apps, in the order of their names, and waits up to ten
 minutes for a backup, install or restore of either. A failure with one app does not stop the others; the unit then ends as failed
 (`systemctl --failed`, `journalctl -u notes-connections`). That is also so when the other app revoked the access.
+
+The other app may be one that these scripts did not set up. It needs `<app>-owner` with `--app-token`, its release in
+`/opt/<app>/current` with `connections` in `RELEASE_COMMANDS` of `deploy/app.conf`, the lock `/run/kc/<app>.lock` for its own scripts, its
+settings in `/etc/<app>/<app>.env`, its socket at `/run/<app>/api.sock`, `/etc/<app>/host`, and the file `/etc/<app>/frame.conf`
+("The window of the house") with `APP`, `UNIT`, `HEALTH_PATH` and two more lines:
+
+```
+SAME_SERVER_PATHS=/mcp
+SAME_MACHINE_SWITCH=Auditus__Mcp__AllowFromSameMachine
+```
+
+`<app>-owner --app-token` must not take that lock, because the command holds it. The app's site has to answer other computers with 404
+on the path, before any allowlist. Its text is not read; instead the answer is asked before the first change and once more after
+connecting, and when it is not 404 then, the access is ended and a switch this run set goes off again. Its own restore has to end the access itself.
 
 **Pairing with the house.** One app of a server is the house: it says who may sign in and hands the others their settings. The house
 has `IS_HOUSE=yes`, an app that pairs with it `HOUSE_APP=<APP of the house>` and `PRIVATE_HOSTS=yes`. Set these keys only with a release

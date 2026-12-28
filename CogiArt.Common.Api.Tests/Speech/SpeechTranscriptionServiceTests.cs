@@ -237,6 +237,17 @@ public class SpeechTranscriptionServiceTests
     }
 
     [Test]
+    public async Task A_cyrillic_answer_to_german_speech_reaches_the_field_in_latin_letters()
+    {
+        _client.TranscribeAsync(default!, default!, default!, default!, default).ReturnsForAnyArgs(SpeechTranscriptionResult.Transcribed("Я."));
+        Store(SpeechEngine.LocalStt);
+
+        var result = await TranscribeAsync();
+
+        result.Text.ShouldBe("Ja.");
+    }
+
+    [Test]
     public async Task An_empty_text_is_a_success()
     {
         _client.TranscribeAsync(default!, default!, default!, default!, default).ReturnsForAnyArgs(SpeechTranscriptionResult.Transcribed(string.Empty));

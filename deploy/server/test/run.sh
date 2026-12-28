@@ -1114,6 +1114,66 @@ expect "$(all_files)" "$files" "after --off"
 own_opens "after --off"
 ! opens kcalpha || fail "the house kept its way to the socket after --off"
 expect "$(web kcalpha /health) $(web kcbeta /health)" "200 200" "the others after --off"
+
+step "an app these scripts did not set up can be the other app of a connection: its frame.conf holds the values, its site answers 404"
+{ sed 's|^CONNECTS_TO=.*|& kcown=/connect|' "$here/kcbeta.conf"; echo; echo "CONNECT_QUESTION_kcown=May kcbeta use kcown's tools?"; } > "$out/moved/app.conf"
+bash "$scripts/setup.sh" "$out/moved/app.conf" kcbeta.local > "$out/own-partner.log" 2>&1 || { cat "$out/own-partner.log" >&2; fail "setup with the app as the other one"; }
+sed -i 's/--move-state | --link-to-house)/--move-state | --link-to-house | --app-token)/' /usr/local/sbin/kcown-owner
+sed -i 's/^RELEASE_COMMANDS=.*/& connections/' /opt/kcown/current/deploy/app.conf
+# own_site <the rule for the path, or empty>
+own_site() {
+  printf 'kcown.local {\n%b\treverse_proxy unix//run/kcown/api.sock {\n\t\theader_up X-Forwarded-For {remote_host}\n\t}\n}\n' "$1" > /etc/caddy/sites/kcown.caddy
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy
+  sleep 1
+}
+own_rule='\t@elsewhere {\n\t\tpath /connect /connect/*\n\t\tnot remote_ip 127.0.0.0/8 ::1\n\t}\n\thandle @elsewhere {\n\t\trespond 404\n\t}\n'
+own_issued() { kcown-owner --app-token status kcbeta | sed -n 's/^state=//p'; }
+own_stored() { sql kcbeta "SELECT count(*) FROM app_connection WHERE app = 'kcown'"; }
+own_connect() { kcbeta-connect kcown "$@" > "$out/connect.log" 2>&1; }
+# Caddy is in the group of the socket only after a start.
+systemctl restart caddy
+own_site "$own_rule"
+own_connection_files() { cat /etc/kcown/kcown.env /etc/kcbeta/kcbeta.env /etc/kcbeta/same-server-names /etc/kcbeta/hosts | sha256sum; }
+# The restores above wrote a no for every app this one could be connected to.
+sql kcbeta "DELETE FROM app_refusal WHERE app = 'kcown'"
+untouched="$(own_connection_files)"
+! own_connect --answer yes || fail "connected although frame.conf does not name the switch"
+grep -q 'SAME_MACHINE_SWITCH in /etc/kcown/frame.conf' "$out/connect.log" || { cat "$out/connect.log" >&2; fail "the message does not name the missing line"; }
+expect "$(own_issued) $(own_connection_files)" "none $untouched" "a refused run"
+printf 'SAME_SERVER_PATHS=/connect\nSAME_MACHINE_SWITCH=Alpha__Mcp__AllowFromSameMachine\n' >> /etc/kcown/frame.conf
+own_site ""
+! own_connect --answer yes || fail "connected although the site does not close the path"
+grep -q 'instead of 404' "$out/connect.log" || { cat "$out/connect.log" >&2; fail "refused for another reason than the site"; }
+expect "$(own_issued) $(own_connection_files)" "none $untouched" "a refused run without the rule of the site"
+# The app itself answers 404 while it is closed: the open site shows only once the app lets programs in.
+env_line kcown Test__Closed=404
+systemctl restart kcown-api
+own_opens "with another answer of the closed path"
+! own_connect --answer yes || fail "connected although other computers reach the path"
+grep -q 'was ended' "$out/connect.log" || { cat "$out/connect.log" >&2; fail "root is not told that the access was ended"; }
+expect "$(own_issued)" revoked "the access after the open site"
+grep -qx 'Alpha__Mcp__AllowFromSameMachine=false' /etc/kcown/kcown.env || fail "the switch stayed on"
+own_site "$own_rule"
+own_connect --answer yes --again || { cat "$out/connect.log" >&2; fail "not connected with the app"; }
+expect "$(own_issued) $(own_stored)" "active 1" "the connection with the app"
+! grep -q 'kcsecret-' "$out/connect.log" || fail "the secret was printed"
+[[ ! -e /etc/kcown/server.conf && ! -e /etc/systemd/system/kcown.service ]] || fail "something was written under the name of the app"
+sql kcbeta "UPDATE app_connection SET expires = now() + interval '10 days' WHERE app = 'kcown'"
+before="$(sql kcbeta "SELECT md5(secret) FROM app_connection WHERE app = 'kcown'")"
+run_timer || true # the connection with kcalpha is not the matter here
+[[ "$(sql kcbeta "SELECT md5(secret) FROM app_connection WHERE app = 'kcown'")" != "$before" ]] || fail "the secret of the app was not renewed"
+own_connect --answer no || { cat "$out/connect.log" >&2; fail "the no to the app"; }
+expect "$(own_issued) $(own_stored)" "revoked 0" "after the no"
+status=0; own_connect --answer yes || status=$?
+expect "$status" 3 "a yes after the no, without --again"
+# As before for the steps that follow.
+sed -i '/^kcown\.local$/d' /etc/kcbeta/same-server-names
+env_drop kcbeta 'Beta__Hosting__SameMachineHosts__[0-9]*=kcown'
+rm /etc/caddy/sites/kcown.caddy
+systemctl reload caddy
+bash "$scripts/setup.sh" "$here/kcbeta.conf" kcbeta.local > "$out/own-partner.log" 2>&1 || fail "setup without the app"
+systemctl restart kcbeta
+for _ in $(seq 30); do [[ "$(web kcbeta /health)" != 200 ]] || break; sleep 1; done
 systemctl stop kcown-api
 sql kcalpha "DELETE FROM app_link WHERE app = 'kcown'"
 
@@ -1938,6 +1998,30 @@ for app in kcalpha kcbeta; do
     expect "$(starts kcalpha)" "$alpha" "kcalpha was restarted without need"
   fi
 done
+
+step "a run that gets no secret, or is interrupted before it, turns the switch it turned on off again"
+switch_goes_off() { # <what>
+  expect "$(grep -i AllowFromSameMachine /etc/kcalpha/kcalpha.env)" Alpha__Mcp__AllowFromSameMachine=false "the switch after $1"
+  expect "$(web kcalpha /connect)" 403 "the running app after $1"
+  [[ -z "$(find /etc/kcalpha /etc/kcbeta -name '*.before-connect')" ]] || fail "a copy is left after $1"
+}
+expect "$(web kcalpha /connect)" 401 "the path while the switch is on"
+sed -i 's/^Alpha__Mcp__AllowFromSameMachine=.*/Alpha__Mcp__AllowFromSameMachine=false/' /etc/kcalpha/kcalpha.env
+env_line kcalpha Test__Fail=issue
+systemctl restart kcalpha
+status=0; connect --answer yes || status=$?
+expect "$status" 1 "an app that issues nothing"
+env_drop kcalpha Test__Fail
+switch_goes_off "a refusal"
+interrupt_at issue kcbeta-connect kcalpha --answer yes
+switch_goes_off "an interruption"
+connect --answer yes || { cat "$out/connect.log" >&2; fail "not connected after the refusal"; }
+expect "$(web kcalpha /connect)" 401 "the path after a new run"
+env_line kcalpha Test__Fail=issue
+systemctl restart kcalpha
+! connect --answer yes || fail "connected although the app issues nothing"
+env_drop kcalpha Test__Fail
+expect "$(web kcalpha /connect)" 401 "a switch that was on before the run"
 
 step "an app that does not get healthy with the new setting gets its files back"
 env_drop kcbeta Beta__Hosting__SameMachineHosts__4=

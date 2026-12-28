@@ -122,6 +122,17 @@ the app handles.
   for the marker property `openItemFromPanel`) and call `jump(role, item)`; the other app is brought up by the shell. A failed jump
   is shown by the frame as an alert. A panel without `kc-panel-frame` shows `KcShellNoticeService.text` (an i18n key) itself and sets
   it to null on dismissal; the library empties it at the next jump and when the page is hidden. The panel never sends an appearance.
+  - The app's own commands are best given as data: `actions` (`KcFramePanelAction`: `key`, `label`, `icon` from the bar's symbol names,
+    `disabled`), output `actionChosen` with the key. `newLabel` renames the new-conversation command. `fill` makes the card take the
+    whole browser window but for a narrow edge, for a panel page of its own.
+  - **One panel for several apps.** A frame around the apps may draw card and head itself with `<kc-outer-panel />` from
+    `@cogiart/common/frame` (`role`, `roleName`, `state`, `showAll`, `plain`; outputs `asked`, `allAsked`, `escaped`) and put the apps
+    inside it. An app takes part with `kcStartApp(root, config, { panelOutside: true })`; the frame passes `chat.panel` when it mounts
+    the app and finds `panelOutside: true` in its handle. The app's `kc-panel-frame` then draws neither card nor head, takes the place of
+    the nearest positioned element (the content of `kc-outer-panel`; put no positioned element between), reports `KcFramePanelState` and
+    does the `panel` actions the frame passes to `act`. Clearing and closing run through the app while it reports a state; while `state`
+    is null (still loading, or signed out on another page) nobody listens, so the frame closes the panel itself. For an app without
+    `panelOutside` the frame sets `plain`: the app draws both itself. The scroll area stays in the app, so each keeps its position.
 - **Chat line.** `kc-chat-line` is the shared look of one message, so the conversations of the apps look alike: beside an own message a
   person (`own`), beside an answer the icon of the app's role (`appRole`), a bubble (own messages in the fill colour of the role), the
   time when the app passes one (`time` already formatted, `timeIso`) and, below the bubble, elements marked `kcChatActions`.
@@ -505,6 +516,11 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 | `DELETE api/speech/glossary/{id}` | Destructive | 404 unknown |
 | `POST api/speech/synthesize` | Write | JSON `{ "text", "language" }`, at most 4096 bytes; answers `audio/wav` (PCM mono 16 bit), 204 when nothing speakable is left; 415 not JSON, 413, 400 keys `$`/`Text`/`Language` (prepared text over 800 chars: `Text`); 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` like the transcription |
 | `GET api/speech/voice` | Read | `{ ready, reason, spokenReplies, replyVoice, models }`; refreshes the model list (at most every 30 s) and checks that Klacks.Stt lists the voice |
+
+The recognition model detects the language itself and can write a short word in another script. For a spoken language of Latin script
+(de, en, fr, it) no Cyrillic or Greek letter reaches the text (`LatinScriptSpeechRule`): known short answers become the word of that
+language (German "Я" → "Ja"), other letters are transliterated. A German answer of one
+word that the model wrote in English becomes German again (`ShortAnswerRule`: "Yeah." → "Ja."); a sentence is never changed that way.
 
 The transcription answer is `{ "text": "…", "beforeCleanup": "…" (only when the cleanup changed the text), "correction":
 "corrected" | "uncorrected-timeout" | "uncorrected-error" | "skipped" }`. `correct=true` is what the input bar sends; the microphone
@@ -2762,7 +2778,8 @@ the server mode partners need `HttpsHostsOnThisMachine = true`; elsewhere `pair`
   the setup asks before has to name what is read without asking, what asks every time, and where the read text goes** (the language model
   the owner chose). Names that are not in `Tools` stop the start. A tool that does not say it only reads asks all the same. Only the first
   `pair` sets "allowed": `tools`, `accept`, pairing again and an update of the app never do, and the owner can set each tool back to
-  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text.
+  "ask" in the settings. On a partner that can pass things on such a tool asks again once the run holds foreign text, unless it takes no
+  input at all ("Reaching outside" below).
 - `me --app-connection tools other-key` does the tools alone, when the other app did not run yet; all of them ask then. It also asks for a tool an update added to
   the list. A tool whose description changed stays off and is named.
 - `me --app-connection changes other-key` shows, for each changed tool of the list, the accepted and the present text, the schema lines that
@@ -2818,7 +2835,10 @@ content to the internet or to other people. It is on for every new and every exi
 is never taken from the server, and is on again after a new address. Turning it off needs a fresh sign-in. The one rule, decided when
 a call is about to run (not when the model asked for it): **the run carries foreign content and the connection reaches outside** →
 the call waits for the owner like `Confirm`, also a read-only `Allowed` one; the pending call says why (`reason`:
-`ForeignContentOutward`, otherwise `ToolPolicy`; the UI entry exports `MCP_CLIENT_CONFIRM_REASON_KEYS` for the app's card). A run is
+`ForeignContentOutward`, otherwise `ToolPolicy`; the UI entry exports `MCP_CLIENT_CONFIRM_REASON_KEYS` for the app's card). One
+exception, because such a call can carry nothing away: an `Allowed` tool that only reads, whose accepted schema takes no input at all
+(`{"type":"object","properties":{},"additionalProperties":false}`, no other keyword but an empty `required`) and that is called without
+any argument runs at once. A tool that could take input waits also when it is called without. A run is
 marked by every call that goes out (also a confirmed one, whatever it answers) and by the app with `run.MarkForeignContent()`: for
 pasted or remembered text, and for every run that continues a conversation that was marked, before its first call. The mark is never
 taken back. An app that cannot tell whether a conversation is marked marks the run. A new run is unmarked, and a run that is no
