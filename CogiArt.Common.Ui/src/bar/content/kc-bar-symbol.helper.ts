@@ -1,8 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-/** The symbols a button of KcBarContent may name. */
+/** The symbols a button of KcBarContent or an action of a chat panel's head may name. */
 import { IconDefinition } from '@fortawesome/angular-fontawesome';
-import { faCheck, faEllipsis, faGear, faPaperclip, faQuoteRight, faFileLines, faRightToBracket, faRotateRight, faVolumeXmark, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faBan, faCheck, faEllipsis, faGear, faPaperclip, faQuoteRight, faFileLines, faRightToBracket, faRotateRight, faUpRightFromSquare, faVolumeXmark, faXmark } from '@fortawesome/free-solid-svg-icons';
 
 const SYMBOLS: ReadonlyMap<string, IconDefinition> = new Map([
   ['settings', faGear],
@@ -14,6 +14,9 @@ const SYMBOLS: ReadonlyMap<string, IconDefinition> = new Map([
   ['sign-in', faRightToBracket],
   ['retry', faRotateRight],
   ['remove', faXmark],
+  ['cancel', faBan],
+  ['open', faUpRightFromSquare],
+  ['back', faArrowLeft],
 ]);
 
 export function kcBarSymbol(name: string): IconDefinition {

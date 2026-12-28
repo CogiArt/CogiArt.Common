@@ -13,6 +13,8 @@ export type { KcFrameShellItem } from './kc-frame-shell-item.interface';
 export type { KcFrameHandle } from './kc-frame-handle.interface';
 export type { KcFrameStart } from './kc-frame-start.interface';
 export type { KcFrameReport } from './kc-frame-report.interface';
+export type { KcFramePanelAction } from './kc-frame-panel-action.interface';
+export type { KcFramePanelState } from './kc-frame-panel-state.interface';
 export type { KcFrameShell } from './kc-frame-shell.interface';
 export type { KcFrameHost } from './kc-frame-host.interface';
 
@@ -26,6 +28,8 @@ export type KcFrameAction =
   | { readonly type: 'filter'; readonly value: string }
   | { readonly type: 'bell' }
   | { readonly type: 'signOut' }
-  | { readonly type: 'bar'; readonly command: object };
+  | { readonly type: 'bar'; readonly command: object }
+  | { readonly type: 'panel'; readonly command: 'new' | 'close' }
+  | { readonly type: 'panel'; readonly command: 'action'; readonly key: string };
 
 export type KcFrameMount = (element: HTMLElement, start: KcFrameStart) => Promise<KcFrameHandle>;

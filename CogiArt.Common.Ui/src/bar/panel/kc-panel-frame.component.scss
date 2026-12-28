@@ -1,12 +1,30 @@
+@use "kc-panel-card" as card;
+
 :host {
   display: flex;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border: var(--borderWidthThin) solid var(--cardBorderColor);
-  border-radius: var(--radiusLg);
-  background-color: var(--backgroundColorCard);
-  box-shadow: var(--shadowFloating);
+}
+
+:host(.card-outline) {
+  @include card.panel-card;
+}
+
+// Relative to the flow, not a margin: a margin would leave the page through the body and make it scroll.
+:host(.kc-panel-fill) {
+  position: relative;
+  inset-block-start: var(--spaceSm);
+  inset-inline-start: var(--spaceSm);
+  box-sizing: border-box;
+  width: calc(100vw - 2 * var(--spaceSm));
+  height: calc(100dvh - 2 * var(--spaceSm));
+}
+
+// Takes the place the frame gives it, whatever elements the app has in between.
+:host(.kc-panel-outside) {
+  position: absolute;
+  inset: 0;
 }
 
 :host([data-role='write']) {
@@ -22,27 +40,6 @@
 :host([data-role='research']) {
   --assistantOwnBubbleBackground: var(--kcRoleFillResearch);
   --assistantOwnBubbleText: var(--kcRoleFillText);
-}
-
-.kc-panel-head {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceXs);
-  padding: var(--spaceMd) var(--spaceLg) var(--spaceXs) var(--spaceXl);
-}
-
-.kc-panel-role-icon {
-  display: inline-flex;
-  align-items: center;
-  margin-inline-end: var(--spaceXs);
-}
-
-.kc-panel-role-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: var(--fontSizeLabel);
-  font-weight: 600;
-  color: var(--colorLabel);
 }
 
 .kc-panel-notice {

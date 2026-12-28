@@ -1,0 +1,22 @@
+<!-- Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only -->
+<section class="kc-outer-panel-card" [class.card-outline]="!plain()" [attr.role]="plain() ? null : 'region'" [attr.aria-label]="plain() ? null : roleName()">
+  @if (!plain()) {
+    <kc-panel-head
+      [role]="role()"
+      [roleName]="roleName()"
+      [actions]="state()?.actions ?? []"
+      [showAll]="showAll()"
+      [showNew]="state()?.showNew === true"
+      [newDisabled]="state()?.newDisabled === true"
+      [newLabel]="state()?.newLabel"
+      (actionChosen)="asked.emit({ type: 'panel', command: 'action', key: $event })"
+      (allAsked)="allAsked.emit()"
+      (cleared)="asked.emit({ type: 'panel', command: 'new' })"
+      (closed)="asked.emit({ type: 'panel', command: 'close' })"
+      (keydown)="onKeyDown($event)"
+    />
+  }
+  <div class="kc-outer-panel-content">
+    <ng-content />
+  </div>
+</section>

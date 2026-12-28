@@ -1,25 +1,21 @@
-<header class="kc-panel-head">
-  <span class="kc-panel-role-icon" aria-hidden="true" [attr.title]="roleName()">
-    <ng-container *ngComponentOutlet="roleStyle().icon" />
-  </span>
-  <span class="kc-panel-role-name">{{ roleName() }}</span>
-  <ng-content select="[kcPanelActions]" />
-  @if (chat?.showAll) {
-    <button type="button" class="kc-panel-all" kcIconCommand [label]="'bar.all-conversations' | translate" (click)="chat!.showAll!()">
-      <fa-icon [icon]="allIcon" aria-hidden="true" />
-    </button>
-  }
-  @if (showNew()) {
-    <button type="button" class="kc-panel-new" kcIconCommand tone="danger" [label]="'bar.panel-new' | translate" [disabled]="newDisabled()" (click)="clear()">
-      <fa-icon [icon]="icons.clear" aria-hidden="true" />
-    </button>
-  }
-  @if (showClose()) {
-    <button type="button" class="kc-panel-close" kcIconCommand [label]="'bar.panel-close' | translate" (click)="close()">
-      <fa-icon [icon]="icons.close" aria-hidden="true" />
-    </button>
-  }
-</header>
+@if (!steppedBack) {
+  <kc-panel-head
+    [role]="role()"
+    [roleName]="roleName()"
+    [actions]="actions()"
+    [showAll]="chat?.showAll !== undefined"
+    [showNew]="showNew()"
+    [newDisabled]="newDisabled()"
+    [newLabel]="newLabel()"
+    [showClose]="showClose()"
+    (actionChosen)="actionChosen.emit($event)"
+    (allAsked)="chat!.showAll!()"
+    (cleared)="clear()"
+    (closed)="close()"
+  >
+    <ng-content select="[kcPanelActions]" />
+  </kc-panel-head>
+}
 @if (showNotice() && notice(); as key) {
   <p class="kc-panel-notice" role="alert">{{ key | translate }}</p>
 }
