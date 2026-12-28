@@ -127,7 +127,7 @@ public class AboutMeLinkTests
     }
 
     [Test]
-    public async Task A_connection_without_a_mark_gets_the_form_of_address_only_though_it_has_the_name()
+    public async Task A_connection_without_a_mark_gets_nothing_though_it_has_the_name()
     {
         await ConnectAsync(appKind: null, sections: []);
         await SaveAsync(AboutMeKind.AddressForm, AboutMeRules.Formal);
@@ -136,9 +136,23 @@ public class AboutMeLinkTests
 
         var details = await ReadAsync();
 
-        details.Of(AboutMeKind.AddressForm).ShouldBe(AboutMeRules.Formal);
+        details.Of(AboutMeKind.AddressForm).ShouldBeNull();
         details.Of(AboutMeKind.CallName).ShouldBeNull();
         details.Of(AboutMeKind.HomeTown).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_form_of_address_goes_only_to_an_app_that_lists_it()
+    {
+        Recipients(new KcAboutMeRecipient(OwnApp, AppLinkLinkedHost.AppName, AboutMeKind.CallName));
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.AddressForm, AboutMeRules.Formal);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeKind.CallName).ShouldBe("Sam");
+        details.Of(AboutMeKind.AddressForm).ShouldBeNull();
     }
 
     [Test]

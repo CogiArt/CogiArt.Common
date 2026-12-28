@@ -25,7 +25,6 @@
   "app-link.about-me.field.street": "Via e numero",
   "app-link.about-me.field.work-place": "Luogo di lavoro (solo località)",
   "app-link.about-me.for": "Per: {{apps}}",
-  "app-link.about-me.for-every": "Per: ogni app collegata",
   "app-link.about-me.for-later": "{{apps}} riceverà i tuoi dati solo dopo che avrai (ri)collegato l’app.",
   "app-link.about-me.for-nobody": "Nessuna app riceve questo dato.",
   "app-link.about-me.gender.diverse": "Diverso",

@@ -48,7 +48,6 @@ public static class AboutMeEndpoints
                         Multiple = AboutMeKinds.Multiple(kind),
                         MaxLength = AboutMeKinds.MaxLength(kind),
                         Labelled = AboutMeKinds.Labelled(kind),
-                        EveryApp = KcAboutMeOptions.GoesToEveryApp(kind),
                         Recipients = options.Value.AboutMe.NamesFor(kind),
                         Rows = rows.Where(row => row.Kind == AboutMeKinds.Key(kind)).Select(row => new AboutMeRowView
                         {

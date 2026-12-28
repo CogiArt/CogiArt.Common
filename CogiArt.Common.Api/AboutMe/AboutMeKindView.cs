@@ -13,9 +13,6 @@ public sealed class AboutMeKindView
 
     public required bool Labelled { get; init; }
 
-    /// <summary>Whether every connected app gets it, whatever the list says.</summary>
-    public required bool EveryApp { get; init; }
-
     /// <summary>The apps this kind is handed to.</summary>
     public required IReadOnlyList<string> Recipients { get; init; }
 

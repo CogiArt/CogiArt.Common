@@ -15,16 +15,13 @@ public sealed class KcAboutMeOptions
 
     /// <summary>
     /// Which app gets which kind. The one list behind both what is handed out and what the owner's page says at each kind. An app is
-    /// told by the mark the source noted when the connection was made, never by a name the app states. The form of address goes to
-    /// every connection that has the right of the profile; everything else only to a marked one.
+    /// told by the mark the source noted when the connection was made, never by a name the app states. A connection without a mark gets
+    /// nothing.
     /// </summary>
     public IReadOnlyList<KcAboutMeRecipient> Recipients { get; set; } = [];
 
-    public static bool GoesToEveryApp(AboutMeKind kind) => kind == AboutMeKind.AddressForm;
-
     public bool Receives(string? appKind, AboutMeKind kind) =>
-        GoesToEveryApp(kind)
-        || Recipients.Any(recipient => recipient.AppKind == appKind && recipient.Kinds.Contains(kind));
+        Recipients.Any(recipient => recipient.AppKind == appKind && recipient.Kinds.Contains(kind));
 
     public IReadOnlyList<string> NamesFor(AboutMeKind kind) =>
         Recipients.Where(recipient => recipient.Kinds.Contains(kind)).Select(recipient => recipient.Name).ToList();

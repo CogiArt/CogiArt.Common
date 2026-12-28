@@ -16,7 +16,6 @@ const kind = (key: string, maxLength: number, rows: unknown[] = [], recipients =
   maxLength,
   multiple: ['child', 'hobby', 'interest', 'phone'].includes(key),
   labelled: key === 'phone',
-  everyApp: key === 'addressForm',
   recipients,
   rows,
 });
@@ -96,7 +95,7 @@ describe('KcAboutMeCardComponent', () => {
     expect(order).toEqual(['LABEL', 'P', 'DIV']);
     expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('For: Writer and Planner');
     expect(textOf(host.querySelector('#kc-about-me-other-for'))).toBe('No app receives this detail.');
-    expect(textOf(host.querySelector('#kc-about-me-addressForm-for'))).toBe('For: every connected app');
+    expect(textOf(host.querySelector('#kc-about-me-addressForm-for'))).toBe('For: Writer and Planner');
     expect(control('callName').getAttribute('aria-describedby')).toBe('kc-about-me-callName-for');
   });
 

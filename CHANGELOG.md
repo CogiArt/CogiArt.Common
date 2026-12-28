@@ -18,7 +18,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `options.AboutMe.Recipients` lists the apps and the kinds each gets: the card says it at each kind and the source hands out nothing
   else. A connection belongs to an app by the mark the source notes when the connection is made (table `owner_about_me_app`): from the
   app name in a pairing command (`PairingNames`), or from the owner's choice when creating a code (`appKind`, offered by the list of
-  connections as `appChoices`). The form of address goes to every connection; everything else only to a marked one, so connections
+  connections as `appChoices`). A connection without a mark gets nothing, the form of address included, so connections
   made before need pairing again. Writing and deleting need a full owner session and the app's own request mark; the
   card shows when the details were last changed.
   A chosen app is named in the confirmation of a new code and with the new code, the list of connections shows the mark
