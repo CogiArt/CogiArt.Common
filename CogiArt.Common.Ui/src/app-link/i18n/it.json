@@ -53,7 +53,7 @@
   "app-link.about-me.title": "Su di me",
   "app-link.clients.about-me-app": "Riceve i dati «Su di me» come {{app}}",
   "app-link.clients.app-kind": "Di quale app si tratta?",
-  "app-link.clients.app-kind-hint": "Senza indicazione, la connessione riceve da «Su di me» solo come rivolgerti la parola.",
+  "app-link.clients.app-kind-hint": "Senza indicazione, la connessione non riceve nulla da «Su di me».",
   "app-link.clients.app-kind-none": "Non indicato",
   "app-link.clients.app-kind-releases": "Questa connessione riceve i dati «Su di me» destinati a {{app}}.",
   "app-link.clients.cancel-code": "Annulla codice",

@@ -53,7 +53,7 @@
   "app-link.about-me.title": "Über mich",
   "app-link.clients.about-me-app": "Erhält «Über mich»-Angaben als {{app}}",
   "app-link.clients.app-kind": "Welche App ist das?",
-  "app-link.clients.app-kind-hint": "Ohne Angabe erhält die Verbindung aus «Über mich» nur, wie du angesprochen wirst.",
+  "app-link.clients.app-kind-hint": "Ohne Angabe erhält die Verbindung nichts aus «Über mich».",
   "app-link.clients.app-kind-none": "Keine Angabe",
   "app-link.clients.app-kind-releases": "Diese Verbindung erhält die «Über mich»-Angaben für {{app}}.",
   "app-link.clients.cancel-code": "Code verwerfen",

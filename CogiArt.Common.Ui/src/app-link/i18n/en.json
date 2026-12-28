@@ -53,7 +53,7 @@
   "app-link.about-me.title": "About me",
   "app-link.clients.about-me-app": "Gets “About me” details as {{app}}",
   "app-link.clients.app-kind": "Which app is this?",
-  "app-link.clients.app-kind-hint": "Without it, the connection gets from “About me” only how you are addressed.",
+  "app-link.clients.app-kind-hint": "Without it, the connection gets nothing from “About me”.",
   "app-link.clients.app-kind-none": "Not stated",
   "app-link.clients.app-kind-releases": "This connection gets the “About me” details meant for {{app}}.",
   "app-link.clients.cancel-code": "Cancel code",

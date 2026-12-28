@@ -78,6 +78,7 @@ describe('KcAppLinkClientsCardComponent', () => {
     await create(list([ACTIVE], { appChoices: CHOICES }));
     const select = byId<HTMLSelectElement>('kc-app-link-app-kind');
     expect(select.value).toBe('');
+    expect(textOf(byId('kc-app-link-app-kind-hint'))).toBe('Without it, the connection gets nothing from “About me”.');
     select.value = 'planner-app';
     select.dispatchEvent(new Event('change'));
     await settle(fixture);
