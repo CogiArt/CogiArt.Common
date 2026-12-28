@@ -6,4 +6,6 @@ export interface AboutMeLine {
   readonly id: string | null;
   readonly value: string;
   readonly label: string;
+  /** The value is a suggestion that nothing has stored or typed yet. */
+  readonly suggested: boolean;
 }

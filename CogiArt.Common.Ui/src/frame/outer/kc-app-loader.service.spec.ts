@@ -41,4 +41,34 @@ describe('KcAppLoaderService', () => {
     expect(mounted).toEqual(['notes', 'talk']);
     expect(both.map((app) => app.styles.map((link) => new URL(link.href).pathname))).toEqual([['/notes/styles.css'], ['/talk/styles.css']]);
   });
+
+  it('offers a suggestion only to an app whose frame takes one, and hands it to that app\'s own handler, also after a new mount', async () => {
+    const hosts: Record<string, KcFrameHost> = {};
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(INDEX)));
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: KC_FRAME_IMPORT,
+          useValue: async (url: string) => {
+            const host = (window as unknown as { kcFrameHost: KcFrameHost }).kcFrameHost;
+            hosts[new URL(url).pathname.split('/')[1]] = host;
+            host.register(async () => ({ navigate: () => undefined, setVisible: () => undefined, act: () => undefined, unsaved: () => false, destroy: () => undefined }));
+          },
+        },
+      ],
+    });
+    const loader = TestBed.inject(KcAppLoaderService);
+    const frame = { nonce: 'n', report: () => undefined, othersUnsaved: () => false };
+    const first: unknown[] = [];
+    const second: unknown[] = [];
+
+    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => first.push(value) });
+    await loader.load(source('talk'), document.body, frame);
+    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => second.push(value) });
+    hosts['notes'].suggestAboutMe!({ callName: 'Mira' });
+
+    expect(hosts['talk'].suggestAboutMe).toBeUndefined();
+    expect(first).toEqual([]);
+    expect(second).toEqual([{ callName: 'Mira' }]);
+  });
 });

@@ -31,7 +31,7 @@ const ASSET_URL = /^(?:\.\/|\/)?assets\//;
 export function kcStartApp(root: Type<unknown>, config: ApplicationConfig, options: KcStartOptions = {}): Promise<unknown> {
   const host = (globalThis as { [KC_FRAME_HOST_PROPERTY]?: KcFrameHost })[KC_FRAME_HOST_PROPERTY];
   if (host === undefined) return bootstrapApplication(root, config);
-  host.register((element, start) => mount(root, config, options, element, start));
+  host.register((element, start) => mount(root, config, options, element, start, host));
   return Promise.resolve();
 }
 
@@ -41,7 +41,7 @@ export function kcFrameUrl(url: string, start: Pick<KcFrameStart, 'apiBase' | 'a
   return ASSET_URL.test(url) ? start.assetBase + url.replace(/^\.?\//, '') : url;
 }
 
-async function mount(root: Type<unknown>, config: ApplicationConfig, options: KcStartOptions, element: HTMLElement, start: KcFrameStart): Promise<KcFrameHandle> {
+async function mount(root: Type<unknown>, config: ApplicationConfig, options: KcStartOptions, element: HTMLElement, start: KcFrameStart, host: KcFrameHost): Promise<KcFrameHandle> {
   if (start.version !== KC_FRAME_CONTRACT_VERSION) throw new Error(`Frame contract ${start.version} is not supported.`);
   const actions = new Set<(action: KcFrameAction) => void>();
   const outside: KcFrameOutside = {
@@ -56,6 +56,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, options: Kc
     ...(start.chat ? { chat: options.panelOutside ? start.chat : { ...start.chat, panel: undefined } } : {}),
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
+    ...(host.suggestAboutMe ? { suggestAboutMe: (suggestion) => host.suggestAboutMe?.(suggestion) } : {}),
   };
   const prefixed: HttpInterceptorFn = (request, next) => {
     const url = kcFrameUrl(request.url, start);

@@ -6,12 +6,15 @@
  * sent again and the rest stays typed. Shows nothing where the server knows no details.
  * A kind the server names no app for is left out unless something is stored in it.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
+ * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; it is never saved by itself
+ * @param suggestionUsed - The suggestion is spent, after a save or after everything was deleted
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, OnInit, signal, untracked, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, output, signal, untracked, WritableSignal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { concatMap, finalize, from, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
+import type { KcAboutMeSuggestion } from '../../frame/outside/kc-about-me-suggestion.interface';
 import { KcExplanationComponent } from '../../core/explanation/kc-explanation.component';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
@@ -54,6 +57,10 @@ export class KcAboutMeCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly notes = input<readonly string[]>([]);
+  readonly suggestion = input<KcAboutMeSuggestion | null>(null);
+  readonly suggestionUsed = output<void>();
+  private readonly offered = linkedSignal(() => this.suggestion());
+  protected readonly gone = computed(() => this.offered()?.gone === true);
 
   private readonly details = new LoadedResource<AboutMe | null>(() => this.api.read(), null, this.destroyRef);
   protected readonly loaded = this.details.value;
@@ -115,7 +122,7 @@ export class KcAboutMeCardComponent implements OnInit {
           ...(line.id === null ? {} : { id: line.id }),
           ...(block.labelled ? { label: line.label } : {}),
         };
-        return [{ slot: line.slot, entry }];
+        return [{ slot: line.slot, entry, suggested: line.suggested }];
       }),
     ),
   );
@@ -124,7 +131,8 @@ export class KcAboutMeCardComponent implements OnInit {
   protected readonly anything = computed(() => (this.loaded()?.kinds ?? []).some((kind) => kind.rows.length > 0));
 
   constructor() {
-    kcReportUnsavedInput({ input: () => this.changed() });
+    // A suggestion alone is nothing the person would lose: it is forgotten on leaving.
+    kcReportUnsavedInput({ input: () => this.changes().some((change) => !change.suggested) });
     effect(() => {
       this.loaded();
       untracked(() => {
@@ -163,7 +171,10 @@ export class KcAboutMeCardComponent implements OnInit {
         finalize(() => this.busy.set(false)),
       )
       .subscribe({
-        next: () => this.reload(),
+        next: () => {
+          this.spendSuggestion();
+          this.reload();
+        },
         error: (error: unknown) => {
           this.errorKey.set(
             error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
@@ -208,10 +219,30 @@ export class KcAboutMeCardComponent implements OnInit {
         this.api
           .deleteAll()
           .pipe(finalize(() => this.busy.set(false)))
-          .subscribe({ next: () => this.reload(), error: () => this.errorKey.set(DELETE_FAILED_KEY) });
+          .subscribe({
+            next: () => {
+              this.spendSuggestion();
+              this.reload();
+            },
+            error: () => this.errorKey.set(DELETE_FAILED_KEY),
+          });
       },
       () => this.busy.set(false),
     );
+  }
+
+  private spendSuggestion(): void {
+    if (this.offered() === null) return;
+    this.offered.set(null);
+    this.suggestionUsed.emit();
+  }
+
+  /** The suggestion for a kind with one value, where it fits the field or its choices; else empty. */
+  private suggestedFor(kind: AboutMeKind): string {
+    const value = kind.multiple ? undefined : (this.offered() as Readonly<Record<string, unknown>> | null)?.[kind.key];
+    if (typeof value !== 'string' || value === '' || value.length > kind.maxLength) return '';
+    const choices = ABOUT_ME_LOOKS.find((look) => look.key === kind.key)?.choices;
+    return choices && !choices.some((choice) => choice.value === value) ? '' : value;
   }
 
   private forget(slots: readonly string[]): void {
@@ -229,13 +260,18 @@ export class KcAboutMeCardComponent implements OnInit {
   }
 
   private linesOf(kind: AboutMeKind): readonly AboutMeLine[] {
-    const line = (slot: string, domId: string, id: string | null, value: string, label: string): AboutMeLine => ({
-      slot,
-      domId,
-      id,
-      value: this.typed()[slot] ?? value,
-      label: this.typedLabels()[slot] ?? label,
-    });
+    const suggestion = this.suggestedFor(kind);
+    const line = (slot: string, domId: string, id: string | null, value: string, label: string): AboutMeLine => {
+      const proposed = value === '' && this.typed()[slot] === undefined && !this.unshown().includes(slot) ? suggestion : '';
+      return {
+        slot,
+        domId,
+        id,
+        value: this.typed()[slot] ?? (proposed || value),
+        label: this.typedLabels()[slot] ?? label,
+        suggested: proposed !== '',
+      };
+    };
     const domId = 'kc-about-me-' + kind.key;
     if (!kind.multiple) {
       return [line(kind.key, domId, null, kind.rows[0]?.value ?? '', kind.rows[0]?.label ?? '')];

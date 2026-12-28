@@ -4,8 +4,10 @@
  * What a frame and an app that runs inside it say to each other. Both are built on their own and each brings its own Angular, so
  * only plain data and plain functions cross; KC_FRAME_CONTRACT_VERSION says which shape they speak.
  */
+import type { KcAboutMeSuggestion } from './kc-about-me-suggestion.interface';
 import type { KcFrameHandle } from './kc-frame-handle.interface';
 import type { KcFrameStart } from './kc-frame-start.interface';
+export type { KcAboutMeSuggestion } from './kc-about-me-suggestion.interface';
 export type { KcFrameChat } from './kc-frame-chat.interface';
 export type { KcFrameConfirm } from './kc-frame-confirm.interface';
 export type { KcFrameToast } from './kc-frame-toast.interface';
@@ -29,6 +31,8 @@ export type KcFrameAction =
   | { readonly type: 'bell' }
   | { readonly type: 'signOut' }
   | { readonly type: 'bar'; readonly command: object }
+  /** For the app that shows the «About me» card; null takes the suggestion back. */
+  | { readonly type: 'aboutMe'; readonly suggestion: KcAboutMeSuggestion | null }
   | { readonly type: 'panel'; readonly command: 'new' | 'close' }
   | { readonly type: 'panel'; readonly command: 'action'; readonly key: string };
 

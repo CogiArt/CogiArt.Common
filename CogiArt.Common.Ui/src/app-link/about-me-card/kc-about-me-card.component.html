@@ -6,6 +6,9 @@
     <div class="container-line"></div>
     <div class="card-body">
       <p class="intro">{{ 'app-link.about-me.intro' | translate }}</p>
+      @if (gone()) {
+        <p class="note suggestion-gone" role="status">{{ 'app-link.about-me.suggestion-gone' | translate }}</p>
+      }
       @if (later().length > 0) {
         <p class="later">{{ 'app-link.about-me.for-later' | translate: { apps: apps(later()) } }}</p>
       }
@@ -56,7 +59,7 @@
                     }
                     @switch (block.control) {
                       @case ('choice') {
-                        <select class="form-select" [id]="line.domId" [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'"
+                        <select class="form-select" [id]="line.domId" [attr.aria-describedby]="'kc-about-me-' + block.key + '-for' + (line.suggested ? ' kc-about-me-' + block.key + '-suggested' : '')"
                           [attr.aria-label]="block.labelKey | translate" (change)="type(line.slot, $event)">
                           @for (choice of block.choices; track choice.value) {
                             <option [value]="choice.value" [selected]="choice.value === line.value">
@@ -67,12 +70,12 @@
                       }
                       @case ('area') {
                         <textarea class="form-control" rows="2" [id]="line.domId"
-                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'" [maxLength]="block.maxLength"
+                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for' + (line.suggested ? ' kc-about-me-' + block.key + '-suggested' : '')" [maxLength]="block.maxLength"
                           [value]="line.value" (input)="type(line.slot, $event)"></textarea>
                       }
                       @default {
                         <input class="form-control" type="text" autocomplete="off" [id]="line.domId"
-                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for'"
+                          [attr.aria-describedby]="'kc-about-me-' + block.key + '-for' + (line.suggested ? ' kc-about-me-' + block.key + '-suggested' : '')"
                           [attr.aria-label]="block.labelKey | translate"
                           [maxLength]="block.maxLength" [value]="line.value" (input)="type(line.slot, $event)" />
                       }
@@ -84,6 +87,11 @@
                       </button>
                     }
                   </div>
+                  @if (line.suggested) {
+                    <p class="note suggested" [id]="'kc-about-me-' + block.key + '-suggested'">
+                      {{ 'app-link.about-me.suggested' | translate }}
+                    </p>
+                  }
                 }
               </div>
             }

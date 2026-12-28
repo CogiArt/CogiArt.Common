@@ -50,6 +50,8 @@
   "app-link.about-me.save": "Save",
   "app-link.about-me.save-failed": "Not saved. Check the values: places and country without digits, comma or @; a phone number is made of digits.",
   "app-link.about-me.save-unreachable": "Not saved, the connection is missing. Try again.",
+  "app-link.about-me.suggested": "Suggestion from the conversation, not saved yet",
+  "app-link.about-me.suggestion-gone": "The conversation is no longer there, so there is nothing to suggest.",
   "app-link.about-me.title": "About me",
   "app-link.clients.about-me-app": "Gets “About me” details as {{app}}",
   "app-link.clients.app-kind": "Which app is this?",

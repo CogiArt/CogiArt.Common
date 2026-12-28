@@ -50,6 +50,8 @@
   "app-link.about-me.save": "Salva",
   "app-link.about-me.save-failed": "Non salvato. Controlla i valori: località e paese senza cifre, virgola o @; un numero di telefono è composto da cifre.",
   "app-link.about-me.save-unreachable": "Non salvato, manca la connessione. Riprova.",
+  "app-link.about-me.suggested": "Proposta dalla conversazione, non ancora salvata",
+  "app-link.about-me.suggestion-gone": "La conversazione non c’è più, quindi non c’è nulla da proporre.",
   "app-link.about-me.title": "Su di me",
   "app-link.clients.about-me-app": "Riceve i dati «Su di me» come {{app}}",
   "app-link.clients.app-kind": "Di quale app si tratta?",

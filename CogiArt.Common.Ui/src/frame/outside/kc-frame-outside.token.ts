@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { InjectionToken } from '@angular/core';
+import type { KcAboutMeSuggestion } from './kc-about-me-suggestion.interface';
 import { KcFrameChat } from './kc-frame-chat.interface';
 import { KcFrameAction, KcFrameConfirm, KcFrameShell, KcFrameToast } from './kc-frame-contract';
 
@@ -13,6 +14,8 @@ export interface KcFrameOutside {
   bar?(state: object | null): void;
   toast(toast: KcFrameToast): void;
   confirm(request: KcFrameConfirm): Promise<void>;
+  /** Only there where the frame takes a suggestion for the «About me» card. */
+  suggestAboutMe?(suggestion: KcAboutMeSuggestion): void;
   readonly ownAddress?: string;
   /** Only there in the frame's chat window. */
   readonly chat?: KcFrameChat;
