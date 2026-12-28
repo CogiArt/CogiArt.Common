@@ -12,7 +12,8 @@
  * @param roleName - The app's own text for the role: tooltip of the role icon and part of the row's accessible name
  * @param canFold - False disables the fold command
  * @param awaitingAnswer - The app waits for an answer (an open question or confirmation): a bare app name is then sent like any
- * other text, only a text that says to go there still switches (default false)
+ * other text, only a text that says to go there still switches. The bar marks itself while true, so no update check of the
+ * document loads the page again; leaving for another app stays free (default false)
  * @param roleSwitchable - True makes the role icon a button named after the role that emits roleIconPressed; false (default) keeps it a plain image
  * @param roleIconPressed - The role icon button was used
  * @param conversationShown - Whether the conversation is shown (aria-expanded of the toggle; the toggle controls the projected kcBarTranscript element, whose own id is kept or generated)
@@ -113,7 +114,7 @@ let nextBarInstance = 0;
   templateUrl: './kc-bar.component.html',
   styleUrl: './kc-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class]': 'roleStyle().stripeClass', '[class.kc-bar-remote]': 'remoteActive()', '(document:keydown)': 'onDocumentKeyDown($event)', '(input)': 'withdrawHint()', '(document:click)': 'onDocumentClick($event)' },
+  host: { '[class]': 'roleStyle().stripeClass', '[class.kc-bar-remote]': 'remoteActive()', '[attr.data-kc-awaiting-answer]': "awaitingAnswer() ? '' : null", '(document:keydown)': 'onDocumentKeyDown($event)', '(input)': 'withdrawHint()', '(document:click)': 'onDocumentClick($event)' },
 })
 export class KcBarComponent {
   readonly role = input.required<KcBarRoleName>();
@@ -240,7 +241,7 @@ export class KcBarComponent {
   private readonly fieldHints = new KcBarFieldHintWriter();
 
   constructor() {
-    inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.busy() || this.awaitingAnswer() || this.handOver.pending()));
+    inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.busy() || this.handOver.pending()));
     const dock = inject(KC_BAR_DOCK, { optional: true });
     if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
     this.docked = dock !== null;

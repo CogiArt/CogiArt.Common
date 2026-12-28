@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
+- **An open question no longer counts as unsaved:** another app can be opened while `awaitingAnswer` is true and nothing was
+  typed. No update check of the document loads the page again then, in a frame the checks of the other apps included.
 - **A save that broke off:** the card sends what was stored no second time and keeps the rest typed.
 - **Explanations:** the folded text and the content below it have the same size, indent and spacing.
 - **Details that could not be read:** `AboutMeDetails.Unreachable` is also true when the house answers without a readable answer,

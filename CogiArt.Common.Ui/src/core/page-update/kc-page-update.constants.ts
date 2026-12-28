@@ -16,5 +16,6 @@ export const KC_PAGE_EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable
 export const KC_PAGE_DIALOG_SELECTOR = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal.show';
 export const KC_PAGE_CLOSED_SELECTOR = '[hidden]';
 export const KC_PAGE_SEGMENT_SELECTOR = '[kcbarsegments] > *';
+export const KC_PAGE_AWAITING_SELECTOR = '[data-kc-awaiting-answer]';
 export const KC_PAGE_DIRTY_CLASS = 'ng-dirty';
 export const KC_PAGE_PRISTINE_CLASS = 'ng-pristine';

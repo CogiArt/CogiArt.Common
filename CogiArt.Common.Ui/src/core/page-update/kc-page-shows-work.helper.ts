@@ -2,11 +2,12 @@
 
 /**
  * True while the page shows something that loading it again would lose: a text field that differs from what it was filled with,
- * a field a form counts as changed, a filled editable area, an open dialog or blocks collected in the input bar. A field an
+ * a field a form counts as changed, a filled editable area, an open dialog, blocks collected in the input bar or an input bar that waits for an answer. A field an
  * Angular form calls pristine holds the form's value, not the person's; any other field is compared with its initial value.
  * @param source - The document to look at
  */
 import {
+  KC_PAGE_AWAITING_SELECTOR,
   KC_PAGE_CLOSED_SELECTOR,
   KC_PAGE_DIALOG_SELECTOR,
   KC_PAGE_DIRTY_CLASS,
@@ -36,6 +37,7 @@ export function kcPageShowsWork(source: Document): boolean {
     Array.from(source.querySelectorAll<Field>(KC_PAGE_FIELD_SELECTOR)).some(changed) ||
     Array.from(source.querySelectorAll(KC_PAGE_EDITABLE_SELECTOR)).some((area) => (area.textContent ?? '').trim() !== '') ||
     Array.from(source.querySelectorAll(KC_PAGE_DIALOG_SELECTOR)).some(shown) ||
-    source.querySelector(KC_PAGE_SEGMENT_SELECTOR) !== null
+    source.querySelector(KC_PAGE_SEGMENT_SELECTOR) !== null ||
+    source.querySelector(KC_PAGE_AWAITING_SELECTOR) !== null
   );
 }
