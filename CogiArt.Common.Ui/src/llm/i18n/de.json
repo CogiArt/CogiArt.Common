@@ -63,6 +63,7 @@
   "ai-settings.provider.delete-blocked-label": "Anbieter «{{name}}» lässt sich nicht löschen: Eines seiner Modelle ist das Standardmodell. Wähle zuerst in der Karte «Modelle» ein anderes Standardmodell.",
   "ai-settings.provider.delete-label": "Anbieter «{{name}}» löschen",
   "ai-settings.provider.delete-message": "Der Anbieter «{{name}}» wird aus {{appName}} gelöscht, zusammen mit allen seinen Modellen und seinem gespeicherten Schlüssel. Das lässt sich nicht rückgängig machen.",
+  "ai-settings.provider.apps-lose-it": "Alle Apps, die die gemeinsame KI benutzen, können diesen Anbieter danach nicht mehr verwenden.",
   "ai-settings.provider.delete-with-models": "Alle seine Modelle und sein gespeicherter Schlüssel werden mitgelöscht.",
   "ai-settings.provider.delete-title": "Anbieter löschen?",
   "ai-settings.provider.deleted": "Anbieter gelöscht.",

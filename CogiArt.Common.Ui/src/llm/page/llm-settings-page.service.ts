@@ -230,7 +230,11 @@ export class LlmSettingsPageService {
 
   saveProvider(provider: LlmProvider, form: ProviderForm): Observable<ProviderSaveOutcome> {
     return this.attemptRefined(
-      this.llm.updateProvider(provider.providerId, providerUpdateRequest(provider, form)),
+      this.llm.updateProvider(
+        provider.providerId,
+        providerUpdateRequest(provider, form),
+        this.proofPerChange() && provider.hasApiKey && (form.clearApiKey || !form.requiresApiKey),
+      ),
       PROVIDER_UPDATE_ERROR_KEYS,
       () => this.reloadProvidersAndModels(),
     ).pipe(

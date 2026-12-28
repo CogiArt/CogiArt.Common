@@ -566,6 +566,15 @@ public sealed class SignInFreshLibraryTests
         await ShouldNeedProofAsync(needsProof, () => PutAsync(TaskPath(task), new { modelId = after is null ? null : ModelOf(after) }));
     }
 
+    // A speech task never falls back to another model, so a switched-off provider leaves it without a service rather than with a new one.
+    [Test]
+    public async Task Switching_the_provider_of_a_speech_task_off_sends_its_texts_nowhere_new_and_takes_no_proof()
+    {
+        await SeedModelsAsync(Cloud, (LlmTaskKeys.SpeechCorrection, "local-too"));
+
+        await ShouldNeedProofAsync(false, () => PutAsync(ProviderPath("local-too"), new { isEnabled = false }));
+    }
+
     [TestCase("model off", Cloud, true)]
     [TestCase("model deleted", Cloud, true)]
     [TestCase("provider off", Cloud, true)]

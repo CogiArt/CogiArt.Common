@@ -46,6 +46,8 @@ import { SetLlmTaskModelRequest } from './set-llm-task-model-request.interface';
 import { SetModelEnabledRequest } from './set-model-enabled-request.interface';
 import { UpdateLlmProviderRequest } from './update-llm-provider-request.interface';
 
+const APPS_LOSE_IT_KEY = 'ai-settings.provider.apps-lose-it';
+
 @Injectable({ providedIn: 'root' })
 export class DataLlmSettingsService {
   private readonly http = inject(HttpClient);
@@ -63,13 +65,15 @@ export class DataLlmSettingsService {
     return this.http.post<void>(this.url(LlmRoutes.PROVIDERS), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerAdd, ownProofTarget(body.providerName, body.baseUrl)) });
   }
 
-  updateProvider(providerId: string, body: UpdateLlmProviderRequest): Observable<void> {
-    return this.http.put<void>(this.url(llmProviderRoute(providerId)), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerUpdate, ownProofTarget(body.providerName ?? providerId, body.baseUrl)) });
+  /** `removesSharedKey` is true where the change takes away a key the other apps use; the proof dialog then says so. */
+  updateProvider(providerId: string, body: UpdateLlmProviderRequest, removesSharedKey = false): Observable<void> {
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerUpdate, ownProofTarget(body.providerName ?? providerId, body.baseUrl), removesSharedKey ? [APPS_LOSE_IT_KEY] : []);
+    return this.http.put<void>(this.url(llmProviderRoute(providerId)), body, { context });
   }
 
   /** `askedAs` is the provider's name where the proof dialog is the only question, so it also says what goes with it. */
   deleteProvider(providerId: string, askedAs?: string): Observable<void> {
-    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, askedAs ?? providerId, askedAs === undefined ? [] : ['ai-settings.provider.delete-with-models']);
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, askedAs ?? providerId, askedAs === undefined ? [] : ['ai-settings.provider.delete-with-models', APPS_LOSE_IT_KEY]);
     return this.http.delete<void>(this.url(llmProviderRoute(providerId)), { context });
   }
 

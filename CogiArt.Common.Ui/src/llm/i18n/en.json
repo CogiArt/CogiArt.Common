@@ -63,6 +63,7 @@
   "ai-settings.provider.delete-blocked-label": "Provider \"{{name}}\" cannot be deleted: one of its models is the default model. First choose another default model in the card \"Models\".",
   "ai-settings.provider.delete-label": "Delete provider \"{{name}}\"",
   "ai-settings.provider.delete-message": "The provider \"{{name}}\" is deleted from {{appName}} together with all its models and its stored key. This cannot be undone.",
+  "ai-settings.provider.apps-lose-it": "Afterwards no app that uses the shared AI can use this provider any more.",
   "ai-settings.provider.delete-with-models": "All its models and its stored key are deleted with it.",
   "ai-settings.provider.delete-title": "Delete the provider?",
   "ai-settings.provider.deleted": "Provider deleted.",
