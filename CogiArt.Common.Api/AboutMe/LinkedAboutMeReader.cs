@@ -52,9 +52,9 @@ public sealed class LinkedAboutMeReader(
         var client = services.GetRequiredService<AppLinkSourceClient>();
         var values = await Task.WhenAll(wanted.Kinds.Select(async kind =>
         {
-            if (!fresh && memory.TryGet(source.LinkId, kind, out var held))
+            if (!fresh && memory.TryGet(source.LinkId, kind, out var held, out var failed))
             {
-                return (Kind: kind, Value: held, Unreachable: false);
+                return (Kind: kind, Value: held, Unreachable: failed);
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -67,7 +67,7 @@ public sealed class LinkedAboutMeReader(
                     source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
                 value = ValuesOf(kind, fetched.Answer);
-                unreachable = fetched.Unreachable;
+                unreachable = fetched.Answer is null;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -75,7 +75,7 @@ public sealed class LinkedAboutMeReader(
                 unreachable = true;
             }
 
-            memory.Keep(source.LinkId, kind, value);
+            memory.Keep(source.LinkId, kind, value, unreachable);
             return (Kind: kind, Value: value, Unreachable: unreachable);
         }));
         return new AboutMeDetails(values.Where(entry => entry.Value.Count > 0)

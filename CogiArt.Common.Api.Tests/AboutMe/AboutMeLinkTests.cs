@@ -329,6 +329,25 @@ public class AboutMeLinkTests
         (await ReadAsync(fresh: true)).Unreachable.ShouldBeTrue();
     }
 
+    [Test]
+    public async Task An_outage_is_not_remembered_as_an_answer_without_details()
+    {
+        await ConnectAsync();
+        _way.Instead = _ => throw new HttpRequestException("down");
+
+        (await ReadAsync()).Unreachable.ShouldBeTrue();
+        (await ReadAsync()).Unreachable.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_house_that_answers_with_an_error_counts_as_not_read()
+    {
+        await ConnectAsync();
+        _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError);
+
+        (await ReadAsync(fresh: true)).Unreachable.ShouldBeTrue();
+    }
+
     private async Task<List<string?>> UnlinkedAsync() =>
         (await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe)).GetProperty("unlinked").EnumerateArray()
             .Select(name => name.GetString()).ToList();

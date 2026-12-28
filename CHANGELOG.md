@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
+- **Details that could not be read:** `AboutMeDetails.Unreachable` is also true when the house answers without a readable answer,
+  and stays true for the 60 seconds the answer is kept; `AboutMePrompt.Write` then returns an empty text.
 - **The card:** two sentences on top, the rest folded away; apps without a noted connection are named once; a kind no app is
   named for is left out unless something is stored in it; a save that did not arrive no longer asks to check the values.
 - **Later additions:** the view lists as `unlinked` the listed apps no connection in use is noted for, and the card says so at

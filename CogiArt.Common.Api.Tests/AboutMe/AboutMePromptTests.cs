@@ -12,6 +12,15 @@ public class AboutMePromptTests
     private const string Marker = "Marker-Zqx";
 
     [Test]
+    public void Details_that_could_not_be_read_give_no_text_at_all()
+    {
+        var details = new AboutMeDetails(
+            new Dictionary<AboutMeKind, IReadOnlyList<string>> { [AboutMeKind.AddressForm] = [AboutMeRules.Formal] }, unreachable: true);
+
+        AboutMePrompt.Write(details).ShouldBeEmpty();
+    }
+
+    [Test]
     public void Without_a_stated_gender_the_block_asks_for_neutral_language_and_no_guess_from_the_name()
     {
         AboutMePrompt.Write(AboutMeDetails.Empty).ShouldBe(AboutMePrompt.NeutralGenderSentence);

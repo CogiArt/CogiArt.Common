@@ -43,9 +43,14 @@ public static class AboutMePrompt
         (AboutMeKind.Other, "Other"),
     ];
 
-    /// <returns>The instructions; without a stated gender they always ask for neutral language</returns>
+    /// <returns>The instructions; without a stated gender they ask for neutral language. Empty when the details could not be read</returns>
     public static string Write(AboutMeDetails details)
     {
+        if (details.Unreachable)
+        {
+            return string.Empty;
+        }
+
         var parts = new List<string>();
         switch (details.Of(AboutMeKind.AddressForm))
         {
