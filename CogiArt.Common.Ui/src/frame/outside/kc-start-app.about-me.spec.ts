@@ -37,10 +37,10 @@ describe('kcStartApp: the suggestion for «About me»', () => {
   });
 
   it('hands it to the frame that takes one', async () => {
-    const suggestAboutMe = vi.fn();
+    const suggestAboutMe = vi.fn(() => false);
     await start({ suggestAboutMe });
 
-    outside.suggestAboutMe!({ callName: 'Mira' });
+    expect(outside.suggestAboutMe!({ callName: 'Mira' })).toBe(false);
 
     expect(suggestAboutMe).toHaveBeenCalledExactlyOnceWith({ callName: 'Mira' });
   });

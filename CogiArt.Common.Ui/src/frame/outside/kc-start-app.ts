@@ -56,7 +56,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, options: Kc
     ...(start.chat ? { chat: options.panelOutside ? start.chat : { ...start.chat, panel: undefined } } : {}),
     toast: (toast) => start.toast?.(toast),
     confirm: (request) => start.confirm?.(request) ?? Promise.resolve(),
-    ...(host.suggestAboutMe ? { suggestAboutMe: (suggestion) => host.suggestAboutMe?.(suggestion) } : {}),
+    ...(host.suggestAboutMe ? { suggestAboutMe: (suggestion) => host.suggestAboutMe?.(suggestion) ?? false } : {}),
   };
   const prefixed: HttpInterceptorFn = (request, next) => {
     const url = kcFrameUrl(request.url, start);

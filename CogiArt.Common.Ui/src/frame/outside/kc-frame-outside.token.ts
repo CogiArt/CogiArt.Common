@@ -14,8 +14,8 @@ export interface KcFrameOutside {
   bar?(state: object | null): void;
   toast(toast: KcFrameToast): void;
   confirm(request: KcFrameConfirm): Promise<void>;
-  /** Only there where the frame takes a suggestion for the «About me» card. */
-  suggestAboutMe?(suggestion: KcAboutMeSuggestion): void;
+  /** Only there where the frame takes a suggestion for the «About me» card. False where it is not taken. */
+  suggestAboutMe?(suggestion: KcAboutMeSuggestion): boolean;
   readonly ownAddress?: string;
   /** Only there in the frame's chat window. */
   readonly chat?: KcFrameChat;

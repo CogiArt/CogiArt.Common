@@ -63,7 +63,7 @@ export class KcAppLoaderService {
     let mount: KcFrameMount | null = null;
     const host: KcFrameHost = {
       register: (found) => (mount = found),
-      ...(this.takers.has(name) ? { suggestAboutMe: (suggestion) => this.takers.get(name)?.(suggestion) } : {}),
+      ...(this.takers.has(name) ? { suggestAboutMe: (suggestion) => this.takers.get(name)?.(suggestion) ?? false } : {}),
     };
     view[KC_FRAME_HOST_PROPERTY] = host;
     try {

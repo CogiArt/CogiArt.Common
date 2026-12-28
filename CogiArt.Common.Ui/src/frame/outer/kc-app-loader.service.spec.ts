@@ -62,10 +62,12 @@ describe('KcAppLoaderService', () => {
     const first: unknown[] = [];
     const second: unknown[] = [];
 
-    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => first.push(value) });
+    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => first.push(value) > 0 });
     await loader.load(source('talk'), document.body, frame);
-    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => second.push(value) });
-    hosts['notes'].suggestAboutMe!({ callName: 'Mira' });
+    await loader.load(source('notes'), document.body, { ...frame, suggestAboutMe: (value) => second.push(value) > 0 });
+    const taken = hosts['notes'].suggestAboutMe!({ callName: 'Mira' });
+
+    expect(taken).toBe(true);
 
     expect(hosts['talk'].suggestAboutMe).toBeUndefined();
     expect(first).toEqual([]);
