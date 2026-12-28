@@ -8,7 +8,7 @@
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, OnInit, signal, untracked, WritableSignal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { concatMap, finalize, from, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
@@ -61,6 +61,8 @@ export class KcAboutMeCardComponent implements OnInit {
   protected readonly errorKey = signal<string | null>(null);
   private readonly typed = signal<Readonly<Record<string, string>>>({});
   private readonly typedLabels = signal<Readonly<Record<string, string>>>({});
+  /** Inputs that are stored but not yet read back: they stay on screen and are not sent again. */
+  private readonly unshown = signal<readonly string[]>([]);
   protected readonly maxLabelLength = ABOUT_ME_MAX_LABEL_LENGTH;
   protected readonly language = inject(LanguageService).language;
 
@@ -100,6 +102,7 @@ export class KcAboutMeCardComponent implements OnInit {
   private readonly changes = computed(() =>
     this.blocks().flatMap((block) =>
       block.lines.flatMap((line) => {
+        if (this.unshown().includes(line.slot)) return [];
         const stored = block.rows.find((row) => (block.multiple ? row.id === line.id : true));
         const value = stored?.value ?? '';
         const label = stored?.label ?? '';
@@ -122,6 +125,13 @@ export class KcAboutMeCardComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.changed() });
+    effect(() => {
+      this.loaded();
+      untracked(() => {
+        this.forget(this.unshown());
+        this.unshown.set([]);
+      });
+    });
   }
 
   ngOnInit(): void {
@@ -159,7 +169,7 @@ export class KcAboutMeCardComponent implements OnInit {
             error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
           );
           if (stored.length === 0) return;
-          this.forget(stored);
+          this.unshown.set(stored);
           this.details.load();
         },
       });
@@ -214,6 +224,7 @@ export class KcAboutMeCardComponent implements OnInit {
   private keep(target: WritableSignal<Readonly<Record<string, string>>>, slot: string, event: Event): void {
     const value = (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
     this.errorKey.set(null);
+    this.unshown.update((slots) => slots.filter((each) => each !== slot));
     target.update((typed) => ({ ...typed, [slot]: value }));
   }
 

@@ -315,6 +315,29 @@ describe('KcAboutMeCardComponent', () => {
     await settle(fixture);
   });
 
+  it('keeps the stored input on screen and unsent while the house cannot be read after a save broke off', async () => {
+    await create();
+    typeInto(control<HTMLInputElement>('hobby'), 'sailing');
+    typeInto(control<HTMLTextAreaElement>('other'), 'changed');
+    await settle(fixture);
+
+    save().click();
+    await settle(fixture);
+    expect(await nextPut()).toEqual({ key: 'hobby', value: 'sailing' });
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 503, statusText: 'no' });
+    await settle(fixture);
+    http.expectOne(URL).flush(null, { status: 503, statusText: 'no' });
+    await settle(fixture);
+
+    expect(control<HTMLInputElement>('hobby').value).toBe('sailing');
+
+    save().click();
+    await settle(fixture);
+    expect(await nextPut()).toEqual({ key: 'other', value: 'changed' });
+    http.expectOne(URL).flush({ kinds: ALL });
+    await settle(fixture);
+  });
+
   it('shows nothing at a house that has no such details yet', async () => {
     await create(null);
 
