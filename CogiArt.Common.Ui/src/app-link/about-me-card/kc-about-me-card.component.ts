@@ -2,14 +2,15 @@
 
 /**
  * The owner's own details for all apps, on the profile page of the house: every entry optional, each changeable and deletable on its
- * own, and everything at once after a question. Only changed entries are sent. Shows nothing where the server knows no details.
+ * own, and everything at once after a question. Only changed entries are sent; after a save that broke off, what was stored is not
+ * sent again and the rest stays typed. Shows nothing where the server knows no details.
  * A kind the server names no app for is left out unless something is stored in it.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, WritableSignal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
-import { concatMap, finalize, from, toArray } from 'rxjs';
+import { concatMap, finalize, from, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation/kc-explanation.component';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
@@ -96,7 +97,7 @@ export class KcAboutMeCardComponent implements OnInit {
 
   protected readonly postalCodeShown = computed(() => this.blocks().some((block) => block.key === 'postalCode'));
 
-  private readonly changes = computed<readonly AboutMeEntry[]>(() =>
+  private readonly changes = computed(() =>
     this.blocks().flatMap((block) =>
       block.lines.flatMap((line) => {
         const stored = block.rows.find((row) => (block.multiple ? row.id === line.id : true));
@@ -105,14 +106,13 @@ export class KcAboutMeCardComponent implements OnInit {
         const isNew = block.multiple && line.id === null;
         const unchanged = isNew ? line.value === '' : line.value === value && line.label === label;
         if (unchanged) return [];
-        return [
-          {
-            key: block.key,
-            value: line.value,
-            ...(line.id === null ? {} : { id: line.id }),
-            ...(block.labelled ? { label: line.label } : {}),
-          },
-        ];
+        const entry: AboutMeEntry = {
+          key: block.key,
+          value: line.value,
+          ...(line.id === null ? {} : { id: line.id }),
+          ...(block.labelled ? { label: line.label } : {}),
+        };
+        return [{ slot: line.slot, entry }];
       }),
     ),
   );
@@ -145,18 +145,23 @@ export class KcAboutMeCardComponent implements OnInit {
     if (this.busy() || !this.changed()) return;
     this.busy.set(true);
     this.errorKey.set(null);
+    const stored: string[] = [];
     from(this.changes())
       .pipe(
-        concatMap((entry) => this.api.save(entry)),
+        concatMap(({ slot, entry }) => this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }))),
         toArray(),
         finalize(() => this.busy.set(false)),
       )
       .subscribe({
         next: () => this.reload(),
-        error: (error: unknown) =>
+        error: (error: unknown) => {
           this.errorKey.set(
             error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
-          ),
+          );
+          if (stored.length === 0) return;
+          this.forget(stored);
+          this.details.load();
+        },
       });
   }
 
@@ -171,8 +176,7 @@ export class KcAboutMeCardComponent implements OnInit {
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe({
         next: () => {
-          this.typed.update(({ [line.slot]: _, ...rest }) => rest);
-          this.typedLabels.update(({ [line.slot]: _, ...rest }) => rest);
+          this.forget([line.slot]);
           this.details.load();
         },
         error: () => this.errorKey.set(DELETE_FAILED_KEY),
@@ -198,6 +202,13 @@ export class KcAboutMeCardComponent implements OnInit {
       },
       () => this.busy.set(false),
     );
+  }
+
+  private forget(slots: readonly string[]): void {
+    const without = (typed: Readonly<Record<string, string>>) =>
+      Object.fromEntries(Object.entries(typed).filter(([slot]) => !slots.includes(slot)));
+    this.typed.update(without);
+    this.typedLabels.update(without);
   }
 
   private keep(target: WritableSignal<Readonly<Record<string, string>>>, slot: string, event: Event): void {

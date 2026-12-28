@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
+- **A save that broke off:** the card sends what was stored no second time and keeps the rest typed.
+- **Explanations:** the folded text and the content below it have the same size, indent and spacing.
 - **Details that could not be read:** `AboutMeDetails.Unreachable` is also true when the house answers without a readable answer,
   and stays true for the 60 seconds the answer is kept; `AboutMePrompt.Write` then returns an empty text.
 - **The card:** two sentences on top, the rest folded away; apps without a noted connection are named once; a kind no app is
