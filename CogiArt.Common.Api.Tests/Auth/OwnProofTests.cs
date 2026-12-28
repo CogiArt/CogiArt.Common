@@ -445,13 +445,30 @@ public class OwnProofTests
 
     [TestCase("""{"clearApiKey":true,"isEnabled":false}""")]
     [TestCase("""{"requiresApiKey":false,"isEnabled":false}""")]
-    [TestCase("""{"providerName":"Renamed","isEnabled":true}""")]
     [TestCase("""{"apiVersion":"2026-01-01","isEnabled":false}""")]
     public async Task A_change_of_key_or_access_of_a_provider_takes_a_proof(string json)
     {
         await EnrolledAsync();
         await AddAsync("cloud");
         var change = JsonSerializer.Deserialize<JsonElement>(json);
+
+        var without = await SendAsync(HttpMethod.Put, Provider, change);
+        var wrong = await SendAsync(HttpMethod.Put, Provider, change, Proof("wrong password here", NextCode()));
+        var right = await SendAsync(HttpMethod.Put, Provider, change, Proof(AuthTestHost.Password, NextCode()));
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        ShouldAsk(wrong, HttpStatusCode.UnprocessableEntity);
+        right.StatusCode.ShouldBe(HttpStatusCode.NoContent, await right.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Renaming_and_switching_on_a_switched_off_provider_takes_a_proof()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud");
+        // A provider added with a key is on: switch it off first.
+        (await SendAsync(HttpMethod.Put, Provider, new { isEnabled = false })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var change = new { providerName = "Renamed", isEnabled = true };
 
         var without = await SendAsync(HttpMethod.Put, Provider, change);
         var wrong = await SendAsync(HttpMethod.Put, Provider, change, Proof("wrong password here", NextCode()));
