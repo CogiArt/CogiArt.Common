@@ -430,6 +430,19 @@ public class OwnProofTests
         (await CountAsync("llm_provider_setting WHERE provider_id = 'other'")).ShouldBe(1);
     }
 
+    [Test]
+    public async Task Removing_a_model_takes_a_proof_of_its_own()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud");
+
+        var without = await SendAsync(HttpMethod.Delete, "/api/llm/models/no-such-model", null);
+        var right = await SendAsync(HttpMethod.Delete, "/api/llm/models/no-such-model", null, Proof(AuthTestHost.Password, NextCode()));
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        right.StatusCode.ShouldBe(HttpStatusCode.NotFound, await right.Content.ReadAsStringAsync());
+    }
+
     [TestCase("""{"clearApiKey":true,"isEnabled":false}""")]
     [TestCase("""{"requiresApiKey":false,"isEnabled":false}""")]
     [TestCase("""{"providerName":"Renamed","isEnabled":true}""")]

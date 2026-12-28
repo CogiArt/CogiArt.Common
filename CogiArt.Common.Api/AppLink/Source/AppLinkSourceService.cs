@@ -488,6 +488,10 @@ public sealed class AppLinkSourceService(
         return AppLinkShareOutcome.NotFound;
     }
 
+    /// <summary>True while the app behind this entry is connected; false for a code nobody used yet and for one that was revoked.</summary>
+    public async Task<bool> IsConnectedAsync(Guid id, CancellationToken cancellationToken) =>
+        (await repository.FindAsync(id, cancellationToken))?.State == AppLinkClientState.Active;
+
     public async Task<bool> RevokeAsync(Guid id, CancellationToken cancellationToken)
     {
         var revoked = await repository.RevokeAsync(id, Now(), cancellationToken);

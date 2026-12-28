@@ -200,8 +200,19 @@ public static class AppLinkSourceEndpoints
         };
     }
 
-    private static async Task<IResult> RevokeAsync(Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-        await service.RevokeAsync(clientId, cancellationToken) ? Results.NoContent() : Results.NotFound();
+    /// <summary>Where every change takes its own proof, so does disconnecting an app; taking back a code nobody used only takes away.</summary>
+    private static async Task<IResult> RevokeAsync(
+        Guid clientId, HttpContext http, AppLinkSourceService service, IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
+    {
+        if (options.Value.Auth is { Enabled: true, OwnProofPerAction: true }
+            && await service.IsConnectedAsync(clientId, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(http) is { } unasked)
+        {
+            return unasked;
+        }
+
+        return await service.RevokeAsync(clientId, cancellationToken) ? Results.NoContent() : Results.NotFound();
+    }
 
     private static async Task<IResult> ShareSettingsAsync(
         Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>

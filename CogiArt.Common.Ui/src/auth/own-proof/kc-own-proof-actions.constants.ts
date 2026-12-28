@@ -13,6 +13,7 @@ export const KC_OWN_PROOF_ACTIONS = {
   sourceConfirmHost: { text: 'auth.proof.action.source-confirm-host', button: 'auth.proof.button.source-confirm-host' },
   providerAdd: { text: 'auth.proof.action.provider-add', button: 'auth.proof.button.provider-add' },
   providerUpdate: { text: 'auth.proof.action.provider-update', button: 'auth.proof.button.provider-update' },
+  modelDelete: { text: 'auth.proof.action.model-delete', button: 'auth.proof.button.model-delete' },
   providerDelete: { text: 'auth.proof.action.provider-delete', button: 'auth.proof.button.provider-delete' },
   mcpTokenCreate: { text: 'auth.proof.action.mcp-token-create', button: 'auth.proof.button.mcp-token-create' },
   mcpTokenRevoke: { text: 'auth.proof.action.mcp-token-revoke', button: 'auth.proof.button.mcp-token-revoke' },

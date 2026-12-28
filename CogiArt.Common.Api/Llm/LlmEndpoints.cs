@@ -362,8 +362,14 @@ public static class LlmEndpoints
     }
 
     private static async Task<IResult> DeleteModelAsync(
-        string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken) =>
-        await LlmOutgoingProof.ChangeAsync(
+        string modelId, HttpContext http, LlmModelService service, IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
+    {
+        if (AsksOwnProofPerChange(options.Value) && await KcFreshSignIn.RefusalAsync(http) is { } unasked)
+        {
+            return unasked;
+        }
+
+        return await LlmOutgoingProof.ChangeAsync(
             http,
             check => check.OfModelRemovalAsync(modelId, cancellationToken),
             async () => await service.DeleteAsync(modelId, cancellationToken) switch
@@ -373,6 +379,7 @@ public static class LlmEndpoints
                 DeleteLlmModelResult.ManagedElsewhere => ManagedElsewhere(),
                 _ => Status(StatusCodes.Status409Conflict),
             });
+    }
 
     private static async Task<IResult> SetDefaultModelAsync(
         string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken)

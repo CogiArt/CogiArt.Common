@@ -95,7 +95,7 @@ export class DataLlmSettingsService {
   }
 
   deleteModel(modelId: string): Observable<void> {
-    return this.http.delete<void>(this.url(llmModelRoute(modelId)));
+    return this.http.delete<void>(this.url(llmModelRoute(modelId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.modelDelete, modelId) });
   }
 
   setModelEnabled(modelId: string, isEnabled: boolean): Observable<void> {
