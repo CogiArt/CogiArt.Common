@@ -601,6 +601,7 @@ public sealed class McpClientRun
         JsonObject frame;
         string text;
         Guid? job;
+        McpClientReadableNames? names;
         var outcome = value.IsError == true ? McpClientCallOutcome.ToolError : McpClientCallOutcome.Ok;
         // The call has been sent: whatever the other app's answer does here, it must not get past the log.
         try
@@ -609,6 +610,7 @@ public sealed class McpClientRun
                 _services.Framer.Build(value, connection.Name, tool.Name, Settings.UntrustedContentNotice, Settings.MaxResultChars), tokens);
             text = frame.ToJsonString();
             job = outcome == McpClientCallOutcome.Ok ? McpClientJobReader.Working(frame) : null;
+            names = McpClientReadableNames.Read(value, tokens);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -631,7 +633,7 @@ public sealed class McpClientRun
             KeepJob(connection, job, asked);
         }
 
-        return new McpClientCallResult(outcome, frame, null, McpClientCallTexts.Of(outcome));
+        return new McpClientCallResult(outcome, frame, null, McpClientCallTexts.Of(outcome)) { ReadableNames = names };
     }
 
     private async Task<McpClientCallResult> RefuseAsync(

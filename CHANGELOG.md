@@ -29,6 +29,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   the form of address, one that asks for neutral language while no gender is stated (so it is never empty then), everything typed
   framed as data, never the street, the postal code or a phone number.
 
+## Unreleased (readable names beside a tool answer)
+
+- **API:** `McpClientCallResult` has the new property `ReadableNames`: the object a server put under `_meta`
+  `cogiart.com/readable-names`, placeholder by placeholder. It is never part of the framed content, never serialized and never logged.
+  The values are untrusted text; an app that reads them checks from which connection they come. Nothing to change in an app.
+
 ## Unreleased (one chat window)
 
 - **UI:** a frame around several apps can draw the card and the head of the chat window once for all of them: new `<kc-outer-panel />` in
