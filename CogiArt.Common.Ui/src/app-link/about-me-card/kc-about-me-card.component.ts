@@ -26,6 +26,7 @@ import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS } from './
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
 
+const FAMILY_KINDS: readonly string[] = ['birthYear', 'maritalStatus', 'child'];
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
 const SAVE_UNREACHABLE_KEY = 'app-link.about-me.save-unreachable';
 const REFUSED_VALUE_STATUS = 400;
@@ -86,6 +87,12 @@ export class KcAboutMeCardComponent implements OnInit {
 
   /** Every app shown somewhere on the card that has no connection noted for it, once. */
   protected readonly later = computed(() => [...new Set(this.blocks().flatMap((block) => block.later))]);
+
+  /** True while the server knows the family details and names no app for any of them. */
+  protected readonly familyHeldBack = computed(() => {
+    const family = (this.loaded()?.kinds ?? []).filter((kind) => FAMILY_KINDS.includes(kind.key));
+    return family.length > 0 && family.every((kind) => kind.recipients.length === 0);
+  });
 
   protected readonly postalCodeShown = computed(() => this.blocks().some((block) => block.key === 'postalCode'));
 

@@ -40,6 +40,7 @@
   "app-link.about-me.marital.single": "Célibataire",
   "app-link.about-me.marital.widowed": "Veuf ou veuve",
   "app-link.about-me.more": "En savoir plus",
+  "app-link.about-me.note-after-yes": "L’année de naissance, l’état civil et les enfants ne sont transmis à l’IA qu’après votre accord.",
   "app-link.about-me.note-delete": "La suppression ne change pas les réponses antérieures.",
   "app-link.about-me.note-provider": "Vos applications transmettent ces informations à votre fournisseur d’IA lorsqu’elles en ont besoin.",
   "app-link.about-me.note-restraint": "À côté de chaque information, vous voyez à quelles applications elle est destinée.",

@@ -40,6 +40,7 @@
   "app-link.about-me.marital.single": "Celibe o nubile",
   "app-link.about-me.marital.widowed": "Vedovo o vedova",
   "app-link.about-me.more": "Per saperne di più",
+  "app-link.about-me.note-after-yes": "Anno di nascita, stato civile e figli passano all’IA solo dopo il tuo sì.",
   "app-link.about-me.note-delete": "Cancellare un dato non cambia le risposte precedenti.",
   "app-link.about-me.note-provider": "Le tue app trasmettono questi dati al tuo fornitore di IA quando servono.",
   "app-link.about-me.note-restraint": "Accanto a ogni dato vedi a quali app è destinato.",

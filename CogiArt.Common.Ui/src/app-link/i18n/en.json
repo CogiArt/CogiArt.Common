@@ -40,6 +40,7 @@
   "app-link.about-me.marital.single": "Single",
   "app-link.about-me.marital.widowed": "Widowed",
   "app-link.about-me.more": "More about this",
+  "app-link.about-me.note-after-yes": "Year of birth, marital status and children go to the AI only after your yes.",
   "app-link.about-me.note-delete": "Deleting a detail does not change earlier answers.",
   "app-link.about-me.note-provider": "Your apps pass these details on to your AI provider when they need them.",
   "app-link.about-me.note-restraint": "At each detail you see which apps it is meant for.",

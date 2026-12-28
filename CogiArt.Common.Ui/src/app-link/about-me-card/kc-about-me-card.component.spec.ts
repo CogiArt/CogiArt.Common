@@ -122,6 +122,19 @@ describe('KcAboutMeCardComponent', () => {
     expect(host.querySelectorAll('.app-note')).toHaveLength(1);
   });
 
+  it('says that year of birth, marital status and children go to the AI only after a yes, while no app is named for them', async () => {
+    await create([...ALL, kind('birthYear', 4, [], []), kind('maritalStatus', 16, [], []), kind('child', 8, [], [])]);
+
+    expect(control('birthYear')).toBeNull();
+    expect(textOf(host.querySelector('.after-yes'))).toBe('Year of birth, marital status and children go to the AI only after your yes.');
+  });
+
+  it('drops that sentence once an app is named for one of them', async () => {
+    await create([...ALL, kind('birthYear', 4), kind('maritalStatus', 16, [], []), kind('child', 8, [], [])]);
+
+    expect(host.querySelector('.after-yes')).toBeNull();
+  });
+
   const nextPut = async (): Promise<unknown> => {
     const request = http.expectOne((each) => each.method === 'PUT' && each.url === URL);
     request.flush(null, { status: 204, statusText: 'No Content' });

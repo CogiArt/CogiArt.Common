@@ -13,6 +13,9 @@
       <kc-explanation explanationId="kc-about-me-more" [title]="'app-link.about-me.more' | translate"
         [text]="'app-link.about-me.note-provider' | translate" [explainTopic]="null">
         <p class="note">{{ 'app-link.about-me.note-restraint' | translate }}</p>
+        @if (familyHeldBack()) {
+          <p class="note after-yes">{{ 'app-link.about-me.note-after-yes' | translate }}</p>
+        }
         <p class="note">{{ 'app-link.about-me.note-sensitive' | translate }}</p>
         <p class="note">{{ 'app-link.about-me.note-delete' | translate }}</p>
         @for (note of notes(); track note) {
