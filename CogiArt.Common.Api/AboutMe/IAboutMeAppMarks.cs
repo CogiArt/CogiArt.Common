@@ -14,6 +14,9 @@ public interface IAboutMeAppMarks
 
     Task<IReadOnlyDictionary<Guid, string>> ReadAllAsync(CancellationToken cancellationToken);
 
+    /// <returns>The apps a connection in use is marked for</returns>
+    Task<IReadOnlyList<string>> ReadActiveKindsAsync(CancellationToken cancellationToken);
+
     /// <summary>Called when a connection ends, so nothing of it stays.</summary>
     Task RemoveAsync(Guid linkId, CancellationToken cancellationToken);
 

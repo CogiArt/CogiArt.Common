@@ -36,6 +36,9 @@
                   } @else {
                     {{ 'app-link.about-me.for-nobody' | translate }}
                   }
+                  @if (block.later.length > 0) {
+                    <span class="later">{{ 'app-link.about-me.for-later' | translate: { apps: apps(block.later) } }}</span>
+                  }
                 </p>
                 @for (line of block.lines; track line.slot) {
                   <div class="line">

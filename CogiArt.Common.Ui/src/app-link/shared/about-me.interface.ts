@@ -5,4 +5,5 @@ import { AboutMeKind } from './about-me-kind.interface';
 export interface AboutMe {
   readonly kinds: readonly AboutMeKind[];
   readonly changedUtc?: string | null;
+  readonly unlinked?: readonly string[];
 }

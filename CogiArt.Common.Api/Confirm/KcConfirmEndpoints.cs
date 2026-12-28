@@ -93,6 +93,7 @@ public static partial class KcConfirmEndpoints
         {
             KcConfirmResult.Done => Results.NoContent(),
             KcConfirmResult.Changed => Results.StatusCode(StatusCodes.Status409Conflict),
+            KcConfirmResult.Unavailable => Results.StatusCode(StatusCodes.Status503ServiceUnavailable),
             _ => Results.NotFound(),
         };
     }

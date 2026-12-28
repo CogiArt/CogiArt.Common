@@ -31,7 +31,7 @@ public sealed class LinkedAboutMeReader(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("The details of the house could not be read ({ExceptionType})", exception.GetType().Name);
-            return AboutMeDetails.Empty;
+            return new AboutMeDetails(new Dictionary<AboutMeKind, IReadOnlyList<string>>(), unreachable: true);
         }
     }
 
@@ -54,29 +54,32 @@ public sealed class LinkedAboutMeReader(
         {
             if (!fresh && memory.TryGet(source.LinkId, kind, out var held))
             {
-                return (Kind: kind, Value: held);
+                return (Kind: kind, Value: held, Unreachable: false);
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(AskTimeout);
             IReadOnlyList<string> value = [];
+            var unreachable = false;
             try
             {
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
                 value = ValuesOf(kind, fetched.Answer);
+                unreachable = fetched.Unreachable;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning("The house did not answer in time for a detail");
+                unreachable = true;
             }
 
             memory.Keep(source.LinkId, kind, value);
-            return (Kind: kind, Value: value);
+            return (Kind: kind, Value: value, Unreachable: unreachable);
         }));
         return new AboutMeDetails(values.Where(entry => entry.Value.Count > 0)
-            .ToDictionary(entry => entry.Kind, entry => entry.Value));
+            .ToDictionary(entry => entry.Kind, entry => entry.Value), values.Any(entry => entry.Unreachable));
     }
 
     private static IReadOnlyList<string> ValuesOf(AboutMeKind kind, AppLinkSharedAnswer? answer) =>

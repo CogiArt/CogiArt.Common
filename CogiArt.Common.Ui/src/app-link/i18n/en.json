@@ -26,6 +26,7 @@
   "app-link.about-me.field.work-place": "Work place (town only)",
   "app-link.about-me.for": "For: {{apps}}",
   "app-link.about-me.for-every": "For: every connected app",
+  "app-link.about-me.for-later": "For {{apps}} this applies only after you connect the app (again).",
   "app-link.about-me.for-nobody": "No app receives this detail.",
   "app-link.about-me.gender.diverse": "Diverse",
   "app-link.about-me.gender.female": "Female",

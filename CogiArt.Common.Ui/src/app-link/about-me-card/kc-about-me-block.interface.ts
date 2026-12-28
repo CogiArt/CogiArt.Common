@@ -6,4 +6,6 @@ import { AboutMeLook } from './kc-about-me-look.interface';
 
 export interface AboutMeBlock extends AboutMeKind, AboutMeLook {
   readonly lines: readonly AboutMeLine[];
+  /** Recipients without a connection noted for them. */
+  readonly later: readonly string[];
 }

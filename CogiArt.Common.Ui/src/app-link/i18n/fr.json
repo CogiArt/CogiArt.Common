@@ -26,6 +26,7 @@
   "app-link.about-me.field.work-place": "Lieu de travail (localité)",
   "app-link.about-me.for": "Pour : {{apps}}",
   "app-link.about-me.for-every": "Pour : toute application connectée",
+  "app-link.about-me.for-later": "Pour {{apps}}, cela ne s’applique qu’après avoir (re)connecté l’application.",
   "app-link.about-me.for-nobody": "Aucune application ne reçoit cette information.",
   "app-link.about-me.gender.diverse": "Divers",
   "app-link.about-me.gender.female": "Femme",

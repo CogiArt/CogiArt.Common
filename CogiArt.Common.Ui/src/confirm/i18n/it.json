@@ -9,6 +9,7 @@
   "confirm.loading": "Caricamento …",
   "confirm.not-allowed": "Non è possibile confermare in questa sessione.",
   "confirm.signed-out": "La sessione è terminata. Accedi all’app e apri di nuovo la conferma.",
+  "confirm.unavailable": "Non è stato eseguito nulla: un elemento necessario non è raggiungibile al momento. Riprova più tardi.",
   "confirm.unsure": "Il server non ha confermato l’esecuzione. Controlla nell’app prima di riprovare.",
   "confirm.yes": "Sì"
 }

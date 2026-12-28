@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Source;
 using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.AboutMe;
@@ -21,6 +22,11 @@ public sealed class AboutMeAppMarks<TContext>(TContext context) : IAboutMeAppMar
 
     public async Task<IReadOnlyDictionary<Guid, string>> ReadAllAsync(CancellationToken cancellationToken) =>
         await context.Set<AboutMeAppMark>().AsNoTracking().ToDictionaryAsync(mark => mark.LinkId, mark => mark.AppKind, cancellationToken);
+
+    public async Task<IReadOnlyList<string>> ReadActiveKindsAsync(CancellationToken cancellationToken) =>
+        await context.Set<AboutMeAppMark>().AsNoTracking()
+            .Where(mark => context.Set<AppLinkClient>().Any(client => client.Id == mark.LinkId && client.State == AppLinkClientState.Active))
+            .Select(mark => mark.AppKind).Distinct().ToListAsync(cancellationToken);
 
     public async Task RemoveAsync(Guid linkId, CancellationToken cancellationToken) =>
         await context.Set<AboutMeAppMark>().Where(mark => mark.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);

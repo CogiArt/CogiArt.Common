@@ -31,12 +31,16 @@ public static class AboutMeEndpoints
 
         configure(
             routes.MapGet(AboutMeRoutes.AboutMe, async (
-                IOwnerAboutMeStore store, IOptions<CogiArtCommonOptions> options, HttpContext context, CancellationToken cancellationToken) =>
+                IOwnerAboutMeStore store, IAboutMeAppMarks marks, IOptions<CogiArtCommonOptions> options, HttpContext context,
+                CancellationToken cancellationToken) =>
             {
                 context.Response.Headers.CacheControl = "no-store";
                 var rows = await store.ReadRowsAsync(cancellationToken);
+                var recipients = options.Value.AboutMe.Recipients;
+                IReadOnlyList<string> linked = recipients.Count == 0 ? [] : await marks.ReadActiveKindsAsync(cancellationToken);
                 return new AboutMeView
                 {
+                    Unlinked = recipients.Where(recipient => !linked.Contains(recipient.AppKind)).Select(recipient => recipient.Name).ToList(),
                     ChangedUtc = await store.ReadChangedUtcAsync(cancellationToken),
                     Kinds = AboutMeKinds.All.Select(kind => new AboutMeKindView
                     {

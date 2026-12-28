@@ -61,7 +61,9 @@ export class KcAboutMeCardComponent implements OnInit {
     const kinds = new Map((this.loaded()?.kinds ?? []).map((kind) => [kind.key, kind]));
     return ABOUT_ME_LOOKS.flatMap((look) => {
       const kind = kinds.get(look.key);
-      return kind ? [{ ...kind, ...look, lines: this.linesOf(kind) }] : [];
+      const unlinked = this.loaded()?.unlinked ?? [];
+      const later = kind?.everyApp ? [] : (kind?.recipients.filter((name) => unlinked.includes(name)) ?? []);
+      return kind ? [{ ...kind, ...look, later, lines: this.linesOf(kind) }] : [];
     });
   });
 

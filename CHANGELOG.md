@@ -4,6 +4,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
+- **Later additions:** the view lists as `unlinked` the listed apps no connection in use is noted for, and the card says so at
+  their kinds. `AboutMeDetails.Unreachable` tells a missing value from an unreachable source. `KcConfirmResult.Unavailable`
+  (503) says that a yes did nothing because something needed for it cannot be reached.
 - **Source:** new area `CogiArtCommonAreas.AboutMe` with `options.AboutMe.Enabled` (table `owner_about_me`, one row per fact, so the
   app needs a migration; a new kind needs none) and `app.MapCogiArtCommonAboutMe(...)`. All kinds are optional and limited in length:
   call name, form of address, gender, year of birth, street, postal code, home town, country, phone numbers (several, each with a

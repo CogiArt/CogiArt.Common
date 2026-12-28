@@ -37,7 +37,7 @@ import {
 const GONE_KEY = 'confirm.gone';
 const CHANGED_STATUS = 409;
 const SIGNED_OUT_KEY = 'confirm.signed-out';
-const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403: 'confirm.not-allowed', 404: GONE_KEY };
+const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403: 'confirm.not-allowed', 404: GONE_KEY, 503: 'confirm.unavailable' };
 
 @Component({
   selector: 'kc-confirm-page',

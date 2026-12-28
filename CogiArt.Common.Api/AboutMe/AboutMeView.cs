@@ -7,6 +7,9 @@ public sealed class AboutMeView
 {
     public required IReadOnlyList<AboutMeKindView> Kinds { get; init; }
 
+    /// <summary>Names of the listed apps no connection in use is noted for: they get nothing of their own until connected (again).</summary>
+    public required IReadOnlyList<string> Unlinked { get; init; }
+
     /// <summary>When a fact was last kept or deleted; null when never.</summary>
     public DateTime? ChangedUtc { get; init; }
 }

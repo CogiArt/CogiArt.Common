@@ -289,6 +289,37 @@ public class AboutMeLinkTests
     }
 
     [Test]
+    public async Task The_owner_sees_which_apps_have_no_connection_noted_for_them()
+    {
+        (await UnlinkedAsync()).ShouldBe([AppLinkLinkedHost.AppName]);
+
+        await ConnectAsync();
+        (await UnlinkedAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_connection_without_a_mark_leaves_its_app_listed_as_not_noted()
+    {
+        await ConnectAsync(appKind: null);
+
+        (await UnlinkedAsync()).ShouldBe([AppLinkLinkedHost.AppName]);
+    }
+
+    [Test]
+    public async Task A_read_that_cannot_reach_the_house_says_so()
+    {
+        await ConnectAsync();
+        (await ReadAsync(fresh: true)).Unreachable.ShouldBeFalse();
+        _way.Instead = _ => throw new HttpRequestException("down");
+
+        (await ReadAsync(fresh: true)).Unreachable.ShouldBeTrue();
+    }
+
+    private async Task<List<string?>> UnlinkedAsync() =>
+        (await _owner.GetFromJsonAsync<JsonElement>(AboutMeRoutes.AboutMe)).GetProperty("unlinked").EnumerateArray()
+            .Select(name => name.GetString()).ToList();
+
+    [Test]
     public async Task A_mark_grants_no_right_the_connection_was_not_given()
     {
         await ConnectAsync(OwnApp, AppLinkProtocol.AiProvidersSection);

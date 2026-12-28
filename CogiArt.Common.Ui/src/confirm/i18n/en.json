@@ -9,6 +9,7 @@
   "confirm.loading": "Loading …",
   "confirm.not-allowed": "This cannot be confirmed in this session.",
   "confirm.signed-out": "You are signed out. Sign in to the app and open the confirmation again.",
+  "confirm.unavailable": "Nothing was done: something needed for this cannot be reached right now. Try again later.",
   "confirm.unsure": "The server did not confirm that it was done. Check in the app before you try again.",
   "confirm.yes": "Yes"
 }
