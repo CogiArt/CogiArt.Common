@@ -35,7 +35,12 @@
 }
 
 .explanation-text {
-  margin: var(--spaceXs) 0 0;
-  margin-inline-start: var(--space2xl);
+  margin: var(--spaceXs) 0 var(--spaceLg);
+  font-size: var(--fontSizeLabel);
   color: var(--colorLabel);
+}
+
+.explanation-text,
+.explanation-more {
+  margin-inline-start: var(--space2xl);
 }
