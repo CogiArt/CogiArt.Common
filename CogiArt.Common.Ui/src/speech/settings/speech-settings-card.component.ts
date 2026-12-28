@@ -58,14 +58,13 @@ import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
-import { KcOpensElsewhereDirective } from '../../frame/own-page/kc-opens-elsewhere.directive';
 import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
   selector: 'kc-speech-settings-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [KcOpensElsewhereDirective, TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
   providers: [SpeechSettingsPageService],
   templateUrl: './speech-settings-card.component.html',
   styleUrl: './speech-settings-card.component.scss',
@@ -74,11 +73,10 @@ import { faPen } from '@fortawesome/free-solid-svg-icons';
 export class SpeechSettingsCardComponent implements OnInit {
   protected readonly page = inject(SpeechSettingsPageService);
   private readonly preferences = inject(SpeechInputPreferencesService);
-  /** Inside a frame nothing of speech can be changed: the card shows it and leads to the own page. */
+  /** Inside a frame what names a cloud service or a download is done on the own page; the rest is changed here. */
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
   protected readonly openOwnPage = kcOwnPageOpener();
-  protected readonly elsewhere = computed(() => (this.framed() ? this.openOwnPage : null));
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly kept = new KcKeptCall();
@@ -164,6 +162,12 @@ export class SpeechSettingsCardComponent implements OnInit {
     const recognitionModel = Object.values(RecognitionModel).find((candidate) => candidate === select.value);
     if (stored === null || recognitionModel === undefined || this.busy() || recognitionModel === stored.recognitionModel) {
       select.value = stored?.recognitionModel ?? RecognitionModel.PARAKEET;
+      return;
+    }
+    // Choosing a cloud service is a step of the own page.
+    if (this.framed() && this.cloudHosts().has(recognitionModel)) {
+      select.value = stored.recognitionModel;
+      this.openOwnPage();
       return;
     }
     this.save(this.choice(stored.engine, recognitionModel), this.afterChoice(select, recognitionModel), () => (select.value = stored.recognitionModel));
@@ -269,7 +273,8 @@ export class SpeechSettingsCardComponent implements OnInit {
           revert();
           if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
             this.errorKey.set(null);
-            this.kept.keep(() => this.write(send, after, revert, keep, confirm), after);
+            if (this.framed()) this.openOwnPage();
+            else this.kept.keep(() => this.write(send, after, revert, keep, confirm), after);
           }
           return;
         }

@@ -161,10 +161,6 @@ export class KcLlmModelsCardComponent {
 
   protected switchModel(model: LlmModel): void {
     if (this.switchBlocked(model) || this.syncing()) return;
-    if (this.windowAt() !== null) {
-      this.openOwnPage();
-      return;
-    }
     this.sendSwitch(model, !model.isEnabled);
   }
 
@@ -176,10 +172,6 @@ export class KcLlmModelsCardComponent {
 
   protected sync(): void {
     if (this.syncing() || this.busyModelId() !== null) return;
-    if (this.windowAt() !== null) {
-      this.openOwnPage();
-      return;
-    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.page
@@ -200,10 +192,6 @@ export class KcLlmModelsCardComponent {
   }
 
   protected makeDefault(model: LlmModel): void {
-    if (this.windowAt() !== null) {
-      this.openOwnPage();
-      return;
-    }
     if (!this.syncing()) this.sendDefault(model);
   }
 
@@ -258,7 +246,10 @@ export class KcLlmModelsCardComponent {
   private show(errorKey: string | null, repeat: () => void, after: KcAfterProof): void {
     const proofWanted = errorKey === AuthErrorKeys.FRESH_SIGN_IN;
     this.actionErrorKey.set(proofWanted ? null : errorKey);
-    if (proofWanted) this.kept.keep(repeat, after);
+    if (!proofWanted) return;
+    // Inside a frame nothing is proven: the own page takes that step.
+    if (this.windowAt() !== null) this.openOwnPage();
+    else this.kept.keep(repeat, after);
   }
 
   private showOutcome(outcome: ModelSyncOutcome): void {

@@ -96,8 +96,6 @@
           #engineSelect
           aria-describedby="kc-speech-engine-hint kc-speech-error"
           [disabled]="busy() || managed"
-          [kcOpensElsewhere]="elsewhere()"
-          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-busy]="busy()"
           (change)="onEngine(engineSelect)"
         >
@@ -119,8 +117,6 @@
             #modelSelect
             aria-describedby="kc-speech-model-hint kc-speech-model-state kc-speech-error"
             [disabled]="busy() || managed"
-          [kcOpensElsewhere]="elsewhere()"
-          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
             [attr.aria-busy]="busy()"
             (change)="onModel(modelSelect)"
           >
@@ -173,8 +169,6 @@
           name="speech-ai-correction"
           [checked]="stored.aiCorrection"
           [disabled]="busy() || managed"
-          [kcOpensElsewhere]="elsewhere()"
-          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-busy]="busy()"
           [attr.aria-describedby]="merged ? 'kc-speech-post-process-note kc-speech-ai-correction-hint kc-speech-error' : 'kc-speech-ai-correction-hint kc-speech-error'"
           (change)="onAiCorrection(aiCorrection)"
@@ -207,8 +201,6 @@
             [attr.aria-busy]="busy()"
             aria-describedby="kc-speech-cleanup-hint kc-speech-cleanup-state kc-speech-error"
             (change)="onCleanup(cleanup)"
-          [kcOpensElsewhere]="elsewhere()"
-          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           />
           <label class="form-check-label" for="kc-speech-cleanup">{{ 'settings.speech.cleanup.label' | translate }}</label>
           <kc-explanation
@@ -279,8 +271,6 @@
           [step]="pauseLimits.STEP_MS"
           [value]="pauseMs()"
           [disabled]="page.settings()?.managed === true"
-          [kcOpensElsewhere]="elsewhere()"
-          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
           [attr.aria-valuetext]="'settings.speech.pause-value' | translate: pauseParams()"
           aria-describedby="kc-speech-pause-hint"
           (input)="previewPause(pauseInput.value)"
