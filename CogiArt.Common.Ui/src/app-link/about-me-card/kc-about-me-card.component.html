@@ -5,17 +5,23 @@
     </div>
     <div class="container-line"></div>
     <div class="card-body">
-      <p class="note">{{ 'app-link.about-me.note-provider' | translate }}</p>
-      <p class="note">{{ 'app-link.about-me.note-restraint' | translate }}</p>
-      <p class="note">{{ 'app-link.about-me.note-sensitive' | translate }}</p>
-      <p class="note">{{ 'app-link.about-me.note-delete' | translate }}</p>
-      @for (note of notes(); track note) {
-        <p class="app-note">{{ note | translate }}</p>
+      <p class="intro">{{ 'app-link.about-me.intro' | translate }}</p>
+      @if (later().length > 0) {
+        <p class="later">{{ 'app-link.about-me.for-later' | translate: { apps: apps(later()) } }}</p>
       }
 
-      @if (loaded()?.changedUtc; as changed) {
-        <p class="note changed">{{ 'app-link.about-me.changed' | translate: { time: changed | kcTimestamp: language() } }}</p>
-      }
+      <kc-explanation explanationId="kc-about-me-more" [title]="'app-link.about-me.more' | translate"
+        [text]="'app-link.about-me.note-provider' | translate" [explainTopic]="null">
+        <p class="note">{{ 'app-link.about-me.note-restraint' | translate }}</p>
+        <p class="note">{{ 'app-link.about-me.note-sensitive' | translate }}</p>
+        <p class="note">{{ 'app-link.about-me.note-delete' | translate }}</p>
+        @for (note of notes(); track note) {
+          <p class="app-note">{{ note | translate }}</p>
+        }
+        @if (loaded()?.changedUtc; as changed) {
+          <p class="note changed">{{ 'app-link.about-me.changed' | translate: { time: changed | kcTimestamp: language() } }}</p>
+        }
+      </kc-explanation>
 
       <form (submit)="$event.preventDefault(); save()">
         @for (group of groups(); track group.id) {
@@ -23,7 +29,9 @@
             [attr.aria-labelledby]="group.titleKey ? 'kc-about-me-group-' + group.id : null">
             @if (group.titleKey; as titleKey) {
               <p class="group-title" [id]="'kc-about-me-group-' + group.id">{{ titleKey | translate }}</p>
-              <p class="note group-hint">{{ titleKey + '-hint' | translate }}</p>
+              @if (postalCodeShown()) {
+                <p class="note group-hint">{{ titleKey + '-hint' | translate }}</p>
+              }
             }
             @for (block of group.blocks; track block.key) {
               <div class="field">
@@ -35,9 +43,6 @@
                     {{ 'app-link.about-me.for' | translate: { apps: apps(block.recipients) } }}
                   } @else {
                     {{ 'app-link.about-me.for-nobody' | translate }}
-                  }
-                  @if (block.later.length > 0) {
-                    <span class="later">{{ 'app-link.about-me.for-later' | translate: { apps: apps(block.later) } }}</span>
                   }
                 </p>
                 @for (line of block.lines; track line.slot) {

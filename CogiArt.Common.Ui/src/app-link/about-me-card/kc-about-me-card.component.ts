@@ -3,12 +3,15 @@
 /**
  * The owner's own details for all apps, on the profile page of the house: every entry optional, each changeable and deletable on its
  * own, and everything at once after a question. Only changed entries are sent. Shows nothing where the server knows no details.
+ * A kind the server names no app for is left out unless something is stored in it.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  */
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, input, OnInit, signal, WritableSignal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { concatMap, finalize, from, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
+import { KcExplanationComponent } from '../../core/explanation/kc-explanation.component';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
@@ -24,6 +27,8 @@ import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
 
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
+const SAVE_UNREACHABLE_KEY = 'app-link.about-me.save-unreachable';
+const REFUSED_VALUE_STATUS = 400;
 const DELETE_FAILED_KEY = 'app-link.about-me.delete-failed';
 const DELETE_DIALOG = {
   titleKey: 'app-link.about-me.delete-all-title',
@@ -34,7 +39,7 @@ const DELETE_DIALOG = {
 @Component({
   selector: 'kc-about-me-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, KcTimestampPipe],
+  imports: [TranslateModule, KcTimestampPipe, KcExplanationComponent],
   templateUrl: './kc-about-me-card.component.html',
   styleUrl: './kc-about-me-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -63,7 +68,8 @@ export class KcAboutMeCardComponent implements OnInit {
       const kind = kinds.get(look.key);
       const unlinked = this.loaded()?.unlinked ?? [];
       const later = kind?.everyApp ? [] : (kind?.recipients.filter((name) => unlinked.includes(name)) ?? []);
-      return kind ? [{ ...kind, ...look, later, lines: this.linesOf(kind) }] : [];
+      const shown = kind && (kind.everyApp || kind.recipients.length > 0 || kind.rows.length > 0);
+      return shown ? [{ ...kind, ...look, later, lines: this.linesOf(kind) }] : [];
     });
   });
 
@@ -77,6 +83,11 @@ export class KcAboutMeCardComponent implements OnInit {
       return [...groups, { id: block.key, titleKey, blocks: [block] }];
     }, []),
   );
+
+  /** Every app shown somewhere on the card that has no connection noted for it, once. */
+  protected readonly later = computed(() => [...new Set(this.blocks().flatMap((block) => block.later))]);
+
+  protected readonly postalCodeShown = computed(() => this.blocks().some((block) => block.key === 'postalCode'));
 
   private readonly changes = computed<readonly AboutMeEntry[]>(() =>
     this.blocks().flatMap((block) =>
@@ -135,7 +146,10 @@ export class KcAboutMeCardComponent implements OnInit {
       )
       .subscribe({
         next: () => this.reload(),
-        error: () => this.errorKey.set(SAVE_FAILED_KEY),
+        error: (error: unknown) =>
+          this.errorKey.set(
+            error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
+          ),
       });
   }
 

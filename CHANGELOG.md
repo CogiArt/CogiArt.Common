@@ -4,6 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (details about the owner)
 
+- **The card:** two sentences on top, the rest folded away; apps without a noted connection are named once; a kind no app is
+  named for is left out unless something is stored in it; a save that did not arrive no longer asks to check the values.
 - **Later additions:** the view lists as `unlinked` the listed apps no connection in use is noted for, and the card says so at
   their kinds. `AboutMeDetails.Unreachable` tells a missing value from an unreachable source. `KcConfirmResult.Unavailable`
   (503) says that a yes did nothing because something needed for it cannot be reached.

@@ -31,7 +31,7 @@ const ALL = [
   kind('phone', 40, [row('+00 123', 'p1', 'mobile')]),
   kind('occupation', 120),
   kind('hobby', 60, [row('chess', 'h1'), row('rowing', 'h2')]),
-  kind('other', 200, [], []),
+  kind('other', 200, [row('note', 'other')], []),
   kind('later', 10, [row('unknown kind', 'later')]),
 ];
 
@@ -40,7 +40,7 @@ describe('KcAboutMeCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = async (kinds: unknown[] | null = ALL, notes: string[] = [], changedUtc: string | null = null): Promise<void> => {
+  const create = async (kinds: unknown[] | null = ALL, notes: string[] = [], changedUtc: string | null = null, unlinked: string[] = []): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcAboutMeCardComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
@@ -55,7 +55,7 @@ describe('KcAboutMeCardComponent', () => {
     if (kinds === null) {
       request.flush('', { status: 404, statusText: 'Not Found' });
     } else {
-      request.flush({ kinds, changedUtc });
+      request.flush({ kinds, changedUtc, unlinked });
     }
     await settle(fixture);
   };
@@ -196,6 +196,84 @@ describe('KcAboutMeCardComponent', () => {
     http.expectOne(URL).flush({ kinds: ALL.map((each) => ({ ...(each as object), rows: [] })) });
     await settle(fixture);
     expect(control<HTMLInputElement>('callName').value).toBe('');
+  });
+
+  const UNREAD = [
+    kind('callName', 40, [], []),
+    kind('homeTown', 60, [], ['Planner']),
+    kind('street', 120, [row('Invented Lane', 'street')], []),
+    kind('postalCode', 12, [], []),
+    kind('hobby', 60, [], []),
+  ];
+
+  it('hides a field no app reads and nothing is stored in, and the address hint with the postal code', async () => {
+    await create(UNREAD);
+
+    expect(control('callName')).toBeNull();
+    expect(control('hobby')).toBeNull();
+    expect(control('postalCode')).toBeNull();
+    expect(control('homeTown')).not.toBeNull();
+    expect(host.querySelector('.group-hint')).toBeNull();
+  });
+
+  it('keeps a hidden kind with a stored value visible, says no app gets it, and lets it be deleted', async () => {
+    await create(UNREAD);
+    expect(control<HTMLInputElement>('street').value).toBe('Invented Lane');
+    expect(textOf(host.querySelector('#kc-about-me-street-for'))).toBe('No app receives this detail.');
+
+    typeInto(control<HTMLInputElement>('street'), '');
+    await settle(fixture);
+    save().click();
+    await settle(fixture);
+
+    expect(await nextPut()).toEqual({ key: 'street', value: '' });
+    http.expectOne(URL).flush({ kinds: UNREAD.map((each) => ({ ...each, rows: [] })) });
+    await settle(fixture);
+    expect(control('street')).toBeNull();
+  });
+
+  it('shows a field again as soon as the server names an app for it', async () => {
+    await create(UNREAD.map((each) => ({ ...each, recipients: ['Planner'] })));
+
+    for (const key of ['callName', 'homeTown', 'street', 'postalCode', 'hobby']) {
+      expect(control(key)).not.toBeNull();
+    }
+    expect(host.querySelector('.group-hint')).not.toBeNull();
+  });
+
+  it('shows two sentences and folds everything else away', async () => {
+    await create(ALL, ['app.note'], '2026-03-01T08:00:00Z');
+
+    const visible = Array.from(host.querySelectorAll('.card-body > p'), (p) => p.className);
+    expect(visible).toEqual(['intro']);
+    const toggle = host.querySelector<HTMLButtonElement>('#kc-about-me-more-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector<HTMLElement>('.explanation-more')!.hidden).toBe(true);
+    expect(textOf(host.querySelector('.explanation-more'))).toContain('app.note');
+    expect(textOf(host.querySelector('.explanation-more'))).toContain('do not belong here');
+  });
+
+  it('names the apps without a noted connection once at the top and not at the fields', async () => {
+    await create(ALL, [], null, ['Planner']);
+
+    const later = host.querySelectorAll('.later');
+    expect(later.length).toBe(1);
+    expect(textOf(later[0])).toContain('Planner');
+    expect(textOf(later[0])).not.toContain('Writer');
+    expect(textOf(host.querySelector('#kc-about-me-callName-for'))).toBe('For: Writer and Planner');
+  });
+
+  it('says that the connection is missing, not that the values are wrong, when a save does not arrive', async () => {
+    await create();
+    typeInto(control<HTMLInputElement>('homeTown'), 'Otherton');
+    await settle(fixture);
+
+    save().click();
+    await settle(fixture);
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 503, statusText: 'no' });
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('.field-error'))).toContain('connection is missing');
   });
 
   it('shows nothing at a house that has no such details yet', async () => {
