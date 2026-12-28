@@ -9,6 +9,7 @@
   "confirm.loading": "Wird geladen …",
   "confirm.not-allowed": "Das lässt sich in dieser Sitzung nicht bestätigen.",
   "confirm.signed-out": "Du bist abgemeldet. Melde dich in der App an und öffne die Bestätigung noch einmal.",
+  "confirm.title": "Bestätigung",
   "confirm.unavailable": "Nichts wurde ausgeführt: Etwas, das dafür nötig ist, ist gerade nicht erreichbar. Versuch es später noch einmal.",
   "confirm.unsure": "Der Server hat nicht bestätigt, dass es ausgeführt wurde. Schau in der App nach, bevor du es noch einmal versuchst.",
   "confirm.yes": "Ja"

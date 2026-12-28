@@ -10,13 +10,16 @@
  * page, or when still signed out on the way back, a fixed text. A client window is asked for room for the sign-in first. The app puts
  * the page on the route KC_CONFIRM_PAGE_PATH, outside its frame, without a guard, exempt from any move of signed-out pages to the
  * sign-in, and takes the way back (kcConfirmIsReturnAddress) as a return address.
+ * Where the client's address asks for it (head=1), the page has a head with title and cross in every state, Escape does what the
+ * cross does, and every height it tells carries head=1. While the yes is on its way, closing is off for ten seconds; closed after
+ * that, the page claims nothing and the client hears a given-up end. A read that takes too long counts as failed.
  */
 import { DOCUMENT } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
-import { catchError, map, of } from 'rxjs';
+import { catchError, map, of, timeout } from 'rxjs';
 import { DataPreferencesService } from '../appearance/data-preferences.service';
 import { KC_API_BASE, KcKeepPageService, KcRefuseHeldKeyDirective } from '../core';
 import { LanguageService } from '../language';
@@ -27,7 +30,11 @@ import { KcConfirmFrontService } from './kc-confirm-front.service';
 import { KC_CONFIRM_SIGN_IN_PAGE } from './kc-confirm-sign-in-page.token';
 import {
   KC_CONFIRM_API_PATH,
+  KC_CONFIRM_HEAD_PARAMETER,
+  KC_CONFIRM_HEAD_VALUE,
   KC_CONFIRM_LANGUAGE_HEADER,
+  KC_CONFIRM_LOAD_LIMIT_MS,
+  KC_CONFIRM_STUCK_MS,
   KC_CONFIRM_SIGN_IN_HEIGHT,
   KC_CONFIRM_SIGN_IN_WAIT_MS,
   KC_SHELL_CONFIRM_END_PATH,
@@ -35,6 +42,7 @@ import {
 } from './kc-confirm.constants';
 
 const GONE_KEY = 'confirm.gone';
+const OWN_HEAD_QUERY = `&${KC_CONFIRM_HEAD_PARAMETER}=${KC_CONFIRM_HEAD_VALUE}`;
 const CHANGED_STATUS = 409;
 const SIGNED_OUT_KEY = 'confirm.signed-out';
 const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403: 'confirm.not-allowed', 404: GONE_KEY, 503: 'confirm.unavailable' };
@@ -45,8 +53,16 @@ const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403
   providers: [KcConfirmFrontService],
   template: `
     <main>
+      @if (ownHead) {
+        <header class="head" kcRefuseHeldKey>
+          <h1>{{ content()?.title ?? ('confirm.title' | translate) }}</h1>
+          <button type="button" class="btn btn-secondary" id="kc-confirm-x" [disabled]="locked()" [attr.aria-label]="'confirm.close' | translate" (click)="close()">&times;</button>
+        </header>
+      }
       @if (content(); as shown) {
-        <h1>{{ shown.title }}</h1>
+        @if (!ownHead) {
+          <h1>{{ shown.title }}</h1>
+        }
         <p class="text">{{ shown.text }}</p>
       }
       <div role="status">
@@ -59,16 +75,17 @@ const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403
           <button type="button" class="btn btn-primary" id="kc-confirm-yes" [disabled]="!mayConfirm()" (click)="confirm()">
             {{ 'confirm.yes' | translate }}
           </button>
-          <button type="button" class="btn btn-secondary" id="kc-confirm-cancel" [disabled]="busy()" (click)="leave('cancelled')">
+          <button type="button" class="btn btn-secondary" id="kc-confirm-cancel" [disabled]="locked()" (click)="close()">
             {{ 'confirm.cancel' | translate }}
           </button>
         } @else if (!left() && !busy()) {
-          <button type="button" class="btn btn-secondary" id="kc-confirm-close" (click)="leave('cancelled')">{{ 'confirm.close' | translate }}</button>
+          <button type="button" class="btn btn-secondary" id="kc-confirm-close" (click)="close()">{{ 'confirm.close' | translate }}</button>
         }
       </div>
     </main>
   `,
   styleUrl: './kc-confirm-page.component.scss',
+  host: { '(document:keydown.escape)': 'escape()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcConfirmPageComponent implements OnInit {
@@ -86,6 +103,11 @@ export class KcConfirmPageComponent implements OnInit {
   private readonly url = `${inject(KC_API_BASE)}${KC_CONFIRM_API_PATH}${this.address.ref}`;
 
   private leaving = false;
+  private stuck: ReturnType<typeof setTimeout> | undefined;
+  protected readonly ownHead = this.address.ownHead;
+  private readonly sending = signal(false);
+  private readonly overdue = signal(false);
+  protected readonly locked = computed(() => this.sending() && !this.overdue());
 
   protected readonly content = signal<KcConfirmContent | null>(null);
   protected readonly notice = signal<string | null>('confirm.loading');
@@ -95,6 +117,7 @@ export class KcConfirmPageComponent implements OnInit {
 
   constructor() {
     afterNextRender(() => this.followHeight());
+    this.destroyRef.onDestroy(() => clearTimeout(this.stuck));
   }
 
   ngOnInit(): void {
@@ -106,12 +129,19 @@ export class KcConfirmPageComponent implements OnInit {
     const shown = this.content();
     if (shown === null || !this.mayConfirm() || !this.front.inFront()) return;
     this.busy.set(true);
+    this.sending.set(true);
+    this.stuck = setTimeout(() => this.overdue.set(true), KC_CONFIRM_STUCK_MS);
     this.http
       .post(this.url, { tag: shown.tag }, { headers: this.headers() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.leave('done'),
+        next: () => {
+          if (!this.left()) this.leave('done');
+        },
         error: (error: unknown) => {
+          // Closed while it was on its way: the page has said it does not know.
+          if (this.left()) return;
+          this.settled();
           const status = error instanceof HttpErrorResponse ? error.status : 0;
           if (status === CHANGED_STATUS) this.load('confirm.changed');
           else this.stop(FIXED_TEXTS[status] ?? 'confirm.unsure');
@@ -119,11 +149,27 @@ export class KcConfirmPageComponent implements OnInit {
       });
   }
 
-  protected leave(status: 'done' | 'cancelled'): void {
+  protected escape(): void {
+    if (this.ownHead && !this.locked()) this.close();
+  }
+
+  protected close(): void {
+    if (!this.left()) this.leave('cancelled', this.sending() ? 'confirm.unsure' : 'confirm.closed');
+    else if (this.address.windowId === null) this.view?.close();
+  }
+
+  private settled(): void {
+    clearTimeout(this.stuck);
+    this.sending.set(false);
+    this.overdue.set(false);
+  }
+
+  private leave(status: 'done' | 'cancelled', given = 'confirm.closed'): void {
+    this.settled();
     this.content.set(null);
     this.busy.set(false);
     this.left.set(true);
-    this.notice.set(status === 'done' ? 'confirm.done' : 'confirm.closed');
+    this.notice.set(status === 'done' ? 'confirm.done' : given);
     if (this.address.windowId === null) this.view?.close();
     else this.tellClient(`${KC_SHELL_CONFIRM_END_PATH}?id=${this.address.windowId}&status=${status}`);
   }
@@ -132,11 +178,13 @@ export class KcConfirmPageComponent implements OnInit {
     this.preferences
       .get()
       .pipe(
+        timeout({ first: KC_CONFIRM_LOAD_LIMIT_MS }),
         map((stored) => ({ theme: THEME_OPTIONS.find(({ value }) => value === stored.theme)?.value, language: this.languages.supported(stored.language) })),
         catchError(() => of({ theme: undefined, language: undefined })),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ theme, language }) => {
+        if (this.left()) return;
         if (theme !== undefined) this.themes.setTheme(theme);
         if (language !== undefined) this.languages.setLanguage(language);
         this.load(null);
@@ -151,15 +199,18 @@ export class KcConfirmPageComponent implements OnInit {
     this.busy.set(true);
     this.http
       .get<KcConfirmContent>(this.url, { headers: this.headers() })
-      .pipe(takeUntilDestroyed(this.destroyRef))
+      .pipe(timeout({ first: KC_CONFIRM_LOAD_LIMIT_MS }), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (content) => {
+          if (this.left()) return;
           this.content.set(content);
           this.notice.set(notice);
           this.busy.set(false);
           this.front.restart();
         },
-        error: (error: unknown) => this.stop((error instanceof HttpErrorResponse ? FIXED_TEXTS[error.status] : undefined) ?? 'confirm.failed'),
+        error: (error: unknown) => {
+          if (!this.left()) this.stop((error instanceof HttpErrorResponse ? FIXED_TEXTS[error.status] : undefined) ?? 'confirm.failed');
+        },
       });
   }
 
@@ -186,7 +237,7 @@ export class KcConfirmPageComponent implements OnInit {
   }
 
   private tellHeight(id: string, height: number): void {
-    this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}`);
+    this.tellClient(`${KC_SHELL_CONFIRM_HEIGHT_PATH}?id=${id}&px=${height}${this.ownHead ? OWN_HEAD_QUERY : ''}`);
   }
 
   // The address alone says that the client opened this window; it cancels the load and reads the address.
@@ -198,12 +249,15 @@ export class KcConfirmPageComponent implements OnInit {
     const id = this.address.windowId;
     if (id === null || typeof ResizeObserver === 'undefined') return;
     let told = 0;
-    const observer = new ResizeObserver(() => {
+    const measure = (): void => {
       const height = Math.ceil(this.host.nativeElement.getBoundingClientRect().height);
       if (height === told || this.left() || this.leaving) return;
       told = height;
       this.tellHeight(id, height);
-    });
+    };
+    // The client shows its own title bar where it hears no height in time.
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(this.host.nativeElement);
     this.destroyRef.onDestroy(() => observer.disconnect());
   }

@@ -8,6 +8,13 @@ export const KC_CONFIRM_ADDRESS = `/${KC_CONFIRM_PAGE_PATH}`;
 export const KC_CONFIRM_ARM_MS = 1000;
 
 export const KC_CONFIRM_VALUE = /^[A-Za-z0-9_-]{1,128}$/;
+/** Set by the client, only with window=1, where it wants the page to bring its own head; every height then carries it too. */
+export const KC_CONFIRM_HEAD_PARAMETER = 'head';
+export const KC_CONFIRM_HEAD_VALUE = '1';
+/** How long a read may take before the page says it could not load. */
+export const KC_CONFIRM_LOAD_LIMIT_MS = 10_000;
+/** How long closing stays off while the yes is on its way; closed after that, nobody knows how it ended. */
+export const KC_CONFIRM_STUCK_MS = 10_000;
 /** Marks the confirmation page as a whole page of the browser; without it the page is a small window. */
 export const KC_CONFIRM_WHOLE_PARAMETER = 'whole';
 export const KC_CONFIRM_WHOLE_VALUE = '1';

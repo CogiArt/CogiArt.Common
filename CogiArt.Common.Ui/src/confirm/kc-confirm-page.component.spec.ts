@@ -340,6 +340,114 @@ describe('KcConfirmPageComponent', () => {
     expect(signals.at(-1)).toBe('/__shell/confirm-end?id=request-1&status=cancelled');
   });
 
+  describe('with a head of its own', () => {
+    const HEADED = `${IN_WINDOW}&head=1`;
+    const escape = (): void => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+    };
+    const cancelled = '/__shell/confirm-end?id=request-1&status=cancelled';
+
+    it('has title and cross while loading, with the content and after the end', () => {
+      create(HEADED);
+      expect(textOf(element().querySelector('h1'))).toBe('confirm.title');
+      expect(button('x')!.disabled).toBe(false);
+
+      show();
+      expect(element().querySelectorAll('h1')).toHaveLength(1);
+      expect(textOf(element().querySelector('h1'))).toBe(CONTENT.title);
+      click('x');
+
+      expect(button('x')).not.toBeNull();
+      expect(signals).toEqual([cancelled]);
+      click('x');
+      expect(signals).toEqual([cancelled]);
+    });
+
+    it('closes on Escape as on the cross, and not without the head', () => {
+      create(HEADED);
+      show();
+      escape();
+
+      expect(signals).toEqual([cancelled]);
+    });
+
+    it('keeps the page without head=1 as it was', () => {
+      create(IN_WINDOW);
+      show();
+      escape();
+
+      expect(button('x')).toBeNull();
+      expect(signals).toEqual([]);
+    });
+
+    it('keeps closing off while the yes is on its way and claims nothing when closed after ten seconds', () => {
+      create(HEADED);
+      show();
+      wait(1000);
+      click('yes');
+      escape();
+      expect(button('x')!.disabled).toBe(true);
+      expect(button('cancel')!.disabled).toBe(true);
+      wait(10_000);
+      click('x');
+
+      expect(textOf(element().querySelector('[role="status"]'))).toBe('confirm.unsure');
+      expect(signals).toEqual([cancelled]);
+      http.expectOne({ method: 'POST', url: ITEM }).flush(null, { status: 204, statusText: 'x' });
+      expect(signals).toEqual([cancelled]);
+    });
+
+    it('says it could not load when the content takes too long', () => {
+      create(HEADED);
+      wait(10_000);
+
+      expect(textOf(element().querySelector('[role="status"]'))).toBe('confirm.failed');
+      expect(http.expectOne(ITEM).cancelled).toBe(true);
+    });
+
+    it('carries head=1 on every height and on the way back from the sign-in', () => {
+      vi.stubGlobal('ResizeObserver', class {
+        observe(): void {}
+        disconnect(): void {}
+      });
+      const height = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
+      onTestFinished(() => {
+        height.mockRestore();
+        vi.unstubAllGlobals();
+      });
+      create(HEADED, { signInPage: '/login' });
+      TestBed.tick();
+      signedOut('content');
+      wait(KC_CONFIRM_SIGN_IN_WAIT_MS);
+      const back = '/modal/confirm?id=request-1&ref=draft-1&window=1&head=1&back=1';
+
+      expect(signals).toEqual([
+        '/__shell/confirm-height?id=request-1&px=90&head=1',
+        `/__shell/confirm-height?id=request-1&px=${KC_CONFIRM_SIGN_IN_HEIGHT}&head=1`,
+        `/login?returnUrl=${encodeURIComponent(back)}`,
+      ]);
+      expect(kcConfirmIsReturnAddress(back)).toBe(true);
+    });
+
+    it.each(['head=2', 'head=1&head=1', 'head=', 'head=true'])('brings no head for %s', (head) => {
+      create(`${IN_WINDOW}&${head}`);
+      show();
+
+      expect(button('x')).toBeNull();
+    });
+
+    it.each([
+      '/modal/confirm?id=b&ref=a&window=1&head=2&back=1',
+      '/modal/confirm?id=b&ref=a&window=1&head=1&head=1&back=1',
+      '/modal/confirm?id=b&ref=a&head=1&window=1&back=1',
+      '/modal/confirm?ref=a&head=1&back=1',
+      '/modal/confirm?ref=a&whole=1&head=1&back=1',
+    ])('takes "%s" for no way back', (address) => {
+      expect(kcConfirmIsReturnAddress(address)).toBe(false);
+    });
+  });
+
   it.each([
     'https://elsewhere.example/modal/confirm?ref=a&back=1',
     '//elsewhere.example/modal/confirm?ref=a&back=1',
@@ -447,8 +555,8 @@ describe('KcConfirmPageComponent', () => {
       return kcConfirmAddress(view as unknown as Window);
     };
 
-    expect(read(IN_WINDOW)).toEqual({ ref: 'draft-1', windowId: 'request-1' });
-    expect(read('?id=request-1&ref=draft-1')).toEqual({ ref: 'draft-1', windowId: null });
-    expect(read('?id=a%26status%3Ddone&ref=draft-1&window=1')).toEqual({ ref: 'draft-1', windowId: null });
+    expect(read(IN_WINDOW)).toEqual({ ref: 'draft-1', windowId: 'request-1', ownHead: false });
+    expect(read('?id=request-1&ref=draft-1&head=1')).toEqual({ ref: 'draft-1', windowId: null, ownHead: false });
+    expect(read('?id=a%26status%3Ddone&ref=draft-1&window=1')).toEqual({ ref: 'draft-1', windowId: null, ownHead: false });
   });
 });

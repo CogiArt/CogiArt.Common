@@ -9,6 +9,7 @@
   "confirm.loading": "Chargement …",
   "confirm.not-allowed": "Cette confirmation n’est pas possible dans cette session.",
   "confirm.signed-out": "Vous êtes déconnecté. Connectez-vous dans l’app et ouvrez à nouveau la confirmation.",
+  "confirm.title": "Confirmation",
   "confirm.unavailable": "Rien n’a été exécuté : un élément nécessaire est inaccessible pour le moment. Réessayez plus tard.",
   "confirm.unsure": "Le serveur n’a pas confirmé l’exécution. Vérifiez dans l’app avant de réessayer.",
   "confirm.yes": "Oui"
