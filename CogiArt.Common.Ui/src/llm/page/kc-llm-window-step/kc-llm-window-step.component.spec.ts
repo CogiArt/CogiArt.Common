@@ -20,7 +20,7 @@ describe('KcLlmWindowStepComponent', () => {
   let result: { resolve: (value: unknown) => void; reject: () => void };
   let modalOpen: ReturnType<typeof vi.spyOn>;
 
-  const open = async (kind: KcLlmWindowStepKind, reference: string): Promise<void> => {
+  const open = async (kind: KcLlmWindowStepKind, reference: string, proofPerChange = false): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcLlmWindowStepComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestTranslation(), { provide: KC_LLM_HOOKS, useValue: { afterAiStep: () => undefined } }, kcTestConfig()],
@@ -38,7 +38,7 @@ describe('KcLlmWindowStepComponent', () => {
     http.expectOne('/api/llm/providers').flush([providerOf({ providerId: 'other', providerName: 'Other' })]);
     http.expectOne('/api/llm/models').flush([]);
     http.expectOne('/api/llm/tasks').flush([]);
-    http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false });
+    http.expectOne('/api/llm/administration').flush({ providerSettingsLocked: false, proofPerChange });
     await settle(fixture);
   };
 
@@ -61,6 +61,25 @@ describe('KcLlmWindowStepComponent', () => {
     await settle(fixture);
 
     expect(ended).toEqual([true]);
+  });
+
+  it('deletes without a question of its own where the removal takes its own proof', async () => {
+    await open('provider-delete', 'other', true);
+
+    expect(modalOpen).not.toHaveBeenCalled();
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/other' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settle(fixture);
+
+    expect(ended).toEqual([true]);
+  });
+
+  it('counts a removal whose proof was given up as given up', async () => {
+    await open('provider-delete', 'other', true);
+
+    http.expectOne({ method: 'DELETE', url: '/api/llm/providers/other' }).flush(null, { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+    await settle(fixture);
+
+    expect(ended).toEqual([false]);
   });
 
   it('opens nothing for a provider the server does not know', async () => {

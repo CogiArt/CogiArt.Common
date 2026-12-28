@@ -138,7 +138,7 @@ export class KcLlmWindowStepComponent implements OnInit {
     if (this.page.proofPerChange()) {
       this.page.deleteProvider(provider.providerId, provider.providerName).subscribe((key) => {
         if (key === null) this.stepEnded.emit(true);
-        else if (key === AuthErrorKeys.FRESH_SIGN_IN) this.stepEnded.emit(false);
+        else if (key === AuthErrorKeys.PROOF_NEEDED) this.stepEnded.emit(false);
         else this.errorKey.set(key);
       });
       return;

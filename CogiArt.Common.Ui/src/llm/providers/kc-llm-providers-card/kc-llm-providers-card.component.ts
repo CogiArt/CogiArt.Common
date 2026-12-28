@@ -251,7 +251,7 @@ export class KcLlmProvidersCardComponent {
       .pipe(finalize(() => this.busyProviderId.set(null)))
       .subscribe((key) => {
         // There the dialog was the question itself: a no to it leaves nothing to repeat.
-        if (proofPerChange && key === AuthErrorKeys.FRESH_SIGN_IN) return;
+        if (proofPerChange && key === AuthErrorKeys.PROOF_NEEDED) return;
         this.show(key, () => {
           if (this.busyProviderId() !== null) return;
           this.busyProviderId.set(provider.providerId);

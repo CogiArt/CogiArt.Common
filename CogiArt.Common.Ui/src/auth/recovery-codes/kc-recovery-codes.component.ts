@@ -6,6 +6,7 @@
  * dismissed). Until then it reports them as a value shown once, so leaving the page asks first. The codes live only in the input of this
  * component, never in a storage or a log.
  * @param codes - The recovery codes to show
+ * @param keptCopy - All codes reached the clipboard
  */
 import { ChangeDetectionStrategy, Component, input, output, signal, ElementRef, inject, Injector, OnChanges } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
@@ -30,6 +31,7 @@ const LINE_BREAK = '\n';
 export class KcRecoveryCodesComponent implements OnChanges {
   readonly codes = input.required<readonly string[]>();
   readonly dismissed = output<void>();
+  readonly keptCopy = output<void>();
   protected readonly icons = AUTH_ICONS;
   protected readonly copied = signal(false);
 
@@ -50,6 +52,8 @@ export class KcRecoveryCodesComponent implements OnChanges {
   }
 
   protected async copy(): Promise<void> {
-    this.copied.set(await copyText(this.codes().join(LINE_BREAK)));
+    const done = await copyText(this.codes().join(LINE_BREAK));
+    this.copied.set(done);
+    if (done) this.keptCopy.emit();
   }
 }
