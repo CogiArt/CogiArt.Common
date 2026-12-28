@@ -289,6 +289,18 @@ public class AboutMeLinkTests
     }
 
     [Test]
+    public async Task A_mark_grants_no_right_the_connection_was_not_given()
+    {
+        await ConnectAsync(OwnApp, AppLinkProtocol.AiProvidersSection);
+
+        var list = await _owner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
+        var client = list.GetProperty("clients").EnumerateArray().Single();
+
+        (await MarksAsync()).ShouldHaveSingleItem();
+        client.GetProperty("sharedSections").EnumerateArray().ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task A_link_without_the_profile_right_gets_nothing()
     {
         await ConnectAsync(OwnApp, AppLinkProtocol.AiProvidersSection);

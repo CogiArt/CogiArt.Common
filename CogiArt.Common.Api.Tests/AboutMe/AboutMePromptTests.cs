@@ -38,10 +38,10 @@ public class AboutMePromptTests
     }
 
     [Test]
-    public void Street_and_phone_are_never_written_into_instructions()
+    public void Street_postal_code_and_phone_are_never_written_into_instructions()
     {
         var text = AboutMePrompt.Write(Details(
-            (AboutMeKind.Street, Marker), (AboutMeKind.Phone, "mobile: " + Marker), (AboutMeKind.Country, "Exampleland")));
+            (AboutMeKind.Street, Marker), (AboutMeKind.Phone, "mobile: " + Marker), (AboutMeKind.PostalCode, Marker), (AboutMeKind.Country, "Exampleland")));
 
         text.ShouldNotContain(Marker);
         text.ShouldContain("Country: Exampleland");

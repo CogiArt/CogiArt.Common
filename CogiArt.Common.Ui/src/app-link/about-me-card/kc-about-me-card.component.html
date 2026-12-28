@@ -23,6 +23,7 @@
             [attr.aria-labelledby]="group.titleKey ? 'kc-about-me-group-' + group.id : null">
             @if (group.titleKey; as titleKey) {
               <p class="group-title" [id]="'kc-about-me-group-' + group.id">{{ titleKey | translate }}</p>
+              <p class="note group-hint">{{ titleKey + '-hint' | translate }}</p>
             }
             @for (block of group.blocks; track block.key) {
               <div class="field">
