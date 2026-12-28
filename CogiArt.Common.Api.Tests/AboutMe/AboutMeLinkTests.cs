@@ -292,7 +292,9 @@ public class AboutMeLinkTests
     public async Task A_mark_grants_no_right_the_connection_was_not_given()
     {
         await ConnectAsync(OwnApp, AppLinkProtocol.AiProvidersSection);
+        await SaveAsync(AboutMeKind.CallName, "Sam");
 
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.CallName).ShouldBeNull();
         var list = await _owner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients);
         var client = list.GetProperty("clients").EnumerateArray().Single();
 
