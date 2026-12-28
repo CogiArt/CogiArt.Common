@@ -63,6 +63,7 @@
   "ai-settings.provider.delete-blocked-label": "Le fournisseur « {{name}} » ne peut pas être supprimé : l'un de ses modèles est le modèle par défaut. Choisissez d'abord un autre modèle par défaut dans la carte « Modèles ».",
   "ai-settings.provider.delete-label": "Supprimer le fournisseur « {{name}} »",
   "ai-settings.provider.delete-message": "Le fournisseur « {{name}} » est supprimé de {{appName}}, avec tous ses modèles et sa clé enregistrée. Cette action est irréversible.",
+  "ai-settings.provider.delete-with-models": "Tous ses modèles et sa clé enregistrée sont supprimés avec lui.",
   "ai-settings.provider.delete-title": "Supprimer le fournisseur ?",
   "ai-settings.provider.deleted": "Fournisseur supprimé.",
   "ai-settings.provider.details": "Détails",

@@ -179,6 +179,11 @@ export class KcLlmProvidersCardComponent {
     this.busyProviderId.set(provider.providerId);
     this.actionErrorKey.set(null);
     this.kept.drop();
+    if (this.page.proofPerChange()) {
+      focusCardHeading(this.host);
+      this.delete(provider);
+      return;
+    }
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
@@ -240,10 +245,13 @@ export class KcLlmProvidersCardComponent {
   }
 
   private delete(provider: LlmProvider): void {
+    const proofPerChange = this.page.proofPerChange();
     this.page
-      .deleteProvider(provider.providerId)
+      .deleteProvider(provider.providerId, proofPerChange ? provider.providerName : undefined)
       .pipe(finalize(() => this.busyProviderId.set(null)))
       .subscribe((key) => {
+        // There the dialog was the question itself: a no to it leaves nothing to repeat.
+        if (proofPerChange && key === AuthErrorKeys.FRESH_SIGN_IN) return;
         this.show(key, () => {
           if (this.busyProviderId() !== null) return;
           this.busyProviderId.set(provider.providerId);

@@ -411,6 +411,82 @@ public class OwnProofTests
     }
 
     [Test]
+    public async Task Removing_a_provider_takes_a_proof_of_its_own_for_this_provider()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud");
+        await AddAsync("other");
+
+        var without = await SendAsync(HttpMethod.Delete, Provider, null);
+        var wrong = await SendAsync(HttpMethod.Delete, Provider, null, Proof("wrong password here", NextCode()));
+        var proof = Proof(AuthTestHost.Password, NextCode());
+        var right = await SendAsync(HttpMethod.Delete, Provider, null, proof);
+        var again = await SendAsync(HttpMethod.Delete, Providers + "/other", null, proof);
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        ShouldAsk(wrong, HttpStatusCode.UnprocessableEntity);
+        right.StatusCode.ShouldBe(HttpStatusCode.NoContent, await right.Content.ReadAsStringAsync());
+        ShouldAsk(again, HttpStatusCode.UnprocessableEntity);
+        (await CountAsync("llm_provider_setting WHERE provider_id = 'other'")).ShouldBe(1);
+    }
+
+    [TestCase("""{"clearApiKey":true,"isEnabled":false}""")]
+    [TestCase("""{"requiresApiKey":false,"isEnabled":false}""")]
+    [TestCase("""{"providerName":"Renamed","isEnabled":true}""")]
+    [TestCase("""{"apiVersion":"2026-01-01","isEnabled":false}""")]
+    public async Task A_change_of_key_or_access_of_a_provider_takes_a_proof(string json)
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud");
+        var change = JsonSerializer.Deserialize<JsonElement>(json);
+
+        var without = await SendAsync(HttpMethod.Put, Provider, change);
+        var wrong = await SendAsync(HttpMethod.Put, Provider, change, Proof("wrong password here", NextCode()));
+        var right = await SendAsync(HttpMethod.Put, Provider, change, Proof(AuthTestHost.Password, NextCode()));
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        ShouldAsk(wrong, HttpStatusCode.UnprocessableEntity);
+        right.StatusCode.ShouldBe(HttpStatusCode.NoContent, await right.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Renaming_reordering_and_switching_off_a_provider_take_no_proof()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud", enabled: true);
+
+        var renamed = await SendAsync(HttpMethod.Put, Provider, new { providerName = "Renamed", priority = 3, isEnabled = true });
+        var off = await SendAsync(HttpMethod.Put, Provider, new { isEnabled = false });
+
+        renamed.StatusCode.ShouldBe(HttpStatusCode.NoContent, await renamed.Content.ReadAsStringAsync());
+        off.StatusCode.ShouldBe(HttpStatusCode.NoContent, await off.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task Without_a_proof_per_action_a_key_and_a_provider_are_removed_as_before()
+    {
+        _cookie = await (await StartAsync(ownProof: false)).SetUpOwnerAsync();
+        var added = await SendAsync(HttpMethod.Post, Providers, Create(false));
+
+        var cleared = await SendAsync(HttpMethod.Put, Provider, new { clearApiKey = true, isEnabled = false });
+        var deleted = await SendAsync(HttpMethod.Delete, Provider, null);
+
+        added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync());
+        cleared.StatusCode.ShouldBe(HttpStatusCode.NoContent, await cleared.Content.ReadAsStringAsync());
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent, await deleted.Content.ReadAsStringAsync());
+    }
+
+    private async Task AddAsync(string providerId, bool enabled = false)
+    {
+        var body = new
+        {
+            providerId, providerName = providerId, apiKey = "key-one", requiresApiKey = true, baseUrl = Address, isEnabled = enabled, priority = 1,
+        };
+        var added = await SendAsync(HttpMethod.Post, Providers, body, Proof(AuthTestHost.Password, NextCode()));
+        added.StatusCode.ShouldBe(HttpStatusCode.NoContent, await added.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task A_code_carries_exactly_the_rights_chosen_with_it()
     {
         await EnrolledAsync();

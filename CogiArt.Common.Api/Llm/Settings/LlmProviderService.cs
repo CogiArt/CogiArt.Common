@@ -116,6 +116,15 @@ public sealed class LlmProviderService(
         await repository.ReadProviderAsync(providerId, cancellationToken) is { IsShared: false, ProtectedApiKey.Length: > 0 } provider
         && (input.ClearApiKey || !(input.RequiresApiKey ?? provider.RequiresApiKey));
 
+    /// <returns>True unless the update only renames, reorders or switches off; a new key or address is told by <see cref="ChangesDestinationAsync"/> too</returns>
+    internal async Task<bool> ChangesMoreThanNameOrderAndOffAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
+        await SwitchesOnAsync(providerId, input, cancellationToken)
+        || await DropsKeyAsync(providerId, input, cancellationToken)
+        || await ChangesDestinationAsync(providerId, input, cancellationToken)
+        || (await repository.ReadProviderAsync(providerId, cancellationToken) is { IsShared: false } provider
+            && ((input.RequiresApiKey ?? provider.RequiresApiKey) != provider.RequiresApiKey
+                || (input.ApiVersion ?? provider.ApiVersion ?? string.Empty) != (provider.ApiVersion ?? string.Empty)));
+
     public async Task<bool> ChangesDestinationAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken)
     {
         if (await repository.ReadProviderAsync(providerId, cancellationToken) is not { IsShared: false } provider)

@@ -183,6 +183,8 @@ export class LlmSettingsPageService {
   readonly providerSettingsLocked = computed(
     () => this.lockAnswered() || this.administrationValue.value()?.providerSettingsLocked === true,
   );
+  readonly proofPerChange = computed(() => this.administrationValue.value()?.proofPerChange === true);
+  readonly administrationLoading = computed(() => this.administrationValue.loading());
   readonly loading = computed(() => this.providerList.loading() || this.modelList.loading() || this.taskList.loading());
   readonly loadErrorKey = computed(
     () => this.providerList.errorKey() ?? this.modelList.errorKey() ?? this.taskList.errorKey(),
@@ -292,8 +294,8 @@ export class LlmSettingsPageService {
     });
   }
 
-  deleteProvider(providerId: string): Observable<string | null> {
-    return this.write(this.llm.deleteProvider(providerId), PROVIDER_DELETE_ERROR_KEYS, () => this.reloadProvidersAndModels()).pipe(
+  deleteProvider(providerId: string, askedAs?: string): Observable<string | null> {
+    return this.write(this.llm.deleteProvider(providerId, askedAs), PROVIDER_DELETE_ERROR_KEYS, () => this.reloadProvidersAndModels()).pipe(
       tap((key) => (key === null ? this.setFetchFailure(providerId, null) : undefined)),
     );
   }

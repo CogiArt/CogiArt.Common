@@ -11,6 +11,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, Injector, input, OnInit, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
+import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
 import { KcLlmModelAddDialogComponent } from '../../models/model-add-dialog/model-add-dialog.component';
@@ -56,7 +57,7 @@ export class KcLlmWindowStepComponent implements OnInit {
     let seenLoading = false;
     let started = false;
     effect(() => {
-      const loading = this.page.loading();
+      const loading = this.page.loading() || this.page.administrationLoading();
       seenLoading ||= loading;
       if (loading || !seenLoading || started || this.page.loadErrorKey() !== null) return;
       started = true;
@@ -134,6 +135,14 @@ export class KcLlmWindowStepComponent implements OnInit {
   }
 
   private deleteProvider(provider: LlmProvider): void {
+    if (this.page.proofPerChange()) {
+      this.page.deleteProvider(provider.providerId, provider.providerName).subscribe((key) => {
+        if (key === null) this.stepEnded.emit(true);
+        else if (key === AuthErrorKeys.FRESH_SIGN_IN) this.stepEnded.emit(false);
+        else this.errorKey.set(key);
+      });
+      return;
+    }
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,

@@ -63,6 +63,7 @@
   "ai-settings.provider.delete-blocked-label": "Il fornitore «{{name}}» non può essere eliminato: uno dei suoi modelli è il modello predefinito. Scegli prima un altro modello predefinito nella scheda «Modelli».",
   "ai-settings.provider.delete-label": "Elimina il fornitore «{{name}}»",
   "ai-settings.provider.delete-message": "Il fornitore «{{name}}» viene eliminato da {{appName}}, insieme a tutti i suoi modelli e alla sua chiave salvata. Non si può annullare.",
+  "ai-settings.provider.delete-with-models": "Vengono eliminati anche tutti i suoi modelli e la chiave salvata.",
   "ai-settings.provider.delete-title": "Eliminare il fornitore?",
   "ai-settings.provider.deleted": "Fornitore eliminato.",
   "ai-settings.provider.details": "Dettagli",

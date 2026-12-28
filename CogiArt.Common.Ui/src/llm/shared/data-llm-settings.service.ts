@@ -67,8 +67,10 @@ export class DataLlmSettingsService {
     return this.http.put<void>(this.url(llmProviderRoute(providerId)), body, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerUpdate, ownProofTarget(body.providerName ?? providerId, body.baseUrl)) });
   }
 
-  deleteProvider(providerId: string): Observable<void> {
-    return this.http.delete<void>(this.url(llmProviderRoute(providerId)), { context: ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, providerId) });
+  /** `askedAs` is the provider's name where the proof dialog is the only question, so it also says what goes with it. */
+  deleteProvider(providerId: string, askedAs?: string): Observable<void> {
+    const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, askedAs ?? providerId, askedAs === undefined ? [] : ['ai-settings.provider.delete-with-models']);
+    return this.http.delete<void>(this.url(llmProviderRoute(providerId)), { context });
   }
 
   discoverProviders(webSearch = false): Observable<ProviderDiscovery> {

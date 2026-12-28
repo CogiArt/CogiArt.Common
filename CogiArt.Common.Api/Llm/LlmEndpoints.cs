@@ -88,7 +88,8 @@ public static class LlmEndpoints
 
         configure(
             routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
-                new LlmAdministrationSummary(options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp)).AllowRecoveryRestrictedSession(),
+                new LlmAdministrationSummary(
+                    options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp, AsksOwnProofPerChange(options.Value))).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(
@@ -210,6 +211,13 @@ public static class LlmEndpoints
             return KcOwnPage.Refused(request.HttpContext);
         }
 
+        if (AsksOwnProofPerChange(options.Value)
+            && await service.ChangesMoreThanNameOrderAndOffAsync(providerId, input, cancellationToken)
+            && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } unasked)
+        {
+            return unasked;
+        }
+
         var redirects = (options.Value.Auth.Enabled || KcOwnPage.IsElsewhere(request.HttpContext))
             && await service.ChangesDestinationAsync(providerId, input, cancellationToken);
         if (redirects && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } stale)
@@ -264,9 +272,18 @@ public static class LlmEndpoints
         };
     }
 
+    // Where every action takes its own proof, removing a provider or its key is such an action.
+    private static bool AsksOwnProofPerChange(CogiArtCommonOptions options) => options.Auth is { Enabled: true, OwnProofPerAction: true };
+
     private static async Task<IResult> DeleteProviderAsync(
-        string providerId, HttpContext http, LlmProviderService service, CancellationToken cancellationToken) =>
-        await LlmOutgoingProof.ChangeAsync(
+        string providerId, HttpContext http, LlmProviderService service, IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
+    {
+        if (AsksOwnProofPerChange(options.Value) && await KcFreshSignIn.RefusalAsync(http) is { } unasked)
+        {
+            return unasked;
+        }
+
+        return await LlmOutgoingProof.ChangeAsync(
             http,
             check => check.OfProviderRemovalAsync(providerId, cancellationToken),
             async () => await service.DeleteAsync(providerId, cancellationToken) switch
@@ -276,6 +293,7 @@ public static class LlmEndpoints
                 DeleteLlmProviderResult.ManagedElsewhere => ManagedElsewhere(),
                 _ => Status(StatusCodes.Status409Conflict),
             });
+    }
 
     private static async Task<IResult> AddModelAsync(
         HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
