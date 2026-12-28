@@ -90,7 +90,7 @@ public sealed class SignInAppsTests
     }
 
     [Test]
-    [Property(Framed, true)]
+    [Property(Framed, 1)]
     public async Task With_a_frame_around_the_app_its_own_first_address_of_it_is_named_with_the_source()
     {
         await AddAsync("Writer", "https://writer.example.com");
