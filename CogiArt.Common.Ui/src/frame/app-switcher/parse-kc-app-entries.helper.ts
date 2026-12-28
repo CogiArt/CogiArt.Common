@@ -3,7 +3,8 @@
 /**
  * Reads the answer about the other apps. An entry counts only with a name and an https origin in the spelling URL.origin writes: no
  * path, user info, query or fragment. Http to this computer counts only while the house itself, which the app's server names from its
- * own link, runs that way. Anything else is left out; nothing throws.
+ * own link, runs that way. Anything else is left out; nothing throws. parseKcFrameOrigin reads the frame around the apps out of the
+ * same answer: only next to the house and by the same rule about http.
  * @param answer - The body of the answer, whatever it is
  */
 import { parseKcHouseOrigin } from '../../house-way/kc-house-origin.helper';
@@ -18,6 +19,13 @@ function entryOf(value: unknown): KcAppEntry[] {
   const cleanOrigin = parseKcHouseOrigin(origin);
   if (typeof name !== 'string' || name.trim() === '' || cleanOrigin === null) return [];
   return [{ name: name.trim(), role: typeof role === 'string' ? role : null, origin: cleanOrigin }];
+}
+
+export function parseKcFrameOrigin(answer: unknown): string | null {
+  const origin = typeof answer === 'object' && answer !== null ? parseKcHouseOrigin((answer as Record<string, unknown>)['frame']) : null;
+  const house = parseKcAppEntries(answer).find((entry) => entry.role === KC_HOUSE_ROLE);
+  if (origin === null || house === undefined) return null;
+  return !house.origin.startsWith(HTTPS) || origin.startsWith(HTTPS) ? origin : null;
 }
 
 export function parseKcAppEntries(answer: unknown): readonly KcAppEntry[] {

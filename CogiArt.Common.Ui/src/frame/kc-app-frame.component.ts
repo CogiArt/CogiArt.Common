@@ -297,10 +297,15 @@ export class KcAppFrameComponent {
     return true;
   }
 
-  /** In a plain browser: the page of the house, for an app whose shared pages are there; null keeps the app's own page. */
+  /**
+   * In a plain browser: the page of the shared part, for an app whose shared pages are in the house; null keeps the app's own page.
+   * With a frame around the apps it is the frame's page of this app, which has the app's own part with it, else the house's.
+   */
   protected houseHref(page: 'settings' | 'profile'): string | null {
     const origin = this.sharedInHouse() && !this.plain() ? this.switcher.houseOrigin() : null;
-    return origin === null ? null : `${origin}/${page}`;
+    if (origin === null) return null;
+    const frame = this.switcher.frameOrigin();
+    return frame === null || this.appName === '' ? `${origin}/${page}` : `${frame}/${this.appName.toLowerCase()}/${page}`;
   }
 
   protected openHouse(page: 'settings' | 'profile'): void {

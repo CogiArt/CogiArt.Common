@@ -37,6 +37,7 @@ public sealed class SignInAppsTests
     private const string HouseEntry = "{\"name\":\"Example Source\",\"role\":\"house\",\"origin\":\"https://source.example.com\"}";
     private const string LocalSource = "http://127.0.0.1:5000/";
     private const string Empty = "{\"apps\":[]}";
+    private const string Framed = "framed";
 
     private ManualTimeProvider _time = null!;
     private LogCapture _logs = null!;
@@ -86,6 +87,23 @@ public sealed class SignInAppsTests
         (await response.Content.ReadAsStringAsync()).ShouldBe(
             "{\"apps\":[{\"name\":\"Another\",\"role\":null,\"origin\":\"https://another.example.com:8443\"},"
             + "{\"name\":\"Writer\",\"role\":\"write\",\"origin\":\"https://writer.example.com\"}," + HouseEntry + "]}");
+    }
+
+    [Test]
+    [Property(Framed, true)]
+    public async Task With_a_frame_around_the_app_its_own_first_address_of_it_is_named_with_the_source()
+    {
+        await AddAsync("Writer", "https://writer.example.com");
+
+        (await TextAsync()).ShouldEndWith(HouseEntry + "],\"frame\":\"https://frame.example.com\"}");
+    }
+
+    [Test]
+    public async Task A_frame_the_source_speaks_of_is_never_passed_on()
+    {
+        AnswerInstead(new { apps = Array.Empty<object>(), frame = "https://elsewhere.example.com" });
+
+        (await TextAsync()).ShouldBe("{\"apps\":[" + HouseEntry + "]}");
     }
 
     [Test]
@@ -486,6 +504,10 @@ public sealed class SignInAppsTests
                 options.AppLink.SecretPurpose = "tests.app-link.v1";
                 options.AppLink.AppName = LinkedAppProbe.AppName;
                 options.AppLink.ReturnOrigin = "https://asking.example.com";
+                if (TestContext.CurrentContext.Test.Properties.ContainsKey(Framed))
+                {
+                    options.Hosting.FrameOrigins = ["https://Frame.example.com:443", "https://second.example.com"];
+                }
             },
             services: services =>
             {

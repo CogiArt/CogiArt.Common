@@ -7,16 +7,18 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { KC_API_BASE } from '../../core/kc-tokens';
-import { KcAppEntry } from './kc-app-entry.interface';
+import { KcAppList } from './kc-app-list.interface';
 import { KC_APPS_ROUTE } from './kc-app-switcher.constants';
-import { parseKcAppEntries } from './parse-kc-app-entries.helper';
+import { parseKcAppEntries, parseKcFrameOrigin } from './parse-kc-app-entries.helper';
 
 @Injectable({ providedIn: 'root' })
 export class DataAppSwitcherService {
   private readonly http = inject(HttpClient);
   private readonly apiBase = inject(KC_API_BASE);
 
-  apps(): Observable<readonly KcAppEntry[]> {
-    return this.http.get<unknown>(`${this.apiBase}${KC_APPS_ROUTE}`).pipe(map(parseKcAppEntries));
+  apps(): Observable<KcAppList> {
+    return this.http
+      .get<unknown>(`${this.apiBase}${KC_APPS_ROUTE}`)
+      .pipe(map((answer) => ({ entries: parseKcAppEntries(answer), frame: parseKcFrameOrigin(answer) })));
   }
 }

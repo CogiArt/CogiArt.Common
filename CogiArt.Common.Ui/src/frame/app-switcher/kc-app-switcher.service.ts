@@ -8,6 +8,7 @@
  * @param entries - What the server named
  * @param offered - Whether the frame shows the app menu
  * @param houseOrigin - Where the house is, for an app of its own too; null while it is not known or the session may not ask
+ * @param frameOrigin - Where the frame around the apps is, under the same rule
  */
 import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, effect, inject, Injectable, Injector, signal, untracked } from '@angular/core';
@@ -41,6 +42,7 @@ export class KcAppSwitcherService {
   private readonly mayAsk = computed(
     () => !this.hosted() && kcSessionKind() === KcSessionKindValue.HOUSE && !this.restriction.restricted(),
   );
+  private readonly frame = signal<string | null>(null);
   private asked = false;
 
   readonly entries = this.named.asReadonly();
@@ -50,6 +52,8 @@ export class KcAppSwitcherService {
   readonly houseOrigin = computed(() =>
     this.mayAsk() ? (this.named().find((entry) => entry.role === KC_HOUSE_ROLE)?.origin ?? null) : null,
   );
+
+  readonly frameOrigin = computed(() => (this.mayAsk() ? this.frame() : null));
 
   constructor() {
     effect(() => {
@@ -72,6 +76,12 @@ export class KcAppSwitcherService {
       .get(DataAppSwitcherService)
       .apps()
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: (entries) => this.named.set(entries), error: () => this.named.set([]) });
+      .subscribe({
+        next: ({ entries, frame }) => {
+          this.named.set(entries);
+          this.frame.set(frame);
+        },
+        error: () => this.named.set([]),
+      });
   }
 }

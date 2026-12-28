@@ -7,6 +7,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
+import { KC_APP_NAME } from '../../core/kc-tokens';
 import { KcSessionKindValue } from '../../core/session/kc-session-kind.constants';
 import { KcSessionRestrictionService } from '../../core/session/kc-session-restriction.service';
 import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
@@ -67,8 +68,8 @@ describe('the app menu in the app frame', () => {
     await settle();
   };
 
-  const answer = async (apps: readonly unknown[]): Promise<void> => {
-    http.expectOne({ method: 'GET', url: ROUTE }).flush({ apps });
+  const answer = async (apps: readonly unknown[], frame?: string): Promise<void> => {
+    http.expectOne({ method: 'GET', url: ROUTE }).flush({ apps, frame });
     await settle();
   };
 
@@ -354,6 +355,26 @@ describe('the app menu in the app frame', () => {
       foot('profile').click();
       await settle();
       expect(shell.navigations).toEqual(['https://house.example.com/settings', 'https://house.example.com/profile']);
+    });
+
+    it('lead to the frame’s page of this app where a frame is around the apps', async () => {
+      await setup();
+      await share();
+      await answer([HOUSE], 'https://frame.example.com');
+
+      const own = TestBed.inject(KC_APP_NAME).toLowerCase();
+      expect(hrefs()).toEqual([`https://frame.example.com/${own}/profile`, `https://frame.example.com/${own}/settings`]);
+      foot('settings').click();
+      await settle();
+      expect(shell.navigations).toEqual([`https://frame.example.com/${own}/settings`]);
+    });
+
+    it.each(['http://frame.example.com', 'https://frame.example.com/path', 'javascript:alert(1)'])('keep the house for a frame like %s', async (frame) => {
+      await setup();
+      await share();
+      await answer([HOUSE], frame);
+
+      expect(hrefs()).toEqual(['https://house.example.com/profile', 'https://house.example.com/settings']);
     });
 
     it('mark the own page the browser shows', async () => {
