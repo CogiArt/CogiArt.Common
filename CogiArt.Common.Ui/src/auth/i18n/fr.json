@@ -113,7 +113,7 @@
   "auth.notices.connected-to-house-act": "Si ce n’était pas vous, coupez la liaison et vérifiez l’ordinateur sur lequel tourne cette application. Si c’était vous, « Lu » suffit.",
   "auth.notices.connected-to-house-act-own-page": "Si ce n’était pas vous, déconnectez-la et vérifiez l’ordinateur sur lequel tourne cette application. Si c’était vous, « Lu » sur la page propre de cette application suffit.",
   "auth.notices.connected-to-house-act-view": "Si ce n’était pas vous, coupez la liaison et vérifiez l’ordinateur sur lequel tourne cette application. Si c’était vous, « Voir » puis « Lu » suffisent.",
-  "auth.notices.conversation-retention-shortened": "Une durée de conservation plus courte a été choisie pour les conversations : « {{name}} » jours ({{time}}). Elle s’applique au plus tôt 24 heures après.",
+  "auth.notices.conversation-retention-shortened": "Une durée de conservation plus courte a été choisie pour les conversations : {{name}} jours ({{time}}). Elle s’applique au plus tôt 24 heures après.",
   "auth.notices.conversation-retention-shortened-act": "Si ce n’était pas vous, annulez le changement dans les réglages sous « Conversations » avant qu’il s’applique, changez votre mot de passe et déconnectez-vous partout.",
   "auth.notices.emergency-link-created": "Un lien de secours a été créé pour cette application ({{time}}).",
   "auth.notices.emergency-link-created-act": "Si ce n’était pas vous, vérifiez le serveur sur lequel tourne cette application et qui y a accès.",

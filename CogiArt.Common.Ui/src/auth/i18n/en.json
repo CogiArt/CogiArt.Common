@@ -113,7 +113,7 @@
   "auth.notices.connected-to-house-act": "If it was not you, end the connection and check the computer this app runs on. If it was you, “Seen” is enough.",
   "auth.notices.connected-to-house-act-own-page": "If this was not you, disconnect it and check the computer this app runs on. If it was you, “Seen” on this app’s own page is enough.",
   "auth.notices.connected-to-house-act-view": "If it was not you, end the connection and check the computer this app runs on. If it was you, “View” and there “Seen” is enough.",
-  "auth.notices.conversation-retention-shortened": "A shorter time for keeping conversations was chosen: “{{name}}” days ({{time}}). It applies 24 hours later at the earliest.",
+  "auth.notices.conversation-retention-shortened": "A shorter time for keeping conversations was chosen: {{name}} days ({{time}}). It applies 24 hours later at the earliest.",
   "auth.notices.conversation-retention-shortened-act": "If this was not you, take it back in the settings under “Conversations” before it applies, change your password and sign out everywhere.",
   "auth.notices.emergency-link-created": "An emergency link was created for this app ({{time}}).",
   "auth.notices.emergency-link-created-act": "If this was not you, check the server this app runs on and who has access to it.",

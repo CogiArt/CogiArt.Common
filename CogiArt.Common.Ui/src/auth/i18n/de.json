@@ -113,7 +113,7 @@
   "auth.notices.connected-to-house-act": "Warst du das nicht, trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft. Warst du es selbst, genügt «Gelesen».",
   "auth.notices.connected-to-house-act-own-page": "Warst du das nicht, trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft. Warst du es selbst, genügt «Gelesen» auf der eigenen Seite dieser App.",
   "auth.notices.connected-to-house-act-view": "Warst du das nicht, trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft. Warst du es selbst, genügt «Ansehen» und dort «Gelesen».",
-  "auth.notices.conversation-retention-shortened": "Für Gespräche wurde eine kürzere Aufbewahrung gewählt: «{{name}}» Tage ({{time}}). Diese gilt frühestens 24 Stunden danach.",
+  "auth.notices.conversation-retention-shortened": "Für Gespräche wurde eine kürzere Aufbewahrung gewählt: {{name}} Tage ({{time}}). Diese gilt frühestens 24 Stunden danach.",
   "auth.notices.conversation-retention-shortened-act": "Warst du das nicht, nimm sie in den Einstellungen unter «Gespräche» zurück, bevor sie gilt, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.emergency-link-created": "Für diese App wurde ein Notfall-Link erstellt ({{time}}).",
   "auth.notices.emergency-link-created-act": "Warst du das nicht, prüfe den Server, auf dem diese App läuft, und wer dort Zugriff hat.",

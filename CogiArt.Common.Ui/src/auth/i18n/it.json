@@ -113,7 +113,7 @@
   "auth.notices.connected-to-house-act": "Se non sei stato tu, interrompi il collegamento e controlla il computer su cui gira questa app. Se sei stato tu, basta «Letto».",
   "auth.notices.connected-to-house-act-own-page": "Se non sei stato tu, scollegala e controlla il computer su cui gira questa app. Se sei stato tu, basta «Letto» sulla pagina propria di questa app.",
   "auth.notices.connected-to-house-act-view": "Se non sei stato tu, interrompi il collegamento e controlla il computer su cui gira questa app. Se sei stato tu, basta «Mostra» e lì «Letto».",
-  "auth.notices.conversation-retention-shortened": "Per le conversazioni è stata scelta una conservazione più breve: «{{name}}» giorni ({{time}}). Vale al più presto 24 ore dopo.",
+  "auth.notices.conversation-retention-shortened": "Per le conversazioni è stata scelta una conservazione più breve: {{name}} giorni ({{time}}). Vale al più presto 24 ore dopo.",
   "auth.notices.conversation-retention-shortened-act": "Se non sei stato tu, annulla la modifica nelle impostazioni alla voce «Conversazioni» prima che valga, cambia la password ed esci ovunque.",
   "auth.notices.emergency-link-created": "Per questa app è stato creato un link di emergenza ({{time}}).",
   "auth.notices.emergency-link-created-act": "Se non sei stato tu, controlla il server su cui gira questa app e chi vi ha accesso.",

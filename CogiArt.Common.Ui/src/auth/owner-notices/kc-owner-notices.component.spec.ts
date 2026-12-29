@@ -76,12 +76,18 @@ describe('KcOwnerNoticesComponent', () => {
 
   const COUNTING = Object.keys(OWNER_NOTICE_KEYS).filter((kind) => OWNER_NOTICE_KEYS[kind].whatMore !== undefined);
 
-  it.each([...Object.keys(OWNER_NOTICE_KEYS).filter((kind) => !COUNTING.includes(kind)), '99', 'constructor'])('has both texts for the kind %s', async (kind) => {
+  it.each([...Object.keys(OWNER_NOTICE_KEYS).filter((kind) => !COUNTING.includes(kind) && kind !== 'ConversationRetentionShortened'), '99', 'constructor'])('has both texts for the kind %s', async (kind) => {
     await start({ ...NONE, notices: [{ ...NOTICE, kind }] });
 
     expect(textOf(host)).toContain('“Example App”');
     expect(textOf(host)).not.toContain('auth.notices');
     expect(textOf(host.querySelector('.notice'))).toContain('99' === kind || 'constructor' === kind ? 'does not know' : '“Example App”');
+  });
+
+  it('says the number of days of a shorter keeping time as a number, not as a quoted name', async () => {
+    await start({ ...NONE, notices: [{ ...NOTICE, kind: 'ConversationRetentionShortened', name: '30' }] });
+
+    expect(textOf(host.querySelector('.notice'))).toContain('chosen: 30 days');
   });
 
   it.each(COUNTING)('says once or how often, never a name, for the kind %s', async (kind) => {
