@@ -52,7 +52,7 @@
   "app-link.about-me.save-unreachable": "Non salvato, manca la connessione. Riprova.",
   "app-link.about-me.suggested": "Proposta dalla conversazione, non ancora salvata",
   "app-link.about-me.suggestion-gone": "La conversazione non c’è più, quindi non c’è nulla da proporre.",
-  "app-link.about-me.suggestion-nothing": "Dalla conversazione non c’era niente di nuovo da riprendere.",
+  "app-link.about-me.suggestion-nothing": "Dalla conversazione non è stato ripreso nulla. Ciò che è già qui resta invariato.",
   "app-link.about-me.suggestion-taken": "Ripreso dalla conversazione: {{fields}}. Non ancora salvato. Controlla e clicca su Salva.",
   "app-link.about-me.title": "Su di me",
   "app-link.clients.about-me-app": "Riceve i dati «Su di me» come {{app}}",

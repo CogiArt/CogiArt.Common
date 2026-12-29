@@ -14,7 +14,7 @@ import { KcAboutMeCardComponent } from './kc-about-me-card.component';
 const URL = '/api/about-me';
 const NOT_SAVED = 'Suggestion from the conversation, not saved yet';
 const TAKEN = 'Taken from the conversation:';
-const NOTHING = 'There was nothing new to take over from the conversation.';
+const NOTHING = 'Nothing was taken over from the conversation. What is already here stays unchanged.';
 const row = (value: string, id: string) => ({ id, value, label: '', origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' });
 const kind = (key: string, maxLength: number, rows: unknown[] = []) => ({ key, maxLength, multiple: false, labelled: false, recipients: ['Planner'], rows });
 const EMPTY = [
@@ -222,7 +222,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
     expect(textOf(notice()!)).toContain(TAKEN);
   });
 
-  it('says that there was nothing new where the stored details already fill every field', async () => {
+  it('says that nothing was taken over where the stored details already fill every field', async () => {
     await create([...EMPTY.filter((each) => each.key !== 'callName'), kind('callName', 12, [row('Sam', 'c1')])], { callName: 'Mira' });
 
     expect(textOf(notice()!)).toContain(NOTHING);
