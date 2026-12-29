@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a number at a page)
+
+- **UI:** `KcFramePage` has the optional `count`, a whole number, shown at the page's icon in the rail and said in its name; 0 or
+  missing shows nothing, above 99 shows "99+". Inside a frame around several apps it is part of the report to that frame, which takes
+  0 to 999 (a larger count is reported as 999) and shows it once it carries this version; an older frame ignores it. The report to the
+  desktop app is unchanged, so the client's own navigation shows no count. Nothing to change in an app that passes none.
+
 ## Unreleased (details about the owner)
 
 - **An open question no longer counts as unsaved:** another app can be opened while `awaitingAnswer` is true and nothing was

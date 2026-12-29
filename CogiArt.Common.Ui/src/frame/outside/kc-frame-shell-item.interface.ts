@@ -6,4 +6,5 @@ export interface KcFrameShellItem {
   readonly path?: string;
   readonly href?: string;
   readonly symbol?: string;
+  readonly count?: number;
 }

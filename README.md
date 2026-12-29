@@ -44,6 +44,13 @@ Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
 `<kc-markdown [text]="answer" />` shows an answer of an assistant: paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, also while it streams in. It never changes the content: only clear markers disappear, in doubt a line stays as written; the address of a link or image stands as plain text behind its text. Text reaches the page by interpolation only (no HTML, links or images). Give the flex or grid boxes around it `min-width: 0`, so a wide table scrolls inside them.
 
+### A number at a page (`@cogiart/common/frame`)
+
+A page of `kc-app-frame` may carry `count` (`KcFramePage`), for example the things that wait there: a positive whole number shows at
+the icon of the page in the rail ("99+" above 99) in a neutral colour, and screen readers hear it with the page's name. Anything
+else shows nothing, and so does a signed-out frame. A frame around several apps gets it with the pages the app reports and trusts only
+whole numbers from 0 to 999. It is not part of the report to the desktop app.
+
 ### Bar origins (decision 2026-12-20)
 
 The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
