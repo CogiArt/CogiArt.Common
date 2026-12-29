@@ -102,7 +102,7 @@
                 type="button"
                 class="make-default-button"
                 [label]="'ai-settings.model.make-default-label' | translate: { name: model.modelName }"
-                [disabled]="busyModelId() !== null || syncing() || waitsForProvider(model)"
+                [disabled]="busyModelId() !== null || syncing() || waitsForProvider(model) || !model.isEnabled"
                 (click)="makeDefault(model)"
               >
                 <kc-icon-star />
@@ -113,6 +113,8 @@
               <small class="detail">{{ providerName(model.providerId) }} · <span class="api-id">{{ model.apiModelId }}</span></small>
               @if (waitsForProvider(model)) {
                 <small class="detail provider-first">{{ 'ai-settings.model.provider-first' | translate }}</small>
+              } @else if (!model.isEnabled && !model.isDefault && !defaultShared()) {
+                <small class="detail model-first">{{ 'ai-settings.model.switch-on-first' | translate }}</small>
               }
             </span>
             <span

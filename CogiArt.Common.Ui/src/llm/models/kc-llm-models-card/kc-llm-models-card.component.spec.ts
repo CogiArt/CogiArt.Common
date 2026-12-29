@@ -27,6 +27,8 @@ const MODELS = [
   modelOf({ modelId: 'chat', modelName: 'Chat', isDefault: true }),
   modelOf({ modelId: 'llama', modelName: 'Llama 3', apiModelId: 'meta/llama-3', providerId: 'ollama', isEnabled: false }),
 ];
+/** Only a model that is switched on can become the default. */
+const SWITCHED_ON = MODELS.map((model) => ({ ...model, isEnabled: true }));
 
 describe('KcLlmModelsCardComponent', () => {
   let fixture: ComponentFixture<KcLlmModelsCardComponent>;
@@ -151,8 +153,17 @@ describe('KcLlmModelsCardComponent', () => {
       expect(host.querySelector('#kc-step-up-after')).toBeNull();
     });
 
+    it('offers a model that is switched off no default, says what comes first and asks for no proof', async () => {
+      await open([modelOf({ modelId: 'chat', isDefault: true }), modelOf({ modelId: 'other', modelName: 'Other', isDefault: false, isEnabled: false })]);
+      const button = buttonOf(rows()[1], 'Use as default')!;
+
+      expect(button.disabled).toBe(true);
+      expect(textOf(rows()[1])).toContain('Switch the model on first.');
+      expect(textOf(rows()[0])).not.toContain('Switch the model on first.');
+    });
+
     it('makes the model the default by itself after the proof', async () => {
-      await open();
+      await open(SWITCHED_ON);
       buttonOf(rows()[1], 'Use as default')?.click();
       await settle(fixture);
       const url = DELETE_URL + '/default';
@@ -449,7 +460,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('sends PUT .../default and reloads the models', async () => {
-      await open();
+      await open(SWITCHED_ON);
 
       buttonOf(rows()[1], 'Use as default')?.click();
       await settle(fixture);
@@ -463,7 +474,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('explains in plain words what to check when the model cannot become the default', async () => {
-      await open();
+      await open(SWITCHED_ON);
 
       buttonOf(rows()[1], 'Use as default')?.click();
       await settle(fixture);
@@ -478,7 +489,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('drops the text of a refusal as soon as the next action starts, also the add dialog', async () => {
-      await open();
+      await open(SWITCHED_ON);
       buttonOf(rows()[1], 'Use as default')?.click();
       await settle(fixture);
       http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/default' }).flush(null, { status: 409, statusText: 'Conflict' });
@@ -494,7 +505,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('sends one request and disables the buttons while it runs', async () => {
-      await open();
+      await open(SWITCHED_ON);
 
       buttonOf(rows()[1], 'Use as default')?.click();
       await settle(fixture);
@@ -969,9 +980,9 @@ describe('KcLlmModelsCardComponent', () => {
 
   describe('inside a frame', () => {
     const confirm = vi.fn(() => Promise.resolve());
-    const framed = async (providers: readonly LlmProvider[] = PROVIDERS): Promise<void> => {
+    const framed = async (providers: readonly LlmProvider[] = PROVIDERS, models = MODELS): Promise<void> => {
       confirm.mockClear();
-      await open(MODELS, providers, [], { confirm });
+      await open(models, providers, [], { confirm });
       fixture.componentRef.setInput('windowAt', 'home');
       await settle(fixture);
     };
@@ -983,7 +994,7 @@ describe('KcLlmModelsCardComponent', () => {
     };
 
     it.each(['proof', 'own-page'])('opens the protected window for a default the frame was refused with "%s", then reads again', async (demand) => {
-      await framed();
+      await framed(PROVIDERS, SWITCHED_ON);
 
       buttonOf(rows()[1], 'Use as default')!.click();
       await settle(fixture);
@@ -1019,7 +1030,7 @@ describe('KcLlmModelsCardComponent', () => {
     });
 
     it('offers a model of a provider that is on while the default is at one that is off', async () => {
-      await framed([providerOf({ isEnabled: false }), providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' })]);
+      await framed([providerOf({ isEnabled: false }), providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' })], SWITCHED_ON);
 
       expect(buttonOf(rows()[1], 'Use as default')!.disabled).toBe(false);
     });

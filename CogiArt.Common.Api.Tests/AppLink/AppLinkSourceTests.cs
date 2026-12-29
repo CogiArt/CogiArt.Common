@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core.Notices;
+using CogiArt.Common.Api.OwnerNotices;
 using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
@@ -33,6 +34,7 @@ public class AppLinkSourceTests
     private readonly LogCapture _logs = new();
     private readonly FakeAppLinkEvents _events = new();
     private readonly FakeSecurityNotices _notices = new();
+    private readonly FakeOwnerNoticeStore _openNotices = new();
     private readonly ManualTimeProvider _time = new(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
     private WebApplication _app = null!;
     private HttpClient _linked = null!;
@@ -50,9 +52,11 @@ public class AppLinkSourceTests
         _events.Failure = null;
         _notices.Told.Clear();
         _notices.Failure = null;
+        _openNotices.Seen.Clear();
         _app = await AppLinkSourceHost.StartAsync(
             _providers, _logs, _time, services => services
                 .AddSingleton<IOwnerSecurityNotices>(_notices)
+                .AddSingleton<IOwnerNoticeStore>(_openNotices)
                 .ConfigureDbContext<AppLinkSourceTestDbContext>(options => options.AddInterceptors(_interceptor)), events: _events);
         _linked = _app.GetTestClient();
         _owner = _app.GetTestClient();
@@ -166,6 +170,16 @@ public class AppLinkSourceTests
 
         (await ExchangeAsync(AppLinkCode.Parse(first)!)).ShouldBe(HttpStatusCode.NotFound);
         (await ExchangeAsync(AppLinkCode.Parse(second)!)).ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Test]
+    public async Task Disconnecting_an_app_closes_the_notice_that_it_was_connected()
+    {
+        var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
+
+        using var revoked = await _owner.DeleteAsync($"api/app-link/clients/{app.LinkId}");
+
+        _openNotices.Seen.ShouldBe([app.LinkId]);
     }
 
     [Test]
@@ -475,6 +489,8 @@ public class AppLinkSourceTests
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         (await leaving.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Revoked);
         (await staying.FetchAsync(_linked)).Answer.State.ShouldBe(AppLinkAnswerStates.Content);
+        // What the app did itself stays in front of the owner.
+        _openNotices.Seen.ShouldBeEmpty();
     }
 
     [Test]
