@@ -226,22 +226,23 @@
                 }
               </div>
               @if (client.state !== 'Revoked') {
-                <button
-                  kcIconCommand
-                  type="button"
-                  class="client-revoke"
-                  [hidden]="framed() && client.state !== 'Active'"
-                  tone="danger"
-                  [label]="
-                    client.state === 'Waiting'
-                      ? ('app-link.clients.cancel-code' | translate)
-                      : ('app-link.clients.revoke-label' | translate: { name: client.label })
-                  "
-                  [disabled]="busy()"
-                  (click)="revoke(client)"
-                >
-                  <fa-icon [icon]="icons.revoke" aria-hidden="true" />
-                </button>
+                @if (!framed() || client.state === 'Active') {
+                  <button
+                    kcIconCommand
+                    type="button"
+                    class="client-revoke"
+                    tone="danger"
+                    [label]="
+                      client.state === 'Waiting'
+                        ? ('app-link.clients.cancel-code' | translate)
+                        : ('app-link.clients.revoke-label' | translate: { name: client.label })
+                    "
+                    [disabled]="busy()"
+                    (click)="revoke(client)"
+                  >
+                    <fa-icon [icon]="icons.revoke" aria-hidden="true" />
+                  </button>
+                }
               }
             </li>
           }
