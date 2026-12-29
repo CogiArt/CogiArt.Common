@@ -126,7 +126,7 @@ describe('KcLlmSettingsSectionComponent', () => {
     expect(host.querySelector('.container-profilline > :first-child')?.textContent).toBe('Leading card');
   });
 
-  it('inside a frame only says which model answers, without a control the frame would refuse', async () => {
+  it('inside a frame only says which model answers, without a control and without a way to another page', async () => {
     TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100' } }] });
     await open();
     http.expectOne('/api/llm/providers').flush([providerOf()]);
@@ -135,12 +135,8 @@ describe('KcLlmSettingsSectionComponent', () => {
     await settle(fixture);
 
     expect(Array.from(host.querySelectorAll('.framed-model')).map(textOf)).toEqual(['Quill', 'No model ready', 'No post-processing']);
-    expect(host.querySelectorAll('button:not(.explanation-toggle):not(.own-page-command), select, input, .app-card')).toHaveLength(0);
+    expect(host.querySelectorAll('button:not(.explanation-toggle), select, input, .app-card')).toHaveLength(0);
     expect(host.querySelector('kc-own-page-note')).toBeNull();
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null);
-    host.querySelector<HTMLButtonElement>('.own-page-command')!.click();
-    expect(opened).toHaveBeenCalledWith('http://localhost:5100/settings', '_blank', 'noopener');
-    opened.mockRestore();
     expect(fixture.componentInstance.loadedCount).toBe(1);
   });
 

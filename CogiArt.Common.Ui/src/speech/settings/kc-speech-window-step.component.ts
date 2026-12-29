@@ -14,10 +14,10 @@ import { KcOwnProofAction } from '../../auth/own-proof/kc-own-proof-action.inter
 import { KcWindowStep } from '../../auth/own-proof/kc-window-step.service';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
-import { CLOUD_RECOGNITION_MODELS, SpeechEngine, SpeechMissingModelState } from '../shared/speech.constants';
-import { KC_SPEECH_AGREE_STEP, KC_SPEECH_INSTALL_STEP, kcSpeechStepRequest } from '../shared/speech-window-step.helper';
+import { CLOUD_RECOGNITION_MODELS, SpeechEngine } from '../shared/speech.constants';
+import { KC_SPEECH_AGREE_STEP, kcSpeechStepRequest } from '../shared/speech-window-step.helper';
 import { WriteResult } from '../../core';
-import { megabytes, missingModelNameKey } from '../shared/speech-missing-model.helper';
+import { DataLlmSettingsService } from '../../llm/shared/data-llm-settings.service';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 
@@ -47,26 +47,33 @@ export class KcSpeechWindowStepComponent implements OnInit {
   protected readonly errorKey = signal<string | null>(null);
   private readonly translate = inject(TranslateService);
   private readonly windowStep = inject(KcWindowStep);
+  private readonly llm = inject(DataLlmSettingsService);
+  /** Only where every change takes a proof of its own does this window change anything. */
+  private readonly proofPerChange = signal<boolean | null>(null);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
     let started = false;
     effect(() => {
       const stored = this.page.settings();
-      if (stored === null || started) return;
+      const proofPerChange = this.proofPerChange();
+      if (stored === null || proofPerChange === null || started) return;
       started = true;
-      untracked(() => this.start(stored.engine));
+      untracked(() => (proofPerChange ? this.start(stored.engine) : this.errorKey.set(UNKNOWN_KEY)));
     });
   }
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => this.windowStep.release());
     this.page.load();
+    this.llm
+      .administration()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (administration) => this.proofPerChange.set(administration.proofPerChange === true), error: () => this.proofPerChange.set(false) });
   }
 
   private start(engine: UpdateSpeechSettingsRequest['engine']): void {
     const reference = this.reference();
-    if (reference === KC_SPEECH_INSTALL_STEP) return this.install();
     if (reference.startsWith(KC_SPEECH_AGREE_STEP)) return this.agree(reference.slice(KC_SPEECH_AGREE_STEP.length));
     const change = kcSpeechStepRequest(reference, engine);
     if (change === null) return this.errorKey.set(UNKNOWN_KEY);
@@ -81,17 +88,6 @@ export class KcSpeechWindowStepComponent implements OnInit {
     const question = this.page.settings()?.cloudQuestions?.find((entry) => entry.kind === kind);
     if (question === undefined) return this.errorKey.set(UNKNOWN_KEY);
     this.proven({ text: 'settings.speech.step-agree', button: STEP_APPLY_KEY, target: question.service, host: question.host }, 'POST', () => this.page.agree(question));
-  }
-
-  // A download is named with its size before the proof.
-  private install(): void {
-    const missing = this.page.status()?.missingModels?.filter((model) => model.state !== SpeechMissingModelState.INSTALLING) ?? [];
-    if (missing.length === 0) return this.errorKey.set(UNKNOWN_KEY);
-    const names = missing.map((model) => this.translate.instant(missingModelNameKey(model.id)) as string).join(', ');
-    const size = megabytes(missing.reduce((sum, model) => sum + model.sizeBytes, 0));
-    this.proven({ text: 'settings.speech.step-install', button: STEP_APPLY_KEY, target: `${names} (${size} MB)` }, 'POST', () =>
-      this.page.installModels(missing.map((model) => model.id)),
-    );
   }
 
   private described(request: UpdateSpeechSettingsRequest): { key: string; value: string } {

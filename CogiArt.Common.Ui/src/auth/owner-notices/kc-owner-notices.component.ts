@@ -6,9 +6,10 @@
  * owner, as one short paragraph, with a way straight to the card that deals with it where the app names it (KC_OWNER_NOTICE_PLACES).
  * A notice never goes by itself: one button marks exactly the notices on screen as seen; older ones follow. A restricted session
  * (recovery code) has no such button. Without an open notice nothing is shown. Inside a frame around several apps no app may put a
- * warning away: there it leads to the app's own page, and goes once it was marked as seen there.
+ * warning away: there it leads to the app's own page, or, where the app names its server (windowAt), to a small window of its own,
+ * and goes once it was marked as seen there.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, input } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -18,6 +19,8 @@ import { DataAuthService } from '../shared/data-auth.service';
 import { KcElsewhereService } from '../../frame/outside/kc-elsewhere.service';
 import { KcOwnPageNoteComponent } from '../../frame/own-page/kc-own-page-note.component';
 import { KcOwnerNoticePlace } from '../shared/kc-owner-notice-place.interface';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
+import { KC_NOTICES_WINDOW_STEP } from './kc-owner-notices-window-step.constants';
 import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
 import { OWNER_NOTICE_KEYS, OWNER_NOTICE_OTHER_KEYS } from '../shared/owner-notice-keys.constants';
 import { OwnerNoticeKeys } from '../shared/owner-notice-keys.interface';
@@ -44,6 +47,14 @@ export class KcOwnerNoticesComponent implements OnInit {
   private readonly elsewhere = inject(KcElsewhereService);
   protected readonly inFrame = this.elsewhere.inFrame;
   private readonly places = inject(KC_OWNER_NOTICE_PLACES, { optional: true });
+
+  /** The server whose small window marks the notices as read inside a frame; without it the frame leads to the own page. */
+  readonly windowAt = input<string | null>(null);
+  private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
+
+  protected readInWindow(at: string): void {
+    void this.outside?.confirm({ at, kind: KC_NOTICES_WINDOW_STEP, ref: 'new' }).then(() => this.resource.refresh());
+  }
 
   ngOnInit(): void {
     this.resource.load();

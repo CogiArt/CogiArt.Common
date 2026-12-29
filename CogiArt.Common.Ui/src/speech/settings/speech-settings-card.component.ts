@@ -58,10 +58,8 @@ import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
-import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
-import { KC_SPEECH_AGREE_STEP, KC_SPEECH_INSTALL_STEP, KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
-import { faPen } from '@fortawesome/free-solid-svg-icons';
+import { KC_SPEECH_AGREE_STEP, KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
 
 @Component({
   selector: 'kc-speech-settings-card',
@@ -78,7 +76,6 @@ export class SpeechSettingsCardComponent implements OnInit {
   /** Inside a frame what names a cloud service or a download is done on the own page; the rest is changed here. */
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
-  protected readonly openOwnPage = kcOwnPageOpener();
   private readonly ask = kcLlmWindowAsker(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
@@ -86,7 +83,6 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly outage = inject(SpeechOutageService);
 
   protected readonly icons = SPEECH_SETTINGS_ICONS;
-  protected readonly ownPageIcon = faPen;
   protected readonly engines = SpeechEngine;
   protected readonly models = RecognitionModel;
   protected readonly cloudModels = CLOUD_RECOGNITION_MODELS;
@@ -191,8 +187,6 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   protected onInstallModels(): void {
-    const at = this.windowAt();
-    if (at !== null) return this.openWindow(at, KC_SPEECH_INSTALL_STEP);
     const ids = this.installable().map((model) => model.id);
     if (this.busy() || ids.length === 0) return;
     this.write(() => this.page.installModels(ids), { key: 'auth.step-up.after.install-models' }, () => undefined, undefined, false);

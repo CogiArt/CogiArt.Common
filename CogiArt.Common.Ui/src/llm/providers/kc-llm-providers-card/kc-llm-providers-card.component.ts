@@ -63,7 +63,6 @@ import { KcListSearchComponent } from '../../shared/list-search/kc-list-search.c
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles, LlmProviderDeleteTexts } from '../../shared/llm-dialog.constants';
-import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
 import { KC_LLM_NEW_REFERENCE, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
 import { KcLlmProviderAddDialogComponent } from '../provider-add-dialog/provider-add-dialog.component';
@@ -95,7 +94,6 @@ export class KcLlmProvidersCardComponent {
   private readonly llmHooks = inject(KC_LLM_HOOKS);
   readonly windowAt = input<string | null>(null);
   private readonly ask = kcLlmWindowAsker(this.host);
-  private readonly openOwnPage = kcOwnPageOpener();
 
   protected readonly busyProviderId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
@@ -140,10 +138,6 @@ export class KcLlmProvidersCardComponent {
   }
 
   protected discover(): void {
-    if (this.windowAt() !== null) {
-      this.openOwnPage();
-      return;
-    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.dialogs.open(KcLlmProviderDiscoverDialogComponent, {

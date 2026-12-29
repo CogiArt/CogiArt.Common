@@ -25,6 +25,8 @@ const SHARED_URL = `${CLIENTS_URL}/a1/shared-settings`;
 const SIGN_IN_URL = `${CLIENTS_URL}/a1/sign-in`;
 const offering = (clients: unknown[] = [ACTIVE]) => list(clients, { offersSignIn: true });
 
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
+
 describe('KcAppLinkClientsCardComponent', () => {
   let fixture: ComponentFixture<KcAppLinkClientsCardComponent>;
   let host: HTMLElement;
@@ -564,6 +566,26 @@ describe('KcAppLinkClientsCardComponent', () => {
     });
   });
 
+
+  describe('inside a frame', () => {
+    it('offers no code, no right and no way to another page, and disconnects in the protected window', async () => {
+      const confirm = vi.fn(() => Promise.resolve());
+      TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100', confirm } }] });
+      await create(list());
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+      http.match(() => true).forEach((request) => request.flush(false));
+
+      expect(byId('kc-app-link-create')).toBeNull();
+      expect(host.querySelector('.own-page-command, .client-sign-in, a[href]')).toBeNull();
+      host.querySelector<HTMLButtonElement>('.client-revoke')!.click();
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'app-revoke', ref: ACTIVE.id });
+      await settle(fixture);
+      http.match(() => true).forEach((request) => request.flush(list()));
+      await settle(fixture);
+    });
+  });
 
   describe('unsaved input', () => {
     const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();

@@ -203,4 +203,24 @@ describe('KcOwnerNoticesComponent', () => {
       vi.useRealTimers();
     }
   });
+
+  it('inside a frame marks the notices as read in a small window of the server it was given', async () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    context = configureAuthTest(KcOwnerNoticesComponent, [provideRouter([]), { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100', confirm } }]);
+    http = context.http;
+    fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('windowAt', 'home');
+    fixture.detectChanges();
+    http.expectOne(URL).flush({ ...NONE, notices: [NOTICE] });
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('#kc-owner-notices-window')!.click();
+
+    expect(host.querySelectorAll('a')).toHaveLength(0);
+    expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'notices', ref: 'new' });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.match(URL).forEach((request) => request.flush(NONE));
+  });
 });

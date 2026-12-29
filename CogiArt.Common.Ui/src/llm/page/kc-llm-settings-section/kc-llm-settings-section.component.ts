@@ -10,16 +10,10 @@
  * @param windowAt - The server whose small window takes the protected steps inside a frame; null otherwise
  * @param loaded - Emits once, when the first load of the lists has ended (answered or failed), so the page can scroll again after the cards have grown
  */
-import { faPen } from '@fortawesome/free-solid-svg-icons';
-import { safeWebAddress } from '../../../core/web-address/safe-web-address.helper';
-import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
-import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { KcIconCommandDirective } from '../../../core';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, OnInit, output } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcExplanationComponent } from '../../../core/explanation';
 import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
-import { KcOwnPageNoteComponent } from '../../../frame/own-page/kc-own-page-note.component';
 import { KcSettingsCardComponent } from '../../../frame/settings-card/kc-settings-card.component';
 import { KcLlmModelsCardComponent } from '../../models/kc-llm-models-card/kc-llm-models-card.component';
 import { KcLlmProvidersCardComponent } from '../../providers/kc-llm-providers-card/kc-llm-providers-card.component';
@@ -42,9 +36,6 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
     KcLlmModelsCardComponent,
     KcLlmTaskModelsCardComponent,
     KcLlmSyncLogCardComponent,
-    FaIconComponent,
-    KcIconCommandDirective,
-    KcOwnPageNoteComponent,
     KcSettingsCardComponent,
   ],
   providers: [LlmSettingsPageService],
@@ -57,10 +48,6 @@ export class KcLlmSettingsSectionComponent implements OnInit {
   /** Inside a frame around several apps the providers stand on the shared page and nothing of this can be changed: only what answers is shown. */
   private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   protected readonly framed = this.outside !== null;
-  /** Without a known address of the app there is nowhere to lead, so no command is shown. */
-  protected readonly leads = safeWebAddress(this.outside?.ownAddress ?? null) !== null;
-  protected readonly openOwnPage = kcOwnPageOpener();
-  protected readonly ownPageIcon = faPen;
   protected readonly noModelTexts = taskNoModelTexts;
   readonly windowAt = input<string | null>(null);
   readonly loaded = output<void>();

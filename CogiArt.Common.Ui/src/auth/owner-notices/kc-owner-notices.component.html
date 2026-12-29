@@ -28,7 +28,15 @@
         }
       </ul>
       @if (inFrame) {
-        <kc-own-page-note page="/" />
+        @if (windowAt(); as at) {
+          <div class="actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="kc-owner-notices-window" (click)="readInWindow(at)">
+              {{ 'auth.notices.seen' | translate }}
+            </button>
+          </div>
+        } @else {
+          <kc-own-page-note page="/" />
+        }
       }
       @if (current.further > 0) {
         <p class="further">

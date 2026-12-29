@@ -18,7 +18,7 @@ describe('KcSpeechWindowStepComponent', () => {
   let http: HttpTestingController;
   let ended: boolean[];
 
-  const open = async (reference: string, settings: object = {}, status: object = {}): Promise<void> => {
+  const open = async (reference: string, settings: object = {}, proofPerChange = true): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcSpeechWindowStepComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestTranslation(), kcTestConfig(), { provide: KC_WAIT, useValue: () => NEVER }],
@@ -31,7 +31,8 @@ describe('KcSpeechWindowStepComponent', () => {
     fixture.componentInstance.stepEnded.subscribe((done) => ended.push(done));
     await settle(fixture);
     http.expectOne({ method: 'GET', url: SETTINGS_URL }).flush({ engine: 'LocalStt', usableCloudModels: [], ...settings });
-    http.expectOne('/api/speech/status').flush({ engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready', ...status });
+    http.expectOne('/api/speech/status').flush({ engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready' });
+    http.expectOne('/api/llm/administration').flush({ proofPerChange });
     await settle(fixture);
   };
 
@@ -59,14 +60,11 @@ describe('KcSpeechWindowStepComponent', () => {
     expect(ended).toEqual([false]);
   });
 
-  it('names the models and their size before a download', async () => {
-    await open('install', {}, { missingModels: [{ id: 'parakeet-tdt-0.6b-v3-int8', sizeBytes: 670_000_000, source: 's', licence: 'l', state: 'Missing', failure: null }] });
+  it('changes nothing where a change takes no proof of its own', async () => {
+    await open('correction-on', {}, false);
 
-    expect(held()?.target).toMatch(/MB/);
-    http.expectOne('/api/speech/models/install').flush(null, giveUp);
-    await settle(fixture);
-
-    expect(ended).toEqual([false]);
+    http.expectNone({ method: 'PUT', url: SETTINGS_URL });
+    expect(held()).toBeUndefined();
   });
 
   it('sends nothing for a reference it cannot read', async () => {

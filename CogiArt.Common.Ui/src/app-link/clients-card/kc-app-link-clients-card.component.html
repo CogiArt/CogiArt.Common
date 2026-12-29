@@ -1,11 +1,6 @@
 <section class="card" aria-labelledby="kc-app-link-clients-title">
   <div class="card-head">
     <h3 class="container-header" id="kc-app-link-clients-title">{{ 'app-link.clients.title' | translate }}</h3>
-    @if (framed()) {
-      <button kcIconCommand type="button" class="own-page-command" [label]="'frame.own-page-open' | translate" (click)="openOwnPage()">
-        <fa-icon [icon]="ownPageIcon" aria-hidden="true" />
-      </button>
-    }
     <button kcIconCommand type="button" id="kc-app-link-reload" [label]="'app-link.clients.reload' | translate" (click)="reload()">
       <fa-icon [icon]="icons.reload" aria-hidden="true" />
     </button>
@@ -33,64 +28,66 @@
       @if (data.linked) {
         <p class="note">{{ 'app-link.clients.linked' | translate }}</p>
       }
-      @if (offered().length > 0) {
-        <div class="form-check">
-          <input
-            #shares
-            class="form-check-input"
-            type="checkbox"
-            id="kc-app-link-share-settings"
-            [checked]="sharesSettings()"
-            (change)="sharesSettings.set(shares.checked)"
-          />
-          <label class="form-check-label" for="kc-app-link-share-settings">
-            {{ 'app-link.clients.share-settings' | translate }}:
-            @for (section of offered(); track section) {
-              <span>{{ partKey(section) | translate }}{{ $last ? '' : ', ' }}</span>
-            }
-          </label>
-        </div>
-        @if (offersSpeech()) {
-          <p class="note" id="kc-app-link-share-cloud">{{ 'app-link.clients.share-cloud' | translate }}</p>
+      @if (!framed()) {
+        @if (offered().length > 0) {
+          <div class="form-check">
+            <input
+              #shares
+              class="form-check-input"
+              type="checkbox"
+              id="kc-app-link-share-settings"
+              [checked]="sharesSettings()"
+              (change)="sharesSettings.set(shares.checked)"
+            />
+            <label class="form-check-label" for="kc-app-link-share-settings">
+              {{ 'app-link.clients.share-settings' | translate }}:
+              @for (section of offered(); track section) {
+                <span>{{ partKey(section) | translate }}{{ $last ? '' : ', ' }}</span>
+              }
+            </label>
+          </div>
+          @if (offersSpeech()) {
+            <p class="note" id="kc-app-link-share-cloud">{{ 'app-link.clients.share-cloud' | translate }}</p>
+          }
         }
+        @if (data.offersSignIn) {
+          <div class="form-check">
+            <input
+              #signing
+              class="form-check-input"
+              type="checkbox"
+              id="kc-app-link-sign-in"
+              [checked]="sharesSignIn()"
+              (change)="sharesSignIn.set(signing.checked)"
+            />
+            <label class="form-check-label" for="kc-app-link-sign-in">{{ 'app-link.clients.sign-in' | translate }}</label>
+          </div>
+          <p class="note" id="kc-app-link-sign-in-hint">{{ 'app-link.clients.sign-in-hint' | translate }}</p>
+        }
+        @if (data.appChoices?.length) {
+          <label class="form-label" for="kc-app-link-app-kind">{{ 'app-link.clients.app-kind' | translate }}</label>
+          <select #chosen class="form-select" id="kc-app-link-app-kind" aria-describedby="kc-app-link-app-kind-hint"
+            (change)="appKind.set(chosen.value)">
+            <option value="" [selected]="appKind() === ''">{{ 'app-link.clients.app-kind-none' | translate }}</option>
+            @for (choice of data.appChoices; track choice.kind) {
+              <option [value]="choice.kind" [selected]="choice.kind === appKind()">{{ choice.name }}</option>
+            }
+          </select>
+          <p class="note" id="kc-app-link-app-kind-hint">
+            @if (appName(); as name) {
+              {{ 'app-link.clients.app-kind-releases' | translate: { app: name } }}
+            } @else {
+              {{ 'app-link.clients.app-kind-hint' | translate }}
+            }
+          </p>
+        }
+        @if (data.ownProof) {
+          <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
+        }
+        <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="create()">
+          {{ 'app-link.clients.create' | translate }}
+        </button>
       }
-      @if (data.offersSignIn) {
-        <div class="form-check">
-          <input
-            #signing
-            class="form-check-input"
-            type="checkbox"
-            id="kc-app-link-sign-in"
-            [checked]="sharesSignIn()"
-            (change)="sharesSignIn.set(signing.checked)"
-          />
-          <label class="form-check-label" for="kc-app-link-sign-in">{{ 'app-link.clients.sign-in' | translate }}</label>
-        </div>
-        <p class="note" id="kc-app-link-sign-in-hint">{{ 'app-link.clients.sign-in-hint' | translate }}</p>
-      }
-      @if (!framed() && data.appChoices?.length) {
-        <label class="form-label" for="kc-app-link-app-kind">{{ 'app-link.clients.app-kind' | translate }}</label>
-        <select #chosen class="form-select" id="kc-app-link-app-kind" aria-describedby="kc-app-link-app-kind-hint"
-          (change)="appKind.set(chosen.value)">
-          <option value="" [selected]="appKind() === ''">{{ 'app-link.clients.app-kind-none' | translate }}</option>
-          @for (choice of data.appChoices; track choice.kind) {
-            <option [value]="choice.kind" [selected]="choice.kind === appKind()">{{ choice.name }}</option>
-          }
-        </select>
-        <p class="note" id="kc-app-link-app-kind-hint">
-          @if (appName(); as name) {
-            {{ 'app-link.clients.app-kind-releases' | translate: { app: name } }}
-          } @else {
-            {{ 'app-link.clients.app-kind-hint' | translate }}
-          }
-        </p>
-      }
-      @if (data.ownProof) {
-        <p class="note" id="kc-app-link-rights-note">{{ 'app-link.clients.rights-note' | translate }}</p>
-      }
-      <button type="button" class="btn btn-primary create-btn" id="kc-app-link-create" [disabled]="!canCreate()" (click)="framed() ? openOwnPage() : create()">
-        {{ 'app-link.clients.create' | translate }}
-      </button>
     }
 
     <div class="field-error" id="kc-app-link-clients-error" role="alert" aria-live="assertive">
@@ -192,9 +189,7 @@
                           id="kc-app-link-shares-{{ client.id }}"
                           [checked]="sharesAll(client)"
                           [indeterminate]="sharesSome(client)"
-                          [disabled]="busy()"
-                          [kcOpensElsewhere]="elsewhere()"
-                          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
+                          [disabled]="busy() || (framed() && sharesAll(client))"
                           (change)="share(client, shared)"
                         />
                         <label class="form-check-label" for="kc-app-link-shares-{{ client.id }}">
@@ -202,7 +197,7 @@
                         </label>
                       </div>
                     }
-                    @if (signIns().has(client.id)) {
+                    @if (!framed() && signIns().has(client.id)) {
                       <div class="form-check">
                         <input
                           #signed
@@ -211,8 +206,6 @@
                           id="kc-app-link-signs-{{ client.id }}"
                           [checked]="signIns().get(client.id)"
                           [disabled]="busy()"
-                          [kcOpensElsewhere]="elsewhere()"
-                          [kcOpensElsewhereLabel]="'frame.own-page-open' | translate"
                           [attr.aria-describedby]="signIns().get(client.id) ? 'kc-app-link-signs-hint-' + client.id : null"
                           (change)="changeSignIn(client, signed)"
                         />

@@ -57,13 +57,12 @@ import { appLinkPartKey } from '../shared/app-link-part-key.helper';
 import { appLinkRightKey } from '../shared/app-link-right-keys.constants';
 import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
 import { APP_LINK_BASE_SECTIONS, APP_LINK_SPEECH_SECTION } from '../shared/app-link-routes.constants';
+import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
+import { KC_APP_REVOKE_WINDOW_STEP, KC_APP_SHARE_WINDOW_STEP } from '../shared/app-link-window-step.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
 import { KcStepUpFormComponent } from '../../auth/step-up/kc-step-up-form.component';
-import { KcOpensElsewhereDirective } from '../../frame/own-page/kc-opens-elsewhere.directive';
-import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
-import { faPen } from '@fortawesome/free-solid-svg-icons';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 const CODE_SHOWN_MS = 10 * 60 * 1000;
@@ -89,7 +88,7 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
 @Component({
   selector: 'kc-app-link-clients-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [KcOpensElsewhereDirective, TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
+  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
   providers: [AppLinkStepUpService],
   templateUrl: './kc-app-link-clients-card.component.html',
   styleUrl: './kc-app-link-clients-card.component.scss',
@@ -101,8 +100,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   /** Inside a frame access is not handed out or taken: the card shows it and leads to the own page. */
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
-  protected readonly openOwnPage = kcOwnPageOpener();
-  protected readonly elsewhere = computed(() => (this.framed() ? this.openOwnPage : null));
+  private readonly ask = kcLlmWindowAsker(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly notifier = inject(KC_NOTIFIER);
@@ -110,7 +108,6 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private readonly handledByApp = injectErrorHandledByApp();
   protected readonly language = inject(LanguageService).language;
   protected readonly icons = APP_LINK_ICONS;
-  protected readonly ownPageIcon = faPen;
   protected readonly stepUp = inject(AppLinkStepUpService);
 
   private readonly clientList = new LoadedResource<AppLinkClientList | null>(() => this.api.clients(), null, this.destroyRef);
@@ -267,6 +264,13 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   }
 
   protected share(client: AppLinkClient, box: HTMLInputElement): void {
+    const at = this.windowAt();
+    // Inside a frame only giving is offered, in the protected window with the proof; the tick shows what the server has.
+    if (at !== null) {
+      box.checked = this.sharesAll(client);
+      this.ask(at, KC_APP_SHARE_WINDOW_STEP, client.id, () => this.clientList.load());
+      return;
+    }
     if (this.busy()) {
       box.checked = !box.checked;
       return;
@@ -350,10 +354,9 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   }
 
   protected revoke(client: AppLinkClient): void {
-    if (this.framed()) {
-      this.openOwnPage();
-      return;
-    }
+    const at = this.windowAt();
+    // Inside a frame the app is disconnected in the protected window, with the proof.
+    if (at !== null) return this.ask(at, KC_APP_REVOKE_WINDOW_STEP, client.id, () => this.clientList.load());
     if (this.busy()) return;
     this.busy.set(true);
     this.errorKey.set(null);

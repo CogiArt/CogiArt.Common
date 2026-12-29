@@ -11,8 +11,6 @@ import { RecognitionModel, SpeechEngine } from './speech.constants';
 import { UpdateSpeechSettingsRequest } from './update-speech-settings-request.interface';
 
 export const KC_SPEECH_WINDOW_STEP = 'speech-setting';
-/** The reference of the download of the missing models. */
-export const KC_SPEECH_INSTALL_STEP = 'install';
 /** Before the kind of a cloud question: the agreement to it. */
 export const KC_SPEECH_AGREE_STEP = 'agree-';
 

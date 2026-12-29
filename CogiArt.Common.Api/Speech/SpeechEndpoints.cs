@@ -106,10 +106,17 @@ public static class SpeechEndpoints
         consent.ProvenWhereSignedIn().AllowPasskeyProof();
 
         configure(
+            // Read here and not bound as a parameter: a filter of the app sees the body only while nothing has taken it before.
             routes.MapDelete(SpeechRoutes.CloudConsent, async (
-                    [FromBody] SpeechCloudQuestion answer, HttpContext http, SharedSpeechConsentService service,
-                    CancellationToken cancellationToken) =>
+                    HttpContext http, SharedSpeechConsentService service, IOptions<JsonOptions> json, CancellationToken cancellationToken) =>
                 {
+                    var (answer, refusal) = await ReadJsonBodyAsync<SpeechCloudQuestion>(
+                        http.Request, SpeechFieldLimits.MaxSettingsBodyBytes, json.Value, cancellationToken);
+                    if (answer is null)
+                    {
+                        return refusal!;
+                    }
+
                     if (!await service.WithdrawAsync(answer, cancellationToken))
                     {
                         return Results.NotFound();
