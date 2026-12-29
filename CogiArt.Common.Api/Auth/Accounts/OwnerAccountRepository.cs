@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Devices.Pairing;
@@ -77,6 +79,7 @@ public sealed class OwnerAccountRepository<TContext>(TContext context, IPairingC
             .Where(session => session.Id != keptSessionId && session.RevokedUtc == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.RevokedUtc, changedUtc), none);
         await PairedDeviceLifecycle.RevokeAllAsync(context, changedUtc, pairingCodes);
+        await OwnerNoticeWriter.WriteAsync(context, OwnerSecurityNoticeKind.PasswordChanged, changedUtc);
         await transaction.CommitAsync(none);
         return true;
     }

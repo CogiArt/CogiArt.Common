@@ -34,6 +34,11 @@ export const OWNER_NOTICE_KEYS: Readonly<Record<string, OwnerNoticeKeys>> = {
     what: 'auth.notices.conversation-retention-shortened',
     act: 'auth.notices.conversation-retention-shortened-act',
   },
+  PasswordChanged: { what: 'auth.notices.password-changed', act: 'auth.notices.password-changed-act', whatMore: 'auth.notices.password-changed-more' },
+  AuthenticatorChanged: { what: 'auth.notices.authenticator-changed', act: 'auth.notices.authenticator-changed-act', whatMore: 'auth.notices.authenticator-changed-more' },
+  RecoveryCodesRenewed: { what: 'auth.notices.recovery-codes-renewed', act: 'auth.notices.recovery-codes-renewed-act', whatMore: 'auth.notices.recovery-codes-renewed-more' },
+  EmergencyLinkCreated: { what: 'auth.notices.emergency-link-created', act: 'auth.notices.emergency-link-created-act', whatMore: 'auth.notices.emergency-link-created-more' },
+  EmergencyLinkUsed: { what: 'auth.notices.emergency-link-used', act: 'auth.notices.emergency-link-used-act', whatMore: 'auth.notices.emergency-link-used-more' },
 };
 
 export const OWNER_NOTICE_OTHER_KEYS: OwnerNoticeKeys = { what: 'auth.notices.other', act: 'auth.notices.other-act' };

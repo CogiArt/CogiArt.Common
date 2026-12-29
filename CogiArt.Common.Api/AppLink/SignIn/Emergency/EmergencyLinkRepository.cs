@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
@@ -18,6 +20,7 @@ public sealed class EmergencyLinkRepository<TContext>(TContext context) : Emerge
         await EmergencyLinkLifecycle.LockOwnerAsync(Context);
         await EmergencyLinkLifecycle.InvalidateOpenAsync(Context, link.CreatedUtc);
         await SaveAsync(link, Entry(SignInEventKind.EmergencyLinkCreated, link.CreatedUtc));
+        await OwnerNoticeWriter.WriteAsync(Context, OwnerSecurityNoticeKind.EmergencyLinkCreated, link.CreatedUtc);
         await transaction.CommitAsync(CancellationToken.None);
     }
 
@@ -45,6 +48,7 @@ public sealed class EmergencyLinkRepository<TContext>(TContext context) : Emerge
         (entry.Ip, entry.DevicePlatform, entry.DeviceBrowser, entry.SessionId) =
             (session.CreatedIp, session.DevicePlatform, session.DeviceBrowser, session.Id);
         await SaveAsync(session, entry);
+        await OwnerNoticeWriter.WriteAsync(Context, OwnerSecurityNoticeKind.EmergencyLinkUsed, now);
         await transaction.CommitAsync(CancellationToken.None);
         return true;
     }

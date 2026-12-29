@@ -74,12 +74,27 @@ describe('KcOwnerNoticesComponent', () => {
     expect(host.querySelector('a')).toBeNull();
   });
 
-  it.each([...Object.keys(OWNER_NOTICE_KEYS), '99', 'constructor'])('has both texts for the kind %s', async (kind) => {
+  const COUNTING = Object.keys(OWNER_NOTICE_KEYS).filter((kind) => OWNER_NOTICE_KEYS[kind].whatMore !== undefined);
+
+  it.each([...Object.keys(OWNER_NOTICE_KEYS).filter((kind) => !COUNTING.includes(kind)), '99', 'constructor'])('has both texts for the kind %s', async (kind) => {
     await start({ ...NONE, notices: [{ ...NOTICE, kind }] });
 
     expect(textOf(host)).toContain('“Example App”');
     expect(textOf(host)).not.toContain('auth.notices');
     expect(textOf(host.querySelector('.notice'))).toContain('99' === kind || 'constructor' === kind ? 'does not know' : '“Example App”');
+  });
+
+  it.each(COUNTING)('says once or how often, never a name, for the kind %s', async (kind) => {
+    await start({ ...NONE, notices: [{ ...NOTICE, kind, name: '1' }, { ...NOTICE, id: 'a2', kind, name: '7' }] });
+
+    const [once, often] = [...host.querySelectorAll('.notice')].map((notice) => textOf(notice));
+    expect(textOf(host)).not.toContain('auth.notices');
+    expect(once).not.toMatch(/\b1\b.*times/);
+    expect(often).toContain('7 times');
+  });
+
+  it('counts the five kinds about the access and nothing else', () => {
+    expect(COUNTING).toEqual(['PasswordChanged', 'AuthenticatorChanged', 'RecoveryCodesRenewed', 'EmergencyLinkCreated', 'EmergencyLinkUsed']);
   });
 
   it.each(['PasskeyAdded', 'PasskeyRemoved'])('knows the kind %s', (kind) => {
