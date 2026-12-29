@@ -120,10 +120,13 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
         using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag, thisMachineOnly);
-        var (body, problem) = await SendAsync(request, cancellationToken);
+        var notKnown = false;
+        var (body, problem) = await SendAsync(
+            request, cancellationToken,
+            status => notKnown = status == HttpStatusCode.NotFound);
         if (body is null)
         {
-            return new AppLinkSectionFetchResult(null, Unreachable: problem == AppLinkProblem.Unreachable);
+            return new AppLinkSectionFetchResult(null, Unreachable: problem == AppLinkProblem.Unreachable, NotKnown: notKnown);
         }
 
         try

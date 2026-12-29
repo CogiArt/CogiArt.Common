@@ -5,7 +5,7 @@
  * the icon rail (the pages of the app at the top, profile and settings at its foot), the main area for the app's content (usually
  * its router outlet; its id is KC_FRAME_MAIN_ID) and the footer. An icon of a page that declares an input "selected" gets true while
  * its page is open; the rail sets --iconStandartColor and --iconSelectedColor, so icons that paint themselves with these tokens
- * follow the colours of the rail. A floating bar is not part of the frame: the app puts it beside the frame. Apart from the other apps in its head the frame holds no data, and it navigates only through the router links built from the paths the app passes in; the app
+ * follow the colours of the rail. A page with a count shows it at its icon and says it in its name. A floating bar is not part of the frame: the app puts it beside the frame. Apart from the other apps in its head the frame holds no data, and it navigates only through the router links built from the paths the app passes in; the app
  * supplies every name, label, page, option and count.
  * With a house (contract 2, section 9) settings and profile have a plain head, the same in app and house: no search, bell,
  * filter, header control or footer links. An app that says sharedInHouse reports its pages (one without a symbol gets the general one) and its settings
@@ -118,6 +118,9 @@ import { KcFrameSettingsSection } from './kc-frame-settings-section.interface';
 import { KcFrameFilterOption } from './kc-frame-filter-option.interface';
 import { KcFrameLink } from './kc-frame-link.interface';
 import { KcFramePage } from './kc-frame-page.interface';
+import { KC_FRAME_COUNT_REPORT_LIMIT } from './kc-frame-count.constants';
+import { kcPageCount } from './kc-page-count.helper';
+import { KcFrameShellItem } from './outside/kc-frame-shell-item.interface';
 import {
   KC_FRAME_BADGE_LIMIT,
   KC_FRAME_FIXED_PAGE,
@@ -130,6 +133,9 @@ const ENTER_KEY = 'Enter';
 const SELECTED_INPUT = 'selected';
 const QUERY_OR_FRAGMENT = /[?#]/;
 const HOUSE_FAILED_KEY = 'frame.house-failed';
+const PAGE_COUNT_KEY = 'frame.page-count';
+const PAGE_COUNT_ONE_KEY = 'frame.page-count-one';
+const PAGE_COUNT_MORE_KEY = 'frame.page-count-more';
 /** Name of the general symbol, KC_NAV_GENERAL_SYMBOL. */
 const GENERAL_SYMBOL = 'notes';
 const SECTION_SYMBOL = 'settings';
@@ -260,6 +266,15 @@ export class KcAppFrameComponent {
     const count = this.notificationCount();
     return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);
   });
+  protected readonly badgeLimit = KC_FRAME_BADGE_LIMIT;
+  private readonly reportedPages = computed<readonly KcFrameShellItem[]>(
+    () =>
+      this.pages().map(({ id, label, path, symbol, count }) => {
+        const waiting = Math.min(kcPageCount(count), KC_FRAME_COUNT_REPORT_LIMIT);
+        return { id, label, path, symbol: symbol || GENERAL_SYMBOL, ...(waiting > 0 ? { count: waiting } : {}) };
+      }),
+    { equal: (before, after) => JSON.stringify(before) === JSON.stringify(after) },
+  );
 
   constructor() {
     this.followBarDock();
@@ -281,6 +296,19 @@ export class KcAppFrameComponent {
   protected chooseApp({ item, event }: KcAppMenuChoice): void {
     if (item.href) void this.switcher.open(event, item.href);
     else this.appChosen.emit(item.id);
+  }
+
+  protected countOf(page: KcFramePage): number {
+    return this.signedOut() ? 0 : kcPageCount(page.count);
+  }
+
+  protected countText(count: number): string {
+    return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);
+  }
+
+  protected countKey(count: number): string {
+    if (count > KC_FRAME_BADGE_LIMIT) return PAGE_COUNT_MORE_KEY;
+    return count === 1 ? PAGE_COUNT_ONE_KEY : PAGE_COUNT_KEY;
   }
 
   protected symbolOf(name: string): Type<unknown> {
@@ -332,7 +360,7 @@ export class KcAppFrameComponent {
         title: this.logoLabel() || this.appName,
         path: this.url(),
         startPath: this.logoPath(),
-        pages: this.pages().map(({ id, label, path, symbol }) => ({ id, label, path, symbol: symbol || GENERAL_SYMBOL })),
+        pages: this.reportedPages(),
         profilePath: this.profilePath(),
         settingsPath: this.settingsPath(),
         footer: this.footerLinks(),

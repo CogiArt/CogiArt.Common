@@ -8,6 +8,7 @@ $bell-size: 34px;
 $sign-out-size: 36px;
 $nav-link-size: 40px;
 $picture-size: 40px;
+$count-size: 16px;
 $panel-width: 320px;
 $search-min-width: 150px;
 $panel-z-index: 1050;
@@ -299,6 +300,7 @@ a.kc-frame-logo {
 }
 
 .kc-frame-nav-link {
+  position: relative;
   width: $nav-link-size;
   height: $nav-link-size;
   color: var(--colorInactive);
@@ -306,6 +308,30 @@ a.kc-frame-logo {
   &.kc-frame-nav-active {
     color: var(--kcFrameMark);
   }
+}
+
+.kc-frame-nav-count {
+  position: absolute;
+  top: calc(-1 * var(--spaceXs));
+  inset-inline-end: calc(-1 * var(--spaceXs));
+  min-width: $count-size;
+  padding: 0 var(--spaceXs);
+  box-sizing: border-box;
+  border-radius: var(--radiusPill);
+  background-color: var(--colorInactive);
+  color: var(--backgroundColorHeaderNav);
+  font-size: var(--fontSizeXSmall);
+  font-weight: 600;
+  line-height: $count-size;
+  text-align: center;
+  box-shadow: 0 0 0 var(--borderWidthThick) var(--backgroundColorHeaderNav);
+  pointer-events: none;
+}
+
+// A fade on hover would take the count below a readable contrast, so a link with a count shows an edge instead.
+.kc-frame-nav-link:has(.kc-frame-nav-count):hover {
+  opacity: 1;
+  box-shadow: inset 0 0 0 var(--borderWidthThin) var(--colorInactive);
 }
 
 .kc-frame-nav-picture {

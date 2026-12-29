@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
+using CogiArt.Common.Api.Retention;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -42,6 +43,7 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// <param name="endpointPolicy">Says which model can take over as the default</param>
 /// <param name="recorder">Writes the sign-in log, in an app with the Auth area</param>
 /// <param name="notifier">Tells the owner, in an app that takes notices</param>
+/// <param name="retention">Takes the source's conversation retention</param>
 public sealed class AppLinkLinkedService(
     IAppLinkLinkedStore store,
     AppLinkSourceClient client,
@@ -61,6 +63,7 @@ public sealed class AppLinkLinkedService(
     LlmEndpointPolicy endpointPolicy,
     LlmProviderRest rest,
     AppLinkSameMachineFolder sameMachine,
+    ConversationRetention retention,
     SignInEventRecorder? recorder = null,
     OwnerSecurityNotifier? notifier = null)
 {
@@ -515,6 +518,7 @@ public sealed class AppLinkLinkedService(
         if (await store.OpenAsync(cancellationToken) is { State: AppLinkLinkState.Active } source)
         {
             await sharedSync.RunAsync(source, cancellationToken);
+            await retention.RefreshAsync(cancellationToken);
         }
     }
 

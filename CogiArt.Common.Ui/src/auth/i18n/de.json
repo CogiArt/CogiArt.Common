@@ -108,6 +108,8 @@
   "auth.notices.app-connected-act": "Warst du das nicht, trenne sie, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.connected-to-house": "Diese App wurde mit der gemeinsamen Anmeldung «{{name}}» verbunden ({{time}}).",
   "auth.notices.connected-to-house-act": "Warst du das nicht, trenne die Verbindung und prüfe den Rechner, auf dem diese App läuft. Warst du es selbst, genügt «Gelesen».",
+  "auth.notices.conversation-retention-shortened": "Für Gespräche wurde eine kürzere Aufbewahrung gewählt: «{{name}}» Tage ({{time}}). Diese gilt frühestens 24 Stunden danach.",
+  "auth.notices.conversation-retention-shortened-act": "Warst du das nicht, nimm sie in den Einstellungen unter «Gespräche» zurück, bevor sie gilt, ändere dein Passwort und melde dich überall ab.",
   "auth.notices.further": "Weitere offene Meldungen: {{count}}, die älteste vom {{time}}.",
   "auth.notices.house-credentials-changed": "Bei «{{name}}» wurden Zugangsdaten geändert oder es wurde überall abgemeldet ({{time}}).",
   "auth.notices.house-credentials-changed-act": "Warst du das nicht, trenne diese App von dort und setze die gemeinsame Anmeldung auf ihrem Server zurück.",

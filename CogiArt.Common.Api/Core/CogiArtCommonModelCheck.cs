@@ -18,6 +18,7 @@ using CogiArt.Common.Api.Speech.Glossary;
 using CogiArt.Common.Api.Speech.Settings;
 using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.Profile;
+using CogiArt.Common.Api.Retention;
 using Microsoft.EntityFrameworkCore.Metadata;
 using CogiArt.Common.Api.Devices.Store;
 using CogiArt.Common.Api.McpClient.Store;
@@ -118,6 +119,15 @@ public static class CogiArtCommonModelCheck
         "The about-me area is off (CogiArtCommonOptions.AboutMe.Enabled = false) but the app's model has the about-me table: call " +
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.AboutMe, or switch it on in the AddCogiArtCommon callback.";
 
+    public const string ConversationRetentionWithoutTablesMessage =
+        "The conversation retention area is on (CogiArtCommonOptions.ConversationRetention.Enabled = true) but the app's model has no " +
+        "table for it: pass CogiArtCommonAreas.ConversationRetention to ApplyCogiArtCommonConfigurations, or leave the area off.";
+
+    public const string ConversationRetentionTablesWithoutAreaMessage =
+        "The conversation retention area is off (CogiArtCommonOptions.ConversationRetention.Enabled = false) but the app's model has " +
+        "its table: call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.ConversationRetention, or switch it on in the " +
+        "AddCogiArtCommon callback.";
+
     public const string ProfileWithoutTablesMessage =
         "The profile area is on (CogiArtCommonOptions.Profile.Enabled = true) but the app's model has no profile table: pass " +
         "CogiArtCommonAreas.Profile to ApplyCogiArtCommonConfigurations, or leave the profile area off.";
@@ -142,6 +152,8 @@ public static class CogiArtCommonModelCheck
 
     private static readonly Type[] ProfileEntities = [typeof(OwnerProfile)];
     private static readonly Type[] AboutMeEntities = [typeof(OwnerAboutMe), typeof(AboutMeAppMark)];
+
+    private static readonly Type[] ConversationRetentionEntities = [typeof(OwnerConversationRetention)];
 
     private static readonly Type[] AppLinkLinkedEntities = [typeof(AppLinkSource)];
     private static readonly Type[] SignInOnlyEntities = [typeof(AppLinkSource), typeof(SignInDerivedSession), typeof(SignInOwnSignOutState), typeof(EmergencyLink)];
@@ -180,7 +192,7 @@ public static class CogiArtCommonModelCheck
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
         bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
         bool profileEnabled = false, bool signInOnlyEnabled = false, bool ownerNoticesEnabled = false,
-        bool passkeysEnabled = false, bool aboutMeEnabled = false)
+        bool passkeysEnabled = false, bool aboutMeEnabled = false, bool conversationRetentionEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
@@ -208,6 +220,9 @@ public static class CogiArtCommonModelCheck
 
         AddMismatch(mismatches, model, ProfileEntities, profileEnabled, ProfileWithoutTablesMessage, ProfileTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, AboutMeEntities, aboutMeEnabled, AboutMeWithoutTablesMessage, AboutMeTablesWithoutAreaMessage);
+        AddMismatch(
+            mismatches, model, ConversationRetentionEntities, conversationRetentionEnabled, ConversationRetentionWithoutTablesMessage,
+            ConversationRetentionTablesWithoutAreaMessage);
         AddMismatch(
             mismatches, model, OwnerNoticesEntities, ownerNoticesEnabled, OwnerNoticesWithoutTablesMessage, OwnerNoticesTablesWithoutAreaMessage);
         if (passkeysEnabled && model.FindEntityType(typeof(OwnerPasskey)) is null)

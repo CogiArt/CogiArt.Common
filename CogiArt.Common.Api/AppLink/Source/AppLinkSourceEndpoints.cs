@@ -82,6 +82,7 @@ public static class AppLinkSourceEndpoints
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
         Shared(endpoints, AppLinkRoutes.SpeechSection, AppLinkProtocol.SpeechSection);
         Shared(endpoints, AppLinkRoutes.SpeechGlossarySection, AppLinkProtocol.SpeechGlossarySection);
+        Shared(endpoints, AppLinkRoutes.ConversationRetentionSection, AppLinkProtocol.ConversationRetentionSection);
         if (endpoints.ServiceProvider.GetService<IServiceProviderIsService>()?.IsService(typeof(IOwnerAboutMeReader)) == true)
         {
             foreach (var kind in AboutMeKinds.All)

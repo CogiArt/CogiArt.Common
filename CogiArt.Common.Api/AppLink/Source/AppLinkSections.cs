@@ -61,6 +61,14 @@ internal static class AppLinkSections
 
     internal static bool Allows(string allowed, string section) => allowed.Split(Separator).Contains(section, StringComparer.Ordinal);
 
-    /// <summary>The right a section needs: an about-me section travels with the right of the profile, so no link needs a new code.</summary>
-    internal static string RightOf(string section) => AboutMeKinds.IsSection(section) ? AppLinkProtocol.ProfileSection : section;
+    /// <summary>
+    /// The right a section needs: an about-me section travels with the right of the profile and the conversation retention with the
+    /// right of the providers, so no link needs a new code.
+    /// </summary>
+    internal static string RightOf(string section) => section switch
+    {
+        AppLinkProtocol.ConversationRetentionSection => AppLinkProtocol.AiProvidersSection,
+        _ when AboutMeKinds.IsSection(section) => AppLinkProtocol.ProfileSection,
+        _ => section,
+    };
 }

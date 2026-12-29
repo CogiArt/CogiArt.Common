@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.Profile;
+using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.Speech;
 using Microsoft.EntityFrameworkCore;
 using CogiArt.Common.Api.Devices;
@@ -105,6 +106,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.AboutMe))
         {
             AboutMeModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.ConversationRetention))
+        {
+            ConversationRetentionModelConfiguration.Apply(modelBuilder);
         }
 
         if (areas.HasFlag(CogiArtCommonAreas.OwnerNotices))

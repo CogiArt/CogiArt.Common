@@ -13,6 +13,7 @@ using CogiArt.Common.Api.AppLink.Wire;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Text;
 using CogiArt.Common.Api.Core.Tokens;
+using CogiArt.Common.Api.Retention;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -36,6 +37,7 @@ namespace CogiArt.Common.Api.AppLink.Source;
 /// <param name="signInRight">Which link may use the sign-in; null when this app does not offer it</param>
 /// <param name="aboutMe">The owner's details; null when this app keeps none</param>
 /// <param name="appMarks">Which app each connection was made for; null when this app keeps no details</param>
+/// <param name="retention">The conversation retention; null when this app does not keep it</param>
 public sealed class AppLinkSourceService(
     IAppLinkClientRepository repository,
     ISharedAiProviderReader reader,
@@ -50,12 +52,18 @@ public sealed class AppLinkSourceService(
     ISharedProfileReader? profile = null,
     ISignInLinkRight? signInRight = null,
     IOwnerAboutMeReader? aboutMe = null,
-    IAboutMeAppMarks? appMarks = null)
+    IAboutMeAppMarks? appMarks = null,
+    IOwnerConversationRetentionStore? retention = null)
 {
     // Not part of the offered list: a code never grants them by name, the right of the profile does.
     private readonly IReadOnlyList<IAppLinkSectionSource> aboutSections = aboutMe is null
         ? []
         : AboutMeKinds.All.Select(kind => (IAppLinkSectionSource)new AboutMeSectionSource(kind, aboutMe)).ToList();
+
+    // Not part of the offered list either: every link gets it with the providers.
+    private readonly IReadOnlyList<IAppLinkSectionSource> baseSections = retention is null
+        ? []
+        : [new ConversationRetentionSectionSource(retention)];
 
     private readonly IReadOnlyList<IAppLinkSectionSource> sections =
         [.. profile is null ? [] : new IAppLinkSectionSource[] { new ProfileSectionSource(profile) }, .. librarySections];
@@ -319,7 +327,7 @@ public sealed class AppLinkSourceService(
     public async Task<AppLinkSealedResponse?> FetchSharedAsync(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
-        var offered = sections.Concat(aboutSections).FirstOrDefault(source => source.Section == section);
+        var offered = sections.Concat(aboutSections).Concat(baseSections).FirstOrDefault(source => source.Section == section);
         var withheld = offered is AboutMeSectionSource detail && !await ReceivesAsync(linkId, detail.Kind, cancellationToken);
         return await AnswerAsync(
             linkId, section, requestNumber,

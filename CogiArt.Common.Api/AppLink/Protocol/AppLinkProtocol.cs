@@ -27,6 +27,9 @@ public static class AppLinkProtocol
     public const string SpeechSection = "speech";
     public const string SpeechGlossarySection = "speech-glossary";
 
+    /// <summary>No right of its own: the right to the AI providers, the base of every link, covers it.</summary>
+    public const string ConversationRetentionSection = "conversation-retention";
+
     /// <summary>Only a label of the seal and the route: no link stores it, the sign-in right decides.</summary>
     public const string AppsSection = "apps";
 }
