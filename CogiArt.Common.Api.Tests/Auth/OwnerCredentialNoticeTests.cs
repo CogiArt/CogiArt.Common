@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Tests.AppLink.SignIn;
 using CogiArt.Common.Api.Tests.Integration;
@@ -30,6 +31,7 @@ public class OwnerCredentialNoticeTests
     private const string NewPassword = "another correct horse battery";
     private static readonly DateTimeOffset Start = new(2026, 3, 1, 8, 0, 15, TimeSpan.Zero);
     private AuthTestHost? _host;
+    private string? _setupFolder;
     private ManualTimeProvider _time = null!;
 
     [SetUp]
@@ -45,6 +47,11 @@ public class OwnerCredentialNoticeTests
         if (_host is not null)
         {
             await _host.DisposeAsync();
+        }
+
+        if (_setupFolder is not null && Directory.Exists(_setupFolder))
+        {
+            Directory.Delete(_setupFolder, recursive: true);
         }
     }
 
@@ -142,6 +149,52 @@ public class OwnerCredentialNoticeTests
     }
 
     [Test]
+    public async Task The_authenticator_that_is_part_of_the_first_setup_is_not_told()
+    {
+        _setupFolder = Path.Combine(Path.GetTempPath(), "kc-notice-setup-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(_setupFolder, "setup-code.txt");
+        var host = _host = await AuthTestHost.StartAsync<OwnerNoticeAuthTestDbContext>(
+            auth => auth.SetupCodeFile = file, _time,
+            common: options =>
+            {
+                options.OwnerNotices.Enabled = true;
+                options.Hosting.Mode = KcHostingMode.Server;
+                options.Hosting.PublicOrigin = "https://app.example.org";
+            },
+            serverMode: true);
+        var code = File.ReadAllText(file).Trim();
+        var started = await host.PostAsync("/api/session/setup/authenticator", new { setupCode = code });
+        var enrolment = JsonDocument.Parse(await started.Content.ReadAsStringAsync()).RootElement;
+
+        var setup = await host.PostAsync("/api/session/setup", new
+        {
+            password = AuthTestHost.Password,
+            setupCode = code,
+            enrolmentId = enrolment.GetProperty("enrolmentId").GetString(),
+            code = CodeNow(enrolment.GetProperty("secret").GetString()!),
+        });
+
+        setup.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await using var context = FullContext();
+        (await context.Set<OwnerAccount>().SingleAsync()).TotpEnrolledUtc.ShouldNotBeNull();
+        (await OpenAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task An_authenticator_switched_on_for_the_first_time_after_the_setup_is_told()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        (await OpenAsync()).ShouldBeEmpty();
+        _time.Advance(TimeSpan.FromDays(1));
+        cookie = await SignInAsync(host);
+
+        await EnrolAsync(host, cookie);
+
+        (await OpenAsync()).ShouldHaveSingleItem().Kind.ShouldBe(OwnerSecurityNoticeKind.AuthenticatorChanged);
+    }
+
+    [Test]
     public async Task An_emergency_link_is_told_when_it_is_created_and_when_it_is_used()
     {
         await using var context = FullContext();
@@ -186,6 +239,9 @@ public class OwnerCredentialNoticeTests
 
     private async Task<AuthTestHost> StartAsync() =>
         _host = await AuthTestHost.StartAsync<OwnerNoticeAuthTestDbContext>(time: _time, common: options => options.OwnerNotices.Enabled = true);
+
+    private static async Task<string> SignInAsync(AuthTestHost host) =>
+        AuthTestHost.SessionCookie(await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password }));
 
     private static async Task<HttpStatusCode> ChangePasswordAsync(AuthTestHost host, string cookie, string current, string next) =>
         (await host.PostAsync("/api/session/password", new { currentPassword = current, newPassword = next }, cookie)).StatusCode;
