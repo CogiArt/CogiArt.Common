@@ -186,7 +186,9 @@ app.MapCogiArtCommonConversationRetention((route, kind) => /* the app's policy *
 
 Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`.
 
-**Linked apps** ask the section `conversation-retention`, which hands out the value in force only. It goes with the right to the AI
+**Linked apps** ask the section `conversation-retention`, which hands out the value in force only, with a mark saying whether
+the owner chose it. A value nobody chose (the default of a house that holds no choice, a lost one included) is taken only when it
+is longer than the kept one. It goes with the right to the AI
 providers, so every active link has it. A fresh question takes at most 3 seconds; the normal check brings the value too. The last
 valid value is kept in the app and survives a disconnect and a restart. No answer, a refusal, "not offered", "not granted",
 "revoked", a damaged answer or a value outside the list changes nothing. An app never linked, or without a linked side, uses 92.

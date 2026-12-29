@@ -29,8 +29,8 @@ internal sealed class LinkedConversationRetentionOrigin(
             return ConversationRetentionState.Default;
         }
 
-        return ConversationRetentionContent.Read(kept) is { } days
-            ? new ConversationRetentionState(days)
+        return ConversationRetentionContent.Read(kept) is { } read
+            ? new ConversationRetentionState(read.Days)
             : throw new InvalidDataException("The kept conversation retention is not one of the choices.");
     }
 
@@ -47,21 +47,22 @@ internal sealed class LinkedConversationRetentionOrigin(
             source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AppLinkProtocol.ConversationRetentionSection,
             contentTag: null, source.ThisMachineOnly, cancellationToken);
         if (fetched.Answer is not { State: AppLinkAnswerStates.Content, Content: { } content }
-            || ConversationRetentionContent.Read(content) is not { } days
+            || ConversationRetentionContent.Read(content) is not { } read
             || (await links.ReadAsync(cancellationToken))?.LinkId != source.LinkId)
         {
             return null;
         }
 
-        // Before the owner took the source's settings over, its value may only keep conversations longer.
-        return source.State == AppLinkLinkState.Preview && days < (await ReadStoredAsync(cancellationToken)).Days
+        // A value nobody chose, or one of a source whose settings are not taken over yet, may only keep conversations longer.
+        var onlyLonger = !read.Chosen || source.State == AppLinkLinkState.Preview;
+        return onlyLonger && read.Days < (await ReadStoredAsync(cancellationToken)).Days
             ? null
-            : new ConversationRetentionState(days);
+            : new ConversationRetentionState(read.Days);
     }
 
     public Task KeepAsync(ConversationRetentionState state, CancellationToken cancellationToken)
     {
-        var content = ConversationRetentionContent.Write(state.Days);
+        var content = ConversationRetentionContent.Write(state.Days, state.Chosen);
         return sections.ChangeLocalAsync(
             Row, kept => kept is not null && kept.AsSpan().SequenceEqual(content) ? null : content, cancellationToken);
     }

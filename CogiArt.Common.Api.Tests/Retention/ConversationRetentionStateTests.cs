@@ -74,6 +74,19 @@ public class ConversationRetentionStateTests
     }
 
     [Test]
+    public void The_default_counts_as_chosen_only_once_the_owner_chose()
+    {
+        var nobody = ConversationRetentionState.Default;
+        var waiting = nobody.Request(30, Now);
+
+        nobody.IsChosen(Now).ShouldBeFalse();
+        nobody.Request(92, Now).IsChosen(Now).ShouldBeTrue();
+        waiting.IsChosen(Due.AddTicks(-1)).ShouldBeFalse();
+        waiting.IsChosen(Due).ShouldBeTrue();
+        waiting.TakeBack(Now).IsChosen(Due).ShouldBeFalse();
+    }
+
+    [Test]
     public void A_stored_value_outside_the_list_deletes_nothing_and_is_replaced_like_the_longest()
     {
         var state = new ConversationRetentionState(7);

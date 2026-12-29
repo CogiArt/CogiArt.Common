@@ -87,7 +87,7 @@ public class ConversationRetentionLinkTests
         await SetAtHouseAsync(30);
 
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365}");
+        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
         _time.Advance(TimeSpan.FromHours(24));
         (await FreshDaysAsync()).ShouldBe(30);
     }
@@ -118,7 +118,7 @@ public class ConversationRetentionLinkTests
         }
 
         Retention.Days.ShouldBe(180);
-        (await KeptAsync()).ShouldBe("{\"days\":180}");
+        (await KeptAsync()).ShouldBe("{\"days\":180,\"chosen\":true}");
     }
 
     [TestCase(365, 365)]
@@ -162,8 +162,11 @@ public class ConversationRetentionLinkTests
         yield return Sealed("not in the list", AppLinkAnswerStates.Content, "{\"days\":7}");
         yield return Sealed("zero", AppLinkAnswerStates.Content, "{\"days\":0}");
         yield return Sealed("no number", AppLinkAnswerStates.Content, "{\"days\":[5]}");
-        yield return Sealed("unknown state", "something", "{\"days\":5}");
-        yield return Sealed("sealed for another section", AppLinkAnswerStates.Content, "{\"days\":5}", AppLinkProtocol.ProfileSection);
+        yield return Sealed("unknown state", "something", "{\"days\":5,\"chosen\":true}");
+        yield return Sealed("shorter without the mark", AppLinkAnswerStates.Content, "{\"days\":5}");
+        yield return Sealed("shorter and not chosen", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":false}");
+        yield return Sealed("mark that is no truth value", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":\"yes\"}");
+        yield return Sealed("sealed for another section", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":true}", AppLinkProtocol.ProfileSection);
     }
 
     [TestCaseSource(nameof(BadAnswers))]
@@ -176,7 +179,7 @@ public class ConversationRetentionLinkTests
             Base64Url.DecodeFromChars(request.Headers.GetValues(AppLinkRoutes.RequestNumberHeader).Single())));
 
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365}");
+        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
     }
 
     [Test]
@@ -186,7 +189,7 @@ public class ConversationRetentionLinkTests
         _wire.Instead = (_, _) => throw new HttpRequestException("unreachable");
 
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365}");
+        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
     }
 
     [Test]
@@ -251,8 +254,66 @@ public class ConversationRetentionLinkTests
         (await Retention.ExpiredAtOrBeforeFreshAsync(Now, CancellationToken.None)).ShouldBeNull();
 
         await ConnectAsync();
+        (await FreshDaysAsync()).ShouldBeNull();
+        await SetAtHouseAsync(92);
         (await FreshDaysAsync()).ShouldBe(92);
     }
+
+    [Test]
+    public async Task A_house_that_lost_its_row_does_not_shorten()
+    {
+        await KeptAt365Async();
+
+        await LoseTheHouseRowAsync();
+
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
+    }
+
+    [Test]
+    public async Task A_house_without_a_choice_may_keep_longer()
+    {
+        await ConnectAsync();
+        await SetAtHouseAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        (await FreshDaysAsync()).ShouldBe(30);
+
+        await LoseTheHouseRowAsync();
+
+        (await FreshDaysAsync()).ShouldBe(92);
+    }
+
+    [Test]
+    public async Task A_chosen_92_shortens_a_kept_365()
+    {
+        await KeptAt365Async();
+        await LoseTheHouseRowAsync();
+
+        await SetAtHouseAsync(92);
+
+        (await FreshDaysAsync()).ShouldBe(92);
+    }
+
+    [Test]
+    public async Task A_shorter_value_waiting_in_a_house_without_a_choice_does_not_shorten_before_it_counts()
+    {
+        await KeptAt365Async();
+        await LoseTheHouseRowAsync();
+        await SetAtHouseAsync(30);
+
+        (await FreshDaysAsync()).ShouldBe(365);
+        using (var takeBack = await _sourceOwner.DeleteAsync(ConversationRetentionRoutes.Pending))
+        {
+            takeBack.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        (await FreshDaysAsync()).ShouldBe(365);
+        await SetAtHouseAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        (await FreshDaysAsync()).ShouldBe(30);
+    }
+
+    private Task LoseTheHouseRowAsync() => SqlAsync("DELETE FROM owner_conversation_retention");
 
     [Test]
     public void A_linked_app_cannot_switch_the_area_on() =>

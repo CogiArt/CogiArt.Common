@@ -12,7 +12,7 @@ internal sealed class ConversationRetentionSectionSource(IOwnerConversationReten
     public string Section => AppLinkProtocol.ConversationRetentionSection;
 
     public async Task<byte[]?> ReadAsync(CancellationToken cancellationToken) =>
-        (await store.ReadAsync(cancellationToken)).Days is { } days
-            ? ConversationRetentionContent.Write(days)
+        await store.ReadAsync(cancellationToken) is { Days: { } days } view
+            ? ConversationRetentionContent.Write(days, view.Chosen)
             : throw new InvalidDataException("The stored conversation retention is not one of the choices.");
 }

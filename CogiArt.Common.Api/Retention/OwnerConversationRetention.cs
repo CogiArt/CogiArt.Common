@@ -9,7 +9,8 @@ public sealed class OwnerConversationRetention
 
     public int Id { get; set; } = RowId;
 
-    public int Days { get; set; }
+    /// <summary>Null while the owner chose nothing: the default counts.</summary>
+    public int? Days { get; set; }
 
     public int? PendingDays { get; set; }
 

@@ -23,6 +23,7 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
         return new ConversationRetentionView
         {
             Days = state.InForce(now),
+            Chosen = state.IsChosen(now),
             Choices = KcConversationRetention.Choices,
             PendingDays = waiting?.PendingDays,
             PendingFromUtc = waiting?.PendingFromUtc,
@@ -53,7 +54,8 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
         }
 
         DateTime? from = row.PendingFromUtc is { } stored ? DateTime.SpecifyKind(stored, DateTimeKind.Utc) : null;
-        return new ConversationRetentionState(row.Days, row.PendingDays, from);
+        return new ConversationRetentionState(
+            row.Days ?? KcConversationRetention.DefaultDays, row.PendingDays, from, Chosen: row.Days is not null);
     }
 
     public async Task<ConversationRetentionState?> AskAsync(CancellationToken cancellationToken) =>
@@ -67,9 +69,10 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlRawAsync(LockSql, cancellationToken);
         var next = change(await ReadStoredAsync(cancellationToken));
+        int? chosenDays = next.Chosen ? next.Days : null;
         await context.Database.ExecuteSqlAsync(
             $"""
-            INSERT INTO owner_conversation_retention (id, days, pending_days, pending_from_utc) VALUES ({OwnerConversationRetention.RowId}, {next.Days}, {next.PendingDays}, {next.PendingFromUtc})
+            INSERT INTO owner_conversation_retention (id, days, pending_days, pending_from_utc) VALUES ({OwnerConversationRetention.RowId}, {chosenDays}, {next.PendingDays}, {next.PendingFromUtc})
             ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, pending_days = EXCLUDED.pending_days, pending_from_utc = EXCLUDED.pending_from_utc
             """,
             cancellationToken);
