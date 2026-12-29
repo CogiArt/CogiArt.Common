@@ -10,6 +10,8 @@ export interface OwnerNoticeKeys {
   readonly act: string;
   /** Instead of act where the bar only leads to the window: the button named by act is not on screen there. */
   readonly actBehindWindow?: string;
+  /** Instead of act inside a frame without such a window: the button is on the app's own page. */
+  readonly actOnOwnPage?: string;
   readonly place?: keyof KcOwnerNoticePlaces;
   readonly way?: string;
 }

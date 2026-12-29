@@ -111,6 +111,7 @@
   "auth.notices.authenticator-changed-more": "L’app di autenticazione dell’accesso è stata riconfigurata o rimossa {{name}} volte, l’ultima {{time}}.",
   "auth.notices.connected-to-house": "Questa app è stata collegata all’accesso comune «{{name}}» ({{time}}).",
   "auth.notices.connected-to-house-act": "Se non sei stato tu, interrompi il collegamento e controlla il computer su cui gira questa app. Se sei stato tu, basta «Letto».",
+  "auth.notices.connected-to-house-act-own-page": "Se non sei stato tu, scollegala e controlla il computer su cui gira questa app. Se sei stato tu, basta «Letto» sulla pagina propria di questa app.",
   "auth.notices.connected-to-house-act-view": "Se non sei stato tu, interrompi il collegamento e controlla il computer su cui gira questa app. Se sei stato tu, basta «Mostra» e lì «Letto».",
   "auth.notices.conversation-retention-shortened": "Per le conversazioni è stata scelta una conservazione più breve: «{{name}}» giorni ({{time}}). Vale al più presto 24 ore dopo.",
   "auth.notices.conversation-retention-shortened-act": "Se non sei stato tu, annulla la modifica nelle impostazioni alla voce «Conversazioni» prima che valga, cambia la password ed esci ovunque.",

@@ -9,7 +9,7 @@
             ? ('auth.notices.today' | translate: { time: clock(notice.occurredUtc) })
             : (notice.occurredUtc | kcTimestamp: language());
           <li class="notice">
-            <p class="text">{{ (texts.whatMore && notice.name !== '1' ? texts.whatMore : texts.what) | translate: { name: notice.name, time: time } }} {{ (inFrame && windowAt() && texts.actBehindWindow ? texts.actBehindWindow : texts.act) | translate }}</p>
+            <p class="text">{{ (texts.whatMore && notice.name !== '1' ? texts.whatMore : texts.what) | translate: { name: notice.name, time: time } }} {{ (inFrame ? ((windowAt() ? texts.actBehindWindow : texts.actOnOwnPage) ?? texts.act) : texts.act) | translate }}</p>
             @if (!inFrame) {
               <div class="actions">
                 @if (placeOf(notice.kind); as place) {

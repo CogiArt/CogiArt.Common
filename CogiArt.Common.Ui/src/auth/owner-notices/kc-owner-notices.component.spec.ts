@@ -219,6 +219,18 @@ describe('KcOwnerNoticesComponent', () => {
     }
   });
 
+  it('inside a frame without that window says where the notice can be marked as read', async () => {
+    context = configureAuthTest(KcOwnerNoticesComponent, [provideRouter([]), { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100' } }]);
+    http = context.http;
+    fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    http.expectOne(URL).flush({ ...NONE, notices: [{ ...NOTICE, kind: 'ConnectedToHouse' }] });
+    fixture.detectChanges();
+
+    expect(textOf(host.querySelector('.text'))).toContain('on this app’s own page');
+  });
+
   it('inside a frame marks the notices as read in a small window of the server it was given', async () => {
     const confirm = vi.fn(() => Promise.resolve());
     context = configureAuthTest(KcOwnerNoticesComponent, [provideRouter([]), { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100', confirm } }]);

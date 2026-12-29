@@ -11,7 +11,7 @@ const TO_CONNECTION = 'auth.notices.to-connection';
 
 export const OWNER_NOTICE_KEYS: Readonly<Record<string, OwnerNoticeKeys>> = {
   AppConnected: { what: 'auth.notices.app-connected', act: 'auth.notices.app-connected-act', place: 'linkClients', way: TO_CONNECTION },
-  ConnectedToHouse: { what: 'auth.notices.connected-to-house', act: 'auth.notices.connected-to-house-act', actBehindWindow: 'auth.notices.connected-to-house-act-view', place: 'linkSource', way: TO_CONNECTION },
+  ConnectedToHouse: { what: 'auth.notices.connected-to-house', act: 'auth.notices.connected-to-house-act', actBehindWindow: 'auth.notices.connected-to-house-act-view', actOnOwnPage: 'auth.notices.connected-to-house-act-own-page', place: 'linkSource', way: TO_CONNECTION },
   AiAddressChanged: {
     what: 'auth.notices.ai-address-changed',
     act: 'auth.notices.ai-address-changed-act',
