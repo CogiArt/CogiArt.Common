@@ -124,7 +124,7 @@
   "app-link.profile.note": "Name und Bild lassen sich nur dort ändern.",
   "app-link.profile.title": "Aus der verbundenen App",
   "app-link.retention.days": "{{days}} Tage",
-  "app-link.retention.intro": "Gespräche und Fragen werden in allen Apps nach der gewählten Zeit gelöscht, gerechnet ab der letzten Nachricht. Entwürfe und abgelegte Dokumente bleiben.",
+  "app-link.retention.intro": "Gespräche und Fragen werden in allen Apps nach der gewählten Zeit gelöscht, gerechnet ab der letzten Nachricht. Entwürfe und abgelegte Dokumente bleiben. In Auditus zählt jede Nachricht für sich.",
   "app-link.retention.label": "Aufbewahren",
   "app-link.retention.nothing-waits": "Es wartet keine kürzere Zeit mehr. Zurücknehmen lässt sich nichts.",
   "app-link.retention.pending-from": "Gilt ab {{date}}",

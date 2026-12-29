@@ -124,7 +124,7 @@
   "app-link.profile.note": "Le nom et l’image ne se modifient que là-bas.",
   "app-link.profile.title": "De l’application connectée",
   "app-link.retention.days": "{{days}} jours",
-  "app-link.retention.intro": "Dans toutes les applications, les conversations et les questions sont supprimées après la durée choisie, à compter du dernier message. Les brouillons et les documents classés restent.",
+  "app-link.retention.intro": "Dans toutes les applications, les conversations et les questions sont supprimées après la durée choisie, à compter du dernier message. Les brouillons et les documents classés restent. Dans Auditus, chaque message compte pour lui-même.",
   "app-link.retention.label": "Conserver pendant",
   "app-link.retention.nothing-waits": "Aucune durée plus courte n’est en attente. Il n’y a rien à annuler.",
   "app-link.retention.pending-from": "S’applique dès le {{date}}",
