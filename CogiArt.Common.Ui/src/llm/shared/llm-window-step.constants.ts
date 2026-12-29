@@ -8,6 +8,7 @@ export const KcLlmWindowSteps = {
   PROVIDER_ADD: 'provider-add',
   PROVIDER_EDIT: 'provider-edit',
   PROVIDER_DELETE: 'provider-delete',
+  MODEL_ADD: 'model-add',
   MODEL_SWITCH: 'model-switch',
   MODEL_DEFAULT: 'model-default',
   MODEL_SYNC: 'model-sync',

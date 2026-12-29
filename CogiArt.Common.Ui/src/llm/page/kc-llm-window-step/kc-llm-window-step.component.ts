@@ -16,6 +16,8 @@ import { ModelSyncResult } from '../../shared/model-sync-result.interface';
 import { TranslateModule } from '@ngx-translate/core';
 import { KC_OWN_PROOF_ACTIONS } from '../../../auth/own-proof/kc-own-proof-actions.constants';
 import { KcWindowStep } from '../../../auth/own-proof/kc-window-step.service';
+import { KcLlmModelAddDialogComponent } from '../../models/model-add-dialog/model-add-dialog.component';
+import { LlmRoutes } from '../../shared/llm-routes.constants';
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
@@ -80,6 +82,7 @@ export class KcLlmWindowStepComponent implements OnInit {
 
   private start(): void {
     if (this.kind() === KcLlmWindowSteps.PROVIDER_ADD) return this.addProvider();
+    if (this.kind() === KcLlmWindowSteps.MODEL_ADD) return this.addModel();
     if (this.kind() === KcLlmWindowSteps.MODEL_SYNC) return this.syncModels();
     if (this.kind() === KcLlmWindowSteps.MODEL_SWITCH) return this.switchModel();
     if (this.kind() === KcLlmWindowSteps.MODEL_DEFAULT) return this.chooseDefault();
@@ -93,6 +96,12 @@ export class KcLlmWindowStepComponent implements OnInit {
       this.windowStep.hold(KC_OWN_PROOF_ACTIONS.providerUpdate, 'PUT');
       this.editProvider(provider);
     } else this.deleteProvider(provider);
+  }
+
+  private addModel(): void {
+    this.windowStep.hold({ text: 'ai-settings.model.add-title', button: STEP_APPLY_KEY }, 'POST', LlmRoutes.MODELS);
+    const dialog = this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });
+    dialog.result.then(() => this.stepEnded.emit(true), () => this.stepEnded.emit(false));
   }
 
   private switchModel(): void {

@@ -188,6 +188,11 @@ export class KcLlmModelsCardComponent {
   }
 
   protected add(): void {
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.MODEL_ADD, KC_LLM_NEW_REFERENCE, () => this.page.load());
+      return;
+    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });

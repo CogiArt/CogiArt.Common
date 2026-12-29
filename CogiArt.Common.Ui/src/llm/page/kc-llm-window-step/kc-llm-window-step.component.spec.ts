@@ -95,6 +95,12 @@ describe('KcLlmWindowStepComponent', () => {
     expect(TestBed.inject(KcWindowStep).current()).toBeNull();
   });
 
+  it('holds the step for the model that is added, so that it takes the proof', async () => {
+    await open('model-add', 'new');
+
+    expect(TestBed.inject(KcWindowStep).current()).toMatchObject({ method: 'POST', path: '/llm/models' });
+  });
+
   it('changes nothing where no change takes a proof of its own', async () => {
     await open('model-sync', 'new');
 
