@@ -47,7 +47,7 @@
 
       <form (submit)="$event.preventDefault(); save()">
         @for (group of groups(); track group.id) {
-          <div class="group" [attr.role]="group.titleKey ? 'group' : null"
+          <div class="group" [class.code-beside-town]="codeBesideTown(group)" [attr.role]="group.titleKey ? 'group' : null"
             [attr.aria-labelledby]="group.titleKey ? 'kc-about-me-group-' + group.id : null">
             @if (group.titleKey; as titleKey) {
               <p class="group-title" [id]="'kc-about-me-group-' + group.id">{{ titleKey | translate }}</p>
@@ -56,7 +56,7 @@
               }
             }
             @for (block of group.blocks; track block.key) {
-              <div class="field">
+              <div class="field" [class]="'field-' + block.key">
                 <label class="form-label" [for]="'kc-about-me-' + block.key">{{ block.labelKey | translate }}</label>
                 <p class="recipients" [id]="'kc-about-me-' + block.key + '-for'">
                   @if (block.recipients.length > 0) {

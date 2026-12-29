@@ -184,6 +184,10 @@ export class KcAboutMeCardComponent implements OnInit {
     this.save();
   }
 
+  protected codeBesideTown(group: AboutMeGroup): boolean {
+    return ['postalCode', 'homeTown'].every((key) => group.blocks.some((block) => block.key === key));
+  }
+
   protected type(slot: string, event: Event): void {
     this.keep(this.typed, slot, event);
   }

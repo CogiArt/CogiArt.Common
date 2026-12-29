@@ -50,6 +50,33 @@
   min-width: 0;
 }
 
+/* Postal code and town share one line at every width; the subgrid keeps their labels, notes and inputs level. */
+.code-beside-town {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  column-gap: var(--spaceMd);
+
+  > * {
+    grid-column: 1 / -1;
+  }
+
+  > .field-postalCode,
+  > .field-homeTown {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-content: start;
+  }
+
+  > .field-postalCode {
+    grid-column: 1;
+  }
+
+  > .field-homeTown {
+    grid-column: 2;
+  }
+}
+
 .group-title {
   margin-bottom: var(--spaceSm);
   font-weight: 600;
