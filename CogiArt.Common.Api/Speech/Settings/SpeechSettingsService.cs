@@ -58,6 +58,7 @@ public sealed class SpeechSettingsService(
         var settings = target.Resolve(stored);
         var verdict = consent is null ? null : await consent.VerdictAsync(cancellationToken);
         var usable = await cloudProviders.ListUsableAsync(cancellationToken);
+        var hosts = fromSource is null ? await HostsAsync(usable, cancellationToken) : null;
         return new SpeechSettingsSummary(
             settings.Engine,
             settings.SpokenReplies,
@@ -76,7 +77,8 @@ public sealed class SpeechSettingsService(
             options.Value.Speech.SettingsOnly,
             verdict?.Questions is { Count: > 0 } questions ? questions : null,
             verdict?.Agreed is { Count: > 0 } agreed ? agreed : null,
-            fromSource is null ? await HostsAsync(usable, cancellationToken) : null);
+            hosts,
+            fromSource is null && hosts is null ? await RecipientsAsync(usable, cancellationToken) : null);
     }
 
     /// <param name="input">The change; its engine is set (the endpoint validated it)</param>
@@ -199,19 +201,23 @@ public sealed class SpeechSettingsService(
         return await consent.QuestionOfAsync(model, cancellationToken);
     }
 
-    private async Task<IReadOnlyList<SpeechCloudModelHost>?> HostsAsync(IReadOnlyList<string> models, CancellationToken cancellationToken)
-    {
-        if (consent is null)
-        {
-            return null;
-        }
+    private async Task<IReadOnlyList<SpeechCloudModelHost>?> HostsAsync(IReadOnlyList<string> models, CancellationToken cancellationToken) =>
+        consent is null ? null : await NamedAsync(models, consent.QuestionOfAsync, cancellationToken);
 
+    private async Task<IReadOnlyList<SpeechCloudModelHost>?> RecipientsAsync(IReadOnlyList<string> models, CancellationToken cancellationToken) =>
+        consent is null ? null : await NamedAsync(models, consent.RecipientOfAsync, cancellationToken);
+
+    private static async Task<IReadOnlyList<SpeechCloudModelHost>?> NamedAsync(
+        IReadOnlyList<string> models,
+        Func<string, CancellationToken, Task<SpeechCloudQuestion?>> destinationOf,
+        CancellationToken cancellationToken)
+    {
         var hosts = new List<SpeechCloudModelHost>();
         foreach (var model in models)
         {
-            if (await consent.QuestionOfAsync(model, cancellationToken) is { } question)
+            if (await destinationOf(model, cancellationToken) is { } destination)
             {
-                hosts.Add(new SpeechCloudModelHost(model, question.Host));
+                hosts.Add(new SpeechCloudModelHost(model, destination.Host));
             }
         }
 

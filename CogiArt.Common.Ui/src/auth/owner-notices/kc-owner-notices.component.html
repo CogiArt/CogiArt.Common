@@ -9,7 +9,7 @@
             ? ('auth.notices.today' | translate: { time: clock(notice.occurredUtc) })
             : (notice.occurredUtc | kcTimestamp: language());
           <li class="notice">
-            <p class="text">{{ texts.what | translate: { name: notice.name, time: time } }} {{ texts.act | translate }}</p>
+            <p class="text">{{ texts.what | translate: { name: notice.name, time: time } }} {{ (inFrame && windowAt() && texts.actBehindWindow ? texts.actBehindWindow : texts.act) | translate }}</p>
             @if (!inFrame) {
               <div class="actions">
                 @if (placeOf(notice.kind); as place) {
@@ -31,7 +31,7 @@
         @if (windowAt(); as at) {
           <div class="actions">
             <button type="button" class="btn btn-secondary btn-sm" id="kc-owner-notices-window" (click)="readInWindow(at)">
-              {{ 'auth.notices.seen' | translate }}
+              {{ 'auth.notices.view' | translate }}
             </button>
           </div>
         } @else {

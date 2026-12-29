@@ -90,6 +90,10 @@ public sealed class SharedSpeechGate(
     public async Task<SpeechCloudQuestion?> QuestionOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
         consents.CanKeep ? await RecognitionAsync(recognitionModel, cancellationToken) : null;
 
+    /// <returns>Where a recording of this model would go now, whether or not the app keeps consents; only for showing</returns>
+    public Task<SpeechCloudQuestion?> RecipientOfAsync(string recognitionModel, CancellationToken cancellationToken) =>
+        RecognitionAsync(recognitionModel, cancellationToken);
+
     public async Task<bool> IsAgreedAsync(SpeechCloudQuestion question, CancellationToken cancellationToken) =>
         (await consents.ReadAsync(cancellationToken)).Contains(Key(question));
 

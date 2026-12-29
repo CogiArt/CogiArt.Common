@@ -27,4 +27,6 @@ export interface SpeechSettings {
   readonly cloudAgreed?: readonly SpeechCloudQuestion[];
   /** Given where choosing a cloud model is an agreement; a choice then carries the host. */
   readonly cloudModelHosts?: readonly SpeechCloudModelHost[];
+  /** Given instead where choosing is no agreement; only for naming the machine, never sent back. */
+  readonly cloudModelRecipients?: readonly SpeechCloudModelHost[];
 }

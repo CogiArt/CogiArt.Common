@@ -9,6 +9,7 @@ import { settle } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcWindowStep } from '../../auth/own-proof/kc-window-step.service';
+import { kcEncodeWindowReference } from '../../llm/shared/llm-window-reference.helper';
 import { KcSpeechWindowStepComponent } from './kc-speech-window-step.component';
 
 const SETTINGS_URL = '/api/speech/settings';
@@ -73,4 +74,40 @@ describe('KcSpeechWindowStepComponent', () => {
     http.expectNone({ method: 'PUT', url: SETTINGS_URL });
     expect(held()).toBeUndefined();
   });
+  const choose = `model-LocalStt-${kcEncodeWindowReference('cloud-openai')}`;
+  const usable = { usableCloudModels: ['cloud-openai'] };
+  const openAi = [{ model: 'cloud-openai', host: 'stt.example.test' }];
+  const NAMED = 'OpenAI (GPT Transcribe) – stt.example.test';
+
+  it('names the provider and the machine the recordings go to where no agreement is kept', async () => {
+    await open(choose, { ...usable, cloudModelRecipients: openAi });
+
+    expect(held()).toMatchObject({ text: 'settings.speech.step-model', target: NAMED, host: 'stt.example.test' });
+    http.expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, giveUp);
+    await settle(fixture);
+  });
+
+  it('keeps the named machine out of the change where no agreement is kept', async () => {
+    await open(choose, { ...usable, cloudModelRecipients: openAi });
+
+    const write = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
+    expect(write.request.body).not.toHaveProperty('recognitionHost');
+    write.flush(null, giveUp);
+  });
+
+  it('says that the address is unknown instead of leaving a gap', async () => {
+    await open(choose, usable);
+
+    expect(held()).toMatchObject({ text: 'settings.speech.step-model-unnamed', target: 'OpenAI (GPT Transcribe)' });
+    expect(held()?.host).toBeUndefined();
+    http.expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, giveUp);
+  });
+
+  it('names the recipient also when speech is switched on with a cloud model', async () => {
+    await open('engine-LocalStt', { ...usable, engine: 'None', recognitionModel: 'cloud-openai', cloudModelRecipients: openAi });
+
+    expect(held()).toMatchObject({ text: 'settings.speech.step-model', target: NAMED });
+    http.expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, giveUp);
+  });
+
 });
