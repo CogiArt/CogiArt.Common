@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (conversations live 92 days)
+
+- **Api:** `KcConversationRetention.Days` is 92 instead of 5. Nothing to change in an app. **Going back to an older version deletes
+  every conversation older than 5 days again,** at the app's next start or its next daily run.
+
 ## Unreleased (details about the owner)
 
 - **An open question no longer counts as unsaved:** another app can be opened while `awaitingAnswer` is true and nothing was
