@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Protocol;
+using CogiArt.Common.Api.AppLink.SignIn;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
@@ -84,9 +85,10 @@ public class ConversationRetentionSignInOnlyTests
 
         // No deletion run: the regular check alone brings it.
         await EventuallyAsync(() => Retention.Days == 30);
-        _wire.Paths.ShouldContain(path => path.EndsWith(AppLinkRoutes.ConversationRetentionSection, StringComparison.Ordinal));
-        _wire.Paths.ShouldNotContain(path => path.Contains("profile", StringComparison.OrdinalIgnoreCase));
-        _wire.Paths.ShouldNotContain(path => path.Contains("about", StringComparison.OrdinalIgnoreCase));
+        _wire.Paths.ShouldContain("/" + AppLinkRoutes.ConversationRetentionSection);
+        // Besides root's pairing and the sign-in's own question, this one section and nothing else.
+        _wire.Paths.Distinct().ShouldBeSubsetOf(
+            ["/" + AppLinkRoutes.ConversationRetentionSection, "/" + AppLinkRoutes.Exchange, "/" + SignInRoutes.Status]);
     }
 
     [Test]

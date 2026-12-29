@@ -10,7 +10,7 @@ namespace CogiArt.Common.Api.Retention;
 /// </summary>
 public interface IKeptConversationRetention
 {
-    /// <returns>Null only when nothing was ever kept. A read that cannot be completed must throw: null reads as 92 days.</returns>
+    /// <returns>Null only when nothing was ever kept. A read that cannot be completed must throw: null counts as 92 days.</returns>
     Task<byte[]?> ReadAsync(CancellationToken cancellationToken);
 
     /// <summary>

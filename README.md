@@ -165,11 +165,11 @@ waiting one and waits anew.
 IConversationRetention retention;                                    // singleton
 
 int? days = retention.Days;                                          // texts and pages
-DateTime? cutoff = retention.ExpiredAtOrBefore(nowUtc);              // reads, in-memory pruning
-DateTime? fresh = await retention.ExpiredAtOrBeforeFreshAsync(nowUtc, cancellationToken); // every deletion run
+DateTime? cutoff = retention.ExpiredAtOrBefore(nowUtc);              // hiding only
+DateTime? fresh = await retention.ExpiredAtOrBeforeFreshAsync(nowUtc, cancellationToken); // whatever removes anything
 ```
 
-**Null means the stored value was not read yet: nothing is expired and nothing may be deleted.** Never replace it by a default.
+**Null means the value is not known: nothing is expired and nothing may be deleted.** Never replace it by a default.
 A conversation is gone when its last message is at or before the cutoff. Tests use `new FixedConversationRetention(days)`.
 
 **In the house:**
@@ -187,28 +187,46 @@ app.MapCogiArtCommonConversationRetention((route, kind) => /* the app's policy *
 Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`
 (409 with a problem text when nothing waits).
 
-**Apps that follow a house** (linked, or sign-in only) ask the section `conversation-retention`, which hands out the value in
-force only, with a mark saying whether the owner chose it. It goes with the right to the AI providers, so every link has it. A
-fresh question takes at most 3 seconds; the regular check brings the value too. The last valid value is kept in the app and
-survives a disconnect and a restart. An app never linked uses 92.
+**Apps that follow a house** (linked, or sign-in only) ask the section `conversation-retention` (the value in force, with a
+mark saying whether the owner chose it; right: the AI providers). The 24 hours of a shortening belong to the house. The app
+keeps the last valid value and since when its link answers. A deletion run (`ExpiredAtOrBeforeFreshAsync`, at most 3 seconds)
+deletes by:
 
-- A longer or equal value counts at once. A shorter one counts at once only from the link the kept value came from: that house has
-  waited already. **From any other link** (a new pairing, "use these", or nothing kept yet) it waits 24 hours in the app too.
-  Asking again keeps the time, another shorter value starts anew; a longer or equal one, the end of the link, or an answer without
-  a value drops it. It takes effect at the next question after its time, never by the clock alone.
-- A value nobody chose (the default of a house that holds no choice, a lost one included), and any value of a link that is still
-  in preview, is taken only when it is longer than the kept one.
-- **While the question of a deletion run fails on an active link** (unreachable, timeout, server error, damaged answer),
-  `ExpiredAtOrBeforeFreshAsync` answers null until 24 hours have passed since the last answer (since the start if there was none);
-  then the last valid value counts again. "Not offered", "not granted", "revoked" and no link at all are answers, and so is a
-  bare 404, which is what a house from before this section says (so is any other program at that address that says 404).
+| What the house says now | Days |
+|---|---|
+| a chosen value, longer than or equal to the kept one | that value |
+| a chosen value, shorter | that value once the link has answered for 24 hours, else the kept one |
+| a value nobody chose, or any value while the link is in preview | the longer of kept and said |
+| no link, revoked, not granted, not offered, a bare 404 | the longer of kept and 92 |
+| nothing usable (unreachable, timeout, 5xx, 401, damaged, not a choice) | 365, for this run only |
 
-**A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps 92:
+Kept is the longer of the stored row and memory, 92 when nothing was ever kept. A shorter value is held only once stored. A
+damaged row counts as 365, the link as new, and is written again with the next value; only a row that cannot be read at all,
+with nothing held, deletes nothing. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are
+for hiding, never for removing. A house that is gone for good means 365 until the owner disconnects the app.
+
+**A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps
+92. It registers `services.AddCogiArtCommonKeptConversationRetention<AppKeptConversationRetention>();`, adds
+`modelBuilder.ApplyConfiguration(new KeptRetentionConfiguration());` and a migration:
 
 ```csharp
-services.AddCogiArtCommonKeptConversationRetention<AppKeptConversationRetention>();
+public sealed class KeptRetention
+{
+    public int Id { get; set; }
 
-public sealed class KeptRetention { public int Id { get; set; } public byte[] Content { get; set; } = []; }
+    public byte[] Content { get; set; } = [];
+}
+
+public sealed class KeptRetentionConfiguration : IEntityTypeConfiguration<KeptRetention>
+{
+    public void Configure(EntityTypeBuilder<KeptRetention> builder)
+    {
+        builder.ToTable("kept_conversation_retention");
+        builder.HasKey(row => row.Id);
+        builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.Content).HasColumnName("content");
+    }
+}
 
 public sealed class AppKeptConversationRetention(AppDbContext context) : IKeptConversationRetention
 {
@@ -232,13 +250,8 @@ public sealed class AppKeptConversationRetention(AppDbContext context) : IKeptCo
 }
 ```
 
-One row of bytes in a table of the app's own (a migration), apart from anything that is deleted with another setting. `change`
-gets the row or null and returns what to store, null to leave it. A read or write that cannot be completed throws; a swallowed
-failure would read as 92. The library then asks at start and every `AppLink.CheckInterval`, for this one section only.
-
-Limits: a disconnected app keeps the last value and has no way to change it. While a link's settings are not yet taken over
-(preview), only a deletion run asks. An app restarted every day while the house stays unreachable deletes by the last value only
-once it has run for 24 hours.
+A table of its own, apart from anything that is deleted with another setting. A read or write that cannot be completed throws.
+The library asks at start and every `AppLink.CheckInterval`, for this one section only.
 
 ## Integration into an app
 

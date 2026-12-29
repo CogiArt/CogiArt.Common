@@ -57,16 +57,11 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
             row.Days ?? KcConversationRetention.DefaultDays, row.PendingDays, from, Chosen: row.Days is not null);
     }
 
-    public async Task<ConversationRetentionState?> AskAsync(CancellationToken cancellationToken) =>
-        await ReadStoredAsync(cancellationToken);
-
-    public Task<ConversationRetentionState?> SettleAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<ConversationRetentionState?>(null);
-
-    // The house's value follows its own clock, so all of it is held.
-    public ConversationRetentionState Held(ConversationRetentionState asked) => asked;
-
-    public Task KeepAsync(ConversationRetentionState state, CancellationToken cancellationToken) => Task.CompletedTask;
+    public async Task<ConversationRetentionRun> AskAsync(int? heldDays, CancellationToken cancellationToken)
+    {
+        var state = await ReadStoredAsync(cancellationToken);
+        return new ConversationRetentionRun(state.InForce(Now()), state);
+    }
 
     private async Task<bool> ChangeAsync(
         Func<ConversationRetentionState, ConversationRetentionState?> change, CancellationToken cancellationToken)

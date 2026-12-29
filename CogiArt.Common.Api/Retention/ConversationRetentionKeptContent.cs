@@ -6,18 +6,20 @@ using CogiArt.Common.Api.Core;
 
 namespace CogiArt.Common.Api.Retention;
 
-/// <summary>The bytes an app that follows a house keeps: the value in force, a waiting one, and the link each came from.</summary>
-internal static class ConversationRetentionKeptContent
+/// <summary>What a following app keeps; a row with the days only reads as one with no link.</summary>
+/// <param name="Days">The last valid value</param>
+/// <param name="LinkId">The link that answered last with a value while taken over</param>
+/// <param name="LinkedUtc">When it answered so first</param>
+internal sealed record ConversationRetentionKeptContent(int Days, Guid? LinkId = null, DateTime? LinkedUtc = null)
 {
-    internal static byte[] Write(ConversationRetentionState state) =>
-        JsonSerializer.SerializeToUtf8Bytes(state, AppLinkJson.Options);
+    internal byte[] Write() => JsonSerializer.SerializeToUtf8Bytes(this, AppLinkJson.Options);
 
-    /// <returns>Null when the value in force is not one of the choices; a row that names no link reads as such</returns>
-    internal static ConversationRetentionState? Read(byte[] content)
+    /// <returns>Null when the value is none of the choices</returns>
+    internal static ConversationRetentionKeptContent? Read(byte[] content)
     {
         try
         {
-            var read = JsonSerializer.Deserialize<ConversationRetentionState>(content, AppLinkJson.Options);
+            var read = JsonSerializer.Deserialize<ConversationRetentionKeptContent>(content, AppLinkJson.Options);
             return read is not null && KcConversationRetention.IsChoice(read.Days) ? read : null;
         }
         catch (JsonException)

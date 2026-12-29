@@ -17,7 +17,7 @@ internal sealed class ConversationRetentionLoadService(ConversationRetention ret
         {
             if (!retention.IsLoaded)
             {
-                await retention.LoadAsync(stoppingToken);
+                await retention.RefreshAsync(stoppingToken);
             }
 
             await Task.Delay(RetryInterval, time, stoppingToken);

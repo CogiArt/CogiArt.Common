@@ -1,12 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink;
+using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.Tests.AppLink;
 using CogiArt.Common.Api.Tests.Auth;
@@ -14,6 +17,7 @@ using CogiArt.Common.Api.Tests.Integration;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -59,8 +63,13 @@ public class ConversationRetentionHouseTests
                 services.ConfigureDbContext<ConversationRetentionSourceTestDbContext>(options => options.AddInterceptors(_commit));
             },
             configure: options => options.ConversationRetention.Enabled = true,
-            map: app => app.MapCogiArtCommonConversationRetention(
-                (route, _) => route.RequireScheme(TestOwnerAuthenticationHandler.SchemeName)));
+            map: app =>
+            {
+                app.MapCogiArtCommonAppLinkSource(
+                    TestOwnerAuthenticationHandler.SchemeName, KcAppLinkFreshSignIn.Policy(AppLinkTestSignIn.FreshPolicy), (_, _) => { });
+                app.MapCogiArtCommonConversationRetention(
+                    (route, _) => route.RequireScheme(TestOwnerAuthenticationHandler.SchemeName));
+            });
         _owner = _source.GetTestClient();
         _owner.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
     }
@@ -158,6 +167,41 @@ public class ConversationRetentionHouseTests
         response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
 
         Retention.Days.ShouldBe(365);
+    }
+
+    [Test]
+    public async Task The_owner_routes_refuse_an_anonymous_request_and_a_link_token()
+    {
+        using var created = await _owner.PostAsync(AppLinkRoutes.Codes, null);
+        using var anonymous = _source.GetTestClient();
+        var link = await LinkedAppProbe.ConnectAsync(
+            anonymous, (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!);
+        using var linked = _source.GetTestClient();
+        linked.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", link.Token);
+
+        foreach (var client in new[] { anonymous, linked })
+        {
+            using var read = await client.GetAsync(ConversationRetentionRoutes.Retention);
+            using var set = await client.PutAsJsonAsync(ConversationRetentionRoutes.Retention, new { days = 365 });
+            using var takeBack = await client.DeleteAsync(ConversationRetentionRoutes.Pending);
+
+            new[] { read.StatusCode, set.StatusCode, takeBack.StatusCode }.ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
+        }
+
+        (await CountRowsAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public void The_owner_routes_are_marked_as_the_owners_and_state_who_may_write()
+    {
+        var routes = _source.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .Where(endpoint => KcRecoveryRestriction.RouteKey(endpoint).Contains(" " + ConversationRetentionRoutes.Retention, StringComparison.Ordinal)
+                || KcRecoveryRestriction.RouteKey(endpoint).Contains("/" + ConversationRetentionRoutes.Retention, StringComparison.Ordinal))
+            .ToList();
+
+        routes.Count.ShouldBe(3);
+        routes.ShouldAllBe(endpoint => endpoint.Metadata.GetMetadata<KcOwnerEndpointMetadata>() != null);
+        KcWriteKinds.Unclassified(routes).ShouldBeEmpty();
     }
 
     // The card sends without a question what its stale page takes for longer; the server decides by what it holds.

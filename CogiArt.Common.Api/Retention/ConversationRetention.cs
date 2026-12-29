@@ -8,8 +8,8 @@ namespace CogiArt.Common.Api.Retention;
 
 /// <summary>
 /// Holds the value in memory. Without an origin (no house to follow and no own table) it is the default. With one, nothing is known
-/// until a stored value or a fresh answer was read; one gate keeps reads and answers in their order. While the question of a deletion
-/// run fails, the run is told that nothing has expired, for <see cref="UnansweredHold"/> since the last answer or the start.
+/// until a stored value or a fresh answer was read; one gate keeps reads and answers in their order. A deletion run that cannot be
+/// completed deletes by the longest choice.
 /// </summary>
 /// <param name="scopes">Creates the scope the origin is read in</param>
 /// <param name="services">Tells whether there is an origin</param>
@@ -21,10 +21,8 @@ public sealed class ConversationRetention(
 {
     internal static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(3);
 
-    internal static readonly TimeSpan UnansweredHold = TimeSpan.FromHours(24);
-
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private long _answeredTicks = time.GetUtcNow().UtcTicks;
+    private volatile bool _noHouse;
     private volatile ConversationRetentionState? _state =
         services.IsService(typeof(IConversationRetentionOrigin)) ? null : ConversationRetentionState.Default;
 
@@ -32,62 +30,41 @@ public sealed class ConversationRetention(
 
     internal bool IsLoaded => _state is not null;
 
-    public int? Days => _state?.InForce(time.GetUtcNow().UtcDateTime);
+    public int? Days =>
+        HeldDays is { } days && _noHouse ? Math.Max(days, KcConversationRetention.DefaultDays) : HeldDays;
+
+    private int? HeldDays => _state?.InForce(time.GetUtcNow().UtcDateTime);
 
     public DateTime? ExpiredAtOrBefore(DateTime nowUtc) => Days is { } days ? nowUtc.AddDays(-days) : null;
 
-    public async Task<DateTime?> ExpiredAtOrBeforeFreshAsync(DateTime nowUtc, CancellationToken cancellationToken)
-    {
-        // Failed: the house may keep longer by now than what is held.
-        return !await RefreshAsync(cancellationToken)
-            && time.GetUtcNow().UtcTicks - Interlocked.Read(ref _answeredTicks) < UnansweredHold.Ticks
-                ? null
-                : ExpiredAtOrBefore(nowUtc);
-    }
+    public async Task<DateTime?> ExpiredAtOrBeforeFreshAsync(DateTime nowUtc, CancellationToken cancellationToken) =>
+        await RefreshAsync(cancellationToken) is { } days ? nowUtc.AddDays(-days) : null;
 
     /// <summary>Reads the stored value when none is held yet; a failure leaves it at that.</summary>
     internal Task LoadAsync(CancellationToken cancellationToken) =>
         InOrderAsync((origin, token) => LoadStoredAsync(origin, token), cancellationToken);
 
     /// <summary>Asks anew within <see cref="AskTimeout"/>; every failure keeps what is held.</summary>
-    /// <returns>False when the question failed</returns>
-    internal async Task<bool> RefreshAsync(CancellationToken cancellationToken)
+    /// <returns>By how many days a deletion run may delete now; null: nothing</returns>
+    internal async Task<int?> RefreshAsync(CancellationToken cancellationToken)
     {
-        var answered = !HasOrigin;
+        if (!HasOrigin)
+        {
+            return Days;
+        }
+
+        int? forRun = KcConversationRetention.Choices.Max();
         await InOrderAsync(
             async (origin, token) =>
             {
                 await LoadStoredAsync(origin, token);
-                await SettleAsync(origin, token);
-                var asked = await origin.AskAsync(token);
-                answered = true;
-                Interlocked.Exchange(ref _answeredTicks, time.GetUtcNow().UtcTicks);
-                if (asked is null)
-                {
-                    return;
-                }
-
-                var now = time.GetUtcNow().UtcDateTime;
-                var held = origin.Held(asked);
-                if (held.InForce(now) is not { } days)
-                {
-                    return;
-                }
-
-                // A longer value counts even if it cannot be stored; a shorter one only once it is stored.
-                if (_state is null || days >= _state.InForce(now))
-                {
-                    _state = held;
-                    await origin.KeepAsync(asked, token);
-                }
-                else
-                {
-                    await origin.KeepAsync(asked, token);
-                    _state = held;
-                }
+                var run = await origin.AskAsync(HeldDays, token);
+                _state = run.Held ?? _state;
+                _noHouse = run.NoHouse;
+                forRun = run.Days;
             },
             cancellationToken);
-        return answered;
+        return forRun;
     }
 
     /// <summary>Reads the stored value anew after it was written here; unknown when that fails.</summary>
@@ -122,21 +99,6 @@ public sealed class ConversationRetention(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("The stored conversation retention could not be read ({ExceptionType})", exception.GetType().Name);
-        }
-    }
-
-    private async Task SettleAsync(IConversationRetentionOrigin origin, CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (await origin.SettleAsync(cancellationToken) is { } due)
-            {
-                _state = due;
-            }
-        }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The waiting conversation retention could not be settled ({ExceptionType})", exception.GetType().Name);
         }
     }
 

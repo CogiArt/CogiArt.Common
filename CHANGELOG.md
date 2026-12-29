@@ -8,7 +8,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 92 (default), 180 or 365 days in the house, for all linked apps.
 
 - **Every app:** take `IConversationRetention` (singleton, registered by `AddCogiArtCommon`). `Days` for texts and pages,
-  `ExpiredAtOrBefore(now)` for reads and in-memory pruning, `await ExpiredAtOrBeforeFreshAsync(now, ...)` for every deletion run.
+  `ExpiredAtOrBefore(now)` for hiding, `await ExpiredAtOrBeforeFreshAsync(now, ...)` for whatever removes anything.
   **A null means: delete nothing, expire nothing.** In the app's tests: `FixedConversationRetention`.
 - **The house only:** `options.ConversationRetention.Enabled = true`, `CogiArtCommonAreas.ConversationRetention`, a migration
   (table `owner_conversation_retention`), `app.MapCogiArtCommonConversationRetention(...)` and
@@ -16,8 +16,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **A sign-in-only app:** to follow the house, `services.AddCogiArtCommonKeptConversationRetention<TStore>()` with an
   `IKeptConversationRetention` over a table of its own (a migration). Without it, it keeps 92 days.
 - `AppLinkSectionFetchResult` has a third member, `NotKnown` (its `Deconstruct` changed with it).
-- **A new link shortens only after 24 hours,** and while the house of an active link cannot be asked, a deletion run gets null for
-  up to 24 hours.
+- **A deletion run of an app that follows a house** shortens only by a value the house confirms in that run, and only once its
+  link has answered for 24 hours; while the house cannot be heard it deletes by 365 days. `ExpiredAtOrBefore` is for hiding
+  only: whatever removes anything, memory included, takes `ExpiredAtOrBeforeFreshAsync`. The rules are in the README.
 - **WARNING:** going back to an older version deletes conversations older than 5 days again (the older version with a fixed 5),
   or older than 92 days if the setting was longer.
 
