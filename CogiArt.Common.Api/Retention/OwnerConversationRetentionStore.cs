@@ -96,7 +96,8 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
             ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, pending_days = EXCLUDED.pending_days, pending_from_utc = EXCLUDED.pending_from_utc
             """,
             cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // Not with the request's token: an abort during the commit would store the value and tell nobody.
+        await transaction.CommitAsync(CancellationToken.None);
         return true;
     }
 
