@@ -110,4 +110,13 @@ describe('KcSpeechWindowStepComponent', () => {
     http.expectOne({ method: 'PUT', url: SETTINGS_URL }).flush(null, giveUp);
   });
 
+  it('names the recipient also when speech is switched on where choosing was an agreement', async () => {
+    await open('engine-LocalStt', { ...usable, engine: 'None', recognitionModel: 'cloud-openai', cloudModelHosts: openAi });
+
+    expect(held()).toMatchObject({ text: 'settings.speech.step-model', target: NAMED, host: 'stt.example.test' });
+    const write = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
+    expect(write.request.body).not.toHaveProperty('recognitionHost');
+    write.flush(null, giveUp);
+  });
+
 });

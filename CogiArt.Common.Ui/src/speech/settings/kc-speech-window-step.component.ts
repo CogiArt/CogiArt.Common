@@ -80,7 +80,8 @@ export class KcSpeechWindowStepComponent implements OnInit {
     const host = this.page.settings()?.cloudModelHosts?.find((entry) => entry.model === change.recognitionModel)?.host;
     const request = host === undefined ? change : { ...change, recognitionHost: host };
     const model = this.sentTo(request);
-    const recipient = host ?? this.page.settings()?.cloudModelRecipients?.find((entry) => entry.model === model)?.host;
+    const named = this.page.settings()?.cloudModelHosts ?? this.page.settings()?.cloudModelRecipients;
+    const recipient = named?.find((entry) => entry.model === model)?.host;
     const { key, value } = this.described(request, model, recipient);
     this.proven({ text: key, button: STEP_APPLY_KEY, target: value, host: recipient }, 'PUT', () => this.page.save(request));
   }
