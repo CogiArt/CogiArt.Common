@@ -4,14 +4,15 @@
  * The owner's own details for all apps, on the profile page of the house: every entry optional, each changeable and deletable on its
  * own, and everything at once after a question. Only changed entries are sent; after a save that broke off, what was stored is not
  * sent again and the rest stays typed. Shows nothing where the server knows no details.
- * A kind the server names no app for is left out unless something is stored in it.
+ * A kind the server names no app for is left out unless something is stored in it. A box at the top says what a suggestion filled
+ * and offers to save it there.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; it is never saved by itself
  * @param suggestionUsed - The suggestion is spent, after a save or after everything was deleted
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, output, signal, untracked, WritableSignal } from '@angular/core';
-import { TranslateModule } from '@ngx-translate/core';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { concatMap, finalize, from, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
 import type { KcAboutMeSuggestion } from '../../frame/outside/kc-about-me-suggestion.interface';
@@ -55,6 +56,7 @@ export class KcAboutMeCardComponent implements OnInit {
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly translate = inject(TranslateService);
 
   readonly notes = input<readonly string[]>([]);
   readonly suggestion = input<KcAboutMeSuggestion | null>(null);
@@ -94,6 +96,27 @@ export class KcAboutMeCardComponent implements OnInit {
       return [...groups, { id: block.key, titleKey, blocks: [block] }];
     }, []),
   );
+
+  /** The labels of the fields that show a suggestion nobody has stored or typed yet. */
+  private readonly takenKeys = computed(() =>
+    this.blocks()
+      .filter((block) => block.lines.some((line) => line.suggested))
+      .map((block) => block.labelKey),
+  );
+
+  /** A suggestion once filled a field, so typing over all of them does not turn it into one that brought nothing. */
+  private readonly filled = linkedSignal<{ offered: KcAboutMeSuggestion | null; now: boolean }, boolean>({
+    source: () => ({ offered: this.offered(), now: this.takenKeys().length > 0 }),
+    computation: ({ offered, now }, previous) => now || (previous?.source.offered === offered && previous.value),
+  });
+
+  protected readonly notice = computed<{ readonly textKey: string; readonly labelKeys: readonly string[] } | null>(() => {
+    if (this.offered() === null || this.gone()) return null;
+    const labelKeys = this.takenKeys();
+    const filled = this.filled();
+    if (labelKeys.length > 0) return { textKey: 'app-link.about-me.suggestion-taken', labelKeys };
+    return filled ? null : { textKey: 'app-link.about-me.suggestion-nothing', labelKeys };
+  });
 
   /** Every app shown somewhere on the card that has no connection noted for it, once. */
   protected readonly later = computed(() => [...new Set(this.blocks().flatMap((block) => block.later))]);
@@ -149,6 +172,16 @@ export class KcAboutMeCardComponent implements OnInit {
   /** The names as one list in the language of the page. */
   protected apps(names: readonly string[]): string {
     return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(names);
+  }
+
+  protected names(labelKeys: readonly string[]): string {
+    return labelKeys.map((key) => this.translate.instant(key) as string).join(', ');
+  }
+
+  /** The button of the box is gone after a save, so the focus moves to the heading first. */
+  protected saveFromNotice(): void {
+    focusCardHeading(this.focusRoot);
+    this.save();
   }
 
   protected type(slot: string, event: Event): void {

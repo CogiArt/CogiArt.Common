@@ -13,6 +13,8 @@ import { KcAboutMeCardComponent } from './kc-about-me-card.component';
 
 const URL = '/api/about-me';
 const NOT_SAVED = 'Suggestion from the conversation, not saved yet';
+const TAKEN = 'Taken from the conversation:';
+const NOTHING = 'There was nothing new to take over from the conversation.';
 const row = (value: string, id: string) => ({ id, value, label: '', origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' });
 const kind = (key: string, maxLength: number, rows: unknown[] = []) => ({ key, maxLength, multiple: false, labelled: false, recipients: ['Planner'], rows });
 const EMPTY = [
@@ -54,6 +56,19 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
   const field = (key: string): HTMLInputElement => host.querySelector('#kc-about-me-' + key) as HTMLInputElement;
   const save = (): HTMLButtonElement => host.querySelector('#kc-about-me-save') as HTMLButtonElement;
   const marked = (key: string): boolean => textOf(field(key).closest('.field') as HTMLElement).includes(NOT_SAVED);
+  const notice = (): HTMLElement | null => host.querySelector('.suggestion-box');
+  const noticeSave = (): HTMLButtonElement | null => host.querySelector('#kc-about-me-suggestion-save');
+  const answerSaves = async (count: number, kinds: unknown[]): Promise<unknown[]> => {
+    const sent: unknown[] = [];
+    for (let index = 0; index < count; index++) {
+      const request = http.expectOne(URL);
+      sent.push(request.request.body);
+      request.flush(null);
+    }
+    http.expectOne(URL).flush({ kinds, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+    return sent;
+  };
 
   it('fills the empty fields, marks them as not saved and saves nothing by itself', async () => {
     await create();
@@ -161,5 +176,90 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
 
     expect(textOf(host)).not.toContain(NOT_SAVED);
     expect(textOf(host)).not.toContain('The conversation is no longer there');
+  });
+
+  it('says at the top of the card which fields were taken over and that nothing is saved yet', async () => {
+    await create();
+
+    const text = textOf(notice()!.querySelector('[role="status"]') as HTMLElement);
+    expect(text).toContain(`${TAKEN} Call me, How to address you, Postal code, Home town.`);
+    expect(text).toContain('Not saved yet.');
+    expect(host.querySelector('.card-body')!.firstElementChild!.contains(notice())).toBe(true);
+    expect(noticeSave()!.disabled).toBe(false);
+    http.expectNone(URL);
+  });
+
+  it('saves from the box as from the button below, takes the box away and puts the focus on the heading', async () => {
+    await create();
+    document.body.appendChild(host);
+
+    noticeSave()!.click();
+    const sent = await answerSaves(4, EMPTY);
+
+    expect(sent).toEqual([
+      { key: 'callName', value: 'Mira' },
+      { key: 'addressForm', value: 'informal' },
+      { key: 'postalCode', value: '1234' },
+      { key: 'homeTown', value: 'Exampleton' },
+    ]);
+    expect(used).toBe(1);
+    expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('#kc-about-me-title'));
+    host.remove();
+  });
+
+  it('shows the box again when the same suggestion comes once more', async () => {
+    await create();
+    save().click();
+    await answerSaves(4, EMPTY);
+    expect(notice()).toBeNull();
+
+    fixture.componentRef.setInput('suggestion', null);
+    await settle(fixture);
+    fixture.componentRef.setInput('suggestion', SUGGESTION);
+    await settle(fixture);
+
+    expect(textOf(notice()!)).toContain(TAKEN);
+  });
+
+  it('says that there was nothing new where the stored details already fill every field', async () => {
+    await create([...EMPTY.filter((each) => each.key !== 'callName'), kind('callName', 12, [row('Sam', 'c1')])], { callName: 'Mira' });
+
+    expect(textOf(notice()!)).toContain(NOTHING);
+    expect(noticeSave()).toBeNull();
+  });
+
+  it('names only the fields still suggested, and takes the box away once the person has typed over all of them', async () => {
+    await create(EMPTY, { callName: 'Mira', homeTown: 'Exampleton' });
+
+    typeInto(field('callName'), 'Sam');
+    await settle(fixture);
+    expect(textOf(notice()!)).toContain(`${TAKEN} Home town.`);
+
+    typeInto(field('homeTown'), 'Otherville');
+    await settle(fixture);
+    expect(notice()).toBeNull();
+    expect(textOf(host)).not.toContain(NOTHING);
+  });
+
+  it('says why a save from the box did not work, in the box', async () => {
+    await create(EMPTY, { callName: 'Mira' });
+
+    noticeSave()!.click();
+    http.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+
+    expect(textOf(notice()!)).toContain('Not saved');
+  });
+
+  it('has no box without a suggestion or when the conversation is gone', async () => {
+    await create(EMPTY, { gone: true });
+    expect(notice()).toBeNull();
+    expect(textOf(host)).not.toContain(NOTHING);
+
+    fixture.componentRef.setInput('suggestion', null);
+    await settle(fixture);
+    expect(notice()).toBeNull();
+    expect(textOf(host)).not.toContain(NOTHING);
   });
 });

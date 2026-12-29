@@ -52,6 +52,8 @@
   "app-link.about-me.save-unreachable": "Non enregistré, la connexion est absente. Réessayez.",
   "app-link.about-me.suggested": "Proposition tirée de la conversation, pas encore enregistrée",
   "app-link.about-me.suggestion-gone": "La conversation n’existe plus, il n’y a donc rien à proposer.",
+  "app-link.about-me.suggestion-nothing": "La conversation n’a rien apporté de nouveau à reprendre.",
+  "app-link.about-me.suggestion-taken": "Repris de la conversation : {{fields}}. Pas encore enregistré. Vérifiez puis cliquez sur Enregistrer.",
   "app-link.about-me.title": "À propos de moi",
   "app-link.clients.about-me-app": "Reçoit les données « À propos de moi » en tant que {{app}}",
   "app-link.clients.app-kind": "De quelle application s’agit-il ?",

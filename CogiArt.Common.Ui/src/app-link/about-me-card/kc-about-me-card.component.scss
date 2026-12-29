@@ -27,6 +27,14 @@
   @include page.settings-card-note;
 }
 
+.suggestion-text {
+  margin: 0 0 var(--spaceMd);
+}
+
+.suggestion-box > [role="status"]:last-child > .suggestion-text {
+  margin-bottom: 0;
+}
+
 .field {
   margin-bottom: var(--spaceLg);
 }

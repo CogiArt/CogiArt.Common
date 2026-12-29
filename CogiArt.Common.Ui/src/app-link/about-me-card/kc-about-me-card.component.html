@@ -5,6 +5,22 @@
     </div>
     <div class="container-line"></div>
     <div class="card-body">
+      <div [class]="notice() ? 'alert alert-warning suggestion-box' : ''">
+        <div role="status">
+          @if (notice(); as shown) {
+            <p class="suggestion-text">{{ shown.textKey | translate: { fields: names(shown.labelKeys) } }}</p>
+          }
+        </div>
+        @if (notice()?.labelKeys?.length) {
+          @if (errorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
+          }
+          <button type="button" class="btn btn-primary" id="kc-about-me-suggestion-save" [disabled]="busy() || !changed()"
+            (click)="saveFromNotice()">
+            {{ 'app-link.about-me.save' | translate }}
+          </button>
+        }
+      </div>
       <p class="intro">{{ 'app-link.about-me.intro' | translate }}</p>
       @if (gone()) {
         <p class="note suggestion-gone" role="status">{{ 'app-link.about-me.suggestion-gone' | translate }}</p>
