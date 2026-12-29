@@ -184,18 +184,61 @@ app.MapCogiArtCommonConversationRetention((route, kind) => /* the app's policy *
 <kc-conversation-retention-card />
 ```
 
-Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`.
+Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`
+(409 with a problem text when nothing waits).
 
-**Linked apps** ask the section `conversation-retention`, which hands out the value in force only, with a mark saying whether
-the owner chose it. A value nobody chose (the default of a house that holds no choice, a lost one included) is taken only when it
-is longer than the kept one. It goes with the right to the AI
-providers, so every active link has it. A fresh question takes at most 3 seconds; the normal check brings the value too. The last
-valid value is kept in the app and survives a disconnect and a restart. No answer, a refusal, "not offered", "not granted",
-"revoked", a damaged answer or a value outside the list changes nothing. An app never linked, or without a linked side, uses 92.
+**Apps that follow a house** (linked, or sign-in only) ask the section `conversation-retention`, which hands out the value in
+force only, with a mark saying whether the owner chose it. It goes with the right to the AI providers, so every link has it. A
+fresh question takes at most 3 seconds; the regular check brings the value too. The last valid value is kept in the app and
+survives a disconnect and a restart. An app never linked uses 92.
 
-Limits: an app with `SignInOnlyEnabled` has no linked side and uses 92, whatever the house says. A disconnected app keeps the last
-value and has no way to change it. While a link's settings are not yet taken over (preview),
-only a deletion run asks, and only a value longer than the kept one is taken.
+- A longer or equal value counts at once. A shorter one counts at once only from the link the kept value came from: that house has
+  waited already. **From any other link** (a new pairing, "use these", or nothing kept yet) it waits 24 hours in the app too.
+  Asking again keeps the time, another shorter value starts anew; a longer or equal one, the end of the link, or an answer without
+  a value drops it. It takes effect at the next question after its time, never by the clock alone.
+- A value nobody chose (the default of a house that holds no choice, a lost one included), and any value of a link that is still
+  in preview, is taken only when it is longer than the kept one.
+- **While the question of a deletion run fails on an active link** (unreachable, timeout, server error, damaged answer),
+  `ExpiredAtOrBeforeFreshAsync` answers null until 24 hours have passed since the last answer (since the start if there was none);
+  then the last valid value counts again. "Not offered", "not granted", "revoked" and no link at all are answers, and so is a
+  bare 404, which is what a house from before this section says (so is any other program at that address that says 404).
+
+**A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps 92:
+
+```csharp
+services.AddCogiArtCommonKeptConversationRetention<AppKeptConversationRetention>();
+
+public sealed class KeptRetention { public int Id { get; set; } public byte[] Content { get; set; } = []; }
+
+public sealed class AppKeptConversationRetention(AppDbContext context) : IKeptConversationRetention
+{
+    public Task<byte[]?> ReadAsync(CancellationToken cancellationToken) => context.Set<KeptRetention>().AsNoTracking()
+        .Where(row => row.Id == 1).Select(row => row.Content).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task ChangeAsync(Func<byte[]?, byte[]?> change, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtextextended('kept_conversation_retention', 0))", cancellationToken);
+        if (change(await ReadAsync(cancellationToken)) is { } content)
+        {
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO kept_conversation_retention (id, content) VALUES (1, {content}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content",
+                cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+}
+```
+
+One row of bytes in a table of the app's own (a migration), apart from anything that is deleted with another setting. `change`
+gets the row or null and returns what to store, null to leave it. A read or write that cannot be completed throws; a swallowed
+failure would read as 92. The library then asks at start and every `AppLink.CheckInterval`, for this one section only.
+
+Limits: a disconnected app keeps the last value and has no way to change it. While a link's settings are not yet taken over
+(preview), only a deletion run asks. An app restarted every day while the house stays unreachable deletes by the last value only
+once it has run for 24 hours.
 
 ## Integration into an app
 

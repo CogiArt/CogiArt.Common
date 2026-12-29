@@ -10,4 +10,5 @@ namespace CogiArt.Common.Api.AppLink.Linked;
 /// </summary>
 /// <param name="Answer">The sealed answer, opened</param>
 /// <param name="Unreachable">The source could not be reached, so nothing more is asked of it now</param>
-public sealed record AppLinkSectionFetchResult(AppLinkSharedAnswer? Answer, bool Unreachable = false);
+/// <param name="NotKnown">Something at the source's address answered that there is no such route, as a source from before it does</param>
+public sealed record AppLinkSectionFetchResult(AppLinkSharedAnswer? Answer, bool Unreachable = false, bool NotKnown = false);

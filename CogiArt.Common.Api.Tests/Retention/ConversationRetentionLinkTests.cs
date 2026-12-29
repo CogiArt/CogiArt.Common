@@ -19,6 +19,7 @@ using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Shouldly;
@@ -43,6 +44,8 @@ public class ConversationRetentionLinkTests
     [SetUp]
     public async Task SetUp()
     {
+        _providers.Providers.Clear();
+        _providers.Providers.Add(FakeSharedProviders.Provider("openai", "sk-test", models: [FakeSharedProviders.Model("gpt")]));
         await TestDatabase.ResetAsync();
         _logs.Clear();
         _time = new ManualTimeProvider(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero));
@@ -87,7 +90,7 @@ public class ConversationRetentionLinkTests
         await SetAtHouseAsync(30);
 
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
+        (await KeptAsync()).ShouldBe((365, null));
         _time.Advance(TimeSpan.FromHours(24));
         (await FreshDaysAsync()).ShouldBe(30);
     }
@@ -95,7 +98,7 @@ public class ConversationRetentionLinkTests
     [Test]
     public async Task The_fresh_answer_wins_over_a_stored_shorter_value()
     {
-        await ConnectAsync();
+        await KeptAt365Async();
         await SetAtHouseAsync(5);
         _time.Advance(TimeSpan.FromHours(24));
         (await FreshDaysAsync()).ShouldBe(5);
@@ -118,7 +121,7 @@ public class ConversationRetentionLinkTests
         }
 
         Retention.Days.ShouldBe(180);
-        (await KeptAsync()).ShouldBe("{\"days\":180,\"chosen\":true}");
+        (await KeptAsync()).ShouldBe((180, null));
     }
 
     [TestCase(365, 365)]
@@ -134,43 +137,43 @@ public class ConversationRetentionLinkTests
 
     private static IEnumerable<TestCaseData> BadAnswers()
     {
-        static TestCaseData Plain(string name, HttpStatusCode status, string body = "") =>
+        static TestCaseData Plain(string name, HttpStatusCode status, bool answers, string body = "") =>
             new TestCaseData(new Func<Guid, byte[], byte[], HttpResponseMessage>(
-                (_, _, _) => new HttpResponseMessage(status) { Content = new StringContent(body) })).SetArgDisplayNames(name);
-        static TestCaseData Sealed(string name, string state, string? content = null, string? section = null) =>
+                (_, _, _) => new HttpResponseMessage(status) { Content = new StringContent(body) }), answers).SetArgDisplayNames(name);
+        static TestCaseData Sealed(string name, string state, bool answers, string? content = null, string? section = null) =>
             new TestCaseData(new Func<Guid, byte[], byte[], HttpResponseMessage>((linkId, linkKey, number) => Seal(
                 linkId, linkKey, number, section ?? AppLinkProtocol.ConversationRetentionSection,
                 new AppLinkSharedAnswer
                 {
                     State = state,
                     Content = content is null ? null : Encoding.UTF8.GetBytes(content),
-                }))).SetArgDisplayNames(name);
+                })), answers).SetArgDisplayNames(name);
 
-        yield return Plain("not found", HttpStatusCode.NotFound);
-        yield return Plain("bare refusal", HttpStatusCode.Unauthorized);
-        yield return Plain("server failure", HttpStatusCode.InternalServerError);
-        yield return Plain("damaged", HttpStatusCode.OK, "no json");
-        yield return Plain("empty object", HttpStatusCode.OK, "{}");
-        yield return Sealed("not offered", AppLinkAnswerStates.NotOffered);
-        yield return Sealed("not granted", AppLinkAnswerStates.NotGranted);
-        yield return Sealed("revoked", AppLinkAnswerStates.Revoked);
-        yield return Sealed("unchanged", AppLinkAnswerStates.Unchanged);
-        yield return Sealed("no content", AppLinkAnswerStates.Content);
-        yield return Sealed("content no json", AppLinkAnswerStates.Content, "five");
-        yield return Sealed("content null", AppLinkAnswerStates.Content, "null");
-        yield return Sealed("content empty", AppLinkAnswerStates.Content, "{}");
-        yield return Sealed("not in the list", AppLinkAnswerStates.Content, "{\"days\":7}");
-        yield return Sealed("zero", AppLinkAnswerStates.Content, "{\"days\":0}");
-        yield return Sealed("no number", AppLinkAnswerStates.Content, "{\"days\":[5]}");
-        yield return Sealed("unknown state", "something", "{\"days\":5,\"chosen\":true}");
-        yield return Sealed("shorter without the mark", AppLinkAnswerStates.Content, "{\"days\":5}");
-        yield return Sealed("shorter and not chosen", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":false}");
-        yield return Sealed("mark that is no truth value", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":\"yes\"}");
-        yield return Sealed("sealed for another section", AppLinkAnswerStates.Content, "{\"days\":5,\"chosen\":true}", AppLinkProtocol.ProfileSection);
+        yield return Plain("not found", HttpStatusCode.NotFound, true);
+        yield return Plain("bare refusal", HttpStatusCode.Unauthorized, false);
+        yield return Plain("server failure", HttpStatusCode.InternalServerError, false);
+        yield return Plain("damaged", HttpStatusCode.OK, false, "no json");
+        yield return Plain("empty object", HttpStatusCode.OK, false, "{}");
+        yield return Sealed("not offered", AppLinkAnswerStates.NotOffered, true);
+        yield return Sealed("not granted", AppLinkAnswerStates.NotGranted, true);
+        yield return Sealed("revoked", AppLinkAnswerStates.Revoked, true);
+        yield return Sealed("unchanged", AppLinkAnswerStates.Unchanged, false);
+        yield return Sealed("no content", AppLinkAnswerStates.Content, false);
+        yield return Sealed("content no json", AppLinkAnswerStates.Content, false, "five");
+        yield return Sealed("content null", AppLinkAnswerStates.Content, false, "null");
+        yield return Sealed("content empty", AppLinkAnswerStates.Content, false, "{}");
+        yield return Sealed("not in the list", AppLinkAnswerStates.Content, false, "{\"days\":7}");
+        yield return Sealed("zero", AppLinkAnswerStates.Content, false, "{\"days\":0}");
+        yield return Sealed("no number", AppLinkAnswerStates.Content, false, "{\"days\":[5]}");
+        yield return Sealed("unknown state", "something", false, "{\"days\":5,\"chosen\":true}");
+        yield return Sealed("shorter without the mark", AppLinkAnswerStates.Content, true, "{\"days\":5}");
+        yield return Sealed("shorter and not chosen", AppLinkAnswerStates.Content, true, "{\"days\":5,\"chosen\":false}");
+        yield return Sealed("mark that is no truth value", AppLinkAnswerStates.Content, false, "{\"days\":5,\"chosen\":\"yes\"}");
+        yield return Sealed("sealed for another section", AppLinkAnswerStates.Content, false, "{\"days\":5,\"chosen\":true}", AppLinkProtocol.ProfileSection);
     }
 
     [TestCaseSource(nameof(BadAnswers))]
-    public async Task A_bad_answer_keeps_the_last_value(Func<Guid, byte[], byte[], HttpResponseMessage> answer)
+    public async Task A_bad_answer_keeps_the_last_value(Func<Guid, byte[], byte[], HttpResponseMessage> answer, bool answers)
     {
         await KeptAt365Async();
         var (linkId, linkKey) = await LinkAsync();
@@ -178,18 +181,26 @@ public class ConversationRetentionLinkTests
             linkId, linkKey,
             Base64Url.DecodeFromChars(request.Headers.GetValues(AppLinkRoutes.RequestNumberHeader).Single())));
 
+        // A failed question lets nothing expire for a day; an answer without a value does not.
+        (await FreshDaysAsync()).ShouldBe(answers ? 365 : null);
+        Retention.Days.ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, null));
+        _time.Advance(TimeSpan.FromHours(24));
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
     }
 
     [Test]
-    public async Task An_unreachable_house_keeps_the_last_value()
+    public async Task An_unreachable_house_expires_nothing_for_24_hours_then_the_last_value_counts()
     {
         await KeptAt365Async();
         _wire.Instead = (_, _) => throw new HttpRequestException("unreachable");
 
+        (await FreshDaysAsync()).ShouldBeNull();
+        _time.Advance(TimeSpan.FromHours(24) - TimeSpan.FromSeconds(1));
+        (await FreshDaysAsync()).ShouldBeNull();
+        _time.Advance(TimeSpan.FromSeconds(1));
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
+        (await KeptAsync()).ShouldBe((365, null));
     }
 
     [Test]
@@ -209,7 +220,8 @@ public class ConversationRetentionLinkTests
         fresh.IsCompleted.ShouldBeFalse();
         _time.Advance(TimeSpan.FromSeconds(3));
 
-        (await fresh.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBe(365);
+        (await fresh.WaitAsync(TimeSpan.FromSeconds(30))).ShouldBeNull();
+        Retention.Days.ShouldBe(365);
     }
 
     [Test]
@@ -245,6 +257,25 @@ public class ConversationRetentionLinkTests
     }
 
     [Test]
+    public async Task The_kept_value_is_read_again_every_30_seconds_until_it_succeeds()
+    {
+        await _app.DisposeAsync();
+        var database = new TableRefusingInterceptor(AppLinkTables.SharedSection);
+        _app = await StartLinkedAsync(database);
+        await Task.Delay(TimeSpan.FromMilliseconds(500));
+        Retention.Days.ShouldBeNull();
+
+        database.Repaired = true;
+        for (var attempt = 0; attempt < 100 && Retention.Days is null; attempt++)
+        {
+            _time.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(TimeSpan.FromMilliseconds(50));
+        }
+
+        Retention.Days.ShouldBe(92);
+    }
+
+    [Test]
     public async Task A_kept_row_outside_the_list_expires_nothing_until_the_house_answers()
     {
         await _app.DisposeAsync();
@@ -256,6 +287,8 @@ public class ConversationRetentionLinkTests
         await ConnectAsync();
         (await FreshDaysAsync()).ShouldBeNull();
         await SetAtHouseAsync(92);
+        (await FreshDaysAsync()).ShouldBe(365);
+        _time.Advance(TimeSpan.FromHours(24));
         (await FreshDaysAsync()).ShouldBe(92);
     }
 
@@ -267,7 +300,7 @@ public class ConversationRetentionLinkTests
         await LoseTheHouseRowAsync();
 
         (await FreshDaysAsync()).ShouldBe(365);
-        (await KeptAsync()).ShouldBe("{\"days\":365,\"chosen\":true}");
+        (await KeptAsync()).ShouldBe((365, null));
     }
 
     [Test]
@@ -313,6 +346,153 @@ public class ConversationRetentionLinkTests
         (await FreshDaysAsync()).ShouldBe(30);
     }
 
+    [Test]
+    public async Task A_new_link_shortens_only_after_24_hours_which_asking_again_does_not_restart()
+    {
+        await SetAtHouseAsync(5);
+        _time.Advance(TimeSpan.FromHours(24));
+        await ConnectAsync();
+
+        (await FreshDaysAsync()).ShouldBe(92);
+        Retention.Days.ShouldBe(92);
+        (await KeptAsync()).ShouldBe((92, 5));
+        _time.Advance(TimeSpan.FromHours(23));
+        (await FreshDaysAsync()).ShouldBe(92);
+        _time.Advance(TimeSpan.FromHours(1));
+        (await FreshDaysAsync()).ShouldBe(5);
+        (await KeptAsync()).ShouldBe((5, null));
+    }
+
+    [Test]
+    public async Task A_waiting_value_survives_a_restart()
+    {
+        await NewLinkWithAWaiting30Async();
+
+        await _app.DisposeAsync();
+        _app = await StartLinkedAsync();
+        await LoadedAsync();
+        Retention.Days.ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, 30));
+        _time.Advance(TimeSpan.FromHours(24));
+        await Retention.ExpiredAtOrBeforeFreshAsync(Now, CancellationToken.None);
+
+        Retention.Days.ShouldBe(30);
+        (await KeptAsync()).ShouldBe((30, null));
+    }
+
+    [Test]
+    public async Task A_different_shorter_value_starts_the_24_hours_again()
+    {
+        await NewLinkWithAWaiting30Async();
+        await SetAtHouseAsync(92);
+        _time.Advance(TimeSpan.FromHours(1));
+
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, 92));
+        _time.Advance(TimeSpan.FromHours(23));
+        (await FreshDaysAsync()).ShouldBe(365);
+        _time.Advance(TimeSpan.FromHours(1));
+        (await FreshDaysAsync()).ShouldBe(92);
+    }
+
+    [Test]
+    public async Task A_longer_or_equal_value_drops_the_waiting_one()
+    {
+        await NewLinkWithAWaiting30Async();
+        await SetAtHouseAsync(365);
+
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, null));
+    }
+
+    [Test]
+    public async Task Disconnecting_drops_the_waiting_value()
+    {
+        await NewLinkWithAWaiting30Async();
+
+        using (var scope = _app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppLinkLinkedService>().DisconnectAsync(CancellationToken.None);
+        }
+
+        _time.Advance(TimeSpan.FromHours(48));
+        // Without any call: what is held never shortens by the clock alone.
+        Retention.Days.ShouldBe(365);
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, null));
+    }
+
+    [Test]
+    public async Task A_link_replaced_during_the_question_changes_nothing_and_counts_as_failed()
+    {
+        await KeptAt365Async();
+        _wire.Before = () => SqlAsync($"UPDATE app_link_source SET link_id = '{Guid.NewGuid()}'");
+
+        (await FreshDaysAsync()).ShouldBeNull();
+        await SetAtHouseAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, null));
+    }
+
+    [Test]
+    public async Task A_longer_value_counts_although_it_cannot_be_stored()
+    {
+        var database = await RestartWithFailingWritesAsync();
+        await ConnectAsync();
+        await SetAtHouseAsync(365);
+        database.Fragment = SectionLock;
+
+        (await FreshDaysAsync()).ShouldBe(365);
+
+        database.Failed.ShouldBeGreaterThan(0);
+        Retention.Days.ShouldBe(365);
+        (await KeptAsync()).ShouldBe((92, null));
+    }
+
+    [Test]
+    public async Task A_shorter_value_counts_only_once_it_is_stored()
+    {
+        var database = await RestartWithFailingWritesAsync();
+        await KeptAt365Async();
+        await SetAtHouseAsync(30);
+        database.Fragment = SectionLock;
+        _time.Advance(TimeSpan.FromHours(24));
+
+        (await FreshDaysAsync()).ShouldBe(365);
+
+        database.Failed.ShouldBeGreaterThan(0);
+        (await KeptAsync()).ShouldBe((365, null));
+        database.Fragment = null;
+        (await FreshDaysAsync()).ShouldBe(30);
+    }
+
+    private const string SectionLock = "app_link_shared_section:";
+
+    private async Task<FailingCommandInterceptor> RestartWithFailingWritesAsync()
+    {
+        await _app.DisposeAsync();
+        var database = new FailingCommandInterceptor();
+        _app = await StartLinkedAsync(database);
+        return database;
+    }
+
+    // A link that brought 365, then another one to the same house on 30.
+    private async Task NewLinkWithAWaiting30Async()
+    {
+        await KeptAt365Async();
+        using (var scope = _app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppLinkLinkedService>().DisconnectAsync(CancellationToken.None);
+        }
+
+        await SetAtHouseAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        await ConnectAsync();
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await KeptAsync()).ShouldBe((365, 30));
+    }
+
     private Task LoseTheHouseRowAsync() => SqlAsync("DELETE FROM owner_conversation_retention");
 
     [Test]
@@ -325,7 +505,7 @@ public class ConversationRetentionLinkTests
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
 
-    private Task<WebApplication> StartLinkedAsync(TableRefusingInterceptor? database = null) =>
+    private Task<WebApplication> StartLinkedAsync(IInterceptor? database = null) =>
         AppLinkLinkedHost.StartAsync(
             () => _wire = new ConversationRetentionWire(_source.GetTestServer().CreateHandler()), _logs, _time,
             services: services =>
@@ -365,11 +545,16 @@ public class ConversationRetentionLinkTests
         linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         using var response = await linked.PostAsJsonAsync(AppLinkRoutes.Source, new { code });
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
-        // Stands for the owner's "use these", which is not under test here.
-        if (active)
+        if (!active)
         {
-            await SqlAsync("UPDATE app_link_source SET state = 'Active'");
+            return;
         }
+
+        // The owner's "use these".
+        var preview = await linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.SourcePreview);
+        using var applied = await linked.PostAsJsonAsync(
+            AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
+        applied.StatusCode.ShouldBe(HttpStatusCode.OK, await applied.Content.ReadAsStringAsync());
     }
 
     private async Task SetAtHouseAsync(int days)
@@ -395,12 +580,13 @@ public class ConversationRetentionLinkTests
         return new HttpResponseMessage { Content = JsonContent.Create(AppLinkSealedResponse.From(sealedAnswer), options: AppLinkJson.Options) };
     }
 
-    private async Task<string?> KeptAsync()
+    private async Task<(int Days, int? Waiting)> KeptAsync()
     {
         using var scope = _app.Services.CreateScope();
         var content = await scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>()
             .ReadLocalAsync(KeptRow, CancellationToken.None);
-        return content is null ? null : Encoding.UTF8.GetString(content);
+        var kept = ConversationRetentionKeptContent.Read(content.ShouldNotBeNull()).ShouldNotBeNull();
+        return (kept.Days, kept.PendingDays);
     }
 
     private async Task SqlAsync(string sql)

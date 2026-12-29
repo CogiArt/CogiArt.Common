@@ -117,6 +117,25 @@ describe('KcConversationRetentionCardComponent', () => {
     expect(host.querySelector('#kc-retention-pending')).toBeNull();
   });
 
+  it('says that nothing waits any more and loads again', async () => {
+    await create(stored(92, 30, '2026-03-02T08:00:00Z'));
+
+    (host.querySelector('#kc-retention-take-back') as HTMLButtonElement).click();
+    http.expectOne({ method: 'DELETE', url: `${URL}/pending` }).flush('', { status: 409, statusText: 'Conflict' });
+    http.expectOne({ method: 'GET', url: URL }).flush(stored(30));
+    await settle(fixture);
+
+    expect(select().value).toBe('30');
+    expect(textOf(host)).toContain('nothing to take back');
+  });
+
+  it('shows an empty choice while there is no value in force', async () => {
+    await create({ days: null, choices: CHOICES, pendingDays: null, pendingFromUtc: null });
+
+    expect(select().value).toBe('');
+    expect(select().selectedOptions[0].hidden).toBe(true);
+  });
+
   it('says that a save failed and shows the stored time again', async () => {
     await create();
 

@@ -126,6 +126,7 @@
   "app-link.retention.days": "{{days}} jours",
   "app-link.retention.intro": "Dans toutes les applications, les conversations et les questions sont supprimées après la durée choisie, à compter du dernier message. Les brouillons et les documents classés restent.",
   "app-link.retention.label": "Conserver pendant",
+  "app-link.retention.nothing-waits": "Aucune durée plus courte n’est en attente. Il n’y a rien à annuler.",
   "app-link.retention.pending-from": "S’applique dès le {{date}}",
   "app-link.retention.reload": "Recharger",
   "app-link.retention.save-failed": "Non enregistré. Veuillez réessayer.",

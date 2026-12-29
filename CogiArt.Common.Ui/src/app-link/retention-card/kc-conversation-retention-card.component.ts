@@ -4,6 +4,7 @@
  * How long conversations are kept in all apps, on a settings page of the house. A longer time counts at once; a shorter one asks
  * first, waits a day and can be taken back until then.
  */
+import { HttpErrorResponse, HttpStatusCode } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal } from '@angular/core';
 import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
@@ -16,6 +17,7 @@ import { ConversationRetention } from '../shared/conversation-retention.interfac
 import { DataConversationRetentionService } from '../shared/data-conversation-retention.service';
 
 const SAVE_FAILED_KEY = 'app-link.retention.save-failed';
+const NOTHING_WAITS_KEY = 'app-link.retention.nothing-waits';
 const SHORTEN_DIALOG = {
   titleKey: 'app-link.retention.shorten-title',
   messageKey: 'app-link.retention.shorten-message',
@@ -90,8 +92,8 @@ export class KcConversationRetentionCardComponent implements OnInit {
     this.busy.set(true);
     request.pipe(finalize(() => this.busy.set(false))).subscribe({
       next: () => this.setting.load(),
-      error: () => {
-        this.errorKey.set(SAVE_FAILED_KEY);
+      error: (failure: HttpErrorResponse) => {
+        this.errorKey.set(failure.status === HttpStatusCode.Conflict ? NOTHING_WAITS_KEY : SAVE_FAILED_KEY);
         this.showStored(select);
         this.setting.load();
       },
@@ -99,6 +101,6 @@ export class KcConversationRetentionCardComponent implements OnInit {
   }
 
   private showStored(select: HTMLSelectElement): void {
-    select.value = String(this.chosen());
+    select.value = String(this.chosen() ?? '');
   }
 }

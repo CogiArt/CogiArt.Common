@@ -37,12 +37,11 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
             return false;
         }
 
-        await ChangeAsync(state => state.Request(days, Now()), cancellationToken);
-        return true;
+        return await ChangeAsync(state => state.Request(days, Now()), cancellationToken);
     }
 
-    public Task TakeBackAsync(CancellationToken cancellationToken) =>
-        ChangeAsync(state => state.TakeBack(Now()), cancellationToken);
+    public Task<bool> TakeBackAsync(CancellationToken cancellationToken) =>
+        ChangeAsync(state => state.Waiting(Now()) is null ? null : state.TakeBack(Now()), cancellationToken);
 
     public async Task<ConversationRetentionState> ReadStoredAsync(CancellationToken cancellationToken)
     {
@@ -61,14 +60,24 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
     public async Task<ConversationRetentionState?> AskAsync(CancellationToken cancellationToken) =>
         await ReadStoredAsync(cancellationToken);
 
+    public Task<ConversationRetentionState?> SettleAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<ConversationRetentionState?>(null);
+
+    // The house's value follows its own clock, so all of it is held.
+    public ConversationRetentionState Held(ConversationRetentionState asked) => asked;
+
     public Task KeepAsync(ConversationRetentionState state, CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private async Task ChangeAsync(
-        Func<ConversationRetentionState, ConversationRetentionState> change, CancellationToken cancellationToken)
+    private async Task<bool> ChangeAsync(
+        Func<ConversationRetentionState, ConversationRetentionState?> change, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlRawAsync(LockSql, cancellationToken);
-        var next = change(await ReadStoredAsync(cancellationToken));
+        if (change(await ReadStoredAsync(cancellationToken)) is not { } next)
+        {
+            return false;
+        }
+
         int? chosenDays = next.Chosen ? next.Days : null;
         await context.Database.ExecuteSqlAsync(
             $"""
@@ -77,6 +86,7 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
             """,
             cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     private DateTime Now() => time.GetUtcNow().UtcDateTime;

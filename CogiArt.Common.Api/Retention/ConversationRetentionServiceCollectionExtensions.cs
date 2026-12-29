@@ -19,4 +19,19 @@ public static class ConversationRetentionServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ConversationRetentionLoadService>());
         return services;
     }
+
+    /// <summary>
+    /// For an app that takes only the sign-in (<c>AppLink.SignInOnlyEnabled</c>): it follows the house over that link, keeps the last
+    /// valid value in <typeparamref name="TStore"/> and asks at start and every <c>AppLink.CheckInterval</c>. It asks for this one
+    /// section and nothing else. Without this call such an app keeps the default.
+    /// </summary>
+    public static IServiceCollection AddCogiArtCommonKeptConversationRetention<TStore>(this IServiceCollection services)
+        where TStore : class, IKeptConversationRetention
+    {
+        services.AddCogiArtCommonConversationRetention();
+        services.AddScoped<IKeptConversationRetention, TStore>();
+        services.TryAddScoped<IConversationRetentionOrigin, LinkedConversationRetentionOrigin>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, ConversationRetentionRefreshService>());
+        return services;
+    }
 }

@@ -32,6 +32,7 @@ internal static class AppLinkLinkedServiceCollectionExtensions
         services.AddScoped<IAppLinkSharedSectionStore, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<IAppLinkSharedContent, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<AppLinkSharedSectionSync>();
+        services.AddScoped<IKeptConversationRetention, SharedSectionKeptConversationRetention>();
         services.AddScoped<IConversationRetentionOrigin, LinkedConversationRetentionOrigin>();
         services.AddScoped<LlmProviderRest>();
         services.AddScoped<ILlmProviderRest>(provider => provider.GetRequiredService<LlmProviderRest>());

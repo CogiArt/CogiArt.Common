@@ -105,6 +105,9 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(
                 value => !value.ConversationRetention.Enabled || !value.AppLink.LinkedEnabled, KcConversationRetentionOptions.LinkedMessage)
             .Validate(
+                value => !value.ConversationRetention.Enabled || value.AppLink.LinkedEnabled || !IsRegistered<IKeptConversationRetention>(services),
+                KcConversationRetentionOptions.FollowingMessage)
+            .Validate(
                 value => !value.OwnerNotices.Enabled
                     || services.Count(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IOwnerSecurityNotices)) == 1,
                 KcOwnerNoticesOptions.OwnImplementationMessage)

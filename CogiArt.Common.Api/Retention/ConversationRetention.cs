@@ -7,8 +7,9 @@ using Microsoft.Extensions.Logging;
 namespace CogiArt.Common.Api.Retention;
 
 /// <summary>
-/// Holds the value in memory. Without an origin (no linked side and no own table) it is the default. With one, nothing is known until
-/// a stored value or a fresh answer was read; one gate keeps reads and answers in their order.
+/// Holds the value in memory. Without an origin (no house to follow and no own table) it is the default. With one, nothing is known
+/// until a stored value or a fresh answer was read; one gate keeps reads and answers in their order. While the question of a deletion
+/// run fails, the run is told that nothing has expired, for <see cref="UnansweredHold"/> since the last answer or the start.
 /// </summary>
 /// <param name="scopes">Creates the scope the origin is read in</param>
 /// <param name="services">Tells whether there is an origin</param>
@@ -20,7 +21,10 @@ public sealed class ConversationRetention(
 {
     internal static readonly TimeSpan AskTimeout = TimeSpan.FromSeconds(3);
 
+    internal static readonly TimeSpan UnansweredHold = TimeSpan.FromHours(24);
+
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private long _answeredTicks = time.GetUtcNow().UtcTicks;
     private volatile ConversationRetentionState? _state =
         services.IsService(typeof(IConversationRetentionOrigin)) ? null : ConversationRetentionState.Default;
 
@@ -34,8 +38,11 @@ public sealed class ConversationRetention(
 
     public async Task<DateTime?> ExpiredAtOrBeforeFreshAsync(DateTime nowUtc, CancellationToken cancellationToken)
     {
-        await RefreshAsync(cancellationToken);
-        return ExpiredAtOrBefore(nowUtc);
+        // Failed: the house may keep longer by now than what is held.
+        return !await RefreshAsync(cancellationToken)
+            && time.GetUtcNow().UtcTicks - Interlocked.Read(ref _answeredTicks) < UnansweredHold.Ticks
+                ? null
+                : ExpiredAtOrBefore(nowUtc);
     }
 
     /// <summary>Reads the stored value when none is held yet; a failure leaves it at that.</summary>
@@ -43,18 +50,26 @@ public sealed class ConversationRetention(
         InOrderAsync((origin, token) => LoadStoredAsync(origin, token), cancellationToken);
 
     /// <summary>Asks anew within <see cref="AskTimeout"/>; every failure keeps what is held.</summary>
-    internal Task RefreshAsync(CancellationToken cancellationToken) =>
-        InOrderAsync(
+    /// <returns>False when the question failed</returns>
+    internal async Task<bool> RefreshAsync(CancellationToken cancellationToken)
+    {
+        var answered = !HasOrigin;
+        await InOrderAsync(
             async (origin, token) =>
             {
                 await LoadStoredAsync(origin, token);
-                if (await origin.AskAsync(token) is not { } asked)
+                await SettleAsync(origin, token);
+                var asked = await origin.AskAsync(token);
+                answered = true;
+                Interlocked.Exchange(ref _answeredTicks, time.GetUtcNow().UtcTicks);
+                if (asked is null)
                 {
                     return;
                 }
 
                 var now = time.GetUtcNow().UtcDateTime;
-                if (asked.InForce(now) is not { } days)
+                var held = origin.Held(asked);
+                if (held.InForce(now) is not { } days)
                 {
                     return;
                 }
@@ -62,16 +77,18 @@ public sealed class ConversationRetention(
                 // A longer value counts even if it cannot be stored; a shorter one only once it is stored.
                 if (_state is null || days >= _state.InForce(now))
                 {
-                    _state = asked;
+                    _state = held;
                     await origin.KeepAsync(asked, token);
                 }
                 else
                 {
                     await origin.KeepAsync(asked, token);
-                    _state = asked;
+                    _state = held;
                 }
             },
             cancellationToken);
+        return answered;
+    }
 
     /// <summary>Reads the stored value anew after it was written here; unknown when that fails.</summary>
     internal async Task ReloadAsync(CancellationToken cancellationToken)
@@ -105,6 +122,21 @@ public sealed class ConversationRetention(
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("The stored conversation retention could not be read ({ExceptionType})", exception.GetType().Name);
+        }
+    }
+
+    private async Task SettleAsync(IConversationRetentionOrigin origin, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (await origin.SettleAsync(cancellationToken) is { } due)
+            {
+                _state = due;
+            }
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("The waiting conversation retention could not be settled ({ExceptionType})", exception.GetType().Name);
         }
     }
 

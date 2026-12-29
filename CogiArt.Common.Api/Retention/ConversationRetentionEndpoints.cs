@@ -63,24 +63,37 @@ public static class ConversationRetentionEndpoints
             return refusal!;
         }
 
-        if (!await store.SetAsync(input.Days!.Value, cancellationToken))
+        try
         {
-            return JsonRequestBody.Refused(ConversationRetentionRoutes.DaysKey, ConversationRetentionRoutes.DaysNotValid);
+            return await store.SetAsync(input.Days!.Value, cancellationToken)
+                ? Results.NoContent()
+                : JsonRequestBody.Refused(ConversationRetentionRoutes.DaysKey, ConversationRetentionRoutes.DaysNotValid);
         }
-
-        // Not with the request's token: the value is written, so what is held has to follow.
-        await services.GetRequiredService<ConversationRetention>().ReloadAsync(CancellationToken.None);
-        return Results.NoContent();
+        finally
+        {
+            await ReloadAsync(services);
+        }
     }
 
     private static async Task<IResult> TakeBackAsync(
         HttpContext context, IOwnerConversationRetentionStore store, IServiceProvider services, CancellationToken cancellationToken)
     {
         NoStore(context);
-        await store.TakeBackAsync(cancellationToken);
-        await services.GetRequiredService<ConversationRetention>().ReloadAsync(CancellationToken.None);
-        return Results.NoContent();
+        try
+        {
+            return await store.TakeBackAsync(cancellationToken)
+                ? Results.NoContent()
+                : Results.Problem(ConversationRetentionRoutes.NothingWaits, statusCode: StatusCodes.Status409Conflict);
+        }
+        finally
+        {
+            await ReloadAsync(services);
+        }
     }
+
+    // Also after a failure, which may have come after the commit; not with the request's token, which may be cancelled by then.
+    private static Task ReloadAsync(IServiceProvider services) =>
+        services.GetRequiredService<ConversationRetention>().ReloadAsync(CancellationToken.None);
 
     private static void NoStore(HttpContext context) => context.Response.Headers.CacheControl = "no-store";
 }

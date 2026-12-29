@@ -13,6 +13,9 @@ public sealed class KcConversationRetentionOptions
     public const string NotEnabledMessage =
         "The conversation retention area is off: set options.ConversationRetention.Enabled = true in the AddCogiArtCommon callback.";
 
+    public const string FollowingMessage =
+        "ConversationRetention.Enabled and AddCogiArtCommonKeptConversationRetention exclude each other: an app that follows a house is not one.";
+
     public const string LinkedMessage =
         "A linked app takes the conversation retention from its source: switch ConversationRetention.Enabled off.";
 

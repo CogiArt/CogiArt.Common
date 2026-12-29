@@ -26,6 +26,9 @@
         <label class="form-label" for="kc-retention-days">{{ 'app-link.retention.label' | translate }}</label>
         <select #days class="form-select days-select" id="kc-retention-days" aria-describedby="kc-retention-intro"
           [disabled]="busy()" (change)="choose(days)">
+          @if (chosen() === null) {
+            <option value="" selected disabled hidden></option>
+          }
           @for (choice of stored.choices; track choice) {
             <option [value]="choice" [selected]="choice === chosen()">{{ 'app-link.retention.days' | translate: { days: choice } }}</option>
           }

@@ -30,6 +30,7 @@ public class ConversationRetentionHouseTests
     private ManualTimeProvider _time = null!;
     private WebApplication _source = null!;
     private HttpClient _owner = null!;
+    private FailingCommitInterceptor _commit = null!;
 
     [SetUp]
     public async Task SetUp()
@@ -48,10 +49,15 @@ public class ConversationRetentionHouseTests
 
     private async Task StartAsync(KcSessionRestriction restriction)
     {
+        _commit = new FailingCommitInterceptor();
         _source = await AppLinkSourceHost.StartAsync<ConversationRetentionSourceTestDbContext>(
             _providers,
             time: _time,
-            services: services => services.AddSingleton<IAppSessionRestriction>(new FixedAppSessionRestriction(restriction)),
+            services: services =>
+            {
+                services.AddSingleton<IAppSessionRestriction>(new FixedAppSessionRestriction(restriction));
+                services.ConfigureDbContext<ConversationRetentionSourceTestDbContext>(options => options.AddInterceptors(_commit));
+            },
             configure: options => options.ConversationRetention.Enabled = true,
             map: app => app.MapCogiArtCommonConversationRetention(
                 (route, _) => route.RequireScheme(TestOwnerAuthenticationHandler.SchemeName)));
@@ -104,6 +110,66 @@ public class ConversationRetentionHouseTests
         var view = await ReadAsync();
         view.Days.ShouldBe(92);
         view.PendingDays.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task Taking_back_when_nothing_ever_waited_is_refused_and_writes_nothing()
+    {
+        using var response = await _owner.DeleteAsync(ConversationRetentionRoutes.Pending);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        response.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        (await CountRowsAsync()).ShouldBe(0);
+    }
+
+    [Test]
+    public async Task Taking_back_what_is_due_already_is_refused_and_changes_nothing()
+    {
+        await SetAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+
+        using var response = await _owner.DeleteAsync(ConversationRetentionRoutes.Pending);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadAsync()).Days.ShouldBe(30);
+        Retention.Days.ShouldBe(30);
+    }
+
+    [Test]
+    public async Task What_the_app_holds_follows_a_take_back()
+    {
+        await SetAsync(30);
+
+        using var response = await _owner.DeleteAsync(ConversationRetentionRoutes.Pending);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _time.Advance(TimeSpan.FromDays(2));
+        Retention.Days.ShouldBe(92);
+    }
+
+    [Test]
+    public async Task What_the_app_holds_follows_a_save_that_failed_after_the_commit()
+    {
+        Retention.Days.ShouldBe(92);
+        _commit.Fails = true;
+
+        using var response = await PutAsync("{\"days\":365}");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+
+        Retention.Days.ShouldBe(365);
+    }
+
+    // The card sends without a question what its stale page takes for longer; the server decides by what it holds.
+    [Test]
+    public async Task A_value_that_is_shorter_by_now_waits_although_the_page_did_not_ask()
+    {
+        await SetAsync(365);
+
+        await SetAsync(92);
+
+        (await ReadAsync()).Days.ShouldBe(365);
+        (await ReadAsync()).PendingDays.ShouldBe(92);
     }
 
     [TestCase("{\"days\":0}")]

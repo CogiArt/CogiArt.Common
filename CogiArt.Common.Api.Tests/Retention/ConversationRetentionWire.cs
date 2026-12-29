@@ -7,14 +7,25 @@ internal sealed class ConversationRetentionWire(HttpMessageHandler source) : Del
 {
     internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? Instead { get; set; }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Runs before a request goes on to the source.</summary>
+    internal Func<Task>? Before { get; set; }
+
+    internal System.Collections.Concurrent.ConcurrentQueue<string> Paths { get; } = new();
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        Paths.Enqueue(request.RequestUri!.AbsolutePath);
         if (Instead is not null)
         {
-            return Instead(request, cancellationToken);
+            return await Instead(request, cancellationToken);
+        }
+
+        if (Before is not null)
+        {
+            await Before();
         }
 
         request.Headers.Host = "localhost";
-        return base.SendAsync(request, cancellationToken);
+        return await base.SendAsync(request, cancellationToken);
     }
 }

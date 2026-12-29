@@ -12,4 +12,5 @@ public static class ConversationRetentionRoutes
     public const string BodyNotValid = "The request is not valid.";
     public const string DaysKey = "days";
     public const string DaysNotValid = "This is none of the offered times.";
+    public const string NothingWaits = "No shorter time is waiting any more, so there is nothing to take back.";
 }

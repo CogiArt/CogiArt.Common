@@ -12,5 +12,6 @@ public interface IOwnerConversationRetentionStore
     Task<bool> SetAsync(int days, CancellationToken cancellationToken);
 
     /// <summary>Drops a waiting shorter value; one that counts already stays.</summary>
-    Task TakeBackAsync(CancellationToken cancellationToken);
+    /// <returns>False when none was waiting; nothing was written then</returns>
+    Task<bool> TakeBackAsync(CancellationToken cancellationToken);
 }

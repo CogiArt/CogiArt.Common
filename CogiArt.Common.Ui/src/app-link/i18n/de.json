@@ -126,6 +126,7 @@
   "app-link.retention.days": "{{days}} Tage",
   "app-link.retention.intro": "Gespräche und Fragen werden in allen Apps nach der gewählten Zeit gelöscht, gerechnet ab der letzten Nachricht. Entwürfe und abgelegte Dokumente bleiben.",
   "app-link.retention.label": "Aufbewahren",
+  "app-link.retention.nothing-waits": "Es wartet keine kürzere Zeit mehr. Zurücknehmen lässt sich nichts.",
   "app-link.retention.pending-from": "Gilt ab {{date}}",
   "app-link.retention.reload": "Neu laden",
   "app-link.retention.save-failed": "Nicht gespeichert. Versuche es noch einmal.",
