@@ -2,6 +2,19 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (proof for a shorter time, the notices window, notices about the access)
+
+- **Breaking, the house only:** `IOwnerConversationRetentionStore.SetAsync(days, proven, cancellationToken)` takes whether the
+  request may shorten and answers a `ConversationRetentionChange`. Where `Auth.OwnProofPerAction` is set, a shorter time takes
+  password and code in that very request; a longer one and taking a waiting value back stay free.
+- **Api:** `GET api/conversation-retention` also says `proofPerChange`.
+- **Ui:** the retention card asks in the one proof window where a change takes its own proof, elsewhere in its confirm dialog.
+  `kc-retention-window-step` reads first: it sends nothing where the time is not shorter than the one in force.
+- **The house with owner notices:** new notice kinds `PasswordChanged` (11), `AuthenticatorChanged` (12), `RecoveryCodesRenewed`
+  (13), `EmergencyLinkCreated` (14) and `EmergencyLinkUsed` (15); their name counts how often it happened; no migration.
+- **Ui:** `<kc-owner-notices [inWindow]="true" />` is the content of a small window for the notices: a plain list, the button
+  below it works after a second. New texts, `auth.notices.window-title` among them.
+
 ## Unreleased (how long conversations are kept is one setting)
 
 **Breaking:** `KcConversationRetention.Days` and `KcConversationRetention.ExpiredAtOrBefore` are removed. The owner chooses 5, 30,
@@ -16,8 +29,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **A sign-in-only app:** to follow the house, `services.AddCogiArtCommonKeptConversationRetention<TStore>()` with an
   `IKeptConversationRetention` over a table of its own (a migration). Without it, it keeps 92 days.
 - **The house with owner notices:** a shortening that starts to wait is told as the new notice kind
-  `ConversationRetentionShortened` (10); no migration. `IOwnerConversationRetentionStore.SetAsync` answers
-  `(Stored, ShorterStartedToWait)`.
+  `ConversationRetentionShortened` (10); no migration.
 - `AppLinkSectionFetchResult` has a third member, `NotKnown` (its `Deconstruct` changed with it).
 - **A deletion run of an app that follows a house** shortens only by a value the house confirms in that run, and only once its
   link has answered for 24 hours; while the house cannot be heard it deletes by 365 days. `ExpiredAtOrBefore` is for hiding

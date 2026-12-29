@@ -70,6 +70,10 @@ public class ConversationRetentionProofTests
     }
 
     [Test]
+    public async Task The_setting_says_that_a_change_here_takes_its_own_proof() =>
+        (await ViewAsync()).ProofPerChange.ShouldBeTrue();
+
+    [Test]
     public async Task A_wrong_password_shortens_nothing()
     {
         using var response = await PutAsync(30, Proof("not the password at all", NextCode()));

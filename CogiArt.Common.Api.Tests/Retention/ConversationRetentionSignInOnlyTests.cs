@@ -72,6 +72,16 @@ public class ConversationRetentionSignInOnlyTests
     }
 
     [Test]
+    public async Task The_setting_says_that_a_change_without_a_proof_of_its_own_takes_none()
+    {
+        _app = await StartAppAsync(keeps: true);
+
+        var view = await _sourceOwner.GetFromJsonAsync<ConversationRetentionView>("/" + ConversationRetentionRoutes.Retention);
+
+        view!.ProofPerChange.ShouldBeFalse();
+    }
+
+    [Test]
     public async Task It_follows_the_house_at_every_check_and_asks_for_this_section_only()
     {
         _app = await StartAppAsync(keeps: true);

@@ -19,7 +19,10 @@ const stored = (days: number, pendingDays: number | null = null, pendingFromUtc:
   choices: CHOICES,
   pendingDays,
   pendingFromUtc,
+  proofPerChange: true,
 });
+/** An app where a change takes no proof of its own. */
+const unproven = (days: number) => ({ ...stored(days), proofPerChange: false });
 
 describe('KcConversationRetentionCardComponent', () => {
   let fixture: ComponentFixture<KcConversationRetentionCardComponent>;
@@ -57,6 +60,10 @@ describe('KcConversationRetentionCardComponent', () => {
     await settle(fixture);
   };
   const dialog = (): HTMLElement | null => document.querySelector('kc-confirm-dialog');
+  const press = async (selector: string): Promise<void> => {
+    (dialog()?.querySelector(selector) as HTMLButtonElement).click();
+    await settle(fixture);
+  };
   const answerAndReload = async (method: string, url: string, next: object): Promise<unknown> => {
     const request = http.expectOne({ method, url });
     request.flush(null, { status: 204, statusText: 'No Content' });
@@ -126,6 +133,30 @@ describe('KcConversationRetentionCardComponent', () => {
     await settle(fixture);
     http.expectOne({ method: 'GET', url: URL }).flush(stored(92));
     await settle(fixture);
+    expect(select().value).toBe('92');
+    expect(select().disabled).toBe(false);
+  });
+
+  it('asks first where a change takes no proof of its own, and sends the shorter time only after the yes', async () => {
+    await create(unproven(92));
+
+    await choose(30);
+    expect(textOf(dialog()?.querySelector('.modal-body') as HTMLElement)).toContain('30');
+    http.expectNone({ method: 'PUT', url: URL });
+    await press('.btn-danger');
+
+    expect(await answerAndReload('PUT', URL, unproven(92))).toEqual({ days: 30 });
+  });
+
+  it('asks in its own dialog inside a frame too where a change takes no proof, and sends nothing after a cancel', async () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    await create(unproven(92), [{ provide: KC_FRAME_OUTSIDE, useValue: { confirm } }]);
+    fixture.componentRef.setInput('windowAt', '/home');
+
+    await choose(30);
+    await press('.cancel-btn');
+
+    expect(confirm).not.toHaveBeenCalled();
     expect(select().value).toBe('92');
     expect(select().disabled).toBe(false);
   });

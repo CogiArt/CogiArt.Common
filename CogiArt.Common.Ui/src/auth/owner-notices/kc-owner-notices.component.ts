@@ -7,9 +7,11 @@
  * A notice never goes by itself: one button marks exactly the notices on screen as seen; older ones follow. A restricted session
  * (recovery code) has no such button. Without an open notice nothing is shown. Inside a frame around several apps no app may put a
  * warning away: there it leads to the app's own page, or, where the app names its server (windowAt), to a small window of its own,
- * and goes once it was marked as seen there.
+ * and goes once it was marked as seen there. In that window (inWindow) the notices are listed without ways elsewhere, the button
+ * below them works only after a second, and nothing is read anew, so it marks what the window showed; one that arrives or is renewed
+ * meanwhile has an id of its own and stays open.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, OnInit, signal, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -20,6 +22,7 @@ import { KcElsewhereService } from '../../frame/outside/kc-elsewhere.service';
 import { KcOwnPageNoteComponent } from '../../frame/own-page/kc-own-page-note.component';
 import { KcOwnerNoticePlace } from '../shared/kc-owner-notice-place.interface';
 import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
+import { KC_CONFIRM_ARM_MS } from '../../confirm/kc-confirm.constants';
 import { KC_NOTICES_WINDOW_STEP } from './kc-owner-notices-window-step.constants';
 import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
 import { OWNER_NOTICE_KEYS, OWNER_NOTICE_OTHER_KEYS } from '../shared/owner-notice-keys.constants';
@@ -50,9 +53,21 @@ export class KcOwnerNoticesComponent implements OnInit {
 
   /** The server whose small window marks the notices as read inside a frame; without it the frame leads to the own page. */
   readonly windowAt = input<string | null>(null);
+  /** This is the small window of the notices. */
+  readonly inWindow = input(false);
+  protected readonly armed = signal(false);
+  private armTimer: ReturnType<typeof setTimeout> | undefined;
   /** The shown notices were marked as read; the window of this step closes on it. */
   readonly marked = output<void>();
   private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => clearTimeout(this.armTimer));
+    effect(() => {
+      if (this.armTimer !== undefined || !this.inWindow() || (this.open()?.notices.length ?? 0) === 0) return;
+      this.armTimer = setTimeout(() => this.armed.set(true), KC_CONFIRM_ARM_MS);
+    });
+  }
 
   protected readInWindow(at: string): void {
     void this.outside?.confirm({ at, kind: KC_NOTICES_WINDOW_STEP, ref: 'new' }).then(() => this.resource.refresh());
@@ -61,7 +76,7 @@ export class KcOwnerNoticesComponent implements OnInit {
   ngOnInit(): void {
     this.resource.load();
     this.elsewhere.looks.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      if ((this.open()?.notices.length ?? 0) > 0) this.resource.refresh();
+      if (!this.inWindow() && (this.open()?.notices.length ?? 0) > 0) this.resource.refresh();
     });
   }
 

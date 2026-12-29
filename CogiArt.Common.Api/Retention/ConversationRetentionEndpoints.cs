@@ -33,10 +33,14 @@ public static class ConversationRetentionEndpoints
 
         configure(
             routes.MapGet(ConversationRetentionRoutes.Retention, async (
-                IOwnerConversationRetentionStore store, HttpContext context, CancellationToken cancellationToken) =>
+                IOwnerConversationRetentionStore store, IOptions<CogiArtCommonOptions> options, HttpContext context,
+                CancellationToken cancellationToken) =>
             {
                 NoStore(context);
-                return await store.ReadAsync(cancellationToken);
+                return await store.ReadAsync(cancellationToken) with
+                {
+                    ProofPerChange = options.Value.Auth is { Enabled: true, OwnProofPerAction: true },
+                };
             }).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 

@@ -5,4 +5,6 @@ export interface ConversationRetention {
   readonly choices: readonly number[];
   readonly pendingDays: number | null;
   readonly pendingFromUtc: string | null;
+  /** A change takes password and code in the request itself. */
+  readonly proofPerChange: boolean;
 }

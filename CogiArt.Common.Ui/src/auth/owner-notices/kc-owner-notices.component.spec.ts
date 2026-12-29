@@ -13,6 +13,8 @@ import { OwnerNotices } from '../shared/owner-notices.interface';
 import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
 import { KcOwnerNoticePlaces } from '../shared/kc-owner-notice-places.interface';
 import { KcOwnerNoticesComponent } from './kc-owner-notices.component';
+import { KC_CONFIRM_ARM_MS } from '../../confirm/kc-confirm.constants';
+import de from '../i18n/de.json';
 
 const URL = '/api/session/notices';
 const NOTICE: OwnerNotice = { id: 'a1', kind: 'AppConnected', name: 'Example App', occurredUtc: '2026-12-18T09:00:00Z' };
@@ -31,11 +33,12 @@ describe('KcOwnerNoticesComponent', () => {
     linkClients: { path: '/settings', queryParams: { section: 'apps' } },
   };
 
-  async function start(answer: OwnerNotices | null, restricted = false, places?: KcOwnerNoticePlaces): Promise<void> {
+  async function start(answer: OwnerNotices | null, restricted = false, places?: KcOwnerNoticePlaces, inWindow = false): Promise<void> {
     context = configureAuthTest(KcOwnerNoticesComponent, places ? [provideRouter([]), { provide: KC_OWNER_NOTICE_PLACES, useValue: places }] : []);
     http = context.http;
     TestBed.inject(KcSessionRestrictionService).set(restricted);
     fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+    fixture.componentRef.setInput('inWindow', inWindow);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
     const request = http.expectOne(URL);
@@ -190,6 +193,73 @@ describe('KcOwnerNoticesComponent', () => {
 
     expect(textOf(host)).toContain('was connected');
     expect(textOf(host)).not.toContain('now');
+  });
+
+  const inWindow = (answer: OwnerNotices | null, restricted = false): Promise<void> => start(answer, restricted, PLACES, true);
+  const seen = (): HTMLButtonElement | null => host.querySelector('#kc-owner-notices-seen');
+
+  it('lists the notices in its own window without ways elsewhere, the button below the list', async () => {
+    await inWindow({ notices: [NOTICE, { ...NOTICE, id: 'a2' }], further: 3, oldestUtc: NOTICE.occurredUtc });
+
+    expect(host.querySelector('.kc-notices-window')).not.toBeNull();
+    expect(host.querySelector('a')).toBeNull();
+    expect(host.querySelectorAll('li.notice')).toHaveLength(2);
+    expect(host.querySelector('li #kc-owner-notices-seen')).toBeNull();
+    expect(textOf(seen())).toBe('Seen');
+    expect(textOf(host)).toContain('3');
+  });
+
+  it('takes the button only after a second, and then marks exactly the notices the window showed', () => {
+    vi.useFakeTimers();
+    try {
+      context = configureAuthTest(KcOwnerNoticesComponent, []);
+      http = context.http;
+      fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+      host = fixture.nativeElement as HTMLElement;
+      fixture.componentRef.setInput('inWindow', true);
+      fixture.detectChanges();
+      http.expectOne(URL).flush({ notices: [NOTICE, { ...NOTICE, id: 'a2' }], further: 0, oldestUtc: NOTICE.occurredUtc });
+      fixture.detectChanges();
+      const marked = vi.fn();
+      fixture.componentInstance.marked.subscribe(marked);
+
+      vi.advanceTimersByTime(KC_CONFIRM_ARM_MS - 1);
+      fixture.detectChanges();
+      expect(seen()?.disabled).toBe(true);
+      seen()?.click();
+      http.expectNone(`${URL}/seen`);
+      vi.advanceTimersByTime(1);
+      fixture.detectChanges();
+      seen()?.click();
+
+      const request = http.expectOne({ method: 'POST', url: `${URL}/seen` });
+      expect(request.request.body).toEqual({ ids: ['a1', 'a2'] });
+      request.flush(null);
+      http.expectOne(URL).flush(NONE);
+      fixture.detectChanges();
+      expect(marked).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers a restricted session no button in the window either', async () => {
+    await inWindow({ ...NONE, notices: [NOTICE] }, true);
+
+    expect(textOf(host)).toContain('Example App');
+    expect(seen()).toBeNull();
+  });
+
+  it('says in the window that nothing is open', async () => {
+    await inWindow(NONE);
+
+    expect(textOf(host.querySelector('.kc-notices-window'))).not.toBe('');
+    expect(textOf(host)).not.toContain('auth.notices');
+    expect(seen()).toBeNull();
+  });
+
+  it('says in German where to get the access back after a changed password', () => {
+    expect(de['auth.notices.password-changed-act']).toBe('Warst du das nicht, hole dir den Zugang auf dem Server zurück, auf dem die Anmeldung läuft.');
   });
 
   it('does not hide that the notices could not be loaded', async () => {

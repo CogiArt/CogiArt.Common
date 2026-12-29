@@ -16,7 +16,8 @@ describe('KcRetentionWindowStepComponent', () => {
   let ended: boolean[];
   let host: HTMLElement;
 
-  const open = async (reference: string) => {
+  const view = (days: number | null = 92, proofPerChange = true) => ({ days, choices: [5, 30, 92, 180, 365], pendingDays: null, pendingFromUtc: null, proofPerChange });
+  const open = async (reference: string, current: object = view()) => {
     TestBed.configureTestingModule({
       imports: [KcRetentionWindowStepComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
@@ -28,6 +29,8 @@ describe('KcRetentionWindowStepComponent', () => {
     fixture.componentInstance.stepEnded.subscribe((made) => ended.push(made));
     fixture.componentRef.setInput('reference', reference);
     host = fixture.nativeElement as HTMLElement;
+    await settle(fixture);
+    for (const read of http.match({ method: 'GET', url: URL })) read.flush(current);
     await settle(fixture);
     return fixture;
   };
@@ -64,6 +67,24 @@ describe('KcRetentionWindowStepComponent', () => {
     await settle(fixture);
 
     expect(ended).toEqual([]);
+    expect(textOf(host)).not.toBe('');
+  });
+
+  it.each(['92', '365'])('only says that there is nothing to do for %s days, which is not shorter than the time in force', async (reference) => {
+    const fixture = await open(reference);
+
+    http.expectNone({ method: 'PUT', url: URL });
+    expect(TestBed.inject(KcWindowStep).current()).toBeNull();
+    expect(textOf(host)).toContain('nothing to do');
+    host.querySelector<HTMLButtonElement>('button')!.click();
+    await settle(fixture);
+    expect(ended).toEqual([false]);
+  });
+
+  it('writes nothing where a change takes no proof of its own', async () => {
+    await open('30', view(92, false));
+
+    http.expectNone({ method: 'PUT', url: URL });
     expect(textOf(host)).not.toBe('');
   });
 
