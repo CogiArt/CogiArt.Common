@@ -996,6 +996,20 @@ describe('KcLlmModelsCardComponent', () => {
       expect(rows()[0].querySelector('button.make-default-button')).toBeNull();
     });
 
+    it('opens the protected window for a refused switch, and the switch shows the server value after a cancel', async () => {
+      await framed();
+      const switchButton = (): HTMLButtonElement => rows()[1].querySelector('button.switch-button') as HTMLButtonElement;
+      const before = switchButton().getAttribute('aria-label');
+
+      switchButton().click();
+      await settle(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/enabled' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'own-page' } });
+      await reread();
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-switch', ref: 'on-' + kcEncodeWindowReference('llama') });
+      expect(switchButton().getAttribute('aria-label')).toBe(before);
+    });
+
     it('opens the window to remove a model without asking the server first', async () => {
       await framed();
 
