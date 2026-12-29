@@ -15,6 +15,8 @@ import { KcAppSwitcherItem } from '../app-switcher/kc-app-switcher-item.interfac
 import { KcAppFrameComponent } from '../kc-app-frame.component';
 import { KC_NAV_GENERAL_SYMBOL, KC_NAV_SYMBOLS } from '../house/kc-nav-symbols.constants';
 import { KcFramePage } from '../kc-frame-page.interface';
+import { KC_FRAME_COUNT_REPORT_LIMIT } from '../kc-frame-count.constants';
+import { kcPageCount } from '../kc-page-count.helper';
 import { KcFrameLink } from '../kc-frame-link.interface';
 import { KcFrameAction, KcFrameShell } from '../outside/kc-frame-contract';
 import { KcOuterApp } from './kc-outer-app.interface';
@@ -112,13 +114,17 @@ export class KcOuterFrameComponent {
   );
   protected readonly search = signal('');
   protected readonly pages = computed<readonly KcFramePage[]>(() =>
-    (this.shell()?.pages ?? []).map(({ id, label, path, symbol }) => ({
-      id,
-      label,
-      path: this.address(path ?? '/'),
-      symbol,
-      icon: symbol && Object.hasOwn(KC_NAV_SYMBOLS, symbol) ? KC_NAV_SYMBOLS[symbol] : KC_NAV_GENERAL_SYMBOL,
-    })),
+    (this.shell()?.pages ?? []).map(({ id, label, path, symbol, count }) => {
+      const waiting = kcPageCount(count);
+      return {
+        id,
+        label,
+        path: this.address(path ?? '/'),
+        symbol,
+        icon: symbol && Object.hasOwn(KC_NAV_SYMBOLS, symbol) ? KC_NAV_SYMBOLS[symbol] : KC_NAV_GENERAL_SYMBOL,
+        count: waiting <= KC_FRAME_COUNT_REPORT_LIMIT ? waiting : 0,
+      };
+    }),
   );
   protected readonly overview = computed(() => {
     const start = this.shell()?.startPath;

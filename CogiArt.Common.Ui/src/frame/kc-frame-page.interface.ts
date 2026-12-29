@@ -8,4 +8,5 @@ export interface KcFramePage {
   readonly label: string;
   readonly icon: Type<unknown>;
   readonly symbol?: string;
+  readonly count?: number;
 }
