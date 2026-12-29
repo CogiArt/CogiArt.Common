@@ -65,7 +65,8 @@ public class SetLlmModelEnabledServiceTests
 
         var list = await Service().ListAsync(CancellationToken.None);
 
-        list.ShouldHaveSingleItem().ShouldBe(new LlmModelSummary(ModelId, "Chat", "deepseek-chat", LlmProviderIds.DeepSeek, true, true));
+        var summary = list.ShouldHaveSingleItem();
+        summary.ShouldBe(new LlmModelSummary(ModelId, "Chat", "deepseek-chat", LlmProviderIds.DeepSeek, true, true) { Id = summary.Id });
     }
 
     private LlmModelService Service() =>

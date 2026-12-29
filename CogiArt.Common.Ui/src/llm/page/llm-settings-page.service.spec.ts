@@ -37,6 +37,7 @@ const provider = (overrides: Partial<LlmProvider> = {}): LlmProvider => ({
 });
 
 const model = (overrides: Partial<LlmModel> = {}): LlmModel => ({
+  id: 'id-chat',
   modelId: 'chat',
   modelName: 'Chat',
   apiModelId: 'deepseek-chat',

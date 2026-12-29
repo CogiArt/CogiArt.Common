@@ -93,6 +93,12 @@ public static class KcFreshSignIn
             await RefusalAsync(context.HttpContext) ?? await next(context));
 
     /// <summary>
+    /// The demand of a sensitive request for an app that asks for it by a rule of its own, on top of the routes' own rules.
+    /// </summary>
+    /// <returns>The refusal, or null when the request is proven</returns>
+    public static Task<IResult?> DemandAsync(HttpContext http) => RefusalAsync(http);
+
+    /// <summary>
     /// The demand of a sensitive request: the fresh sign-in, or with <see cref="KcAuthOptions.OwnProofPerAction"/> the own proof.
     /// </summary>
     internal static async Task<IResult?> RefusalAsync(HttpContext http)

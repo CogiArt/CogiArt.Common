@@ -25,7 +25,8 @@ import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
 import { KC_OWN_PROOF_SMALL_WINDOW } from './kc-own-proof-small-window.token';
 import { KcOwnProofTurns } from './kc-own-proof-turns.service';
 import { isOwnOrigin, ownProofHeaderValue } from './kc-own-proof-request.helper';
-import { OWN_PROOF_HEADER, OWN_PROOF_VALUE } from './kc-own-proof.constants';
+import { OWN_PROOF_HEADER, OWN_PROOF_VALUE, WINDOW_STEP_HEADER } from './kc-own-proof.constants';
+import { KcWindowStep } from './kc-window-step.service';
 import { KcOwnProof } from './kc-own-proof.interface';
 
 const UNPROCESSABLE = 422;
@@ -41,7 +42,13 @@ const PASSKEY_FAILED_KEY = 'auth.proof.passkey-failed';
 
 type Answer = KcOwnProof | 'passkey' | 'password';
 
-export const kcOwnProofInterceptor: HttpInterceptorFn = (request, next) => {
+export const kcOwnProofInterceptor: HttpInterceptorFn = (incoming, next) => {
+  const step = inject(KcWindowStep).current();
+  let request = incoming;
+  if (step !== null && isOwnOrigin(incoming.url)) {
+    if (incoming.context.get(KC_OWN_PROOF_ACTION) === null) incoming.context.set(KC_OWN_PROOF_ACTION, step);
+    request = incoming.clone({ setHeaders: { [WINDOW_STEP_HEADER]: '1' } });
+  }
   const dialogs = inject(KC_DIALOG_OPENER);
   const injector = inject(Injector);
   const backend = inject(HttpBackend);

@@ -29,6 +29,7 @@ export const modelOf = (overrides: Partial<LlmModel> = {}): LlmModel => ({
   isEnabled: true,
   isDefault: false,
   ...overrides,
+  id: overrides.id ?? `id-${overrides.modelId ?? 'chat'}`,
 });
 
 export const taskOf = (overrides: Partial<LlmTask> = {}): LlmTask => ({

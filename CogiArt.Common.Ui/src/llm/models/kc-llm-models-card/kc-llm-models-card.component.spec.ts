@@ -7,7 +7,6 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { KC_LLM_HOOKS, KcNotifier } from '../../../core';
 import { KcConfirmDialogComponent } from '../../../core/dialog';
 import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
-import { kcEncodeWindowReference } from '../../shared/llm-window-reference.helper';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
@@ -970,9 +969,9 @@ describe('KcLlmModelsCardComponent', () => {
 
   describe('inside a frame', () => {
     const confirm = vi.fn(() => Promise.resolve());
-    const framed = async (): Promise<void> => {
+    const framed = async (providers: readonly LlmProvider[] = PROVIDERS): Promise<void> => {
       confirm.mockClear();
-      await open(MODELS, PROVIDERS, [], { confirm });
+      await open(MODELS, providers, [], { confirm });
       fixture.componentRef.setInput('windowAt', 'home');
       await settle(fixture);
     };
@@ -991,7 +990,7 @@ describe('KcLlmModelsCardComponent', () => {
       http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/default' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': demand } });
       await reread();
 
-      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-default', ref: kcEncodeWindowReference('llama') });
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-default', ref: 'id-llama' });
       expect(host.querySelector('[role="alert"] .error-text')).toBeNull();
       expect(rows()[0].querySelector('button.make-default-button')).toBeNull();
     });
@@ -1006,8 +1005,17 @@ describe('KcLlmModelsCardComponent', () => {
       http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/enabled' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'own-page' } });
       await reread();
 
-      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-switch', ref: 'on-' + kcEncodeWindowReference('llama') });
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-switch', ref: 'on-id-llama' });
       expect(switchButton().getAttribute('aria-label')).toBe(before);
+    });
+
+    it('leaves the switch and the default of a model of a switched-off provider alone and says why', async () => {
+      await framed([providerOf(), providerOf({ providerId: 'ollama', providerName: 'Ollama (local)', isEnabled: false })]);
+
+      expect((rows()[1].querySelector('button.switch-button') as HTMLButtonElement).disabled).toBe(true);
+      expect(buttonOf(rows()[1], 'Use as default')!.disabled).toBe(true);
+      expect(textOf(rows()[1].querySelector('.provider-first'))).toBe('Switch the provider on first.');
+      expect(confirm).not.toHaveBeenCalled();
     });
 
     it('opens the window to remove a model without asking the server first', async () => {
@@ -1016,7 +1024,7 @@ describe('KcLlmModelsCardComponent', () => {
       buttonOf(rows()[1], 'Delete')!.click();
       await reread();
 
-      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-delete', ref: kcEncodeWindowReference('llama') });
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-delete', ref: 'id-llama' });
     });
   });
 });

@@ -11,6 +11,7 @@ import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.t
 import { providerOf } from '../../../testing/llm-settings.testing';
 import { KcLlmProviderEditDialogComponent } from '../../providers/provider-edit-dialog/provider-edit-dialog.component';
 import { KcLlmWindowStepKind } from '../../shared/llm-window-step.type';
+import { KcWindowStep } from '../../../auth/own-proof/kc-window-step.service';
 import { KcLlmWindowStepComponent } from './kc-llm-window-step.component';
 
 describe('KcLlmWindowStepComponent', () => {
@@ -82,16 +83,23 @@ describe('KcLlmWindowStepComponent', () => {
     expect(ended).toEqual([false]);
   });
 
-  it('asks for the update of the model lists before it makes it, and makes none on a no', async () => {
-    await open('model-sync', 'new');
+  it('sends the update of the model lists with the step held, and counts a given-up proof as given up', async () => {
+    await open('model-sync', 'new', true);
 
-    expect(modalOpen).toHaveBeenCalledTimes(1);
-    http.expectNone('/api/llm/models/sync');
-    result.reject();
+    expect(TestBed.inject(KcWindowStep).current()?.text).toBe('ai-settings.model.step-sync');
+    expect(modalOpen).not.toHaveBeenCalled();
+    http.expectOne({ method: 'POST', url: '/api/llm/models/sync' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
     await settle(fixture);
 
     expect(ended).toEqual([false]);
+    expect(TestBed.inject(KcWindowStep).current()).toBeNull();
+  });
+
+  it('changes nothing where no change takes a proof of its own', async () => {
+    await open('model-sync', 'new');
+
     http.expectNone('/api/llm/models/sync');
+    expect((fixture.nativeElement as HTMLElement).querySelector('.alert-danger')).not.toBeNull();
   });
 
   it('opens nothing for a provider the server does not know', async () => {

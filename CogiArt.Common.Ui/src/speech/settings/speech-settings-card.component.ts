@@ -60,7 +60,7 @@ import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
-import { KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
+import { KC_SPEECH_AGREE_STEP, KC_SPEECH_INSTALL_STEP, KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
@@ -191,6 +191,8 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   protected onInstallModels(): void {
+    const at = this.windowAt();
+    if (at !== null) return this.openWindow(at, KC_SPEECH_INSTALL_STEP);
     const ids = this.installable().map((model) => model.id);
     if (this.busy() || ids.length === 0) return;
     this.write(() => this.page.installModels(ids), { key: 'auth.step-up.after.install-models' }, () => undefined, undefined, false);
@@ -216,6 +218,8 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   protected onAgree(question: SpeechCloudQuestion): void {
+    const at = this.windowAt();
+    if (at !== null) return this.openWindow(at, KC_SPEECH_AGREE_STEP + question.kind);
     if (!this.busy()) {
       const after = { key: 'auth.step-up.after.agree', params: { name: question.service } };
       this.write(() => this.page.agree(question), after, () => undefined);
@@ -247,7 +251,18 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   private save(request: UpdateSpeechSettingsRequest, after: KcAfterProof, revert: () => void, keep?: () => void): void {
+    const at = this.windowAt();
+    // Inside a frame a cloud service is only chosen in the protected window, with the agreement and the proof.
+    if (at !== null && request.recognitionHost !== undefined) {
+      revert();
+      this.openWindow(at, kcSpeechStepReference(request));
+      return;
+    }
     this.write(() => this.page.save(request), after, revert, keep, true, kcSpeechStepReference(request));
+  }
+
+  private openWindow(at: string, reference: string): void {
+    this.ask(at, KC_SPEECH_WINDOW_STEP, reference, () => this.page.reload());
   }
 
   private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true, step?: string): void {
@@ -272,7 +287,7 @@ export class SpeechSettingsCardComponent implements OnInit {
           const at = this.windowAt();
           if (at !== null && step !== undefined && (result.errorKey === AuthErrorKeys.PROOF_NEEDED || result.errorKey === AuthErrorKeys.OWN_PAGE)) {
             this.errorKey.set(null);
-            this.ask(at, KC_SPEECH_WINDOW_STEP, step, () => this.page.reload());
+            this.openWindow(at, step);
           } else if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
             this.errorKey.set(null);
             this.kept.keep(() => this.write(send, after, revert, keep, confirm, step), after);

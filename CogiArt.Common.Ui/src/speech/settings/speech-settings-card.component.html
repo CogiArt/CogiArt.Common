@@ -45,7 +45,7 @@
           class="btn btn-outline-primary"
           [id]="'kc-speech-cloud-agree-' + question.kind"
           [disabled]="busy()"
-          (click)="framed() ? openOwnPage() : onAgree(question)"
+          (click)="onAgree(question)"
         >
           {{ 'settings.speech.cloud-consent.agree' | translate: { service: question.service } }}
         </button>
@@ -60,7 +60,7 @@
           class="btn btn-outline-secondary"
           [id]="'kc-speech-cloud-withdraw-' + agreed.kind"
           [disabled]="busy()"
-          (click)="framed() ? openOwnPage() : onWithdraw(agreed)"
+          (click)="onWithdraw(agreed)"
         >
           {{ 'settings.speech.cloud-consent.withdraw' | translate }}
         </button>
@@ -251,7 +251,7 @@
         </ul>
         <p>{{ 'settings.speech.models.consent' | translate }}</p>
         @if (installable().length > 0) {
-          <button type="button" class="btn btn-outline-primary" id="kc-speech-models-install" [disabled]="busy()" (click)="framed() ? openOwnPage() : onInstallModels()">
+          <button type="button" class="btn btn-outline-primary" id="kc-speech-models-install" [disabled]="busy()" (click)="onInstallModels()">
             {{ 'settings.speech.models.install' | translate: installableSize() }}
           </button>
         }

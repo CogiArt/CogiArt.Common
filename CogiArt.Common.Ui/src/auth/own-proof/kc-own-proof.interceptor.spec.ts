@@ -19,6 +19,7 @@ import { SIGNED_OUT, SESSION_URL } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
 import { KC_OWN_PROOF_ACTIONS } from './kc-own-proof-actions.constants';
 import { ownProofContext } from './kc-own-proof-context.helper';
+import { KcWindowStep } from './kc-window-step.service';
 import { kcOwnProofInterceptor } from './kc-own-proof.interceptor';
 
 const URL_PATH = '/api/app-link/codes';
@@ -51,6 +52,20 @@ describe('kcOwnProofInterceptor', () => {
 
   const refuse = (status: number, title?: string) =>
     controller().expectOne(() => true).flush(title ? { title } : null, { status, statusText: 'no', headers: PROOF_HEADERS });
+
+  it('marks the requests of a held window step and names it in the dialog', async () => {
+    answers = [null];
+    TestBed.inject(KcWindowStep).hold({ text: 'step.text', button: 'step.button', target: 'Chat' });
+    http().put(URL_PATH, {}).subscribe({ error: () => undefined });
+
+    const first = controller().expectOne(URL_PATH);
+    expect(first.request.headers.get('X-Kc-Window-Step')).toBe('1');
+    first.flush(null, { status: 403, statusText: 'no', headers: PROOF_HEADERS });
+    await settle();
+
+    expect(asked).toEqual([expect.objectContaining({ action: expect.objectContaining({ target: 'Chat' }) })]);
+    TestBed.inject(KcWindowStep).release();
+  });
 
   it('sends the same request again with the proof and refuses redirects', async () => {
     answers = [{ password: 'pässword', code: '123456' }];

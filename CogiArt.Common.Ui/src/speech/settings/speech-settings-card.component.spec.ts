@@ -114,6 +114,28 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('inside a frame, what names a cloud service or a download', () => {
+    const framed = async (confirm: () => Promise<void>): Promise<void> => {
+      await create({ ...LOCAL, cloudQuestions: [{ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' }] }, READY, null, { confirm });
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+    };
+
+    it('agrees in the protected window and sends nothing itself', async () => {
+      const confirm = vi.fn(() => Promise.resolve());
+      await framed(confirm);
+
+      field<HTMLButtonElement>('kc-speech-cloud-agree-recognition').click();
+      await settle(fixture);
+      await Promise.resolve();
+      http.match(SETTINGS_URL).forEach((request) => request.flush(LOCAL));
+      http.match(STATUS_URL).forEach((request) => request.flush(READY));
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'speech-setting', ref: 'agree-recognition' });
+      http.expectNone('/api/speech/settings/cloud-consent');
+    });
+  });
+
   describe('a change the house wants proof for', () => {
     const REQUIRED = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
     const proven = async (): Promise<void> => {

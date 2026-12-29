@@ -21,7 +21,7 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
         var models = await repository.ListModelsAsync(cancellationToken);
         return models
             .Select(model => new LlmModelSummary(
-                model.ModelId, model.ModelName, model.ApiModelId, model.ProviderId, model.IsEnabled, model.IsDefault))
+                model.ModelId, model.ModelName, model.ApiModelId, model.ProviderId, model.IsEnabled, model.IsDefault) { Id = model.Id })
             .ToList();
     }
 

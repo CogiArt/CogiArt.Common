@@ -63,7 +63,6 @@ import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles } from '../../shared/llm-dialog
 import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
 import { KC_LLM_NEW_REFERENCE, KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
-import { kcEncodeWindowReference } from '../../shared/llm-window-reference.helper';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
 import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
@@ -151,6 +150,11 @@ export class KcLlmModelsCardComponent {
     return this.providerIsOff(model.providerId) ? STATE_ON_PROVIDER_OFF_KEY : STATE_ON_KEY;
   }
 
+  /** Inside a frame nothing is chosen or switched at a provider that is off: it is switched on first. */
+  protected waitsForProvider(model: LlmModel): boolean {
+    return this.windowAt() !== null && this.providerIsOff(model.providerId);
+  }
+
   protected switchBlocked(model: LlmModel): boolean {
     return model.isDefault && model.isEnabled;
   }
@@ -161,7 +165,7 @@ export class KcLlmModelsCardComponent {
   }
 
   protected switchModel(model: LlmModel): void {
-    if (this.switchBlocked(model) || this.syncing()) return;
+    if (this.switchBlocked(model) || this.waitsForProvider(model) || this.syncing()) return;
     this.sendSwitch(model, !model.isEnabled);
   }
 
@@ -169,7 +173,7 @@ export class KcLlmModelsCardComponent {
     if (!this.begin(model)) return;
     const after = { key: enabled ? 'auth.step-up.after.model-on' : 'auth.step-up.after.model-off', params: { name: model.modelName } };
     const prefix = enabled ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
-    const step = { kind: KcLlmWindowSteps.MODEL_SWITCH, reference: prefix + kcEncodeWindowReference(model.modelId) };
+    const step = { kind: KcLlmWindowSteps.MODEL_SWITCH, reference: prefix + model.id };
     this.finish(this.page.setModelEnabled(model.modelId, enabled), () => this.sendSwitch(model, enabled), after, step);
   }
 
@@ -184,17 +188,13 @@ export class KcLlmModelsCardComponent {
   }
 
   protected add(): void {
-    const at = this.windowAt();
-    if (at !== null) {
-      this.ask(at, KcLlmWindowSteps.MODEL_ADD, KC_LLM_NEW_REFERENCE, () => this.page.load());
-      return;
-    }
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });
   }
 
   protected makeDefault(model: LlmModel): void {
+    if (this.waitsForProvider(model)) return;
     if (!this.syncing()) this.sendDefault(model);
   }
 
@@ -204,7 +204,7 @@ export class KcLlmModelsCardComponent {
       .setDefaultModel(model.modelId)
       .pipe(finalize(() => this.busyModelId.set(null)))
       .subscribe((key) => {
-        const step = { kind: KcLlmWindowSteps.MODEL_DEFAULT, reference: kcEncodeWindowReference(model.modelId) };
+        const step = { kind: KcLlmWindowSteps.MODEL_DEFAULT, reference: model.id };
         this.show(key, () => this.sendDefault(model), { key: 'auth.step-up.after.model-default', params: { name: model.modelName } }, step);
         if (key === null) this.hooks.afterAiStep();
       });
@@ -213,7 +213,7 @@ export class KcLlmModelsCardComponent {
   protected remove(model: LlmModel): void {
     const at = this.windowAt();
     if (at !== null) {
-      this.ask(at, KcLlmWindowSteps.MODEL_DELETE, kcEncodeWindowReference(model.modelId), () => this.page.load());
+      this.ask(at, KcLlmWindowSteps.MODEL_DELETE, model.id, () => this.page.load());
       return;
     }
     if (this.syncing() || !this.begin(model)) return;

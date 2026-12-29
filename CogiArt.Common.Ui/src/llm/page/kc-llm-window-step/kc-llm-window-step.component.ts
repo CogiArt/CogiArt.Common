@@ -3,8 +3,8 @@
 /**
  * One step of the provider or model card on its own, in the small window of the server's address: it opens the same dialog the
  * card opens, with the same proof, and says how it ended. After a saved key the provider's models are fetched and their result is
- * shown, as on the card. A change of a model that the frame was refused is named first and made only after a yes: nothing changes by
- * opening the window alone.
+ * shown, as on the card. A change of a model that the frame was refused is sent with the window step held, so it is made only
+ * with the own proof, whose dialog names it: nothing changes by opening the window alone.
  * @param kind - The step
  * @param reference - The provider the step is about; unused for a new entry
  * @param stepEnded - True when the change was made, false when it was given up
@@ -14,10 +14,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
 import { TranslateModule } from '@ngx-translate/core';
+import { KC_OWN_PROOF_ACTIONS } from '../../../auth/own-proof/kc-own-proof-actions.constants';
+import { KcWindowStep } from '../../../auth/own-proof/kc-window-step.service';
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
 import { KcRefuseHeldKeyDirective } from '../../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KC_LARGE_DIALOG, KcConfirmDialogComponent } from '../../../core/dialog';
-import { KcLlmModelAddDialogComponent } from '../../models/model-add-dialog/model-add-dialog.component';
 import { KcLlmModelSyncResultDialogComponent } from '../../models/model-sync-result-dialog/model-sync-result-dialog.component';
 import { KcLlmProviderAddDialogComponent } from '../../providers/provider-add-dialog/provider-add-dialog.component';
 import { ProviderDialogClose } from '../../providers/provider-dialog-close.interface';
@@ -25,13 +26,11 @@ import { KcLlmProviderEditDialogComponent } from '../../providers/provider-edit-
 import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles, LlmProviderDeleteTexts } from '../../shared/llm-dialog.constants';
 import { LlmProvider } from '../../shared/llm-provider.interface';
 import { KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
-import { kcDecodeWindowReference } from '../../shared/llm-window-reference.helper';
 import { LlmModel } from '../../shared/llm-model.interface';
 import { KcLlmWindowStepKind } from '../../shared/llm-window-step.type';
 import { LlmSettingsPageService } from '../llm-settings-page.service';
 
 const UNKNOWN_KEY = 'errors.generic';
-const STEP_TITLE_KEY = 'ai-settings.model.step-title';
 const STEP_APPLY_KEY = 'ai-settings.model.step-apply';
 
 @Component({
@@ -59,6 +58,7 @@ export class KcLlmWindowStepComponent implements OnInit {
   private readonly dialogs = inject(KC_DIALOG_OPENER);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly windowStep = inject(KcWindowStep);
 
   constructor() {
     let seenLoading = false;
@@ -73,13 +73,13 @@ export class KcLlmWindowStepComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.windowStep.release());
     this.page.load();
     this.page.loadAdministration();
   }
 
   private start(): void {
     if (this.kind() === KcLlmWindowSteps.PROVIDER_ADD) return this.addProvider();
-    if (this.kind() === KcLlmWindowSteps.MODEL_ADD) return this.addModel();
     if (this.kind() === KcLlmWindowSteps.MODEL_SYNC) return this.syncModels();
     if (this.kind() === KcLlmWindowSteps.MODEL_SWITCH) return this.switchModel();
     if (this.kind() === KcLlmWindowSteps.MODEL_DEFAULT) return this.chooseDefault();
@@ -89,7 +89,10 @@ export class KcLlmWindowStepComponent implements OnInit {
       this.errorKey.set(UNKNOWN_KEY);
       return;
     }
-    if (this.kind() === KcLlmWindowSteps.PROVIDER_EDIT) this.editProvider(provider);
+    if (this.kind() === KcLlmWindowSteps.PROVIDER_EDIT) {
+      this.windowStep.hold(KC_OWN_PROOF_ACTIONS.providerUpdate);
+      this.editProvider(provider);
+    }
     else this.deleteProvider(provider);
   }
 
@@ -99,26 +102,24 @@ export class KcLlmWindowStepComponent implements OnInit {
     const prefix = on ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
     const model = reference.startsWith(prefix) ? this.modelOf(reference.slice(prefix.length)) : undefined;
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    const message = on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off';
-    this.confirmed(message, { name: model.modelName }, () => this.finish(this.page.setModelEnabled(model.modelId, on)));
+    this.proven(on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off', model.modelName, () => this.finish(this.page.setModelEnabled(model.modelId, on)));
   }
 
   private chooseDefault(): void {
     const model = this.modelOf(this.reference());
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.confirmed('ai-settings.model.step-default', { name: model.modelName }, () => this.finish(this.page.setDefaultModel(model.modelId)));
+    this.proven('ai-settings.model.step-default', model.modelName, () => this.finish(this.page.setDefaultModel(model.modelId)));
   }
 
   private deleteModel(): void {
     const model = this.modelOf(this.reference());
-    if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    // The proof dialog names the model itself.
-    if (this.page.proofPerChange()) return this.finish(this.page.deleteModel(model.modelId));
-    this.confirmed('ai-settings.model.delete-message', { name: model.modelName }, () => this.finish(this.page.deleteModel(model.modelId)));
+    // The proof dialog names the model itself; without a proof per change this window removes nothing.
+    if (model === undefined || !this.page.proofPerChange()) return this.errorKey.set(UNKNOWN_KEY);
+    this.finish(this.page.deleteModel(model.modelId));
   }
 
   private syncModels(): void {
-    this.confirmed('ai-settings.model.step-sync', {}, () =>
+    this.proven('ai-settings.model.step-sync', '', () =>
       this.page
         .syncModels()
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -130,17 +131,14 @@ export class KcLlmWindowStepComponent implements OnInit {
   }
 
   private modelOf(reference: string): LlmModel | undefined {
-    const id = kcDecodeWindowReference(reference);
-    return this.page.models().find((entry) => entry.modelId === id);
+    return this.page.models().find((entry) => entry.id === reference);
   }
 
-  private confirmed(messageKey: string, messageParams: Record<string, string>, act: () => void): void {
-    const dialog = this.dialogs.open(KcConfirmDialogComponent, {
-      injector: this.injector,
-      titleId: KC_CONFIRM_DIALOG_TITLE_ID,
-      configure: (confirm) => confirm.configure({ titleKey: STEP_TITLE_KEY, messageKey, messageParams, confirmKey: STEP_APPLY_KEY }),
-    });
-    dialog.result.then(act, () => this.stepEnded.emit(false));
+  /** Holds the window step while the change is sent: the server then asks for the proof, whose dialog names the change. */
+  private proven(text: string, target: string, act: () => void): void {
+    if (!this.page.proofPerChange()) return this.errorKey.set(UNKNOWN_KEY);
+    this.windowStep.hold({ text, button: STEP_APPLY_KEY, target });
+    act();
   }
 
   private finish(call: Observable<string | null>): void {
@@ -149,6 +147,7 @@ export class KcLlmWindowStepComponent implements OnInit {
 
   // A given-up proof is a cancel, not an error to read.
   private ended(key: string | null): void {
+    this.windowStep.release();
     if (key === null) this.stepEnded.emit(true);
     else if (key === AuthErrorKeys.PROOF_NEEDED) this.stepEnded.emit(false);
     else this.errorKey.set(key);
@@ -178,11 +177,6 @@ export class KcLlmWindowStepComponent implements OnInit {
       configure: (shown) => shown.configure(provider),
     });
     this.afterSave(dialog.result);
-  }
-
-  private addModel(): void {
-    const dialog = this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });
-    dialog.result.then(() => this.stepEnded.emit(true), () => this.stepEnded.emit(false));
   }
 
   private afterSave(result: Promise<unknown>): void {

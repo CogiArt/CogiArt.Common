@@ -11,4 +11,8 @@ public sealed record LlmModelSummary(
     string ApiModelId,
     string ProviderId,
     bool IsEnabled,
-    bool IsDefault);
+    bool IsDefault)
+{
+    /// <summary>The database id: what a window step is about, whatever characters the app's id of the model has.</summary>
+    public Guid Id { get; init; }
+}

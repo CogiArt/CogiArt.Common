@@ -8,6 +8,7 @@ export * from './own-proof/kc-own-proof-dialog.component';
 export * from './own-proof/kc-own-proof-question.interface';
 export * from './own-proof/kc-own-proof.interceptor';
 export * from './own-proof/kc-own-proof.interface';
+export * from './own-proof/kc-window-step.service';
 export * from './own-proof/kc-own-proof-small-window.token';
 export * from './own-proof/kc-own-proof-whole-page.interface';
 export * from './own-proof/kc-own-proof-whole-page.token';
