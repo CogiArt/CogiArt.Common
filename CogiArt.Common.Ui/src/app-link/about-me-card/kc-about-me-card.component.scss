@@ -27,6 +27,14 @@
   @include page.settings-card-note;
 }
 
+.suggestion-text {
+  margin: 0 0 var(--spaceMd);
+}
+
+.suggestion-box > [role="status"]:last-child > .suggestion-text {
+  margin-bottom: 0;
+}
+
 .field {
   margin-bottom: var(--spaceLg);
 }
@@ -40,6 +48,33 @@
 
 .group {
   min-width: 0;
+}
+
+/* Postal code and town share one line at every width; the subgrid keeps their labels, notes and inputs level. */
+.code-beside-town {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  column-gap: var(--spaceMd);
+
+  > * {
+    grid-column: 1 / -1;
+  }
+
+  > .field-postalCode,
+  > .field-homeTown {
+    display: grid;
+    grid-row: span 4;
+    grid-template-rows: subgrid;
+    align-content: start;
+  }
+
+  > .field-postalCode {
+    grid-column: 1;
+  }
+
+  > .field-homeTown {
+    grid-column: 2;
+  }
 }
 
 .group-title {
