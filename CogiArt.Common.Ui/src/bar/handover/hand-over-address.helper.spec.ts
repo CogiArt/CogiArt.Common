@@ -22,6 +22,17 @@ describe('hand over address', () => {
   });
 
   it.each([
+    [KcBarOrigin.TYPED, 'Typed'],
+    [KcBarOrigin.DICTATED, 'Dictated'],
+    [KcBarOrigin.HEARD, 'Foreign'],
+    [KcBarOrigin.FOREIGN, 'Foreign'],
+  ])('sends a %s run to the shell as %s', (origin, sent) => {
+    const address = handOverAddress('id-1', 'write', 'send', [{ origin, text: 'Write to Anna' }]);
+
+    expect(JSON.parse(decodeURIComponent(address.slice(address.indexOf('#') + 1))).runs).toEqual([{ origin: sent, text: 'Write to Anna' }]);
+  });
+
+  it.each([
     ['nothing', [], false],
     ['one unit', [run('a')], true],
     ['exactly 60000 units', [run('a'.repeat(60000))], true],

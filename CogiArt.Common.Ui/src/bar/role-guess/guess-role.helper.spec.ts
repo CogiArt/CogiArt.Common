@@ -48,6 +48,15 @@ describe('guessRole', () => {
     expect(roleOf([typed('Invoice '), foreign('write to us')], { current: KcBarRole.CONDUCT })).toBe(KcBarRole.CONDUCT);
   });
 
+  it.each([
+    [KcBarOrigin.TYPED, true],
+    [KcBarOrigin.DICTATED, true],
+    [KcBarOrigin.HEARD, false],
+    [KcBarOrigin.FOREIGN, false],
+  ])('lets_a_%s_text_switch_the_role_%s', (origin, switches) => {
+    expect(guessRole([{ origin, text: 'Write to Anna' }], state(), ALL).switches).toBe(switches);
+  });
+
   it('lets_a_lock_beat_the_guess', () => {
     expect(guessRole([typed('Remind me tomorrow')], state({ locked: true }), ALL)).toEqual({
       role: KcBarRole.LISTEN,

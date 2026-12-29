@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { KC_BAR_ORIGIN_TRUST } from './kc-bar-origin-trust.constants';
 import { KcBarOrigin } from './kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from './kc-bar-origin.type';
 import { KcBarRunTracker } from './kc-bar-run-tracker';
@@ -192,6 +193,29 @@ describe('KcBarRunTracker', () => {
         expect(runs[i].origin).not.toBe(runs[i - 1].origin);
       }
     });
+  });
+});
+
+describe('KcBarRunTracker and heard text', () => {
+  it.each([
+    [KcBarOrigin.HEARD, KcBarOrigin.DICTATED],
+    [KcBarOrigin.DICTATED, KcBarOrigin.HEARD],
+  ])('keeps the heard text when a deletion between %s and %s is ambiguous', (first, second) => {
+    const tracker = trackerWith('a', first);
+    tracker.replace(1, 1, 'a', second);
+
+    tracker.replaceByComparison('a', FOREIGN);
+
+    expect(summary(tracker)).toEqual(['Heard:a']);
+  });
+
+  it('ranks it between foreign and dictated text and leaves the weight of the others to each other as it was', () => {
+    const trust = KC_BAR_ORIGIN_TRUST;
+
+    expect(trust.Foreign).toBe(0);
+    expect(trust.Heard).toBeGreaterThan(trust.Foreign);
+    expect(trust.Heard).toBeLessThan(trust.Dictated);
+    expect(trust.Typed).toBe(2 * trust.Dictated);
   });
 });
 

@@ -10,6 +10,7 @@ import { kcTestTranslation } from '../../testing/kc-translation.testing';
 import { KcBarFieldDirective } from '../field/kc-bar-field.directive';
 import { KcBarSubmission } from '../kc-bar-submission.interface';
 import { KcBarComponent } from '../kc-bar.component';
+import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
 import { beforeInput, inputEvent } from '../testing/input-events.testing';
 
 @Component({
@@ -129,6 +130,22 @@ describe('kc-bar: a text that only asks for another app', () => {
     await enter();
 
     expect(shell.navigations).toEqual(['/bar/__switch?to=write']);
+  });
+
+  it.each([
+    [KcBarOrigin.TYPED, true],
+    [KcBarOrigin.DICTATED, true],
+    [KcBarOrigin.HEARD, false],
+    [KcBarOrigin.FOREIGN, false],
+  ])('lets a %s text switch: %s', async (origin, switches) => {
+    await start();
+    host.bar().takeOver([{ origin, text: 'zu Dictor' }]);
+    TestBed.tick();
+
+    await enter();
+
+    expect(shell.navigations).toEqual(switches ? ['/bar/__switch?to=write'] : []);
+    expect(host.sent).toHaveLength(switches ? 0 : 1);
   });
 
   it('does not let pasted text switch', async () => {
