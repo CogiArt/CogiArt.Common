@@ -14,6 +14,7 @@ public static class AppLinkRoutes
     public const string ProfileSection = "api/app-link/sections/profile";
     public const string SpeechSection = "api/app-link/sections/speech";
     public const string SpeechGlossarySection = "api/app-link/sections/speech-glossary";
+    public const string ConversationRetentionSection = "api/app-link/sections/conversation-retention";
 
     /// <summary>The other apps a linked app can lead to; the sign-in right opens it, no section of its own.</summary>
     public const string AppsSection = "api/app-link/sections/apps";

@@ -50,6 +50,14 @@ describe('texts of the first visit', () => {
     }
   });
 
+  it('names both buttons in that advice where the bar only leads to the window', () => {
+    for (const [language, texts] of Object.entries(AUTH)) {
+      const last = texts['auth.notices.connected-to-house-act-view'].split('. ').at(-1);
+      expect(last, language).toContain(texts['auth.notices.view']);
+      expect(last, language).toContain(texts['auth.notices.seen']);
+    }
+  });
+
   it('gives the three steps to a first model a line each', () => {
     for (const [language, texts] of Object.entries(LLM)) {
       for (const key of NO_MODEL_KEYS) {

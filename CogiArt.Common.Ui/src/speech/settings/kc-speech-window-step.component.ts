@@ -79,8 +79,11 @@ export class KcSpeechWindowStepComponent implements OnInit {
     if (change === null) return this.errorKey.set(UNKNOWN_KEY);
     const host = this.page.settings()?.cloudModelHosts?.find((entry) => entry.model === change.recognitionModel)?.host;
     const request = host === undefined ? change : { ...change, recognitionHost: host };
-    const { key, value } = this.described(request);
-    this.proven({ text: key, button: STEP_APPLY_KEY, target: value, host }, 'PUT', () => this.page.save(request));
+    const model = this.sentTo(request);
+    const named = this.page.settings()?.cloudModelHosts ?? this.page.settings()?.cloudModelRecipients;
+    const recipient = named?.find((entry) => entry.model === model)?.host;
+    const { key, value } = this.described(request, model, recipient);
+    this.proven({ text: key, button: STEP_APPLY_KEY, target: value, host: recipient }, 'PUT', () => this.page.save(request));
   }
 
   // The agreement to a cloud service is given in the window of the proof itself; the service and where it goes come from the server.
@@ -90,15 +93,24 @@ export class KcSpeechWindowStepComponent implements OnInit {
     this.proven({ text: 'settings.speech.step-agree', button: STEP_APPLY_KEY, target: question.service, host: question.host }, 'POST', () => this.page.agree(question));
   }
 
-  private described(request: UpdateSpeechSettingsRequest): { key: string; value: string } {
+  // The model recordings go to after the change: the chosen one, or the stored one when speech is switched on with it.
+  private sentTo(request: UpdateSpeechSettingsRequest): string | undefined {
+    if (request.recognitionModel !== undefined) return request.recognitionModel;
+    const switches = request.pauseMs === undefined && request.aiCorrection === undefined && request.cleanup === undefined;
+    const stored = this.page.settings()?.recognitionModel;
+    return switches && request.engine !== SpeechEngine.NONE && CLOUD_RECOGNITION_MODELS.some((model) => model.id === stored) ? stored : undefined;
+  }
+
+  private described(request: UpdateSpeechSettingsRequest, model: string | undefined, recipient: string | undefined): { key: string; value: string } {
     const of = (key: string, value = ''): { key: string; value: string } => ({ key, value });
     if (request.pauseMs !== undefined) return of('settings.speech.step-pause', String(request.pauseMs));
     if (request.aiCorrection !== undefined) return of(request.aiCorrection ? 'settings.speech.step-correction-on' : 'settings.speech.step-correction-off');
     if (request.cleanup !== undefined) return of(request.cleanup ? 'settings.speech.step-cleanup-on' : 'settings.speech.step-cleanup-off');
-    if (request.recognitionModel !== undefined) {
-      const cloud = CLOUD_RECOGNITION_MODELS.find((model) => model.id === request.recognitionModel);
-      const name = cloud === undefined ? request.recognitionModel : `${cloud.name} – ${request.recognitionHost ?? ''}`;
-      return of('settings.speech.step-model', name);
+    if (model !== undefined) {
+      const cloud = CLOUD_RECOGNITION_MODELS.find((entry) => entry.id === model);
+      if (cloud === undefined) return of('settings.speech.step-model', model);
+      if (recipient === undefined) return of('settings.speech.step-model-unnamed', cloud.name);
+      return of('settings.speech.step-model', `${cloud.name} – ${recipient}`);
     }
     return of(request.engine === SpeechEngine.NONE ? 'settings.speech.step-engine-off' : 'settings.speech.step-engine-on');
   }

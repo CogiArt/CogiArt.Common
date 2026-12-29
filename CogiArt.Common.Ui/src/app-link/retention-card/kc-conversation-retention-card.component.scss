@@ -1,0 +1,35 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+@use "../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.card {
+  @include page.settings-card;
+}
+
+.card-head {
+  @include page.settings-card-head;
+}
+
+.card-body {
+  @include page.settings-card-body;
+}
+
+.note {
+  @include page.settings-card-note;
+}
+
+.field {
+  margin-bottom: var(--spaceLg);
+}
+
+.days-select {
+  max-width: 320px;
+}
+
+.load-error {
+  @include page.inline-error;
+}

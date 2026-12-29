@@ -10,10 +10,10 @@ namespace CogiArt.Common.Api.AppLink;
 
 /// <summary>
 /// The owner reset of the AppLink area. A linked app loses its link and every provider it inherited, with the copied key and (by
-/// cascade) the models and their task choices; what the owner entered stays. A source app deletes the waiting codes and revokes every
-/// connected app; a revoked row stays, so the app is told and drops its copy. The open emergency links and their session end; the
-/// owner's notice of a used one stays. Each part does nothing when the app's model has no table
-/// for it.
+/// cascade) the models and their task choices; what the owner entered stays, and so does the kept conversation retention, which
+/// decides what is deleted. A source app deletes the waiting codes and revokes every connected app; a revoked row stays, so the app
+/// is told and drops its copy. The open emergency links and their session end; the owner's notice of a used one stays. Each part does
+/// nothing when the app's model has no table for it.
 /// </summary>
 public static class AppLinkLifecycle
 {
@@ -39,8 +39,8 @@ public static class AppLinkLifecycle
     }
 
     /// <summary>
-    /// The way back from the house: the link and the shared sections go, the inherited providers stay with their keys and are this
-    /// app's own from now on, as after a disconnect. Open emergency links and their session end, and the waiting connection codes go.
+    /// The way back from the house: the link and the shared sections go, only the kept conversation retention stays; the inherited
+    /// providers stay with their keys and are this app's own from now on, as after a disconnect. Open emergency links and their session end, and the waiting connection codes go.
     /// Apps already connected to this one stay.
     /// </summary>
     /// <param name="context">The app's database context, inside the step's transaction, which holds the lock of the owner row</param>
@@ -56,7 +56,8 @@ public static class AppLinkLifecycle
 
         if (context.Model.FindEntityType(typeof(AppLinkSharedSection)) is not null)
         {
-            await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(none);
+            await context.Set<AppLinkSharedSection>()
+                .Where(row => row.Section != AppLinkLocalSections.ConversationRetention).ExecuteDeleteAsync(none);
         }
 
         if (context.Model.FindEntityType(typeof(LlmProviderSetting)) is not null)
@@ -81,7 +82,8 @@ public static class AppLinkLifecycle
 
         if (context.Model.FindEntityType(typeof(AppLinkSharedSection)) is not null)
         {
-            await context.Set<AppLinkSharedSection>().ExecuteDeleteAsync(none);
+            await context.Set<AppLinkSharedSection>()
+                .Where(row => row.Section != AppLinkLocalSections.ConversationRetention).ExecuteDeleteAsync(none);
         }
 
         if (context.Model.FindEntityType(typeof(LlmProviderSetting)) is not null)

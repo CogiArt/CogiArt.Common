@@ -338,6 +338,23 @@ describe('KcAboutMeCardComponent', () => {
     await settle(fixture);
   });
 
+  it('puts the postal code and the town side by side, the postal code first', async () => {
+    await create();
+
+    const code = control('postalCode').closest('.field') as HTMLElement;
+    const town = control('homeTown').closest('.field') as HTMLElement;
+    expect(code.classList).toContain('field-postalCode');
+    expect(town.classList).toContain('field-homeTown');
+    expect(code.nextElementSibling).toBe(town);
+    expect(code.parentElement!.classList).toContain('code-beside-town');
+  });
+
+  it('leaves the town alone in its line where no postal code is shown', async () => {
+    await create(ALL.filter((each) => each.key !== 'postalCode'));
+
+    expect(host.querySelector('.code-beside-town')).toBeNull();
+  });
+
   it('shows nothing at a house that has no such details yet', async () => {
     await create(null);
 

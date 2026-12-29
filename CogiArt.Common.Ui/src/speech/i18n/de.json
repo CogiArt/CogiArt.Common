@@ -145,6 +145,7 @@
   "settings.speech.step-engine-off": "Die Spracherkennung ausschalten?",
   "settings.speech.step-engine-on": "Die Spracherkennung einschalten?",
   "settings.speech.step-model": "Spracherkennung mit «{{target}}»?",
+  "settings.speech.step-model-unnamed": "Spracherkennung mit «{{target}} – Adresse unbekannt»?",
   "settings.speech.step-pause": "Sendepause auf {{target}} ms setzen?",
   "settings.speech.step-title": "Spracheinstellung ändern",
   "settings.speech.title": "Spracherkennung",

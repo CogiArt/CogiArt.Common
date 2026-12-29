@@ -6,6 +6,8 @@ import { KcOwnerNoticePlaces } from './kc-owner-notice-places.interface';
 export interface OwnerNoticeKeys {
   readonly what: string;
   readonly act: string;
+  /** Instead of act where the bar only leads to the window: the button named by act is not on screen there. */
+  readonly actBehindWindow?: string;
   readonly place?: keyof KcOwnerNoticePlaces;
   readonly way?: string;
 }

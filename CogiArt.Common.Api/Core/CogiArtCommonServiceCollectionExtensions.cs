@@ -25,6 +25,7 @@ using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Speech.Cloud;
 using CogiArt.Common.Api.Speech.Correction;
 using CogiArt.Common.Api.Profile;
+using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.AppLink.Sections;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -81,6 +82,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var profileEnabled = probe.Profile.Enabled;
         var aboutMeEnabled = probe.AboutMe.Enabled;
         var ownerNoticesEnabled = probe.OwnerNotices.Enabled;
+        var retentionEnabled = probe.ConversationRetention.Enabled;
 
         var options = services.AddOptions<CogiArtCommonOptions>();
         if (configure is not null)
@@ -98,6 +100,13 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => value.Profile.Enabled == profileEnabled, KcProfileOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.AboutMe.Enabled == aboutMeEnabled, KcAboutMeOptions.EnabledOutsideCallbackMessage)
             .Validate(value => value.OwnerNotices.Enabled == ownerNoticesEnabled, KcOwnerNoticesOptions.EnabledOutsideCallbackMessage)
+            .Validate(
+                value => value.ConversationRetention.Enabled == retentionEnabled, KcConversationRetentionOptions.EnabledOutsideCallbackMessage)
+            .Validate(
+                value => !value.ConversationRetention.Enabled || !value.AppLink.LinkedEnabled, KcConversationRetentionOptions.LinkedMessage)
+            .Validate(
+                value => !value.ConversationRetention.Enabled || value.AppLink.LinkedEnabled || !IsRegistered<IKeptConversationRetention>(services),
+                KcConversationRetentionOptions.FollowingMessage)
             .Validate(
                 value => !value.OwnerNotices.Enabled
                     || services.Count(descriptor => !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IOwnerSecurityNotices)) == 1,
@@ -244,6 +253,16 @@ public static class CogiArtCommonServiceCollectionExtensions
             services.AddScoped<IOwnerAboutMeStore, OwnerAboutMeStore<TContext>>();
             services.TryAddScoped<IOwnerAboutMeReader, OwnerAboutMeStore<TContext>>();
             services.AddScoped<IAboutMeAppMarks, AboutMeAppMarks<TContext>>();
+        }
+
+        services.AddCogiArtCommonConversationRetention();
+        if (retentionEnabled && !appLinkLinkedEnabled)
+        {
+            services.AddScoped<OwnerConversationRetentionStore<TContext>>();
+            services.AddScoped<IOwnerConversationRetentionStore>(
+                provider => provider.GetRequiredService<OwnerConversationRetentionStore<TContext>>());
+            services.AddScoped<IConversationRetentionOrigin>(
+                provider => provider.GetRequiredService<OwnerConversationRetentionStore<TContext>>());
         }
 
         if (ownerNoticesEnabled)

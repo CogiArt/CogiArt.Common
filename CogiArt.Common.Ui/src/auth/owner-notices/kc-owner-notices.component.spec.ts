@@ -223,4 +223,19 @@ describe('KcOwnerNoticesComponent', () => {
     await Promise.resolve();
     http.match(URL).forEach((request) => request.flush(NONE));
   });
+  it('calls the button of the bar that opens the window "view", and its advice names both buttons', async () => {
+    context = configureAuthTest(KcOwnerNoticesComponent, [provideRouter([]), { provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100' } }]);
+    http = context.http;
+    fixture = TestBed.createComponent(KcOwnerNoticesComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('windowAt', 'home');
+    fixture.detectChanges();
+    http.expectOne(URL).flush({ ...NONE, notices: [{ ...NOTICE, kind: 'ConnectedToHouse' }] });
+    fixture.detectChanges();
+
+    const button = host.querySelector('#kc-owner-notices-window')!.textContent!.trim();
+    expect(['View', 'auth.notices.view']).toContain(button);
+    expect(host.querySelector('.text')!.textContent).toMatch(/connected-to-house-act-view|“View” and there “Seen”/);
+  });
+
 });

@@ -145,6 +145,7 @@
   "settings.speech.step-engine-off": "Switch speech recognition off?",
   "settings.speech.step-engine-on": "Switch speech recognition on?",
   "settings.speech.step-model": "Recognise speech with “{{target}}”?",
+  "settings.speech.step-model-unnamed": "Recognise speech with “{{target}} – address unknown”?",
   "settings.speech.step-pause": "Set the pause before sending to {{target}} ms?",
   "settings.speech.step-title": "Change a speech setting",
   "settings.speech.title": "Speech recognition",

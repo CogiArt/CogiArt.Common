@@ -44,6 +44,19 @@ describe('the app frame', () => {
     }
   });
 
+  it.each([...blocks.keys()])('keeps the count of a page at 4.5:1 in the %s theme', (theme) => {
+    expect(contrast(colour(HEADER_BACKGROUND, theme), colour(INACTIVE_ICON, theme))).toBeGreaterThanOrEqual(TEXT_RATIO);
+  });
+
+  it('draws the count of a page in the two rail colours, ringed by the rail, and never faded on hover', () => {
+    const pill = /\.kc-frame-nav-count \{([^}]*)\}/.exec(stylesheet)?.[1] ?? '';
+
+    expect(pill).toContain('background-color: var(--colorInactive);');
+    expect(pill).toContain('color: var(--backgroundColorHeaderNav);');
+    expect(pill).toContain('box-shadow: 0 0 0 var(--borderWidthThick) var(--backgroundColorHeaderNav);');
+    expect(stylesheet).toMatch(/\.kc-frame-nav-link:has\(\.kc-frame-nav-count\):hover \{\s*opacity:\s*1;/);
+  });
+
   it('gives the bell and its count no colour of their own for a problem: the head looks the same in every app', () => {
     expect(stylesheet).not.toContain('kc-frame-bell-problem');
   });

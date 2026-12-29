@@ -16,6 +16,9 @@ internal sealed class TableRefusingInterceptor(string tablePrefix) : DbCommandIn
 
     internal const string Speech = "speech_";
 
+    /// <summary>True lets every command through: the tables are there now.</summary>
+    internal bool Repaired { get; set; }
+
     public override InterceptionResult<DbDataReader> ReaderExecuting(
         DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result) =>
         Refuse(command, result);
@@ -39,7 +42,7 @@ internal sealed class TableRefusingInterceptor(string tablePrefix) : DbCommandIn
         ValueTask.FromResult(Refuse(command, result));
 
     private T Refuse<T>(DbCommand command, T result) =>
-        command.CommandText.Contains(tablePrefix, StringComparison.OrdinalIgnoreCase)
+        !Repaired && command.CommandText.Contains(tablePrefix, StringComparison.OrdinalIgnoreCase)
             ? throw new InvalidOperationException($"relation {tablePrefix}… does not exist")
             : result;
 }

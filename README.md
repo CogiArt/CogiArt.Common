@@ -44,6 +44,13 @@ Decisions behind the interfaces: `docs/interfaces-proposal-2026-12-17.md`.
 
 `<kc-markdown [text]="answer" />` shows an answer of an assistant: paragraphs, headings as bold lines, lists, bold, italic, inline code, code blocks and tables, also while it streams in. It never changes the content: only clear markers disappear, in doubt a line stays as written; the address of a link or image stands as plain text behind its text. Text reaches the page by interpolation only (no HTML, links or images). Give the flex or grid boxes around it `min-width: 0`, so a wide table scrolls inside them.
 
+### A number at a page (`@cogiart/common/frame`)
+
+A page of `kc-app-frame` may carry `count` (`KcFramePage`), for example the things that wait there: a positive whole number shows at
+the icon of the page in the rail ("99+" above 99) in a neutral colour, and screen readers hear it with the page's name. Anything
+else shows nothing, and so does a signed-out frame. A frame around several apps gets it with the pages the app reports and trusts only
+whole numbers from 0 to 999. It is not part of the report to the desktop app.
+
 ### Bar origins (decision 2026-12-20)
 
 The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
@@ -150,6 +157,114 @@ the app handles.
   of the frame (key names, phases, ids).
 - **Folded circle.** `kc-bar-circle` is the round button the bar unfolds from: the icon of the active role inside, a ring in the stripe colour of the role, inputs `role` and `roleName` (the app's own name; the accessible name comes from `bar.circle-open`, for example "Ianus, role Ratio, open the bar"). It is a real button: a click or Enter/Space emits `opened`; a press that moves more than `KC_BAR_CIRCLE_DRAG_THRESHOLD` (4 px, exactly 4 px is still a click) emits `dragStarted`, `dragMoved` and `dragEnded` (same pointer shape as the grip) and never `opened`. The circle does no window logic and holds no position; shell or app places and unfolds.
 - **Docked bar.** `kc-bar-dock` floats the bar at the bottom of the main area (right of the rail, above the footer, at most 880 px; up to 639 px the full width). Inputs `role`, `roleName`, `overDialog` (lifts it above an open dialog); outputs `folded`, `unfolded`; public `shown`, `collapsed`, `overlaySide`, `expand()`, `fold()`, `refit()`. Slots are templates: `*kcBarDockContent` (a `kc-bar` or a composer holding one), `*kcBarDockAbove` (notices and small buttons), `*kcBarDockOverlay` (conversation or bubble, above the bar, below it near the top; `--kcBarDockOverlaySpace` says how much room there is). A `kc-bar` inside connects its grip and fold command by itself; the app only sets `showGrip`, `showFold` and `canFold`. **Never shown** in a window of the desktop client (client marker) and on `/bar` and `/panel`: there nothing is drawn and no template is created. Place and folded state are stored per app (`<prefix>assistant-bar-offset`, `<prefix>assistant-bar-collapsed`). The room below the page (`barSpace` of `kc-app-frame`) stays the app's choice.
+
+## How long conversations are kept
+
+One setting of the owner for all linked apps, kept by the house (the AppLink source): 5, 30, 92 (default), 180 or 365 days,
+counted from a conversation's last message. It covers conversations and questions; drafts and filed documents stay.
+
+A longer time counts at once. A shorter one waits 24 hours and can be taken back until then; a new shorter request replaces the
+waiting one and waits anew.
+
+When a shorter value starts to wait, the house tells the owner by a security notice (`ConversationRetentionShortened`, with the
+number of days), if it takes notices; the notice stays when the value is taken back.
+
+**In every app** (registered by `AddCogiArtCommon`; an own host without it calls `services.AddCogiArtCommonConversationRetention()`):
+
+```csharp
+IConversationRetention retention;                                    // singleton
+
+int? days = retention.Days;                                          // texts and pages
+DateTime? cutoff = retention.ExpiredAtOrBefore(nowUtc);              // hiding only
+DateTime? fresh = await retention.ExpiredAtOrBeforeFreshAsync(nowUtc, cancellationToken); // whatever removes anything
+```
+
+**Null means the value is not known: nothing is expired and nothing may be deleted.** Never replace it by a default.
+A conversation is gone when its last message is at or before the cutoff. Tests use `new FixedConversationRetention(days)`.
+
+**In the house:**
+
+```csharp
+services.AddCogiArtCommon<AppDbContext>(options => options.ConversationRetention.Enabled = true);
+modelBuilder.ApplyCogiArtCommonConfigurations(... | CogiArtCommonAreas.ConversationRetention);   // and a migration
+app.MapCogiArtCommonConversationRetention((route, kind) => /* the app's policy */);
+```
+
+```html
+<kc-conversation-retention-card />
+```
+
+Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`
+(409 with a problem text when nothing waits).
+
+**Apps that follow a house** (linked, or sign-in only) ask the section `conversation-retention` (the value in force, with a
+mark saying whether the owner chose it; right: the AI providers). The 24 hours of a shortening belong to the house. The app
+keeps the last valid value and since when its link answers. A deletion run (`ExpiredAtOrBeforeFreshAsync`, at most 3 seconds)
+deletes by:
+
+| What the house says now | Days |
+|---|---|
+| a chosen value, longer than or equal to the kept one | that value |
+| a chosen value, shorter | that value once the link has answered for 24 hours, else the kept one |
+| a value nobody chose, or any value while the link is in preview | the longer of kept and said |
+| no link, revoked, not granted, not offered, a bare 404 | the longer of kept and 92 |
+| nothing usable (unreachable, timeout, 5xx, 401, damaged, not a choice) | 365, for this run only |
+
+Kept is the longer of the stored row and memory, 92 when nothing was ever kept. A shorter value is held only once stored. A
+damaged row counts as 365, the link as new, and is written again with the next value. A row that cannot be read at all, with
+nothing held, deletes nothing, except by 365 when the house is silent or says 365. The kept value survives a disconnect, an
+owner reset and the way back from the house. Restoring the house from a backup brings back the setting of that time: check it
+before the apps run again. Restoring an app from a backup brings back its old kept value; pair it again if its link no longer
+fits. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are for hiding, never for removing.
+A house that is gone for good means 365 until the owner disconnects the app.
+
+**A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps
+92. It registers `services.AddCogiArtCommonKeptConversationRetention<AppKeptConversationRetention>();`, adds
+`modelBuilder.ApplyConfiguration(new KeptRetentionConfiguration());` and a migration:
+
+```csharp
+public sealed class KeptRetention
+{
+    public int Id { get; set; }
+
+    public byte[] Content { get; set; } = [];
+}
+
+public sealed class KeptRetentionConfiguration : IEntityTypeConfiguration<KeptRetention>
+{
+    public void Configure(EntityTypeBuilder<KeptRetention> builder)
+    {
+        builder.ToTable("kept_conversation_retention");
+        builder.HasKey(row => row.Id);
+        builder.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
+        builder.Property(row => row.Content).HasColumnName("content");
+    }
+}
+
+public sealed class AppKeptConversationRetention(AppDbContext context) : IKeptConversationRetention
+{
+    public Task<byte[]?> ReadAsync(CancellationToken cancellationToken) => context.Set<KeptRetention>().AsNoTracking()
+        .Where(row => row.Id == 1).Select(row => row.Content).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task ChangeAsync(Func<byte[]?, byte[]?> change, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+        await context.Database.ExecuteSqlRawAsync(
+            "SELECT pg_advisory_xact_lock(hashtextextended('kept_conversation_retention', 0))", cancellationToken);
+        if (change(await ReadAsync(cancellationToken)) is { } content)
+        {
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO kept_conversation_retention (id, content) VALUES (1, {content}) ON CONFLICT (id) DO UPDATE SET content = EXCLUDED.content",
+                cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+}
+```
+
+A table of its own, apart from anything that is deleted with another setting. A read or write that cannot be completed throws.
+The library asks at start and every `AppLink.CheckInterval`, for this one section only.
 
 ## Integration into an app
 
@@ -2476,7 +2591,7 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`), and that a passkey was added or removed (`PasskeyAdded`, `PasskeyRemoved`); an app with sessions of its own also
+address (`AiAddressChanged`), that a passkey was added or removed (`PasskeyAdded`, `PasskeyRemoved`), and in the house that a shorter time for keeping conversations waits (`ConversationRetentionShortened`); an app with sessions of its own also
 gets the notices about its house, see below. No other event is told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
 it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
 seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it

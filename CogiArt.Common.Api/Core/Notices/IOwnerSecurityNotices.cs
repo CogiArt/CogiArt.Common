@@ -14,7 +14,7 @@ public interface IOwnerSecurityNotices
 {
     /// <param name="id">Names the notice; the same id is told once</param>
     /// <param name="kind">What happened</param>
-    /// <param name="name">The app or service it is about: text from outside that may hold anything, also an address: show it
+    /// <param name="name">The app or service it is about, or the value the kind names: text from outside that may hold anything, also an address: show it
     /// in quotation marks and never as a link</param>
     /// <param name="occurredUtc">When it happened</param>
     Task NoticeAsync(Guid id, OwnerSecurityNoticeKind kind, string name, DateTime occurredUtc);

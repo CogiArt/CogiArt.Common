@@ -27,6 +27,7 @@ namespace CogiArt.Common.Api.Speech.Settings;
 /// <param name="CloudQuestions">Cloud services of the shared settings the owner has not agreed to; the own choice applies until then</param>
 /// <param name="CloudAgreed">The cloud services in use by the owner's agreement, which can be taken back</param>
 /// <param name="CloudModelHosts">The host of each usable cloud model, where choosing one is an agreement; null otherwise</param>
+/// <param name="CloudModelRecipients">The host of each usable cloud model where choosing one is no agreement, for showing only</param>
 public sealed record SpeechSettingsSummary(
     SpeechEngine Engine,
     bool SpokenReplies,
@@ -45,4 +46,5 @@ public sealed record SpeechSettingsSummary(
     bool SettingsOnly = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudQuestion>? CloudQuestions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudQuestion>? CloudAgreed = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudModelHost>? CloudModelHosts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudModelHost>? CloudModelHosts = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechCloudModelHost>? CloudModelRecipients = null);

@@ -293,6 +293,17 @@ describe('KcLlmProvidersCardComponent', () => {
     expect(modalOpen).not.toHaveBeenCalled();
   });
 
+  it('names what follows where the provider to be switched off serves the default model', async () => {
+    await open([providerOf({ providerId: 'other', providerName: 'Other' })], [modelOf({ providerId: 'other', isDefault: true })]);
+    fixture.componentRef.setInput('windowAt', 'home');
+    await settle(fixture);
+
+    (rows()[0].querySelector('.switch-off-button') as HTMLButtonElement).click();
+    await settle(fixture);
+
+    expect(textOf(rows()[0])).toContain('Your default model is one of its models. Your apps then have no default model');
+  });
+
   it('offers no switch-off without a window, since the edit dialog holds the switch there, and none for a provider that is off', async () => {
     await open([providerOf({ providerId: 'on' }), providerOf({ providerId: 'off', providerName: 'Off', isEnabled: false })]);
     expect(host.querySelector('.switch-off-button')).toBeNull();

@@ -145,6 +145,7 @@
   "settings.speech.step-engine-off": "Désactiver la reconnaissance vocale ?",
   "settings.speech.step-engine-on": "Activer la reconnaissance vocale ?",
   "settings.speech.step-model": "Reconnaître la parole avec « {{target}} » ?",
+  "settings.speech.step-model-unnamed": "Reconnaître la parole avec « {{target}} – adresse inconnue » ?",
   "settings.speech.step-pause": "Régler la pause avant l’envoi à {{target}} ms ?",
   "settings.speech.step-title": "Modifier un réglage vocal",
   "settings.speech.title": "Reconnaissance vocale",

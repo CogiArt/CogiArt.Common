@@ -5,6 +5,22 @@
     </div>
     <div class="container-line"></div>
     <div class="card-body">
+      <div [class]="notice() ? 'alert alert-warning suggestion-box' : ''">
+        <div role="status">
+          @if (notice(); as shown) {
+            <p class="suggestion-text">{{ shown.textKey | translate: { fields: names(shown.labelKeys) } }}</p>
+          }
+        </div>
+        @if (notice()?.labelKeys?.length) {
+          @if (errorKey(); as key) {
+            <p class="error-text">{{ key | translate }}</p>
+          }
+          <button type="button" class="btn btn-primary" id="kc-about-me-suggestion-save" [disabled]="busy() || !changed()"
+            (click)="saveFromNotice()">
+            {{ 'app-link.about-me.save' | translate }}
+          </button>
+        }
+      </div>
       <p class="intro">{{ 'app-link.about-me.intro' | translate }}</p>
       @if (gone()) {
         <p class="note suggestion-gone" role="status">{{ 'app-link.about-me.suggestion-gone' | translate }}</p>
@@ -31,7 +47,7 @@
 
       <form (submit)="$event.preventDefault(); save()">
         @for (group of groups(); track group.id) {
-          <div class="group" [attr.role]="group.titleKey ? 'group' : null"
+          <div class="group" [class.code-beside-town]="codeBesideTown(group)" [attr.role]="group.titleKey ? 'group' : null"
             [attr.aria-labelledby]="group.titleKey ? 'kc-about-me-group-' + group.id : null">
             @if (group.titleKey; as titleKey) {
               <p class="group-title" [id]="'kc-about-me-group-' + group.id">{{ titleKey | translate }}</p>
@@ -40,7 +56,7 @@
               }
             }
             @for (block of group.blocks; track block.key) {
-              <div class="field">
+              <div class="field" [class]="'field-' + block.key">
                 <label class="form-label" [for]="'kc-about-me-' + block.key">{{ block.labelKey | translate }}</label>
                 <p class="recipients" [id]="'kc-about-me-' + block.key + '-for'">
                   @if (block.recipients.length > 0) {
