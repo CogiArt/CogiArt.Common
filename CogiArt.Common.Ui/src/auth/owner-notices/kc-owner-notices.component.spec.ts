@@ -15,6 +15,8 @@ import { KcOwnerNoticePlaces } from '../shared/kc-owner-notice-places.interface'
 import { KcOwnerNoticesComponent } from './kc-owner-notices.component';
 import { KC_CONFIRM_ARM_MS } from '../../confirm/kc-confirm.constants';
 import de from '../i18n/de.json';
+import it_ from '../i18n/it.json';
+import fr from '../i18n/fr.json';
 
 const URL = '/api/session/notices';
 const NOTICE: OwnerNotice = { id: 'a1', kind: 'AppConnected', name: 'Example App', occurredUtc: '2026-12-18T09:00:00Z' };
@@ -243,6 +245,50 @@ describe('KcOwnerNoticesComponent', () => {
     }
   });
 
+  /** Lays the window out: the top of the button's row and the bottom of each entry, in the order shown. */
+  const layOut = (footTop: number, bottoms: number[]): void => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const at = [...host.querySelectorAll('li.notice')].indexOf(this);
+      return { top: this.classList.contains('foot') ? footTop : 0, bottom: at < 0 ? 0 : bottoms[at] } as DOMRect;
+    });
+  };
+  const scrolled = async (footTop: number, bottoms: number[]): Promise<void> => {
+    layOut(footTop, bottoms);
+    document.dispatchEvent(new Event('scroll'));
+    await settle(fixture);
+  };
+  const THREE: OwnerNotices = { notices: [NOTICE, { ...NOTICE, id: 'a2' }, { ...NOTICE, id: 'a3' }], further: 0, oldestUtc: NOTICE.occurredUtc };
+
+  it('takes the button only once every entry shown has been in sight', async () => {
+    layOut(100, [40, 90, 140]);
+    await inWindow(THREE);
+    expect(seen()?.disabled).toBe(true);
+
+    await scrolled(100, [-10, 40, 90]);
+
+    expect(seen()?.disabled).toBe(false);
+  });
+
+  it('does not count an entry that was skipped over or still lies under the button', async () => {
+    layOut(100, [40, 140, 190]);
+    await inWindow(THREE);
+
+    await scrolled(100, [-110, -10, 40]);
+    expect(seen()?.disabled).toBe(true);
+
+    await scrolled(100, [-60, 40, 90]);
+    expect(seen()?.disabled).toBe(false);
+  });
+
+  it('does not let a held key confirm in the window', async () => {
+    await inWindow({ ...NONE, notices: [NOTICE] });
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+
+    seen()!.dispatchEvent(held);
+
+    expect(held.defaultPrevented).toBe(true);
+  });
+
   it('offers a restricted session no button in the window either', async () => {
     await inWindow({ ...NONE, notices: [NOTICE] }, true);
 
@@ -260,6 +306,19 @@ describe('KcOwnerNoticesComponent', () => {
 
   it('says in German where to get the access back after a changed password', () => {
     expect(de['auth.notices.password-changed-act']).toBe('Warst du das nicht, hole dir den Zugang auf dem Server zurück, auf dem die Anmeldung läuft.');
+  });
+
+  it('says in Italian where to get the access back without saying access twice', () => {
+    expect(it_['auth.notices.password-changed-act']).toBe('Se non sei stato tu, recupera l’accesso dal server che gestisce il login.');
+  });
+
+  it.each([
+    ['de', de, /Meldung|Hinweis/],
+    ['fr', fr, /messages?\b/],
+    ['it', it_, /avvis/],
+  ])('calls them in %s by the word of the window title everywhere', (_, texts, other) => {
+    const said = Object.entries(texts).filter(([key]) => key.startsWith('auth.notices.'));
+    expect(said.filter(([, text]) => other.test(text))).toEqual([]);
   });
 
   it('does not hide that the notices could not be loaded', async () => {

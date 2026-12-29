@@ -22,7 +22,7 @@
       }
       @if (current.notices.length > 0 && !restricted()) {
         <div class="foot">
-          <button type="button" class="btn btn-primary" id="kc-owner-notices-seen" [disabled]="busy() || !armed()" (click)="seen(current)">
+          <button type="button" class="btn btn-primary" id="kc-owner-notices-seen" kcRefuseHeldKey [disabled]="busy() || !armed() || !allSeen()" (click)="seen(current)">
             {{ 'auth.notices.seen' | translate }}
           </button>
         </div>

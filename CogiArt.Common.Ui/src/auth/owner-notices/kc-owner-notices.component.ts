@@ -8,10 +8,11 @@
  * (recovery code) has no such button. Without an open notice nothing is shown. Inside a frame around several apps no app may put a
  * warning away: there it leads to the app's own page, or, where the app names its server (windowAt), to a small window of its own,
  * and goes once it was marked as seen there. In that window (inWindow) the notices are listed without ways elsewhere, the button
- * below them works only after a second, and nothing is read anew, so it marks what the window showed; one that arrives or is renewed
+ * below them works only after a second and once every entry has been in sight, a held key does nothing, and nothing is read anew, so it marks what the window showed; one that arrives or is renewed
  * meanwhile has an id of its own and stays open.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, OnInit, signal, input, output } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, DestroyRef, effect, ElementRef, inject, OnInit, signal, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -22,6 +23,7 @@ import { KcElsewhereService } from '../../frame/outside/kc-elsewhere.service';
 import { KcOwnPageNoteComponent } from '../../frame/own-page/kc-own-page-note.component';
 import { KcOwnerNoticePlace } from '../shared/kc-owner-notice-place.interface';
 import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
+import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { KC_CONFIRM_ARM_MS } from '../../confirm/kc-confirm.constants';
 import { KC_NOTICES_WINDOW_STEP } from './kc-owner-notices-window-step.constants';
 import { KC_OWNER_NOTICE_PLACES } from '../shared/kc-owner-notice-places.token';
@@ -31,7 +33,7 @@ import { OwnerNotices } from '../shared/owner-notices.interface';
 
 @Component({
   selector: 'kc-owner-notices',
-  imports: [TranslateModule, KcOwnPageNoteComponent, KcTimestampPipe, RouterLink],
+  imports: [TranslateModule, KcRefuseHeldKeyDirective, KcOwnPageNoteComponent, KcTimestampPipe, RouterLink],
   templateUrl: './kc-owner-notices.component.html',
   styleUrl: './kc-owner-notices.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -57,6 +59,10 @@ export class KcOwnerNoticesComponent implements OnInit {
   readonly inWindow = input(false);
   protected readonly armed = signal(false);
   private armTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Every entry of the window has been in sight. */
+  protected readonly allSeen = signal(false);
+  private readonly sighted = new Set<Element>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** The shown notices were marked as read; the window of this step closes on it. */
   readonly marked = output<void>();
   private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
@@ -67,6 +73,33 @@ export class KcOwnerNoticesComponent implements OnInit {
       if (this.armTimer !== undefined || !this.inWindow() || (this.open()?.notices.length ?? 0) === 0) return;
       this.armTimer = setTimeout(() => this.armed.set(true), KC_CONFIRM_ARM_MS);
     });
+    afterRenderEffect(() => {
+      if (this.open()) this.look();
+    });
+    const document = inject(DOCUMENT);
+    const view = document.defaultView;
+    const look = (): void => this.look();
+    // Capture: whichever element scrolls.
+    document.addEventListener('scroll', look, true);
+    view?.addEventListener('resize', look);
+    this.destroyRef.onDestroy(() => {
+      document.removeEventListener('scroll', look, true);
+      view?.removeEventListener('resize', look);
+    });
+  }
+
+  /** An entry is in sight when its end is between the top of the window and the row of the button, which stays over the list. */
+  private look(): void {
+    if (!this.inWindow() || this.allSeen()) return;
+    const foot = this.host.querySelector('.foot');
+    const entries = [...this.host.querySelectorAll('li.notice')];
+    if (foot === null || entries.length === 0) return;
+    const limit = Math.min(foot.getBoundingClientRect().top, this.host.ownerDocument.defaultView!.innerHeight);
+    for (const entry of entries) {
+      const end = entry.getBoundingClientRect().bottom;
+      if (end >= 0 && end <= limit + 1) this.sighted.add(entry);
+    }
+    if (entries.every((entry) => this.sighted.has(entry))) this.allSeen.set(true);
   }
 
   protected readInWindow(at: string): void {
