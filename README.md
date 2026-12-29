@@ -151,6 +151,50 @@ the app handles.
 - **Folded circle.** `kc-bar-circle` is the round button the bar unfolds from: the icon of the active role inside, a ring in the stripe colour of the role, inputs `role` and `roleName` (the app's own name; the accessible name comes from `bar.circle-open`, for example "Ianus, role Ratio, open the bar"). It is a real button: a click or Enter/Space emits `opened`; a press that moves more than `KC_BAR_CIRCLE_DRAG_THRESHOLD` (4 px, exactly 4 px is still a click) emits `dragStarted`, `dragMoved` and `dragEnded` (same pointer shape as the grip) and never `opened`. The circle does no window logic and holds no position; shell or app places and unfolds.
 - **Docked bar.** `kc-bar-dock` floats the bar at the bottom of the main area (right of the rail, above the footer, at most 880 px; up to 639 px the full width). Inputs `role`, `roleName`, `overDialog` (lifts it above an open dialog); outputs `folded`, `unfolded`; public `shown`, `collapsed`, `overlaySide`, `expand()`, `fold()`, `refit()`. Slots are templates: `*kcBarDockContent` (a `kc-bar` or a composer holding one), `*kcBarDockAbove` (notices and small buttons), `*kcBarDockOverlay` (conversation or bubble, above the bar, below it near the top; `--kcBarDockOverlaySpace` says how much room there is). A `kc-bar` inside connects its grip and fold command by itself; the app only sets `showGrip`, `showFold` and `canFold`. **Never shown** in a window of the desktop client (client marker) and on `/bar` and `/panel`: there nothing is drawn and no template is created. Place and folded state are stored per app (`<prefix>assistant-bar-offset`, `<prefix>assistant-bar-collapsed`). The room below the page (`barSpace` of `kc-app-frame`) stays the app's choice.
 
+## How long conversations are kept
+
+One setting of the owner for all linked apps, kept by the house (the AppLink source): 5, 30, 92 (default), 180 or 365 days,
+counted from a conversation's last message. It covers conversations and questions; drafts and filed documents stay.
+
+A longer time counts at once. A shorter one waits 24 hours and can be taken back until then; a new shorter request replaces the
+waiting one and waits anew.
+
+**In every app** (registered by `AddCogiArtCommon`; an own host without it calls `services.AddCogiArtCommonConversationRetention()`):
+
+```csharp
+IConversationRetention retention;                                    // singleton
+
+int? days = retention.Days;                                          // texts and pages
+DateTime? cutoff = retention.ExpiredAtOrBefore(nowUtc);              // reads, in-memory pruning
+DateTime? fresh = await retention.ExpiredAtOrBeforeFreshAsync(nowUtc, cancellationToken); // every deletion run
+```
+
+**Null means the stored value was not read yet: nothing is expired and nothing may be deleted.** Never replace it by a default.
+A conversation is gone when its last message is at or before the cutoff. Tests use `new FixedConversationRetention(days)`.
+
+**In the house:**
+
+```csharp
+services.AddCogiArtCommon<AppDbContext>(options => options.ConversationRetention.Enabled = true);
+modelBuilder.ApplyCogiArtCommonConfigurations(... | CogiArtCommonAreas.ConversationRetention);   // and a migration
+app.MapCogiArtCommonConversationRetention((route, kind) => /* the app's policy */);
+```
+
+```html
+<kc-conversation-retention-card />
+```
+
+Routes: `GET api/conversation-retention`, `PUT` with `{"days": 180}`, `DELETE api/conversation-retention/pending`.
+
+**Linked apps** ask the section `conversation-retention`, which hands out the value in force only. It goes with the right to the AI
+providers, so every active link has it. A fresh question takes at most 3 seconds; the normal check brings the value too. The last
+valid value is kept in the app and survives a disconnect and a restart. No answer, a refusal, "not offered", "not granted",
+"revoked", a damaged answer or a value outside the list changes nothing. An app never linked, or without a linked side, uses 92.
+
+Limits: an app with `SignInOnlyEnabled` has no linked side and uses 92, whatever the house says. A disconnected app keeps the last
+value and has no way to change it. While a link's settings are not yet taken over (preview),
+only a deletion run asks, and only a value longer than the kept one is taken.
+
 ## Integration into an app
 
 The layout below assumes the app repo holds the Angular project and the API project as subfolders, with this repo as a git

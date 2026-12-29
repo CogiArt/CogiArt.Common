@@ -1,0 +1,16 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+namespace CogiArt.Common.Api.Retention;
+
+/// <summary>The setting in the house.</summary>
+public interface IOwnerConversationRetentionStore
+{
+    /// <summary>The days in force and what waits; no row is the default.</summary>
+    Task<ConversationRetentionView> ReadAsync(CancellationToken cancellationToken);
+
+    /// <returns>False, and nothing stored, when the value is none of the choices</returns>
+    Task<bool> SetAsync(int days, CancellationToken cancellationToken);
+
+    /// <summary>Drops a waiting shorter value; one that counts already stays.</summary>
+    Task TakeBackAsync(CancellationToken cancellationToken);
+}

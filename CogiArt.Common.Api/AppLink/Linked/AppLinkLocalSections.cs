@@ -7,6 +7,7 @@ public static class AppLinkLocalSections
 {
     public const string SpeechCloudConsent = "speech-cloud-consent";
     public const string LlmHostRest = "llm-host-rest";
+    public const string ConversationRetention = "conversation-retention-kept";
 
-    internal static readonly string[] All = [SpeechCloudConsent, LlmHostRest];
+    internal static readonly string[] All = [SpeechCloudConsent, LlmHostRest, ConversationRetention];
 }

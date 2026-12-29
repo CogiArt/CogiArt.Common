@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.AppLink.SameMachine;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.AppLink.Sections;
+using CogiArt.Common.Api.Retention;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -31,6 +32,7 @@ internal static class AppLinkLinkedServiceCollectionExtensions
         services.AddScoped<IAppLinkSharedSectionStore, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<IAppLinkSharedContent, AppLinkSharedSectionStore<TContext>>();
         services.AddScoped<AppLinkSharedSectionSync>();
+        services.AddScoped<IConversationRetentionOrigin, LinkedConversationRetentionOrigin>();
         services.AddScoped<LlmProviderRest>();
         services.AddScoped<ILlmProviderRest>(provider => provider.GetRequiredService<LlmProviderRest>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAppLinkSectionConsumer, ProfileSectionConsumer>());

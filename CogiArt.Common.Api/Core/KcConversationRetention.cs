@@ -3,13 +3,19 @@
 namespace CogiArt.Common.Api.Core;
 
 /// <summary>
-/// How long a stored conversation lives: it is deleted this many days after its last message. One rule for every app, not a
-/// setting; the pages get the number from their server.
+/// The times a stored conversation may live, counted from its last message. The one in force is a setting of the owner, the same in
+/// all linked apps: <see cref="IConversationRetention"/> says it.
 /// </summary>
 public static class KcConversationRetention
 {
-    public const int Days = 92;
+    public const int DefaultDays = 92;
 
-    /// <summary>The newest last message a conversation can have and be gone at <paramref name="nowUtc"/>.</summary>
-    public static DateTime ExpiredAtOrBefore(DateTime nowUtc) => nowUtc.AddDays(-Days);
+    private const int FiveDays = 5;
+    private const int ThirtyDays = 30;
+    private const int HalfYearDays = 180;
+    private const int YearDays = 365;
+
+    public static IReadOnlyList<int> Choices { get; } = [FiveDays, ThirtyDays, DefaultDays, HalfYearDays, YearDays];
+
+    public static bool IsChoice(int days) => Choices.Contains(days);
 }

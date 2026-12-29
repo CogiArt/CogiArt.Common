@@ -24,7 +24,8 @@ public sealed class CogiArtCommonModelCheckService<TContext>(IServiceScopeFactor
         var mismatches = CogiArtCommonModelCheck.Mismatches(model, options.Value.Speech.Enabled, options.Value.Llm.Enabled, options.Value.Mcp.Enabled, options.Value.Auth.Enabled,
             options.Value.Devices.Enabled, options.Value.McpClient.Enabled, options.Value.AppLink.SourceEnabled, options.Value.AppLink.LinkedEnabled,
             options.Value.Profile.Enabled, options.Value.AppLink.SignInOnlyEnabled, options.Value.OwnerNotices.Enabled,
-            options.Value.Auth.PasskeyOrigin is not null, options.Value.AboutMe.Enabled);
+            options.Value.Auth.PasskeyOrigin is not null, options.Value.AboutMe.Enabled,
+            options.Value.ConversationRetention.Enabled);
         if (mismatches.Count > 0)
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, mismatches));

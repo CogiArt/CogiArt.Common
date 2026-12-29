@@ -2,9 +2,24 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (how long conversations are kept is one setting)
+
+**Breaking:** `KcConversationRetention.Days` and `KcConversationRetention.ExpiredAtOrBefore` are removed. The owner chooses 5, 30,
+92 (default), 180 or 365 days in the house, for all linked apps.
+
+- **Every app:** take `IConversationRetention` (singleton, registered by `AddCogiArtCommon`). `Days` for texts and pages,
+  `ExpiredAtOrBefore(now)` for reads and in-memory pruning, `await ExpiredAtOrBeforeFreshAsync(now, ...)` for every deletion run.
+  **A null means: delete nothing, expire nothing.** In the app's tests: `FixedConversationRetention`.
+- **The house only:** `options.ConversationRetention.Enabled = true`, `CogiArtCommonAreas.ConversationRetention`, a migration
+  (table `owner_conversation_retention`), `app.MapCogiArtCommonConversationRetention(...)` and
+  `<kc-conversation-retention-card />`. A linked app needs no migration.
+- **WARNING:** going back to an older version deletes conversations older than 5 days again (the older version with a fixed 5),
+  or older than 92 days if the setting was longer.
+
 ## Unreleased (conversations live 92 days)
 
-- **Api:** `KcConversationRetention.Days` is 92 instead of 5. Nothing to change in an app. **Going back to an older version deletes
+- **Api:** `KcConversationRetention.Days` is 92 instead of 5. Nothing to change in an app (superseded: the constant is removed,
+  see the entry above). **Going back to an older version deletes
   every conversation older than 5 days again,** at the app's next start or its next daily run.
 
 ## Unreleased (details about the owner)

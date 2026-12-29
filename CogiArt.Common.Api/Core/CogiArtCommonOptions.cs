@@ -11,6 +11,7 @@ using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Preferences;
 using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.Profile;
+using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.Speech;
 using CogiArt.Common.Api.Devices;
 using CogiArt.Common.Api.McpClient;
@@ -31,6 +32,7 @@ namespace CogiArt.Common.Api.Core;
 /// <param name="AppLink">Settings entered in one app and pulled by linked apps: the source side and the linked side, both off by default</param>
 /// <param name="Profile">The owner's name and picture; off by default</param>
 /// <param name="AboutMe">The owner's own details; off by default</param>
+/// <param name="ConversationRetention">How long conversations are kept, as a setting of the house; off by default</param>
 /// <param name="OwnerNotices">The library's table and routes for the security notices to the owner; off by default</param>
 /// <param name="LocalApp">The app beside others on the same computer: its state file and the page that leads to the setup link; off by default</param>
 /// <param name="Speech">Where the speech services listen and the app's built-in name list; the app binds its own section into it</param>
@@ -59,6 +61,8 @@ public sealed class CogiArtCommonOptions
     public KcProfileOptions Profile { get; set; } = new();
 
     public KcAboutMeOptions AboutMe { get; set; } = new();
+
+    public KcConversationRetentionOptions ConversationRetention { get; set; } = new();
 
     public KcOwnerNoticesOptions OwnerNotices { get; set; } = new();
 

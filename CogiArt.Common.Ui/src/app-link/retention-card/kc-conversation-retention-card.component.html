@@ -1,0 +1,54 @@
+<section class="card" aria-labelledby="kc-retention-title">
+  <div class="card-head">
+    <h3 class="container-header" id="kc-retention-title">{{ 'app-link.retention.title' | translate }}</h3>
+  </div>
+  <div class="container-line"></div>
+  <div class="card-body">
+    <p class="note" id="kc-retention-intro">{{ 'app-link.retention.intro' | translate }}</p>
+
+    <div class="load-state" role="status" aria-live="polite">
+      @if (loading() && loaded() === null) {
+        {{ 'common.loading' | translate }}
+      }
+    </div>
+
+    @if (loadErrorKey(); as key) {
+      <div class="alert alert-danger load-error" id="kc-retention-load-error" role="alert">
+        <p class="error-text">{{ key | translate }}</p>
+        <button type="button" class="btn btn-outline-secondary" id="kc-retention-reload" (click)="reload()">
+          {{ 'app-link.retention.reload' | translate }}
+        </button>
+      </div>
+    }
+
+    @if (loaded(); as stored) {
+      <div class="field">
+        <label class="form-label" for="kc-retention-days">{{ 'app-link.retention.label' | translate }}</label>
+        <select #days class="form-select days-select" id="kc-retention-days" aria-describedby="kc-retention-intro"
+          [disabled]="busy()" (change)="choose(days)">
+          @for (choice of stored.choices; track choice) {
+            <option [value]="choice" [selected]="choice === chosen()">{{ 'app-link.retention.days' | translate: { days: choice } }}</option>
+          }
+        </select>
+      </div>
+
+      @if (stored.pendingFromUtc; as from) {
+        <div class="pending" id="kc-retention-pending" role="status">
+          <p class="note">{{ 'app-link.retention.pending-from' | translate: { date: from | kcTimestamp: language() } }}</p>
+          @if (stored.days !== null) {
+            <p class="note">{{ 'app-link.retention.until-then' | translate: { days: stored.days } }}</p>
+          }
+          <button type="button" class="btn btn-outline-secondary" id="kc-retention-take-back" [disabled]="busy()" (click)="takeBack(days)">
+            {{ 'app-link.retention.take-back' | translate }}
+          </button>
+        </div>
+      }
+    }
+
+    <div class="field-error" role="alert" aria-live="assertive">
+      @if (errorKey(); as key) {
+        <p class="error-text">{{ key | translate }}</p>
+      }
+    </div>
+  </div>
+</section>
