@@ -92,6 +92,9 @@ public static class KcFreshSignIn
         builder.WithMetadata(KcFreshSignInMetadata.Instance).AddEndpointFilter(async (context, next) =>
             await RefusalAsync(context.HttpContext) ?? await next(context));
 
+    /// <summary>Set by a protected window on its step's request; an app that shows such windows then demands the proof.</summary>
+    public const string WindowStepHeaderName = "X-Kc-Window-Step";
+
     /// <summary>
     /// The demand of a sensitive request for an app that asks for it by a rule of its own, on top of the routes' own rules.
     /// </summary>

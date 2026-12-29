@@ -1018,6 +1018,12 @@ describe('KcLlmModelsCardComponent', () => {
       expect(confirm).not.toHaveBeenCalled();
     });
 
+    it('offers a model of a provider that is on while the default is at one that is off', async () => {
+      await framed([providerOf({ isEnabled: false }), providerOf({ providerId: 'ollama', providerName: 'Ollama (local)' })]);
+
+      expect(buttonOf(rows()[1], 'Use as default')!.disabled).toBe(false);
+    });
+
     it('opens the window to remove a model without asking the server first', async () => {
       await framed();
 

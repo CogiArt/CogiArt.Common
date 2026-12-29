@@ -110,20 +110,20 @@ export class KcLlmWindowStepComponent implements OnInit {
     const prefix = on ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
     const model = reference.startsWith(prefix) ? this.modelOf(reference.slice(prefix.length)) : undefined;
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.proven(on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off', model.modelName, 'PUT', () => this.finish(this.page.setModelEnabled(model.id, on)));
+    this.proven(on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off', model.modelName, 'PUT', () => this.finish(this.page.setModelEnabled(model.modelId, on)));
   }
 
   private chooseDefault(): void {
     const model = this.modelOf(this.reference());
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.proven('ai-settings.model.step-default', model.modelName, 'PUT', () => this.finish(this.page.setDefaultModel(model.id)));
+    this.proven('ai-settings.model.step-default', model.modelName, 'PUT', () => this.finish(this.page.setDefaultModel(model.modelId)));
   }
 
   private deleteModel(): void {
     const model = this.modelOf(this.reference());
     // The proof dialog names the model itself; without a proof per change this window removes nothing.
     if (model === undefined || !this.page.proofPerChange()) return this.errorKey.set(UNKNOWN_KEY);
-    this.finish(this.page.deleteModel(model.id));
+    this.finish(this.page.deleteModel(model.modelId));
   }
 
   private syncModels(): void {
