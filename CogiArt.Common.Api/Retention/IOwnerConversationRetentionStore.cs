@@ -8,8 +8,11 @@ public interface IOwnerConversationRetentionStore
     /// <summary>The days in force and what waits; no row is the default.</summary>
     Task<ConversationRetentionView> ReadAsync(CancellationToken cancellationToken);
 
-    /// <returns>False, and nothing stored, when the value is none of the choices</returns>
-    Task<bool> SetAsync(int days, CancellationToken cancellationToken);
+    /// <returns>
+    /// Stored: false, and nothing stored, when the value is none of the choices. ShorterStartedToWait: a shorter value waits now
+    /// that did not wait before
+    /// </returns>
+    Task<(bool Stored, bool ShorterStartedToWait)> SetAsync(int days, CancellationToken cancellationToken);
 
     /// <summary>Drops a waiting shorter value; one that counts already stays.</summary>
     /// <returns>False when none was waiting; nothing was written then</returns>

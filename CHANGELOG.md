@@ -15,6 +15,9 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   `<kc-conversation-retention-card />`. A linked app needs no migration.
 - **A sign-in-only app:** to follow the house, `services.AddCogiArtCommonKeptConversationRetention<TStore>()` with an
   `IKeptConversationRetention` over a table of its own (a migration). Without it, it keeps 92 days.
+- **The house with owner notices:** a shortening that starts to wait is told as the new notice kind
+  `ConversationRetentionShortened` (10); no migration. `IOwnerConversationRetentionStore.SetAsync` answers
+  `(Stored, ShorterStartedToWait)`.
 - `AppLinkSectionFetchResult` has a third member, `NotKnown` (its `Deconstruct` changed with it).
 - **A deletion run of an app that follows a house** shortens only by a value the house confirms in that run, and only once its
   link has answered for 24 hours; while the house cannot be heard it deletes by 365 days. `ExpiredAtOrBefore` is for hiding

@@ -108,6 +108,8 @@
   "auth.notices.app-connected-act": "If this was not you, disconnect it, change your password and sign out everywhere.",
   "auth.notices.connected-to-house": "This app was connected with the shared sign-in “{{name}}” ({{time}}).",
   "auth.notices.connected-to-house-act": "If it was not you, end the connection and check the computer this app runs on. If it was you, “Seen” is enough.",
+  "auth.notices.conversation-retention-shortened": "A shorter time for keeping conversations was chosen: “{{name}}” days ({{time}}). It applies 24 hours later at the earliest.",
+  "auth.notices.conversation-retention-shortened-act": "If this was not you, take it back in the settings under “Conversations” before it applies, change your password and sign out everywhere.",
   "auth.notices.further": "Further open notices: {{count}}, the oldest from {{time}}.",
   "auth.notices.house-credentials-changed": "At “{{name}}” sign-in details were changed or someone signed out everywhere ({{time}}).",
   "auth.notices.house-credentials-changed-act": "If this was not you, disconnect this app from there and reset the shared sign-in on its server.",

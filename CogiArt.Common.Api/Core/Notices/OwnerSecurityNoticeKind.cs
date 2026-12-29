@@ -42,4 +42,10 @@ public enum OwnerSecurityNoticeKind
 
     /// <summary>A passkey was removed, by the owner or on a way back in. The name is the one given to the passkey.</summary>
     PasskeyRemoved = 9,
+
+    /// <summary>
+    /// In the house: a shorter time for keeping conversations started to wait. The name is the chosen number of days. The notice stays
+    /// when the value is taken back.
+    /// </summary>
+    ConversationRetentionShortened = 10,
 }

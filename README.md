@@ -166,6 +166,9 @@ counted from a conversation's last message. It covers conversations and question
 A longer time counts at once. A shorter one waits 24 hours and can be taken back until then; a new shorter request replaces the
 waiting one and waits anew.
 
+When a shorter value starts to wait, the house tells the owner by a security notice (`ConversationRetentionShortened`, with the
+number of days), if it takes notices; the notice stays when the value is taken back.
+
 **In every app** (registered by `AddCogiArtCommon`; an own host without it calls `services.AddCogiArtCommonConversationRetention()`):
 
 ```csharp
@@ -211,8 +214,9 @@ Kept is the longer of the stored row and memory, 92 when nothing was ever kept. 
 damaged row counts as 365, the link as new, and is written again with the next value. A row that cannot be read at all, with
 nothing held, deletes nothing, except by 365 when the house is silent or says 365. The kept value survives a disconnect, an
 owner reset and the way back from the house. Restoring the house from a backup brings back the setting of that time: check it
-before the apps run again. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are
-for hiding, never for removing. A house that is gone for good means 365 until the owner disconnects the app.
+before the apps run again. Restoring an app from a backup brings back its old kept value; pair it again if its link no longer
+fits. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are for hiding, never for removing.
+A house that is gone for good means 365 until the owner disconnects the app.
 
 **A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps
 92. It registers `services.AddCogiArtCommonKeptConversationRetention<AppKeptConversationRetention>();`, adds
@@ -2587,7 +2591,7 @@ Closing something never needs it. The house is asked after the JSON body has arr
 
 **Security notices.** Register `IOwnerSecurityNotices` (scoped) to tell the owner in the app's own way that an app connected
 (`AppConnected`), that root connected this app with a source (`ConnectedToHouse`) or that the source moved an AI service to another
-address (`AiAddressChanged`), and that a passkey was added or removed (`PasskeyAdded`, `PasskeyRemoved`); an app with sessions of its own also
+address (`AiAddressChanged`), that a passkey was added or removed (`PasskeyAdded`, `PasskeyRemoved`), and in the house that a shorter time for keeping conversations waits (`ConversationRetentionShortened`); an app with sessions of its own also
 gets the notices about its house, see below. No other event is told: at the house itself a new password or authenticator, a reset and an emergency link are not. Tell the same id once. The name comes from outside, with `AppConnected` from the app that connects, and may be an address: show
 it in quotation marks, never as a link, and say that it is not proven. The library calls it in a scope of its own and goes on after 5
 seconds. A command of root is a process of its own without the app's bot, and it can end before a slow app has stored the notice, so store the notice as open, return at once, let the running app send it

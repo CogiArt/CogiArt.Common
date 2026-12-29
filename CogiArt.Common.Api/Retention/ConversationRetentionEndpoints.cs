@@ -3,7 +3,9 @@
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Http;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Hosting;
+using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -52,7 +54,7 @@ public static class ConversationRetentionEndpoints
 
     private static async Task<IResult> SetAsync(
         HttpContext context, IOwnerConversationRetentionStore store, IServiceProvider services, IOptions<JsonOptions> json,
-        CancellationToken cancellationToken)
+        OwnerSecurityNotifier notifier, CancellationToken cancellationToken)
     {
         NoStore(context);
         var (input, refusal) = await JsonRequestBody.ReadAsync<ConversationRetentionInput>(
@@ -65,7 +67,16 @@ public static class ConversationRetentionEndpoints
 
         try
         {
-            return await store.SetAsync(input.Days!.Value, cancellationToken)
+            var days = input.Days!.Value;
+            var (stored, shorterStartedToWait) = await store.SetAsync(days, cancellationToken);
+            if (shorterStartedToWait)
+            {
+                // The owner has until the value counts to take back a shortening that was not theirs.
+                await notifier.TellAsync(
+                    Guid.NewGuid(), OwnerSecurityNoticeKind.ConversationRetentionShortened, days.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return stored
                 ? Results.NoContent()
                 : JsonRequestBody.Refused(ConversationRetentionRoutes.DaysKey, ConversationRetentionRoutes.DaysNotValid);
         }

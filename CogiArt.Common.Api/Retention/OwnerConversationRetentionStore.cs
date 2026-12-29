@@ -30,14 +30,24 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
         };
     }
 
-    public async Task<bool> SetAsync(int days, CancellationToken cancellationToken)
+    public async Task<(bool Stored, bool ShorterStartedToWait)> SetAsync(int days, CancellationToken cancellationToken)
     {
         if (!KcConversationRetention.IsChoice(days))
         {
-            return false;
+            return (false, false);
         }
 
-        return await ChangeAsync(state => state.Request(days, Now()), cancellationToken);
+        var shorterStartedToWait = false;
+        var stored = await ChangeAsync(
+            state =>
+            {
+                var now = Now();
+                var next = state.Request(days, now);
+                shorterStartedToWait = next.Waiting(now) is { } waiting && waiting.PendingDays != state.Waiting(now)?.PendingDays;
+                return next;
+            },
+            cancellationToken);
+        return (stored, shorterStartedToWait);
     }
 
     public Task<bool> TakeBackAsync(CancellationToken cancellationToken) =>
