@@ -35,7 +35,7 @@ describe('KcSpeechWindowStepComponent', () => {
     await settle(fixture);
   };
 
-  const held = () => TestBed.inject(KcWindowStep).current();
+  const held = () => TestBed.inject(KcWindowStep).current()?.action;
   const giveUp = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } };
 
   it('sends the change with the step held, which names it, and counts a given-up proof as given up', async () => {
@@ -46,7 +46,7 @@ describe('KcSpeechWindowStepComponent', () => {
     await settle(fixture);
 
     expect(ended).toEqual([false]);
-    expect(held()).toBeNull();
+    expect(held()).toBeUndefined();
   });
 
   it('agrees to the cloud service the server names, with its host in the proof', async () => {
@@ -73,6 +73,6 @@ describe('KcSpeechWindowStepComponent', () => {
     await open('engine-other');
 
     http.expectNone({ method: 'PUT', url: SETTINGS_URL });
-    expect(held()).toBeNull();
+    expect(held()).toBeUndefined();
   });
 });

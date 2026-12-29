@@ -987,7 +987,7 @@ describe('KcLlmModelsCardComponent', () => {
 
       buttonOf(rows()[1], 'Use as default')!.click();
       await settle(fixture);
-      http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/default' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': demand } });
+      http.expectOne({ method: 'PUT', url: '/api/llm/models/id-llama/default' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': demand } });
       await reread();
 
       expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-default', ref: 'id-llama' });
@@ -1002,7 +1002,7 @@ describe('KcLlmModelsCardComponent', () => {
 
       switchButton().click();
       await settle(fixture);
-      http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/enabled' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'own-page' } });
+      http.expectOne({ method: 'PUT', url: '/api/llm/models/id-llama/enabled' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'own-page' } });
       await reread();
 
       expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-switch', ref: 'on-id-llama' });

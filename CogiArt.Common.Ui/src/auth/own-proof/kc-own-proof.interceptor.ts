@@ -9,9 +9,9 @@
  * fetch backend with redirects refused (XMLHttpRequest would follow them unseen, so nothing is sent there). An app of a place with
  * the own proof registers it with withInterceptors; it never acts on other answers.
  */
-import { HttpBackend, HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpXhrBackend } from '@angular/common/http';
+import { HttpBackend, HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpResponse, HttpXhrBackend } from '@angular/common/http';
 import { inject, Injector } from '@angular/core';
-import { catchError, from, map, Observable, of, switchMap, throwError } from 'rxjs';
+import { catchError, from, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
 import { HttpStatus, problemTitle } from '../../core';
 import { KC_DIALOG_OPENER } from '../../core/dialog';
 import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
@@ -43,12 +43,17 @@ const PASSKEY_FAILED_KEY = 'auth.proof.passkey-failed';
 type Answer = KcOwnProof | 'passkey' | 'password';
 
 export const kcOwnProofInterceptor: HttpInterceptorFn = (incoming, next) => {
-  const step = inject(KcWindowStep).current();
+  const windowStep = inject(KcWindowStep);
+  const held = windowStep.current();
+  const marked = held !== null && incoming.method === held.method && incoming.url.includes(held.path) && isOwnOrigin(incoming.url);
   let request = incoming;
-  if (step !== null && isOwnOrigin(incoming.url)) {
-    if (incoming.context.get(KC_OWN_PROOF_ACTION) === null) incoming.context.set(KC_OWN_PROOF_ACTION, step);
+  if (marked) {
+    if (incoming.context.get(KC_OWN_PROOF_ACTION) === null) incoming.context.set(KC_OWN_PROOF_ACTION, held.action);
     request = incoming.clone({ setHeaders: { [WINDOW_STEP_HEADER]: '1' } });
   }
+  // One step, one proof: what follows the step's request once it has succeeded is not marked.
+  const once = (events: Observable<HttpEvent<unknown>>): Observable<HttpEvent<unknown>> =>
+    marked ? events.pipe(tap((event) => (event instanceof HttpResponse && windowStep.current() === held ? windowStep.release() : undefined))) : events;
   const dialogs = inject(KC_DIALOG_OPENER);
   const injector = inject(Injector);
   const backend = inject(HttpBackend);
@@ -137,5 +142,5 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (incoming, next) => {
     return password(error.status !== UNPROCESSABLE ? null : wrong, first);
   };
 
-  return next(request).pipe(catchError((error: unknown) => handle(error, error, false)));
+  return once(next(request).pipe(catchError((error: unknown) => handle(error, error, false))));
 };

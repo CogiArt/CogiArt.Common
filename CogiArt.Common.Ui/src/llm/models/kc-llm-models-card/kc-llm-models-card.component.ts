@@ -174,7 +174,7 @@ export class KcLlmModelsCardComponent {
     const after = { key: enabled ? 'auth.step-up.after.model-on' : 'auth.step-up.after.model-off', params: { name: model.modelName } };
     const prefix = enabled ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
     const step = { kind: KcLlmWindowSteps.MODEL_SWITCH, reference: prefix + model.id };
-    this.finish(this.page.setModelEnabled(model.modelId, enabled), () => this.sendSwitch(model, enabled), after, step);
+    this.finish(this.page.setModelEnabled(this.addressOf(model), enabled), () => this.sendSwitch(model, enabled), after, step);
   }
 
   protected sync(): void {
@@ -193,6 +193,11 @@ export class KcLlmModelsCardComponent {
     this.dialogs.open(KcLlmModelAddDialogComponent, { injector: this.injector, titleId: LlmDialogTitles.MODEL_ADD, ...LLM_DIALOG_KEEPS_INPUT });
   }
 
+  // Inside a frame the database id names the model: an identifier with other characters does not pass the frame.
+  private addressOf(model: LlmModel): string {
+    return this.windowAt() === null ? model.modelId : model.id;
+  }
+
   protected makeDefault(model: LlmModel): void {
     if (this.waitsForProvider(model)) return;
     if (!this.syncing()) this.sendDefault(model);
@@ -201,7 +206,7 @@ export class KcLlmModelsCardComponent {
   private sendDefault(model: LlmModel): void {
     if (!this.begin(model)) return;
     this.page
-      .setDefaultModel(model.modelId)
+      .setDefaultModel(this.addressOf(model))
       .pipe(finalize(() => this.busyModelId.set(null)))
       .subscribe((key) => {
         const step = { kind: KcLlmWindowSteps.MODEL_DEFAULT, reference: model.id };

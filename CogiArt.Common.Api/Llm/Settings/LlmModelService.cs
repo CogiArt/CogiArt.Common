@@ -59,6 +59,14 @@ public sealed class LlmModelService(ILlmSettingsRepository repository, LlmEndpoi
         return AddLlmModelResult.Added;
     }
 
+    /// <param name="address">A model's database id, or its identifier</param>
+    /// <returns>The identifier of the model so addressed; the address itself where no database id is meant</returns>
+    public async Task<string> IdentifierOfAsync(string address, CancellationToken cancellationToken) =>
+        Guid.TryParse(address, out var id)
+            && (await repository.ListModelsAsync(cancellationToken)).FirstOrDefault(model => model.Id == id) is { } found
+            ? found.ModelId
+            : address;
+
     public async Task<DeleteLlmModelResult> DeleteAsync(string modelId, CancellationToken cancellationToken)
     {
         var model = await repository.FindModelAsync(modelId, cancellationToken);

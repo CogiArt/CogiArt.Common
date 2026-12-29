@@ -86,7 +86,7 @@ describe('KcLlmWindowStepComponent', () => {
   it('sends the update of the model lists with the step held, and counts a given-up proof as given up', async () => {
     await open('model-sync', 'new', true);
 
-    expect(TestBed.inject(KcWindowStep).current()?.text).toBe('ai-settings.model.step-sync');
+    expect(TestBed.inject(KcWindowStep).current()?.action.text).toBe('ai-settings.model.step-sync');
     expect(modalOpen).not.toHaveBeenCalled();
     http.expectOne({ method: 'POST', url: '/api/llm/models/sync' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
     await settle(fixture);

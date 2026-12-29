@@ -90,10 +90,9 @@ export class KcLlmWindowStepComponent implements OnInit {
       return;
     }
     if (this.kind() === KcLlmWindowSteps.PROVIDER_EDIT) {
-      this.windowStep.hold(KC_OWN_PROOF_ACTIONS.providerUpdate);
+      this.windowStep.hold(KC_OWN_PROOF_ACTIONS.providerUpdate, 'PUT');
       this.editProvider(provider);
-    }
-    else this.deleteProvider(provider);
+    } else this.deleteProvider(provider);
   }
 
   private switchModel(): void {
@@ -102,24 +101,24 @@ export class KcLlmWindowStepComponent implements OnInit {
     const prefix = on ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
     const model = reference.startsWith(prefix) ? this.modelOf(reference.slice(prefix.length)) : undefined;
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.proven(on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off', model.modelName, () => this.finish(this.page.setModelEnabled(model.modelId, on)));
+    this.proven(on ? 'ai-settings.model.step-on' : 'ai-settings.model.step-off', model.modelName, 'PUT', () => this.finish(this.page.setModelEnabled(model.id, on)));
   }
 
   private chooseDefault(): void {
     const model = this.modelOf(this.reference());
     if (model === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.proven('ai-settings.model.step-default', model.modelName, () => this.finish(this.page.setDefaultModel(model.modelId)));
+    this.proven('ai-settings.model.step-default', model.modelName, 'PUT', () => this.finish(this.page.setDefaultModel(model.id)));
   }
 
   private deleteModel(): void {
     const model = this.modelOf(this.reference());
     // The proof dialog names the model itself; without a proof per change this window removes nothing.
     if (model === undefined || !this.page.proofPerChange()) return this.errorKey.set(UNKNOWN_KEY);
-    this.finish(this.page.deleteModel(model.modelId));
+    this.finish(this.page.deleteModel(model.id));
   }
 
   private syncModels(): void {
-    this.proven('ai-settings.model.step-sync', '', () =>
+    this.proven('ai-settings.model.step-sync', '', 'POST', () =>
       this.page
         .syncModels()
         .pipe(takeUntilDestroyed(this.destroyRef))
@@ -135,9 +134,9 @@ export class KcLlmWindowStepComponent implements OnInit {
   }
 
   /** Holds the window step while the change is sent: the server then asks for the proof, whose dialog names the change. */
-  private proven(text: string, target: string, act: () => void): void {
+  private proven(text: string, target: string, method: 'PUT' | 'POST', act: () => void): void {
     if (!this.page.proofPerChange()) return this.errorKey.set(UNKNOWN_KEY);
-    this.windowStep.hold({ text, button: STEP_APPLY_KEY, target });
+    this.windowStep.hold({ text, button: STEP_APPLY_KEY, target }, method);
     act();
   }
 

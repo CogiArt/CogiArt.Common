@@ -73,14 +73,14 @@ export class KcSpeechWindowStepComponent implements OnInit {
     const host = this.page.settings()?.cloudModelHosts?.find((entry) => entry.model === change.recognitionModel)?.host;
     const request = host === undefined ? change : { ...change, recognitionHost: host };
     const { key, value } = this.described(request);
-    this.proven({ text: key, button: STEP_APPLY_KEY, target: value, host }, () => this.page.save(request));
+    this.proven({ text: key, button: STEP_APPLY_KEY, target: value, host }, 'PUT', () => this.page.save(request));
   }
 
   // The agreement to a cloud service is given in the window of the proof itself; the service and where it goes come from the server.
   private agree(kind: string): void {
     const question = this.page.settings()?.cloudQuestions?.find((entry) => entry.kind === kind);
     if (question === undefined) return this.errorKey.set(UNKNOWN_KEY);
-    this.proven({ text: 'settings.speech.step-agree', button: STEP_APPLY_KEY, target: question.service, host: question.host }, () => this.page.agree(question));
+    this.proven({ text: 'settings.speech.step-agree', button: STEP_APPLY_KEY, target: question.service, host: question.host }, 'POST', () => this.page.agree(question));
   }
 
   // A download is named with its size before the proof.
@@ -89,7 +89,7 @@ export class KcSpeechWindowStepComponent implements OnInit {
     if (missing.length === 0) return this.errorKey.set(UNKNOWN_KEY);
     const names = missing.map((model) => this.translate.instant(missingModelNameKey(model.id)) as string).join(', ');
     const size = megabytes(missing.reduce((sum, model) => sum + model.sizeBytes, 0));
-    this.proven({ text: 'settings.speech.step-install', button: STEP_APPLY_KEY, target: `${names} (${size} MB)` }, () =>
+    this.proven({ text: 'settings.speech.step-install', button: STEP_APPLY_KEY, target: `${names} (${size} MB)` }, 'POST', () =>
       this.page.installModels(missing.map((model) => model.id)),
     );
   }
@@ -108,8 +108,8 @@ export class KcSpeechWindowStepComponent implements OnInit {
   }
 
   /** Holds the window step while the change is sent: the server then asks for the proof, whose dialog names the change. */
-  private proven(action: KcOwnProofAction, send: () => Observable<WriteResult>): void {
-    this.windowStep.hold(action);
+  private proven(action: KcOwnProofAction, method: 'PUT' | 'POST', send: () => Observable<WriteResult>): void {
+    this.windowStep.hold(action, method);
     send()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((result) => {

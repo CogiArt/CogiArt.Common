@@ -55,7 +55,7 @@ describe('kcOwnProofInterceptor', () => {
 
   it('marks the requests of a held window step and names it in the dialog', async () => {
     answers = [null];
-    TestBed.inject(KcWindowStep).hold({ text: 'step.text', button: 'step.button', target: 'Chat' });
+    TestBed.inject(KcWindowStep).hold({ text: 'step.text', button: 'step.button', target: 'Chat' }, 'PUT');
     http().put(URL_PATH, {}).subscribe({ error: () => undefined });
 
     const first = controller().expectOne(URL_PATH);
@@ -65,6 +65,21 @@ describe('kcOwnProofInterceptor', () => {
 
     expect(asked).toEqual([expect.objectContaining({ action: expect.objectContaining({ target: 'Chat' }) })]);
     TestBed.inject(KcWindowStep).release();
+  });
+
+  it('marks only the one request of the step and nothing once that has succeeded', async () => {
+    TestBed.inject(KcWindowStep).hold({ text: 'step.text', button: 'step.button' }, 'PUT', URL_PATH);
+
+    http().get(URL_PATH).subscribe();
+    const read = controller().expectOne(URL_PATH);
+    expect(read.request.headers.has('X-Kc-Window-Step')).toBe(false);
+    read.flush(null);
+    http().put(URL_PATH, {}).subscribe();
+    controller().expectOne(URL_PATH).flush(null);
+    http().put(URL_PATH, {}).subscribe();
+
+    expect(controller().expectOne(URL_PATH).request.headers.has('X-Kc-Window-Step')).toBe(false);
+    expect(TestBed.inject(KcWindowStep).current()).toBeNull();
   });
 
   it('sends the same request again with the proof and refuses redirects', async () => {

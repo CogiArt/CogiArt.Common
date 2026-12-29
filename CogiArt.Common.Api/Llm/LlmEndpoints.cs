@@ -342,6 +342,7 @@ public static class LlmEndpoints
     private static async Task<IResult> SetModelEnabledAsync(
         string modelId, HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
+        modelId = await service.IdentifierOfAsync(modelId, cancellationToken);
         var (input, refusal) = await ReadAsync<LlmModelEnabledInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
         if (input is null)
         {
@@ -364,6 +365,7 @@ public static class LlmEndpoints
     private static async Task<IResult> DeleteModelAsync(
         string modelId, HttpContext http, LlmModelService service, IOptions<CogiArtCommonOptions> options, CancellationToken cancellationToken)
     {
+        modelId = await service.IdentifierOfAsync(modelId, cancellationToken);
         if (AsksOwnProofPerChange(options.Value) && await KcFreshSignIn.RefusalAsync(http) is { } unasked)
         {
             return unasked;
@@ -384,6 +386,7 @@ public static class LlmEndpoints
     private static async Task<IResult> SetDefaultModelAsync(
         string modelId, HttpContext http, LlmModelService service, CancellationToken cancellationToken)
     {
+        modelId = await service.IdentifierOfAsync(modelId, cancellationToken);
         return await LlmOutgoingProof.ChangeAsync(
             http,
             check => check.OfDefaultAsync(modelId, cancellationToken),
