@@ -61,7 +61,8 @@ public class RecoveryRestrictionRouteGuardTests
         ["GET api/llm/tasks"] = Read,
         ["GET api/mcp/settings"] = Read,
         ["GET api/mcp/tokens"] = Read,
-        ["GET api/session/events"] = Read,
+        ["GET api/session/events/reset"] = Read,
+        ["POST api/session/events"] = Read,
         ["GET api/session/second-factor"] = Read,
         ["POST api/session/step-up"] = StepUp,
     };

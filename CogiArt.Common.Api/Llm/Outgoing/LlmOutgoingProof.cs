@@ -1,9 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Auth;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Llm.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.Llm.Outgoing;
 
@@ -41,7 +43,9 @@ internal static class LlmOutgoingProof
     /// <returns>Null when no change of this request needs a proof</returns>
     private static async Task<LlmOutgoingCheck?> CheckAsync(HttpContext http)
     {
-        var everything = await KcFreshSignIn.AsksAtHouseAsync(http);
+        // Where every action takes its own proof, each such change does.
+        var everything = http.RequestServices.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value.Auth is { Enabled: true, OwnProofPerAction: true }
+            || await KcFreshSignIn.AsksAtHouseAsync(http);
         return everything || await KcFreshSignIn.AsksAsync(http)
             ? new LlmOutgoingCheck(
                 http.RequestServices.GetRequiredService<LlmEffectiveModelsReader>(),

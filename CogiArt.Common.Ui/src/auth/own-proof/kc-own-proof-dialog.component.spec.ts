@@ -160,6 +160,13 @@ describe('KcOwnProofDialogComponent', () => {
     expect(password().getAttribute('aria-describedby')).toBe('kc-own-proof-error');
   });
 
+  it('says when it works again after too many wrong tries, and offers no other page', async () => {
+    await create({ mode: 'locked', minutes: 3 });
+
+    expect(field('kc-own-proof-locked-wait')!.textContent).toContain('3');
+    expect(field('kc-own-proof-open-whole-page')).toBeNull();
+  });
+
   it.each(['locked', 'no-authenticator'] as const)('only offers to close when %s', async (mode) => {
     await create({ mode });
 

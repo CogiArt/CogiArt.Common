@@ -80,12 +80,17 @@ describe('KcOwnProofDialogComponent on the way to the whole page', () => {
     ['a cancelled or refused passkey', () => create('passkey', FAILED)],
     ['a list that does not load', () => ((known = false), create('passkey'))],
     ['a change that takes no passkey', () => create('whole-page')],
-    ['a locked passkey', () => create('locked')],
   ])('is offered for %s, still without a field', async (_, show) => {
     await show();
 
     expect(button()).not.toBeNull();
     expect(host.querySelectorAll('input')).toHaveLength(0);
+  });
+
+  it('is not offered for a locked proof: the whole page is locked as well', async () => {
+    await create('locked');
+
+    expect(button()).toBeNull();
   });
 
   it('opens exactly this page at the own address without a tie to the window, and ends the window', async () => {

@@ -31,6 +31,7 @@ export const KC_OWN_PROOF_ROUTES: Readonly<Record<keyof typeof KC_OWN_PROOF_ACTI
   recoveryCodes: ['POST api/session/recovery-codes'],
   passkeyAdd: ['POST api/session/passkeys/options'],
   passkeyRemove: ['DELETE api/session/passkeys/{id:guid}'],
+  signInLog: ['POST api/session/events'],
   passwordChange: ['POST api/session/password'],
 };
 

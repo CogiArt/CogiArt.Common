@@ -8,6 +8,4 @@ import { SignInEvent } from './sign-in-event.interface';
 export interface SignInEventPage {
   readonly items: readonly SignInEvent[];
   readonly totalCount: number;
-  readonly page: number;
-  readonly pageSize: number;
 }

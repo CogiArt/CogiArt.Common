@@ -6,4 +6,6 @@ export interface KcOwnProofQuestion {
   readonly mode: 'confirm' | 'passkey' | 'whole-page' | 'locked' | 'no-authenticator';
   readonly action: KcOwnProofAction | null;
   readonly errorKey: string | null;
+  /** Locked: in how many minutes it works again, where the server said it. */
+  readonly minutes?: number;
 }

@@ -25,21 +25,40 @@ describe('KcSignInLogCardComponent', () => {
   let host: HTMLElement;
   let http: HttpTestingController;
 
+  const show = async (): Promise<void> => {
+    await settle(fixture);
+    (host.querySelector('#kc-sign-in-log-show') as HTMLButtonElement).click();
+    await settle(fixture);
+  };
+  const read = () => http.expectOne((request) => request.method === 'POST' && request.urlWithParams === '/api/session/events');
+
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
   });
 
-  it('lists the rows with kind, outcome, method, device and address, and pages to older rows', async () => {
+  it('reads nothing until asked, unless its window asks at once', async () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
-    http.expectOne('/api/session/events?page=1&pageSize=20').flush({
+    http.expectNone('/api/session/events');
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    fixture.componentRef.setInput('atOnce', true);
+    await settle(fixture);
+    read().flush({ items: [], totalCount: 0 });
+  });
+
+  it('lists the rows with kind, outcome, method, device and address, all at once', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    read().flush({
       items: [EVENT, { ...EVENT, kind: 99, outcome: 1, method: null, ip: null, devicePlatform: 0, deviceBrowser: 0, currentSession: false }],
-      totalCount: 25,
-      page: 1,
-      pageSize: 20,
+      totalCount: 2,
     });
     await settle(fixture);
 
@@ -52,12 +71,7 @@ describe('KcSignInLogCardComponent', () => {
     expect(rows[1]).toContain('Other event');
     expect(rows[1]).toContain('Failed');
     expect(rows[1]).toContain('Unknown device');
-
-    (host.querySelector('#kc-sign-in-log-older') as HTMLButtonElement).click();
-    await settle(fixture);
-    http.expectOne('/api/session/events?page=2&pageSize=20').flush({ items: [EVENT], totalCount: 25, page: 2, pageSize: 20 });
-    await settle(fixture);
-    expect((host.querySelector('#kc-sign-in-log-older') as HTMLButtonElement).disabled).toBe(true);
+    expect(host.querySelector('.paging')).toBeNull();
   });
 
   it.each([
@@ -67,8 +81,8 @@ describe('KcSignInLogCardComponent', () => {
     http = configureAuthTest(KcSignInLogCardComponent, [{ provide: SessionStateService, useValue: { state: signal({ signInAtHouse }) } }]).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);
     host = fixture.nativeElement as HTMLElement;
-    await settle(fixture);
-    http.expectOne('/api/session/events?page=1&pageSize=20').flush({ items: [], totalCount: 0, page: 1, pageSize: 20 });
+    await show();
+    read().flush({ items: [], totalCount: 0 });
     await settle(fixture);
 
     expect(textOf(host)).toContain(`Entries you do not know? ${advice}`);
@@ -78,12 +92,10 @@ describe('KcSignInLogCardComponent', () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);
     host = fixture.nativeElement as HTMLElement;
-    await settle(fixture);
-    http.expectOne('/api/session/events?page=1&pageSize=20').flush({
+    await show();
+    read().flush({
       items: [{ ...EVENT, kind: 10007 }],
       totalCount: 1,
-      page: 1,
-      pageSize: 20,
     });
     await settle(fixture);
 
@@ -94,15 +106,13 @@ describe('KcSignInLogCardComponent', () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);
     host = fixture.nativeElement as HTMLElement;
-    await settle(fixture);
-    http.expectOne('/api/session/events?page=1&pageSize=20').flush({
+    await show();
+    read().flush({
       items: [
         { ...EVENT, kind: 10006, method: 5 },
         { ...EVENT, kind: 10005, method: 5 },
       ],
       totalCount: 2,
-      page: 1,
-      pageSize: 20,
     });
     await settle(fixture);
 

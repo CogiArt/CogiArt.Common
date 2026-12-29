@@ -493,6 +493,51 @@ public class OwnProofTests
     }
 
     [Test]
+    public async Task Adding_a_model_takes_a_proof()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud", enabled: true);
+        var model = new { modelId = "chat", modelName = "chat", apiModelId = "chat", providerId = "cloud" };
+
+        var without = await SendAsync(HttpMethod.Post, "/" + LlmRoutes.Models, model);
+        var right = await SendAsync(HttpMethod.Post, "/" + LlmRoutes.Models, model, Proof(AuthTestHost.Password, NextCode()));
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        right.StatusCode.ShouldBe(HttpStatusCode.NoContent, await right.Content.ReadAsStringAsync());
+    }
+
+    [Test]
+    public async Task A_first_default_at_a_cloud_provider_takes_a_proof_and_switching_a_model_off_is_logged()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud", enabled: true);
+        var model = new { modelId = "chat", modelName = "chat", apiModelId = "chat", providerId = "cloud" };
+        (await SendAsync(HttpMethod.Post, "/" + LlmRoutes.Models, model, Proof(AuthTestHost.Password, NextCode())))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var chosen = await SendAsync(HttpMethod.Put, "/api/llm/models/chat/default", null);
+        var off = await SendAsync(HttpMethod.Put, "/api/llm/models/chat/enabled", new { isEnabled = false });
+
+        ShouldAsk(chosen, HttpStatusCode.Forbidden);
+        off.StatusCode.ShouldBe(HttpStatusCode.NoContent, await off.Content.ReadAsStringAsync());
+        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task The_sign_in_log_takes_a_proof()
+    {
+        await EnrolledAsync();
+
+        var without = await SendAsync(HttpMethod.Post, "/api/session/events", null);
+        var read = await SendAsync(HttpMethod.Get, "/api/session/events", null);
+        var right = await SendAsync(HttpMethod.Post, "/api/session/events", null, Proof(AuthTestHost.Password, NextCode()));
+
+        ShouldAsk(without, HttpStatusCode.Forbidden);
+        read.StatusCode.ShouldBeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
+        right.StatusCode.ShouldBe(HttpStatusCode.OK, await right.Content.ReadAsStringAsync());
+    }
+
+    [Test]
     public async Task Without_a_proof_per_action_a_key_and_a_provider_are_removed_as_before()
     {
         _cookie = await (await StartAsync(ownProof: false)).SetUpOwnerAsync();

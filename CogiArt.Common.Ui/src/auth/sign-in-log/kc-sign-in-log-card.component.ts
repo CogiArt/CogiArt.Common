@@ -1,13 +1,14 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Card "Sign-ins": the sign-in log of the owner, newest first, one page at a time (20 rows, back and forward): when, what happened, the
+ * Card "Sign-ins": the sign-in log of the owner, the newest rows in one list, read only when asked, since reading it may take the own
+ * proof: when, what happened, the
  * outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current session is marked.
  * The API keeps the log for a limited time and never answers session ids. The line above the rows sends the reader of an unknown entry to
  * the place that holds the password: this app or the house.
- * @param page - The page shown, counted from 1
+ * @param atOnce - Reads it as soon as the card is there, for a window that shows nothing else
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
 import { KcIconCommandDirective, KcTimestampPipe, LoadedResource } from '../../core';
@@ -45,7 +46,6 @@ import {
   SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY,
 } from '../shared/sign-in-event-keys.constants';
 
-const PAGE_SIZE = 20;
 const DEVICE_SEPARATOR = ' · ';
 
 @Component({
@@ -58,8 +58,9 @@ const DEVICE_SEPARATOR = ' · ';
 export class KcSignInLogCardComponent implements OnInit {
   private readonly api = inject(DataAuthService);
   private readonly destroyRef = inject(DestroyRef);
-  protected readonly page = signal(1);
-  private readonly resource = new LoadedResource<SignInEventPage | null>(() => this.api.events(this.page(), PAGE_SIZE), null, this.destroyRef);
+  readonly atOnce = input(false);
+  protected readonly asked = signal(false);
+  private readonly resource = new LoadedResource<SignInEventPage | null>(() => this.api.events(), null, this.destroyRef);
   protected readonly events = this.resource.value;
   protected readonly loading = this.resource.loading;
   protected readonly errorKey = this.resource.errorKey;
@@ -67,21 +68,12 @@ export class KcSignInLogCardComponent implements OnInit {
   protected readonly icons = AUTH_ICONS;
   private readonly session = inject(SessionStateService);
   protected readonly introKey = computed(() => (this.session.state()?.signInAtHouse === true ? 'auth.log.intro-house' : 'auth.log.intro'));
-  protected readonly hasNext = computed(() => {
-    const current = this.events();
-    return current !== null && current.page * current.pageSize < current.totalCount;
-  });
-
   ngOnInit(): void {
-    this.resource.load();
+    if (this.atOnce()) this.show();
   }
 
-  protected reload(): void {
-    this.resource.load();
-  }
-
-  protected go(step: number): void {
-    this.page.update((value) => Math.max(1, value + step));
+  protected show(): void {
+    this.asked.set(true);
     this.resource.load();
   }
 

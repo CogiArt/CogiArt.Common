@@ -32,7 +32,7 @@
   "ai-settings.model.fields-explained-title": "Les deux noms du modèle",
   "ai-settings.model.make-default-label": "Utiliser le modèle « {{name}} » par défaut",
   "ai-settings.model.no-provider": "Sans fournisseur, aucun modèle ne peut être ajouté.",
-  "ai-settings.model.provider-first": "Active d’abord le fournisseur.",
+  "ai-settings.model.provider-first": "Activez d’abord le fournisseur.",
   "ai-settings.model.state-off": "Modèle désactivé",
   "ai-settings.model.state-on": "Modèle activé",
   "ai-settings.model.state-on-provider-off": "Modèle activé, mais utilisé seulement quand son fournisseur est activé",

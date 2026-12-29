@@ -73,11 +73,3 @@
   border-color: var(--alertNeutralBorder);
   background-color: var(--alertNeutralBackground);
 }
-
-.paging {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spaceMd);
-  margin-top: var(--spaceMd);
-}
