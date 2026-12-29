@@ -8,7 +8,7 @@ namespace CogiArt.Common.Api.Core;
 /// </summary>
 public static class KcConversationRetention
 {
-    public const int Days = 5;
+    public const int Days = 92;
 
     /// <summary>The newest last message a conversation can have and be gone at <paramref name="nowUtc"/>.</summary>
     public static DateTime ExpiredAtOrBefore(DateTime nowUtc) => nowUtc.AddDays(-Days);
