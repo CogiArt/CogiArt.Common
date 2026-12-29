@@ -68,15 +68,26 @@ public static class ConversationRetentionEndpoints
         try
         {
             var days = input.Days!.Value;
-            var (stored, shorterStartedToWait) = await store.SetAsync(days, cancellationToken);
-            if (shorterStartedToWait)
+            // Shorter deletes content for good, so it takes a proof; the store says whether this one is shorter.
+            var change = await store.SetAsync(days, !await KcFreshSignIn.AsksAsync(context), cancellationToken);
+            if (change.ProofNeeded)
+            {
+                if (await KcFreshSignIn.RefusalAsync(context) is { } unproven)
+                {
+                    return unproven;
+                }
+
+                change = await store.SetAsync(days, true, cancellationToken);
+            }
+
+            if (change is { ShorterStartedToWait: true, Told: false })
             {
                 // The owner has until the value counts to take back a shortening that was not theirs.
                 await notifier.TellAsync(
                     Guid.NewGuid(), OwnerSecurityNoticeKind.ConversationRetentionShortened, days.ToString(CultureInfo.InvariantCulture));
             }
 
-            return stored
+            return change.Stored
                 ? Results.NoContent()
                 : JsonRequestBody.Refused(ConversationRetentionRoutes.DaysKey, ConversationRetentionRoutes.DaysNotValid);
         }
