@@ -41,6 +41,7 @@
  * When the client shell reports that the bar was folded, the voice stops and a recording ends as for a hidden window.
  * @param status - What the status route said last; null before the first answer or when it failed
  * @param available - The recognition is ready
+ * @param microphoneLocked - The page wants no recording now (see lockMicrophone)
  * @param phase - idle, starting (the permission is asked), recording or sending
  * @param level - Lit bars of the level meter
  * @param messageKey - i18n key of the last hint or failure; null when there is none
@@ -144,6 +145,7 @@ export class SpeechInputController {
   private readonly listenSession = signal<number | null>(null);
 
   readonly status = this.statusValue.asReadonly();
+  readonly microphoneLocked = this.locked.asReadonly();
   readonly available = computed(() => this.statusValue()?.ready === true);
   /** Speech input is off only because a shared cloud service waits for the owner's consent. */
   readonly consentNeeded = computed(() => !this.available() && this.statusValue()?.cloudConsentNeeded === true);

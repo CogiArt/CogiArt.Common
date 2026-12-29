@@ -31,7 +31,7 @@ Licence: AGPL-3.0-only (see `LICENSE`).
 | Devices: device pairing with a one-time code (in-memory HMAC, budget 50 wrong tries plus a global one-per-second failure interval, bound to the session), device tokens (hash only, scope, origin rule, brake), `RequireDevice(scope)`, audit `device_event` with keyed address values, throttled last use, lifecycle with password/TOTP/owner reset, device card + pairing panel + events card | `Devices` | `devices` | done + security review fixes M1, M2, D1, D2, L1, L2; demo proven (`scripts/demo-devices-check.ps1`); no real client (Tauri, extension) and no deep link run yet |
 | McpClient: this app calls the tools of other apps' MCP servers (connections with token under the app's Data Protection, loopback http (mode Local only) or listed https, never the app itself, connect rule against DNS rebinding; tool list with fingerprint, new/changed tools off until the owner accepts them, Allowed only for read-only tools; runs with call budget, confirmation of the stored arguments, repeated-write refusal, secret scan, untrusted frame; HMAC audit), connections card + audit card | `McpClient` | `mcp-client` | done (S1); demo proven with a peer MCP server on its own loopback port (`scripts/demo-mcp-client-check.ps1`); run against real Dictor and Auditus MCP servers and a stateful server (section 13); OutcomeUnknown for writes whose result is unknown; the app's own orchestration loop (S2) not built |
 | Atrium client (prep, not integrated): read the shared PostgreSQL/speech discovery file `atrium.json`, app notices (no recovery key, stale nightly backup, postponed PostgreSQL major), speech settings from the registry | `Atrium` | – | read-only reader with golden vectors from CogiArt.Atrium; no endpoints, no tables; not wired into the speech area yet |
-| Bar: field with text origins (Typed, Dictated, Foreign), bar frame (pill row with a role-colour border, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; the three role icons are the owner's own stroke templates (`kc-icon-ear`, `kc-icon-brain`, `kc-icon-mouth`) |
+| Bar: field with text origins (Typed, Dictated, Heard, Foreign), bar frame (pill row with a role-colour border, grip, fold, slots, microphone, send/stop, conversation toggle), panel frame | – | `bar` | done, UI tests; demo uses `kc-bar` + `kcBarField` with the fake speech services; the three role icons are the owner's own stroke templates (`kc-icon-ear`, `kc-icon-brain`, `kc-icon-mouth`) |
 
 **Copy base:** CogiArt.Auditus `3e584f76`. The code is copied from Auditus, not moved, so until Auditus includes this module the
 same code exists twice. Auditus changes to these areas after that commit are listed in the hand-off
@@ -53,10 +53,14 @@ whole numbers from 0 to 999. It is not part of the report to the desktop app.
 
 ### Bar origins (decision 2026-12-20)
 
-The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with three origins: Typed, Dictated, Foreign. Every dictation from the library microphone is
+The shared input bar is called Ianus (Italian for Janus, the god of transitions with several faces). The bar tags the text of its field with an origin: Typed, Dictated or Foreign, and Heard for a text of the conversation mode that an app puts there. Every dictation from the library microphone is
 Dictated, whatever the correction outcome (skipped, uncorrected or smoothed by the AI), because the person sees and corrects the text
 before sending it. Pasted text, dropped text and text inserted by code are Foreign. Foreign never becomes Speech: text that was not
 typed or dictated in the field cannot be promoted to Dictated. Apps map the origins themselves.
+
+Heard is what the conversation mode recognised and sent by itself: nobody read it before, and anyone in the room may have said it. It is
+trusted more than Foreign and less than Dictated. It never switches the app and never steers the role (`guessRole`), and it leaves for
+another app or the desktop client as Foreign, because the client knows only the other three.
 
 ### Bar: field, frame and panel
 
@@ -73,7 +77,7 @@ the app handles.
 </kc-bar>
 ```
 
-- **Three origins.** `KcBarOrigin` is `Typed`, `Dictated` or `Foreign` (owner decision 2026-12-20). Every dictation from the library
+- **Four origins.** `KcBarOrigin` is `Typed`, `Dictated`, `Heard` or `Foreign`; `Heard` comes only from the conversation mode. Every dictation from the library
   microphone is `Dictated`, whatever the correction outcome; `dictationOrigin(speech)` returns it. The field keeps ordered runs
   (`KcBarRun`: origin and text); `submitted` carries the runs and the plain text at the moment of sending.
 - **`adopt` rule.** When the app writes into its own field (for example the dictated text from `dictated`), it announces the write with
@@ -151,7 +155,7 @@ the app handles.
   - Events dispatched by scripts or browser extensions are not distinguished from the person's own (there is no `isTrusted` check, because the library's own tests dispatch synthetic events).
   - In `divert` mode undo, redo and format commands are dropped (their input types are not typing and are cancelled).
   - `adopt(..., Typed)` is allowed by the design; the app that announces a write as `Typed` takes the responsibility for it.
-- **Origins are mapped by the app.** The library only tags text as Typed, Dictated or Foreign. What an app does with that is its own
+- **Origins are mapped by the app.** The library only tags text as Typed, Dictated, Heard or Foreign. What an app does with that is its own
   choice; Ratio, for example, maps Dictated to speech and Foreign to pasted.
 - **Kept internal** (not exported): the typed-input helpers and constants, `CompositionState`, `TextInsertion`, and the other constants
   of the frame (key names, phases, ids).
@@ -622,7 +626,7 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 |---|---|---|
 | `GET api/speech/settings` | Read | never an address or a key |
 | `PUT api/speech/settings` | Write | JSON, at most 16384 bytes; 400 keys `Engine`, `ReplyVoice`, `RecognitionModel` |
-| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel, missingModels? }`; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
+| `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel, missingModels?, localRecognition? }`; `localRecognition` is `true` when recordings go to the configured speech service and missing with a cloud model or speech off; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
 | `POST api/speech/models/install` | Write | `{ modelIds }`, only ids of `missingModels`; 202; 400 `ModelIds`, 409 speech off or no local service; refused to a recovery-code session, proven at the house; see S3 |
 | `POST api/speech/transcribe?language=..&correct=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
 | `GET api/speech/glossary` | Read | `{ builtIn, own }` |
@@ -952,6 +956,32 @@ What else changes for Auditus when it switches to the library:
 - Library texts the voice adds: `speech.output.stop|read|read-stop`, `settings.speech.voice-*`, `speech.voice-error.*` (incl.
   `no-local-service`), `settings.speech.barge-in*`. The demo bar (`demo/.../speech-input-bar`) shows a demo answer, stop and the mute
   toggle.
+
+#### UI conversation mode (`@cogiart/common/speech`)
+
+A talk back and forth: hear, send, read the answer aloud, hear again. The library has the loop, the app draws the button and the state.
+
+- **Set up:** provide `KcConversationController` where `SpeechInputController` is provided, and `KC_CONVERSATION_HOST` with a
+  `ConversationHost`. Forward the events of the answers to `SpeechOutputController.answer` as always.
+- **What the host has to do:**
+  - `send(turn)` sends one turn (`text`, `origin` always `Heard`, `language`), or returns `false`; the turn is then dropped.
+  - `busy` is true while the app works on an answer, also on a typed question: already when `send` returns `true`, and until the answer
+    is complete, failed or stopped and, where it is spoken, was given to `answer`. The microphone is closed while it is true, and opens
+    again when it turns false. A `busy` that goes false too early lets the microphone hear the answer's beginning.
+  - `cardOpen` is true while a card waits for a click; nothing said meanwhile is heard.
+  - `stopRun()` ends the running answer.
+- **Switches:** `start()` belongs into the click on the button (it opens the audio); `end()` is the same button when the mode is on and
+  ends voice, answer and mode. `stopAnswer()` belongs on the stop button (`stopRequested` of `kc-bar`): voice and answer end, what was
+  not sent is dropped, the mode listens on. Escape does the same by itself, from anywhere on the page, and does nothing while an input
+  method is composing. `kc-bar` still emits `escaped` then: do not fold the bar on it while `active()`, a folded bar ends the mode.
+- **Show** `state()`, `level()` and `messageKey()`. Every end that is not the person's own switch has a text there, and so has a `start()` that
+  returned `false` because of a cloud model or an unfinished dictation. Without a ready recognition (`available()`) `start()` is `false` without one.
+- **Only with the app's own speech service:** the mode needs `localRecognition` in the speech status. With a cloud model, or an API too old
+  to say it, `start()` refuses. `start()` asks for the status again and the mode ends when the answer names a cloud model; keep calling
+  `SpeechInputController.refresh()` after the speech settings changed. Dictation is not affected.
+- **Limits:** a turn of more than two minutes is dropped and ends the mode, so do two minutes without recognised words and 30 minutes in all.
+- **`microphoneLocked` of the bar** also keeps the mode's microphone closed. Do not lock it because the mode is on: a dictation the person
+  starts ends the mode by itself.
 
 ### 7. LLM (providers, models, model sync and its log, model per task, provider lock)
 

@@ -15,6 +15,9 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// <param name="ChosenModel">Whether the chosen recognition model is installed; until it is, Parakeet answers when it is there</param>
 /// <param name="MissingModels">The needed models of the local service that are not there; null when none is known to be missing</param>
 /// <param name="CloudConsentNeeded">True while a shared cloud service waits for the owner's consent</param>
+/// <param name="LocalRecognition">True when recordings go to the configured speech service, ready or not; left out of the answer with a
+/// cloud model or without recognition</param>
 public sealed record SpeechStatus(SpeechEngine Engine, bool Ready, SpeechFailureKind? Reason, SpeechModelInstallState ChosenModel, int? PauseMs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CloudConsentNeeded = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechMissingModel>? MissingModels = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SpeechMissingModel>? MissingModels = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LocalRecognition = false);

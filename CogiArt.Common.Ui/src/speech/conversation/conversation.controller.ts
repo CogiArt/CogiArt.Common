@@ -6,20 +6,25 @@
  * SpeechOutputController.answer as always. start must be called synchronously in the click that switches the mode on (it opens
  * the audio, which then stays open until the mode ends). The microphone hears speech; after a pause the part goes to the
  * recognition (without AI correction) while the microphone listens on, and parts said before the turn is sent are joined. The
- * turn is sent at once when it ends a sentence, else after a longer quiet. While the app thinks or speaks, and while a card waits
- * for a click, the microphone is closed. stop (the button, Esc) ends voice and run at once. The mode ends by itself after two
- * minutes without recognised words, after 30 minutes, and when the app is no longer in front, the bar is folded, the page is
- * hidden or left, the person signs out, the language changes, or the microphone is taken or lost. Whatever was recorded and not
- * yet sent is then dropped, never sent. Nothing about the mode is stored.
+ * turn is sent at once when it ends a sentence, else after a longer quiet. While the app works or speaks, while a card waits
+ * for a click and while the page locks the microphone, the microphone is closed.
+ * The mode only runs with the app's own speech service: start refuses a cloud model or a status that does not say so, asks for
+ * the status again, and a status that says otherwise later ends the mode. start also refuses while a dictation is not finished.
+ * stopAnswer (the stop button; Esc does it by itself) ends voice and answer at once and drops what was not sent yet; the mode
+ * listens on. end is the mode's own switch: it ends voice, answer and mode. The mode ends by itself, always with a messageKey,
+ * after two minutes without recognised words, after 30 minutes, when one turn is longer than two minutes, and when the app is
+ * no longer in front, the bar is folded, the page is hidden or left, the person signs out, the language changes, the
+ * recognition fails, or the microphone is taken, muted or lost. Whatever was recorded and not yet sent is then dropped, never
+ * sent. Nothing about the mode is stored.
  * @param state - off, listening, understanding, thinking, speaking or awaiting-click
  * @param level - Lit bars of the level meter
- * @param messageKey - i18n key of why the mode ended or a turn was dropped; null when there is nothing to say
- * @param messageParams - The values the text of messageKey names
+ * @param messageKey - i18n key of why the mode did not start or ended, or why a turn was dropped; null when there is nothing to say
  */
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, RendererFactory2, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { isCompositionKey } from '../../bar/kc-bar-composition-key.helper';
 import { KcBarOrigin } from '../../bar/provenance/kc-bar-origin.constants';
 import { injectErrorHandledByApp, KcShellBridgeService, KcShellMessageType, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { KcFrontService } from '../../frame/outside/kc-front.service';
@@ -41,7 +46,7 @@ import { speechTranscribeErrorKey } from '../shared/speech-transcribe-error-key.
 import { MILLISECONDS_PER_SECOND, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
 import { VOICE_ACTIVITY_START } from '../shared/voice-activity.helper';
 import { encodeWav } from '../shared/wav-encoder.helper';
-import { CONVERSATION_END_KEY, Conversation, ConversationKeys, ConversationStates } from './conversation.constants';
+import { CONVERSATION_STOP_KEY, Conversation, ConversationKeys, ConversationStates } from './conversation.constants';
 import { KC_CONVERSATION_HOST } from './conversation-host.token';
 import { ConversationState } from './conversation-state.type';
 import { endsSentence, isFillerOnly } from './conversation-text.helper';
@@ -50,11 +55,11 @@ import { SpeechConversationFlagService } from './speech-conversation-flag.servic
 const VISIBILITY_EVENT = 'visibilitychange';
 const PAGE_LEFT_EVENT = 'pagehide';
 const KEY_EVENT = 'keydown';
+const KEY_TARGET = 'document';
 const HIDDEN_STATE: DocumentVisibilityState = 'hidden';
 const PADDING_SECONDS = Conversation.SILENCE_PADDING_MS / MILLISECONDS_PER_SECOND;
 const PRE_ROLL_SECONDS = PADDING_SECONDS + SpeechLimits.CAPTURE_BUFFER_SAMPLES / SpeechLimits.TARGET_SAMPLE_RATE;
 const PART_SECONDS = Conversation.MAX_PART_SECONDS + Conversation.PART_MARGIN_SECONDS;
-const NO_PARAMS: Readonly<Record<string, string>> = {};
 
 @Injectable()
 export class KcConversationController {
@@ -74,17 +79,17 @@ export class KcConversationController {
   private readonly stateValue = signal<ConversationState>(ConversationStates.OFF);
   private readonly levelValue = signal(0);
   private readonly message = signal<string | null>(null);
-  private readonly params = signal<Readonly<Record<string, string>>>(NO_PARAMS);
-  private readonly answerRunning = signal(false);
-  private readonly ender = (): void => this.end(null);
+  private readonly local = computed(() => this.input.status()?.localRecognition === true);
+  private readonly taken = (): void => this.finish(ConversationKeys.ENDED_TAKEN);
 
   private run = 0;
   private hearing = false;
-  private session: number | null = null;
+  private attempt = 0;
   private voice: RecordingVoiceState = RECORDING_VOICE_START;
   private inSpeech = false;
   private partMs = 0;
   private quietMs = 0;
+  private turnMs = 0;
   private parts: string[] = [];
   private waiting: AudioRecording[] = [];
   private request: Subscription | null = null;
@@ -98,109 +103,121 @@ export class KcConversationController {
   readonly available = computed(() => this.input.available());
   readonly level = this.levelValue.asReadonly();
   readonly messageKey = this.message.asReadonly();
-  readonly messageParams = this.params.asReadonly();
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    destroyRef.onDestroy(this.ender);
+    const leave = (): void => this.finish(ConversationKeys.ENDED_AWAY);
+    destroyRef.onDestroy(leave);
     const onVisibilityChange = (): void => {
-      if (this.document.visibilityState === HIDDEN_STATE) this.end(null);
-    };
-    const onKey = (event: Event): void => {
-      if ((event as KeyboardEvent).key === CONVERSATION_END_KEY) this.stop();
+      if (this.document.visibilityState === HIDDEN_STATE) leave();
     };
     const view = this.document.defaultView;
     this.document.addEventListener(VISIBILITY_EVENT, onVisibilityChange);
-    this.document.addEventListener(KEY_EVENT, onKey, true);
-    view?.addEventListener(PAGE_LEFT_EVENT, this.ender);
+    view?.addEventListener(PAGE_LEFT_EVENT, leave);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener(VISIBILITY_EVENT, onVisibilityChange);
-      this.document.removeEventListener(KEY_EVENT, onKey, true);
-      view?.removeEventListener(PAGE_LEFT_EVENT, this.ender);
+      view?.removeEventListener(PAGE_LEFT_EVENT, leave);
     });
     destroyRef.onDestroy(
+      inject(RendererFactory2)
+        .createRenderer(null, null)
+        .listen(KEY_TARGET, KEY_EVENT, (event: KeyboardEvent): void => {
+          if (event.key === CONVERSATION_STOP_KEY && !isCompositionKey(event)) this.stopAnswer();
+        }),
+    );
+    destroyRef.onDestroy(
       inject(KcShellBridgeService).onMessage((message) => {
-        if (message.type === KcShellMessageType.FOLDED || message.type === KcShellMessageType.SIGNED_OUT) this.end(null);
+        if (message.type === KcShellMessageType.FOLDED) leave();
+        if (message.type === KcShellMessageType.SIGNED_OUT) this.finish(ConversationKeys.ENDED_SIGNED_OUT);
       }),
     );
-    const answers = this.output.answerEvents.subscribe((event) => {
-      if (!this.active()) return;
-      this.answerRunning.set(event.kind === 'begin' || event.kind === 'text');
-    });
-    destroyRef.onDestroy(() => answers.unsubscribe());
     effect(() => {
-      if (!this.front()) untracked(() => this.end(null));
+      if (!this.front()) untracked(leave);
     });
     effect(() => {
       const language = this.language();
       untracked(() => {
-        if (language !== this.turnLanguage) this.end(null);
+        if (language !== this.turnLanguage) this.finish(ConversationKeys.ENDED_LANGUAGE);
         this.turnLanguage = language;
       });
     });
     effect(() => {
-      const session = this.capture.session();
+      if (!this.local()) untracked(() => this.finish(ConversationKeys.LOCAL_ONLY));
+    });
+    effect(() => {
+      this.capture.session();
       untracked(() => {
-        if (this.session !== null && session !== this.session) this.end(null);
+        if (this.hearing && !this.ownsMicrophone()) this.taken();
       });
     });
     effect(() => {
       const muted = this.capture.muted();
       untracked(() => {
-        if (muted && this.session !== null) this.end(mutedMicrophoneMessage().key);
+        if (muted && this.hearing) this.finish(mutedMicrophoneMessage().key);
       });
     });
     effect(() => {
-      this.host.cardOpen();
-      this.output.speaking();
-      this.answerRunning();
+      this.blocked();
       untracked(() => this.follow());
     });
   }
 
   start(): boolean {
     if (this.active() || !this.available() || !this.front() || this.document.visibilityState === HIDDEN_STATE) return false;
+    const refusal = this.refusal();
+    this.message.set(refusal);
+    if (refusal !== null) return false;
     this.input.cancel();
+    this.flag.begin(this.taken);
     this.output.stop();
     this.playback.keepOpen(true);
     this.playback.prime();
-    this.flag.begin(this.ender);
-    this.say(null);
     this.turnLanguage = this.language();
-    this.answerRunning.set(false);
     this.stateValue.set(ConversationStates.LISTENING);
-    this.limitTimer = setTimeout(() => this.end(ConversationKeys.ENDED_LIMIT), Conversation.MAX_DURATION_MS);
+    this.limitTimer = setTimeout(() => this.finish(ConversationKeys.ENDED_LIMIT), Conversation.MAX_DURATION_MS);
     this.follow();
     if (this.blocked() === null) void this.open();
+    this.input.refresh();
     return true;
   }
 
-  stop(): void {
+  stopAnswer(): void {
     if (!this.active()) return;
-    const running = this.answerRunning();
-    this.end(null);
-    if (running) this.host.stopRun();
+    this.closeMicrophone();
+    this.output.stop();
+    if (this.host.busy()) this.host.stopRun();
+    this.follow();
   }
 
-  private end(messageKey: string | null): void {
+  end(): void {
+    if (!this.active()) return;
+    this.finish(null);
+    if (this.host.busy()) this.host.stopRun();
+  }
+
+  private refusal(): string | null {
+    if (this.input.phase() !== 'idle') return ConversationKeys.DICTATION_PENDING;
+    return this.local() ? null : ConversationKeys.LOCAL_ONLY;
+  }
+
+  private finish(messageKey: string | null): void {
     if (!this.active()) return;
     this.stateValue.set(ConversationStates.OFF);
-    this.answerRunning.set(false);
     this.closeMicrophone();
     this.clear(this.idleTimer);
     this.clear(this.limitTimer);
     this.clear(this.reopenTimer);
     this.idleTimer = this.limitTimer = this.reopenTimer = null;
-    this.flag.clear(this.ender);
+    this.flag.clear(this.taken);
     this.playback.keepOpen(false);
     this.output.stop();
-    this.say(messageKey);
+    this.message.set(messageKey);
   }
 
   private blocked(): ConversationState | null {
     if (this.host.cardOpen()) return ConversationStates.AWAITING_CLICK;
     if (this.output.speaking()) return ConversationStates.SPEAKING;
-    return this.answerRunning() ? ConversationStates.THINKING : null;
+    return this.host.busy() || this.input.microphoneLocked() ? ConversationStates.THINKING : null;
   }
 
   private follow(): void {
@@ -237,28 +254,32 @@ export class KcConversationController {
     if (stored !== null && started === 'no-device' && run === this.run) started = await this.record(null, run);
     if (run !== this.run) return;
     if (started !== 'started') {
-      if (started !== 'cancelled') this.end(MICROPHONE_RECORD_FAILURE_KEYS[started]);
-      else this.end(null);
+      this.finish(started === 'cancelled' ? ConversationKeys.ENDED_TAKEN : MICROPHONE_RECORD_FAILURE_KEYS[started]);
       return;
     }
-    this.session = this.capture.session();
     this.capture.roll(PRE_ROLL_SECONDS);
   }
 
   private record(deviceId: string | null, run: number): Promise<CaptureStart> {
-    return this.capture.start(
+    const started = this.capture.start(
       deviceId,
       (bars) => {
         if (run === this.run) this.levelValue.set(bars);
       },
       () => {
-        if (run === this.run) this.end(MicrophoneRecordKeys.LOST);
+        if (run === this.run) this.finish(MicrophoneRecordKeys.LOST);
       },
       PART_SECONDS,
       (rms, blockMs) => {
-        if (run === this.run && this.session !== null) this.onBlock(rms, blockMs);
+        if (run === this.run) this.onBlock(rms, blockMs);
       },
     );
+    this.attempt = this.capture.attempt();
+    return started;
+  }
+
+  private ownsMicrophone(): boolean {
+    return this.capture.attempt() === this.attempt;
   }
 
   private closeMicrophone(): void {
@@ -267,13 +288,12 @@ export class KcConversationController {
     this.request = null;
     this.waiting = [];
     this.parts = [];
+    this.turnMs = 0;
     this.resetPart();
     this.levelValue.set(0);
     if (!this.hearing) return;
     this.hearing = false;
-    const session = this.session;
-    this.session = null;
-    if (session === null || this.capture.session() === session) this.capture.release();
+    if (this.ownsMicrophone()) this.capture.release();
   }
 
   private resetPart(): void {
@@ -300,14 +320,16 @@ export class KcConversationController {
         this.partMs = 0;
       }
     }
-    this.settle();
+    this.turnMs = this.inSpeech || this.recognising() || this.parts.length > 0 ? this.turnMs + blockMs : 0;
+    if (this.turnMs >= Conversation.MAX_TURN_MS) this.finish(ConversationKeys.ENDED_TURN_LIMIT);
+    else this.settle();
   }
 
   private beginPart(blockMs: number): void {
     this.inSpeech = true;
     this.partMs = blockMs;
     this.quietMs = 0;
-    this.say(null);
+    this.message.set(null);
     this.capture.keepAll(PART_SECONDS);
   }
 
@@ -316,6 +338,10 @@ export class KcConversationController {
     if (recording === null) return;
     this.waiting.push(recording);
     this.recognise();
+  }
+
+  private recognising(): boolean {
+    return this.request !== null || this.waiting.length > 0;
   }
 
   private recognise(): void {
@@ -338,16 +364,16 @@ export class KcConversationController {
         done = true;
         this.request = null;
         const body = failure instanceof HttpErrorResponse ? failure.error : null;
-        if (this.handledByApp(failure)) this.end(null);
-        else this.end(speechTranscribeErrorKey(statusOf(failure), body));
+        const reason = this.handledByApp(failure) ? null : speechTranscribeErrorKey(statusOf(failure), body);
+        this.finish(reason ?? ConversationKeys.ENDED_RECOGNITION);
       },
     });
     if (!done) this.request = request;
   }
 
   private settle(): void {
-    if (!this.hearing || this.blocked() !== null) return;
-    const recognising = this.request !== null || this.waiting.length > 0;
+    if (!this.hearing || !this.front() || this.language() !== this.turnLanguage || this.blocked() !== null) return;
+    const recognising = this.recognising();
     this.stateValue.set(recognising && !this.inSpeech ? ConversationStates.UNDERSTANDING : ConversationStates.LISTENING);
     if (recognising || this.inSpeech || this.parts.length === 0) return;
     const text = this.parts.join(' ');
@@ -359,27 +385,19 @@ export class KcConversationController {
   private send(text: string): void {
     this.closeMicrophone();
     this.output.prepare();
-    this.answerRunning.set(true);
     this.stateValue.set(ConversationStates.THINKING);
     this.clear(this.idleTimer);
     this.idleTimer = null;
-    if (this.host.send({ text, origin: KcBarOrigin.HEARD, language: this.turnLanguage })) return;
-    this.answerRunning.set(false);
-    this.say(ConversationKeys.SEND_REFUSED);
+    if (!this.host.send({ text, origin: KcBarOrigin.HEARD, language: this.turnLanguage })) this.message.set(ConversationKeys.SEND_REFUSED);
     this.follow();
   }
 
   private waitForWords(): void {
     this.clear(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.end(ConversationKeys.ENDED_IDLE), Conversation.IDLE_END_MS);
+    this.idleTimer = setTimeout(() => this.finish(ConversationKeys.ENDED_IDLE), Conversation.IDLE_END_MS);
   }
 
   private clear(timer: ReturnType<typeof setTimeout> | null): void {
     if (timer !== null) clearTimeout(timer);
-  }
-
-  private say(messageKey: string | null, params: Readonly<Record<string, string>> = NO_PARAMS): void {
-    this.message.set(messageKey);
-    this.params.set(params);
   }
 }

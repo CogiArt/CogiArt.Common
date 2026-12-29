@@ -16,7 +16,8 @@ namespace CogiArt.Common.Api.Speech.Status;
 /// route of the configured speech service is asked and, when it answers, the list of its models is refreshed
 /// (<see cref="SpeechModelInventory"/>) so the answer says whether the chosen recognition model is installed; with speech switched off
 /// the answer is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is asked. With a cloud model the answer says whether the app
-/// names its provider as usable; neither the provider nor the local service is asked. Without a local speech service speech is only on with a chosen cloud model
+/// names its provider as usable; neither the provider nor the local service is asked. Only an answer about the local service says that
+/// recordings are recognised there (<see cref="SpeechStatus.LocalRecognition"/>). Without a local speech service speech is only on with a chosen cloud model
 /// (<see cref="LocalSpeechTarget.Resolve"/>), so the local service is never asked.
 /// </summary>
 /// <param name="repository">Reads the speech settings</param>
@@ -105,6 +106,6 @@ public sealed class SpeechStatusService(
             await inventory.RefreshAsync(cancellationToken);
         }
 
-        return new SpeechStatus(settings.Engine, health is null, health, models.StateOf(settings.RecognitionModel));
+        return new SpeechStatus(settings.Engine, health is null, health, models.StateOf(settings.RecognitionModel), LocalRecognition: true);
     }
 }

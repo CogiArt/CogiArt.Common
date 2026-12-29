@@ -15,7 +15,8 @@
  * microphone permission is still being asked: the stream that arrives afterwards is stopped and start answers "cancelled".
  * roll makes a running recording keep only the newest seconds until keepAll; take gives what was kept and goes on recording,
  * without its last dropTailSeconds (null when nothing is left). Nothing is kept after stop or release. session names the open recording (a signal, null while none is open), so a caller
- * can tell whether the microphone is still its own; busy is also true while a start still waits for the microphone. muted says
+ * can tell whether the microphone is still its own; attempt is the number the newest start opens its session with, known before
+ * the microphone is open and changed by every start and release after it; busy is also true while a start still waits for the microphone. muted says
  * that the open microphone delivers no sound because it is muted (on the microphone, by a key, or in the sound settings of
  * the computer): it is read from the track when the microphone opens and follows its mute and unmute events, and it is false
  * again once the recording is stopped or released. Chrome and Edge report the mute this way; a browser that does not report
@@ -83,6 +84,10 @@ export class AudioCaptureService {
     }
   }
 
+  attempt(): number {
+    return this.generation;
+  }
+
   busy(): boolean {
     return this.stream !== null || this.starting;
   }
@@ -139,11 +144,7 @@ export class AudioCaptureService {
       this.release();
       return microphoneFailureOf(error);
     }
-    if (run !== this.generation) {
-      this.release();
-      return 'cancelled';
-    }
-    return 'started';
+    return run === this.generation ? 'started' : 'cancelled';
   }
 
   stop(): AudioRecording | null {

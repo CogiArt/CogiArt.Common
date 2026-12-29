@@ -10,7 +10,7 @@ import { Subject } from 'rxjs';
 import { KC_ERROR_HANDLED_BY_APP, KcShellBridgeService, PreferenceStorageService, UiLanguage } from '../../core';
 import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { LanguageService } from '../../language';
-import { handledByTestApp } from '../../testing/handled-by-app.testing';
+import { APP_HANDLED_BODY, handledByTestApp } from '../../testing/handled-by-app.testing';
 import { SpeechInputController } from '../input/speech-input.controller';
 import { AudioCaptureService } from '../media/audio-capture.service';
 import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
@@ -18,7 +18,9 @@ import { SpeechOutputController } from '../output/speech-output.controller';
 import { AudioRecording } from '../shared/audio-recording.interface';
 import { CaptureStart } from '../shared/capture-start.type';
 import { DataSpeechService } from '../shared/data-speech.service';
-import { SpeechAnswerEvent } from '../shared/speech-answer-event.type';
+import { MicrophoneRecordKeys } from '../shared/microphone-test-keys.constants';
+import { SpeechStatus } from '../shared/speech-status.interface';
+import { TestPhase } from '../shared/test-phase.type';
 import { TranscriptionResult } from '../shared/transcription-result.interface';
 import { Conversation, ConversationKeys } from './conversation.constants';
 import { KC_CONVERSATION_HOST } from './conversation-host.token';
@@ -27,6 +29,8 @@ import { KcConversationController } from './conversation.controller';
 import { SpeechConversationFlagService } from './speech-conversation-flag.service';
 
 const RECORDING: AudioRecording = { samples: new Float32Array(1600).fill(0.1), sampleRate: 16000, quiet: false };
+const LOCAL: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready', localRecognition: true };
+const CLOUD: SpeechStatus = { engine: 'LocalStt', ready: true, reason: null, chosenModel: 'NotNeeded' };
 const BLOCK_MS = 100;
 const LOUD = 0.05;
 const QUIET = 0.0001;
@@ -39,6 +43,7 @@ describe('KcConversationController', () => {
     roll: ReturnType<typeof vi.fn>;
     keepAll: ReturnType<typeof vi.fn>;
     take: ReturnType<typeof vi.fn>;
+    attempt: () => number;
     session: WritableSignal<number | null>;
     muted: WritableSignal<boolean>;
   };
@@ -46,12 +51,22 @@ describe('KcConversationController', () => {
     stop: ReturnType<typeof vi.fn>;
     prepare: ReturnType<typeof vi.fn>;
     speaking: WritableSignal<boolean>;
-    answerEvents: Subject<SpeechAnswerEvent>;
   };
+  let input: {
+    available: WritableSignal<boolean>;
+    status: WritableSignal<SpeechStatus | null>;
+    phase: WritableSignal<TestPhase>;
+    microphoneLocked: WritableSignal<boolean>;
+    cancel: ReturnType<typeof vi.fn>;
+    refresh: ReturnType<typeof vi.fn>;
+  };
+  let generation: number;
   let playback: { keepOpen: ReturnType<typeof vi.fn>; prime: ReturnType<typeof vi.fn> };
   let api: { transcribe: ReturnType<typeof vi.fn> };
   let answers: Subject<TranscriptionResult>[];
   let cardOpen: WritableSignal<boolean>;
+  let busy: WritableSignal<boolean>;
+  let works: boolean;
   let sent: ConversationTurn[];
   let accepts: boolean;
   let stopRun: ReturnType<typeof vi.fn>;
@@ -59,6 +74,7 @@ describe('KcConversationController', () => {
   let shell: ((message: { type: string }) => void)[];
   let visibility: DocumentVisibilityState;
   let onBlock: (rms: number, blockMs: number) => void;
+  let onLost: () => void;
 
   const settle = async (ms = 0): Promise<void> => {
     TestBed.tick();
@@ -76,6 +92,14 @@ describe('KcConversationController', () => {
     answers[index].next({ text, correction: 'skipped' });
     answers[index].complete();
   };
+  const takeElsewhere = (): void => {
+    generation++;
+    capture.session.set(generation);
+  };
+  const flag = (): SpeechConversationFlagService => TestBed.inject(SpeechConversationFlagService);
+  const pressEscape = (init: KeyboardEventInit = {}): void => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', ...init }));
+  };
   const texts = (): string[] => sent.map((turn) => turn.text);
   const start = async (): Promise<void> => {
     expect(conversation.start()).toBe(true);
@@ -87,34 +111,52 @@ describe('KcConversationController', () => {
     answers = [];
     sent = [];
     accepts = true;
+    works = true;
+    generation = 0;
     shell = [];
     visibility = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
     language = signal<UiLanguage>('de');
     cardOpen = signal(false);
-    stopRun = vi.fn();
+    busy = signal(false);
+    stopRun = vi.fn(() => busy.set(false));
     capture = {
       start: vi.fn(
         async (
           _device: string | null,
           _onLevel: (bars: number) => void,
-          _onLost: () => void,
+          lost: () => void,
           _seconds: number,
           block: (rms: number, blockMs: number) => void,
         ): Promise<CaptureStart> => {
           onBlock = block;
-          capture.session.set((capture.session() ?? 0) + 1);
+          onLost = lost;
+          generation++;
+          capture.session.set(generation);
           return 'started';
         },
       ),
-      release: vi.fn(() => capture.session.set(null)),
+      release: vi.fn(() => {
+        generation++;
+        capture.session.set(null);
+        capture.muted.set(false);
+      }),
       roll: vi.fn(),
       keepAll: vi.fn(),
       take: vi.fn(() => RECORDING),
+      attempt: () => generation,
       session: signal<number | null>(null),
       muted: signal(false),
     };
-    output = { stop: vi.fn(), prepare: vi.fn(), speaking: signal(false), answerEvents: new Subject<SpeechAnswerEvent>() };
+    output = { stop: vi.fn(() => output.speaking.set(false)), prepare: vi.fn(), speaking: signal(false) };
+    input = {
+      available: signal(true),
+      status: signal<SpeechStatus | null>(LOCAL),
+      phase: signal<TestPhase>('idle'),
+      microphoneLocked: signal(false),
+      cancel: vi.fn(),
+      refresh: vi.fn(),
+    };
     playback = { keepOpen: vi.fn(), prime: vi.fn(() => true) };
     api = {
       transcribe: vi.fn(() => {
@@ -126,8 +168,21 @@ describe('KcConversationController', () => {
     TestBed.configureTestingModule({
       providers: [
         KcConversationController,
-        { provide: KC_CONVERSATION_HOST, useValue: { cardOpen, stopRun, send: (turn: ConversationTurn) => accepts && sent.push(turn) > 0 } },
-        { provide: SpeechInputController, useValue: { available: signal(true), cancel: vi.fn() } },
+        {
+          provide: KC_CONVERSATION_HOST,
+          useValue: {
+            cardOpen,
+            busy,
+            stopRun,
+            send: (turn: ConversationTurn): boolean => {
+              if (!accepts) return false;
+              sent.push(turn);
+              busy.set(works);
+              return true;
+            },
+          },
+        },
+        { provide: SpeechInputController, useValue: input },
         { provide: SpeechOutputController, useValue: output },
         { provide: SpeechPlaybackQueueService, useValue: playback },
         { provide: AudioCaptureService, useValue: capture },
@@ -160,7 +215,8 @@ describe('KcConversationController', () => {
     expect(playback.keepOpen).toHaveBeenCalledWith(true);
     expect(playback.prime).toHaveBeenCalled();
     expect(conversation.state()).toBe('listening');
-    expect(TestBed.inject(SpeechConversationFlagService).active()).toBe(true);
+    expect(flag().active()).toBe(true);
+    expect(input.refresh).toHaveBeenCalled();
   });
 
   it('sends a sentence after the pause, without the AI correction, as heard and in the chosen language', async () => {
@@ -215,6 +271,44 @@ describe('KcConversationController', () => {
     expect(sent).toEqual([]);
   });
 
+  it('joins the parts of a long turn and sends them after the pause', async () => {
+    await start();
+    blocks(LOUD, Conversation.MAX_PART_SECONDS * 1000 + 5000);
+    recognised('Ein langer');
+    blocks(QUIET, Conversation.UTTERANCE_PAUSE_MS);
+    recognised('Satz.');
+
+    expect(texts()).toEqual(['Ein langer Satz.']);
+  });
+
+  it('drops a turn that reaches two minutes and ends with the reason, never sending it', async () => {
+    await start();
+    blocks(LOUD, Conversation.MAX_TURN_MS - BLOCK_MS);
+    expect(conversation.state()).toBe('listening');
+
+    blocks(LOUD, BLOCK_MS);
+    recognised('Ein sehr langer Satz.');
+    blocks(QUIET, Conversation.OPEN_END_PAUSE_MS);
+
+    expect(sent).toEqual([]);
+    expect(conversation.state()).toBe('off');
+    expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_TURN_LIMIT);
+  });
+
+  it('counts the pauses between the parts of a turn, but no quiet without a turn', async () => {
+    await start();
+    blocks(QUIET, Conversation.MAX_TURN_MS);
+    expect(conversation.state()).toBe('listening');
+
+    for (let time = 0; time < Conversation.MAX_TURN_MS; time += 1000) {
+      say();
+      recognised('und dann');
+    }
+
+    expect(sent).toEqual([]);
+    expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_TURN_LIMIT);
+  });
+
   it.each(['', 'Ähm.', 'hm', 'uh, um'])('sends nothing for "%s"', async (text) => {
     await start();
     say();
@@ -224,22 +318,25 @@ describe('KcConversationController', () => {
     expect(sent).toEqual([]);
   });
 
-  const leaves: [string, () => void][] = [
+  const leaves: [string, () => void, string | null][] = [
     ['the page is hidden', () => {
       visibility = 'hidden';
       document.dispatchEvent(new Event('visibilitychange'));
-    }],
-    ['the bar is folded', () => shell.forEach((listener) => listener({ type: 'folded' }))],
-    ['the person signs out', () => shell.forEach((listener) => listener({ type: 'signed-out' }))],
-    ['the app leaves the front', () => TestBed.inject(KcFrontService).set(false)],
-    ['the page is left', () => window.dispatchEvent(new Event('pagehide'))],
-    ['the language changes', () => language.set('fr')],
-    ['another takes the microphone', () => capture.session.set(99)],
-    ['the button is pressed', () => conversation.stop()],
-    ['Escape is pressed', () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))],
+    }, ConversationKeys.ENDED_AWAY],
+    ['the bar is folded', () => shell.forEach((listener) => listener({ type: 'folded' })), ConversationKeys.ENDED_AWAY],
+    ['the person signs out', () => shell.forEach((listener) => listener({ type: 'signed-out' })), ConversationKeys.ENDED_SIGNED_OUT],
+    ['the app leaves the front', () => TestBed.inject(KcFrontService).set(false), ConversationKeys.ENDED_AWAY],
+    ['the page is left', () => window.dispatchEvent(new Event('pagehide')), ConversationKeys.ENDED_AWAY],
+    ['the language changes', () => language.set('fr'), ConversationKeys.ENDED_LANGUAGE],
+    ['another takes the microphone', () => takeElsewhere(), ConversationKeys.ENDED_TAKEN],
+    ['the person records', () => flag().end(), ConversationKeys.ENDED_TAKEN],
+    ['the microphone is muted', () => capture.muted.set(true), MicrophoneRecordKeys.MUTED],
+    ['the microphone is lost', () => onLost(), MicrophoneRecordKeys.LOST],
+    ['a cloud model is chosen', () => input.status.set(CLOUD), ConversationKeys.LOCAL_ONLY],
+    ['the person switches it off', () => conversation.end(), null],
   ];
 
-  it.each(leaves)('drops what was recorded and never sends it when %s', async (_name, leave) => {
+  it.each(leaves)('drops what was recorded, never sends it and says why when %s', async (_name, leave, reason) => {
     await start();
     say();
     recognised('und dann');
@@ -253,8 +350,132 @@ describe('KcConversationController', () => {
 
     expect(sent).toEqual([]);
     expect(conversation.state()).toBe('off');
-    expect(TestBed.inject(SpeechConversationFlagService).active()).toBe(false);
+    expect(conversation.messageKey()).toBe(reason);
+    expect(flag().active()).toBe(false);
     expect(playback.keepOpen).toHaveBeenLastCalledWith(false);
+  });
+
+  it('sends nothing and frees the microphone when its place on the page is destroyed', async () => {
+    await start();
+    say();
+
+    TestBed.resetTestingModule();
+    recognised('Hallo.');
+
+    expect(sent).toEqual([]);
+    expect(capture.release).toHaveBeenCalled();
+    expect(playback.keepOpen).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each<[string, () => void]>([
+    ['the app has left the front', () => TestBed.inject(KcFrontService).set(false)],
+    ['the language has changed', () => language.set('fr')],
+    ['a card has opened', () => cardOpen.set(true)],
+  ])('does not send a text that arrives in the moment %s', async (_name, change) => {
+    await start();
+    say();
+
+    change();
+    recognised('Hallo.');
+    await settle();
+
+    expect(sent).toEqual([]);
+    expect(capture.session()).toBeNull();
+  });
+
+  it('never takes a text of the last conversation into a new one', async () => {
+    await start();
+    say();
+    conversation.end();
+    await start();
+
+    answers[0].next({ text: 'Alt.', correction: 'skipped' });
+    blocks(QUIET, Conversation.OPEN_END_PAUSE_MS);
+
+    expect(sent).toEqual([]);
+    expect(conversation.state()).toBe('listening');
+  });
+
+  it.each<[string, SpeechStatus | null]>([
+    ['a cloud model is chosen', CLOUD],
+    ['an older API does not say who recognises', { ...LOCAL, localRecognition: undefined }],
+    ['the status is not known', null],
+  ])('does not start and says why when %s', (_name, status) => {
+    input.status.set(status);
+
+    expect(conversation.start()).toBe(false);
+
+    expect(conversation.messageKey()).toBe(ConversationKeys.LOCAL_ONLY);
+    expect(conversation.state()).toBe('off');
+    expect(capture.start).not.toHaveBeenCalled();
+    expect(playback.keepOpen).not.toHaveBeenCalled();
+  });
+
+  it.each<TestPhase>(['starting', 'recording', 'sending'])('does not start over a dictation that is %s, and starts once it is done', async (phase) => {
+    input.phase.set(phase);
+    expect(conversation.start()).toBe(false);
+    expect(input.cancel).not.toHaveBeenCalled();
+    expect(conversation.messageKey()).toBe(ConversationKeys.DICTATION_PENDING);
+
+    input.phase.set('idle');
+    await start();
+
+    expect(conversation.messageKey()).toBeNull();
+  });
+
+  it('says why when the microphone cannot be opened', async () => {
+    capture.start.mockResolvedValueOnce('denied');
+    await start();
+
+    expect(conversation.state()).toBe('off');
+    expect(conversation.messageKey()).toBe('settings.speech.microphone.record.denied');
+  });
+
+  it('ends when the microphone turns out to be muted while it opens', async () => {
+    capture.start.mockImplementationOnce(async (): Promise<CaptureStart> => {
+      generation++;
+      await Promise.resolve();
+      capture.session.set(generation);
+      capture.muted.set(true);
+      TestBed.tick();
+      return 'started';
+    });
+    await start();
+
+    expect(conversation.state()).toBe('off');
+    expect(conversation.messageKey()).toBe(MicrophoneRecordKeys.MUTED);
+  });
+
+  it('leaves the microphone to the one who took it while it was still opening', async () => {
+    let answer: (started: CaptureStart) => void = () => undefined;
+    capture.start.mockImplementationOnce(() => {
+      generation++;
+      return new Promise<CaptureStart>((resolve) => (answer = resolve));
+    });
+    await start();
+
+    takeElsewhere();
+    await settle();
+    answer('cancelled');
+    await settle();
+
+    expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_TAKEN);
+    expect(capture.release).not.toHaveBeenCalled();
+    expect(capture.session()).toBe(generation);
+  });
+
+  it('keeps the audio open for the one of two conversations that started last', async () => {
+    const other = TestBed.runInInjectionContext(() => new KcConversationController());
+    await start();
+
+    expect(other.start()).toBe(true);
+    await settle();
+
+    expect(conversation.state()).toBe('off');
+    expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_TAKEN);
+    expect(other.state()).toBe('listening');
+    expect(playback.keepOpen).toHaveBeenLastCalledWith(true);
+    expect(flag().active()).toBe(true);
   });
 
   it('does not start while the app is not in front or the page is hidden', () => {
@@ -269,11 +490,11 @@ describe('KcConversationController', () => {
     await start();
     say();
     recognised('Hallo.');
-    output.answerEvents.next({ kind: 'begin' });
+    expect(conversation.state()).toBe('thinking');
     output.speaking.set(true);
     await settle();
     expect(conversation.state()).toBe('speaking');
-    output.answerEvents.next({ kind: 'end' });
+    busy.set(false);
     await settle(1000);
     expect(capture.start).toHaveBeenCalledTimes(1);
 
@@ -304,15 +525,121 @@ describe('KcConversationController', () => {
     expect(conversation.state()).toBe('listening');
   });
 
-  it('ends voice and run on stop', async () => {
+  it('listens again when a run ends without a spoken answer', async () => {
+    await start();
+    say();
+    recognised('Hallo.');
+    await settle(Conversation.IDLE_END_MS);
+    expect(conversation.state()).toBe('thinking');
+
+    busy.set(false);
+    await settle();
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(conversation.state()).toBe('listening');
+    expect(capture.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('listens again when the app took a turn but works on nothing', async () => {
+    works = false;
+    await start();
+    say();
+    recognised('Hallo.');
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(texts()).toEqual(['Hallo.']);
+    expect(conversation.state()).toBe('listening');
+    expect(capture.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the microphone closed while the app works on after the click', async () => {
+    await start();
+    say();
+    recognised('Hallo.');
+    cardOpen.set(true);
+    await settle();
+    cardOpen.set(false);
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(conversation.state()).toBe('thinking');
+    expect(capture.start).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[string, () => WritableSignal<boolean>]>([
+    ['the app works on a typed question', () => busy],
+    ['the page locks the microphone', () => input.microphoneLocked],
+  ])('opens no microphone while %s, also when it is switched on then', async (_name, reason) => {
+    reason().set(true);
+    await start();
+    await settle(Conversation.REOPEN_DELAY_MS);
+    expect(conversation.state()).toBe('thinking');
+    expect(capture.start).not.toHaveBeenCalled();
+
+    reason().set(false);
+    await settle();
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(conversation.state()).toBe('listening');
+  });
+
+  const stops: [string, () => void][] = [
+    ['stop', () => conversation.stopAnswer()],
+    ['Escape', () => pressEscape()],
+  ];
+
+  it.each(stops)('ends voice and answer on %s and listens on', async (_name, stop) => {
+    await start();
+    say();
+    recognised('Hallo.');
+    output.speaking.set(true);
+    await settle();
+    output.stop.mockClear();
+
+    stop();
+    expect(stopRun).toHaveBeenCalledTimes(1);
+    expect(output.stop).toHaveBeenCalled();
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(conversation.state()).toBe('listening');
+    expect(capture.start).toHaveBeenCalledTimes(2);
+    expect(playback.keepOpen).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each(stops)('drops what was not sent yet on %s', async (_name, stop) => {
+    await start();
+    say();
+    recognised('und dann');
+
+    stop();
+    await settle(Conversation.REOPEN_DELAY_MS);
+    blocks(QUIET, Conversation.OPEN_END_PAUSE_MS);
+
+    expect(sent).toEqual([]);
+    expect(stopRun).not.toHaveBeenCalled();
+    expect(conversation.state()).toBe('listening');
+  });
+
+  it('leaves Escape to an input method that is composing', async () => {
     await start();
     say();
     recognised('Hallo.');
 
-    conversation.stop();
+    pressEscape({ isComposing: true });
+
+    expect(stopRun).not.toHaveBeenCalled();
+    expect(conversation.state()).toBe('thinking');
+  });
+
+  it('ends voice, answer and mode with its own switch', async () => {
+    await start();
+    say();
+    recognised('Hallo.');
+
+    conversation.end();
 
     expect(stopRun).toHaveBeenCalled();
     expect(output.stop).toHaveBeenCalled();
+    expect(conversation.state()).toBe('off');
   });
 
   it('drops a turn the app cannot send and listens again', async () => {
@@ -342,13 +669,17 @@ describe('KcConversationController', () => {
     expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_LIMIT);
   });
 
-  it('ends without sending when the recognition fails', async () => {
+  it.each<[string, HttpErrorResponse, string]>([
+    ['fails', new HttpErrorResponse({ status: 429 }), 'speech.error.busy'],
+    ['finds the person signed out', new HttpErrorResponse({ status: 401 }), ConversationKeys.ENDED_RECOGNITION],
+    ['fails in a way the app handles itself', new HttpErrorResponse({ status: 403, error: APP_HANDLED_BODY }), ConversationKeys.ENDED_RECOGNITION],
+  ])('ends without sending and says why when the recognition %s', async (_name, failure, reason) => {
     await start();
     say();
-    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    answers[0].error(failure);
 
     expect(conversation.state()).toBe('off');
-    expect(conversation.messageKey()).not.toBeNull();
+    expect(conversation.messageKey()).toBe(reason);
     expect(sent).toEqual([]);
   });
 });

@@ -1142,8 +1142,10 @@ describe('SpeechInputController', () => {
       expect(microphone.follow(true)).toBe(false);
       ready();
       microphone.lockMicrophone(true);
+      expect(microphone.microphoneLocked()).toBe(true);
       expect(microphone.follow(true)).toBe(false);
       microphone.lockMicrophone(false);
+      expect(microphone.microphoneLocked()).toBe(false);
       capture.busy.mockReturnValue(true);
       expect(microphone.follow(true)).toBe(false);
 
