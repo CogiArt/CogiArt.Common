@@ -141,7 +141,7 @@
         >
           <ng-container *ngComponentOutlet="page.icon; inputs: iconInputs(page.icon, active.isActive)" />
           @if (count) {
-            <span class="kc-frame-nav-count" aria-hidden="true">{{ countText(count) }}</span>
+            <span class="kc-frame-nav-count" aria-hidden="true"><span dir="ltr">{{ countText(count) }}</span></span>
           }
         </a>
       }

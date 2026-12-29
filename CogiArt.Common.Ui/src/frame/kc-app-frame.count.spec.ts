@@ -67,6 +67,19 @@ describe('the count of a page in the rail', () => {
     expect(names).toEqual([one, several, more]);
   });
 
+  it('keeps the link and its focus when the count changes', async () => {
+    const { fixture, host } = await create(3);
+    const before = link(host);
+    before.focus();
+
+    for (const count of [4, 0, 120]) {
+      fixture.componentRef.setInput('pages', [page(count)]);
+      await settle(fixture);
+      expect(link(host)).toBe(before);
+      expect(document.activeElement).toBe(before);
+    }
+  });
+
   it('shows no count while nobody is signed in', async () => {
     const { fixture, host } = await create(3);
     fixture.componentRef.setInput('signedOut', true);
@@ -109,6 +122,35 @@ describe('the count of a page in the report to a frame outside', () => {
     expect(last()).toStrictEqual({ ...plain, count: 999 });
     await show(0);
     expect(last()).toStrictEqual(plain);
+  });
+});
+
+describe('the count of a page from an app to the frame outside it', () => {
+  it('shows there what the app reports', async () => {
+    const reports: (KcFrameShell | null)[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        kcTestConfig(),
+        provideRouter([]),
+        kcTestTranslation(),
+        { provide: KC_FRAME_OUTSIDE, useValue: { report: (shell: KcFrameShell | null) => reports.push(shell), onAction: () => () => undefined, othersUnsaved: () => false } },
+      ],
+    });
+    useEnglish();
+    const app = TestBed.createComponent(KcAppFrameComponent);
+    app.componentRef.setInput('pages', [page(12)]);
+    await settle(app);
+    const report = reports.at(-1)!;
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [kcTestConfig(), provideRouter([]), kcTestTranslation()] });
+    useEnglish();
+    const outer = TestBed.createComponent(KcOuterFrameComponent);
+    outer.componentRef.setInput('apps', [{ id: 'notes', title: 'Notes', role: 'write' }]);
+    outer.componentRef.setInput('front', 'notes');
+    outer.componentRef.setInput('shell', structuredClone(report));
+    await settle(outer);
+
+    expect(shown(outer.nativeElement as HTMLElement)).toEqual(['12', 'Drafts, 12 waiting']);
   });
 });
 
