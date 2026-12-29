@@ -43,6 +43,7 @@
  * @param answering - Speaking an answer of the app, not the sample sentence and not a text of read
  * @param readingKey - The key of the text of read being read aloud; null while none is
  * @param failureKey - i18n key of why the last spoken reply failed; null when it did not
+ * @param answerEvents - Every event given to answer, after it was handled (the conversation mode follows them)
  * @param event - One event of an answer of the app
  * @param key - The app's key of a text that is read (e.g. the id of an explanation or of a line of a thread)
  * @param text - The text to speak
@@ -50,7 +51,7 @@
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, DOCUMENT, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { catchError, map, Observable, of, Subscription, tap } from 'rxjs';
+import { catchError, map, Observable, of, Subject, Subscription, tap } from 'rxjs';
 import {
   HttpStatus,
   injectErrorHandledByApp,
@@ -113,6 +114,9 @@ export class SpeechOutputController {
   private statusRequest: Subscription | null = null;
   private unavailableHintGiven = false;
 
+  private readonly answerEventValues = new Subject<SpeechAnswerEvent>();
+
+  readonly answerEvents = this.answerEventValues.asObservable();
   readonly status = this.statusValue.asReadonly();
   readonly failureKey = this.failure.asReadonly();
   readonly refreshing = this.refreshingValue.asReadonly();
@@ -241,6 +245,11 @@ export class SpeechOutputController {
   }
 
   answer(event: SpeechAnswerEvent): void {
+    this.speak(event);
+    this.answerEventValues.next(event);
+  }
+
+  private speak(event: SpeechAnswerEvent): void {
     if (event.kind === 'cancel') {
       this.stop();
       return;

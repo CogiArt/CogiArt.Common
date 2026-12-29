@@ -3,5 +3,6 @@
 export const KcBarOrigin = {
   TYPED: 'Typed',
   DICTATED: 'Dictated',
+  HEARD: 'Heard',
   FOREIGN: 'Foreign',
 } as const;

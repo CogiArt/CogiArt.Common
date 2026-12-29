@@ -19,12 +19,14 @@ const ABBREVIATION_DOT = /^\./;
 const DIGITS = /^\p{N}+$/u;
 const ENDS_IN_WORD = /[\p{L}\p{N}]$/u;
 
+const SPOKEN: ReadonlySet<string | undefined> = new Set([KcBarOrigin.DICTATED, KcBarOrigin.HEARD]);
+
 const fold = (text: string): string => text.toLowerCase().normalize('NFD').replace(ACCENTS, '').replace(/ß/g, 'ss');
 
 function ownText(runs: readonly KcBarRun[]): string {
   return runs.reduce((text, run, index) => {
     if (run.origin === KcBarOrigin.FOREIGN) return `${text} `;
-    const boundary = run.origin === KcBarOrigin.DICTATED || runs[index - 1]?.origin === KcBarOrigin.DICTATED;
+    const boundary = SPOKEN.has(run.origin) || SPOKEN.has(runs[index - 1]?.origin);
     return boundary && ENDS_IN_WORD.test(text) && ENDS_IN_WORD.test(run.text.charAt(0)) ? `${text} ${run.text}` : text + run.text;
   }, '');
 }

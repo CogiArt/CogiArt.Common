@@ -9,7 +9,8 @@
  * WAV bytes of one piece and plays it when nothing plays, or after the pieces before it with a short gap; a piece that cannot
  * be decoded is dropped and counted, never printed. stop ends everything at once, closes the context and ignores any piece
  * that is still being decoded; enqueue without a primed context does nothing. onIdle sets the one function that is called each
- * time the queue ran empty on its own (not after stop). Nothing is kept after stop.
+ * time the queue ran empty on its own (not after stop). While keepOpen is
+ * on, stop ends the speech but keeps the audio open, so a later answer can speak without a click. Nothing is kept after stop.
  * @param playing - A piece is playing or the gap before the next one runs
  * @param pending - Number of pieces that wait for their turn or are being decoded
  * @param dropped - Number of pieces that could not be decoded since the last prime
@@ -31,7 +32,13 @@ export class SpeechPlaybackQueueService {
   private source: AudioBufferSourceNode | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private decoding = 0;
+  private held = false;
   private idleHandler: (() => void) | null = null;
+
+  keepOpen(keep: boolean): void {
+    this.held = keep;
+    if (!keep) this.stop();
+  }
 
   onIdle(handler: (() => void) | null): void {
     this.idleHandler = handler;
@@ -104,6 +111,7 @@ export class SpeechPlaybackQueueService {
     this.decoding = 0;
     this.syncPending();
     this.playing.set(false);
+    if (this.held) return;
     if (this.context !== null) void this.context.close().catch(() => undefined);
     this.context = null;
   }

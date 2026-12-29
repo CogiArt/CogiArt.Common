@@ -19,6 +19,7 @@ import { LanguageService } from '../../language';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputController } from './speech-input.controller';
+import { SpeechConversationFlagService } from '../conversation/speech-conversation-flag.service';
 import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
@@ -1659,5 +1660,27 @@ describe('SpeechInputController', () => {
       expect(output.stop).toHaveBeenCalled();
       expect(microphone.phase()).toBe('recording');
     });
+  });
+
+  it('never listens for a speech interruption while a conversation mode runs', async () => {
+    ready();
+    preferences.bargeIn.set(true);
+    TestBed.inject(SpeechConversationFlagService).begin(() => undefined);
+
+    await startReply();
+
+    expect(capture.start).not.toHaveBeenCalled();
+  });
+
+  it('ends a conversation mode before the person records', async () => {
+    ready();
+    const flag = TestBed.inject(SpeechConversationFlagService);
+    const ender = vi.fn(() => flag.clear(ender));
+    flag.begin(ender);
+
+    await record();
+
+    expect(ender).toHaveBeenCalled();
+    expect(microphone.phase()).toBe('recording');
   });
 });

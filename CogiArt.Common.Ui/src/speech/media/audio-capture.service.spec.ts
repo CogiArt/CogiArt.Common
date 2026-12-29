@@ -392,4 +392,23 @@ describe('AudioCaptureService', () => {
     expect(FakeAudioContext.instances[0].closed).toBe(true);
     expect(capture.stop()).toBeNull();
   });
+
+  it('gives what was kept without its tail and goes on recording, and rolls until keepAll', async () => {
+    await capture.start(null, onLevel, onLost, 30);
+    const [context] = FakeAudioContext.instances;
+    const tenth = (value: number): number[] => new Array<number>(1600).fill(value);
+
+    feed(context, tenth(0.1));
+    feed(context, tenth(0.2));
+    expect(capture.take(0.1)?.samples.length).toBe(1600);
+    expect(microphone.stopped()).toBe(false);
+    capture.roll(0.1);
+    feed(context, tenth(0.3));
+    feed(context, tenth(0.4));
+    capture.keepAll(30);
+    feed(context, tenth(0.5));
+
+    expect(capture.take(0)?.samples.length).toBe(2 * 1600);
+    expect(capture.take(0)).toBeNull();
+  });
 });

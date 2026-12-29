@@ -7,11 +7,13 @@ import { KcBarOrigin } from './kc-bar-origin.constants';
 import { KcBarOrigin as KcBarOriginType } from './kc-bar-origin.type';
 
 const TRUST_FOREIGN = 0;
-const TRUST_DICTATED = 1;
-const TRUST_TYPED = 2;
+const TRUST_HEARD = 1;
+const TRUST_DICTATED = 2;
+const TRUST_TYPED = 3;
 
 export const KC_BAR_ORIGIN_TRUST: Readonly<Record<KcBarOriginType, number>> = {
   [KcBarOrigin.FOREIGN]: TRUST_FOREIGN,
+  [KcBarOrigin.HEARD]: TRUST_HEARD,
   [KcBarOrigin.DICTATED]: TRUST_DICTATED,
   [KcBarOrigin.TYPED]: TRUST_TYPED,
 };
