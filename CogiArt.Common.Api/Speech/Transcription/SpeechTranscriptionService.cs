@@ -14,7 +14,8 @@ namespace CogiArt.Common.Api.Speech.Transcription;
 /// speech switched off the result is <see cref="SpeechFailureKind.NotConfigured"/> and nothing is sent; without a stored row the
 /// local engine applies. The chosen recognition model is used once it is listed by the service, Parakeet until then
 /// (<see cref="SpeechModelInstallStatus.RecognitionModelFor"/>). A chosen cloud model sends the recording to its provider and to
-/// nobody else: it never falls back to the local service, nor the local service to the cloud. Without a local speech service the
+/// nobody else: it never falls back to the local service, nor the local service to the cloud. A caller that allows only the
+/// configured service gets <see cref="SpeechFailureKind.LocalOnly"/> with a cloud model, and nothing is sent. Without a local speech service the
 /// chosen cloud model is used. The text that comes back is cleaned like
 /// an untrusted name (<see cref="TextSanitizer.CleanName"/>) and cut to <see cref="SpeechRules.MaxTextLength"/>, with Cyrillic and
 /// Greek letters written in Latin ones for a language of Latin script (<see cref="LatinScriptSpeechRule"/>), then improved by the
@@ -48,8 +49,9 @@ public sealed class SpeechTranscriptionService(
     /// <param name="language">The language of the speech (de, en, fr or it)</param>
     /// <param name="correct">True when the caller asks for the cleanup and the AI correction (the input bar); false for the
     /// microphone test</param>
+    /// <param name="localOnly">True when the recording must not go to a cloud model (the conversation mode)</param>
     /// <param name="cancellationToken">Cancels the work</param>
-    public async Task<SpeechTranscriptionResult> TranscribeAsync(byte[] wav, string language, bool correct, CancellationToken cancellationToken)
+    public async Task<SpeechTranscriptionResult> TranscribeAsync(byte[] wav, string language, bool correct, bool localOnly, CancellationToken cancellationToken)
     {
         var settings = target.Resolve(await repository.FindAsync(cancellationToken));
         if (settings.Engine != SpeechEngine.LocalStt)
@@ -57,10 +59,15 @@ public sealed class SpeechTranscriptionService(
             return SpeechTranscriptionResult.Failed(SpeechFailureKind.NotConfigured);
         }
 
-        var audioSeconds = WavHeaderRule.DurationSeconds(wav);
-        var started = time.GetTimestamp();
         var recognitionModel = settings.RecognitionModel;
         var cloudModel = CloudSpeechModels.Find(recognitionModel);
+        if (localOnly && cloudModel is not null)
+        {
+            return SpeechTranscriptionResult.Failed(SpeechFailureKind.LocalOnly);
+        }
+
+        var audioSeconds = WavHeaderRule.DurationSeconds(wav);
+        var started = time.GetTimestamp();
         var modelId = cloudModel?.Id ?? models.RecognitionModelFor(recognitionModel);
         var result = cloudModel is not null
             ? await TranscribeInCloudAsync(cloudModel, wav, language, cancellationToken)

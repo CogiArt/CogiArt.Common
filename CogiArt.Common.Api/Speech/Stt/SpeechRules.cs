@@ -11,7 +11,8 @@ namespace CogiArt.Common.Api.Speech.Stt;
 /// <see cref="HealthTimeoutSeconds"/> to answer a health check; a Retry-After of the service is handed on for at most
 /// <see cref="MaxRetryAfterSeconds"/>; the list of models is read up to <see cref="MaxModelsAnswerBytes"/> within
 /// <see cref="ModelsTimeoutSeconds"/> seconds. <see cref="CorrectQueryKey"/> is the query key by which the assistant bar asks for the AI
-/// correction of the text (the value <c>true</c>).
+/// correction of the text (the value <c>true</c>); <see cref="LocalOnlyQueryKey"/> is the one by which the conversation mode forbids a
+/// cloud model for its recording (the value <c>true</c>).
 /// </summary>
 public static class SpeechRules
 {
@@ -30,6 +31,7 @@ public static class SpeechRules
     public const string LanguagePattern = "^(de|en|fr|it)$";
     public const string LanguageQueryKey = "language";
     public const string CorrectQueryKey = "correct";
+    public const string LocalOnlyQueryKey = "localOnly";
 
     public const string German = "de";
 

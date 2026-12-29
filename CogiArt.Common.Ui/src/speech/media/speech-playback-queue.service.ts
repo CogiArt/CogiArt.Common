@@ -2,7 +2,8 @@
 
 /**
  * Plays spoken pieces one after the other through the Web Audio API (an audio element with a blob address would be blocked by
- * the Content-Security-Policy of the page, which has no media-src). prime opens and resumes the audio context and must be
+ * the Content-Security-Policy of the page, which has no media-src). prime opens and resumes the audio context (an open one the
+ * browser or the system has interrupted is resumed again) and must be
  * called synchronously inside the click or key handler of the owner (the autoplay policy of the browser); primeRunning does the same
  * and then waits at most AUDIO_RESUME_WAIT_MS for the context to really run (false when the browser keeps it suspended or has not
  * resumed it by then, so a late resume can never start speech minutes later; the caller then stops the queue); enqueue decodes the
@@ -45,7 +46,10 @@ export class SpeechPlaybackQueueService {
   }
 
   prime(): boolean {
-    if (this.context !== null) return true;
+    if (this.context !== null) {
+      if (this.context.state !== 'running') void this.context.resume().catch(() => undefined);
+      return true;
+    }
     try {
       const context = new AudioContext();
       this.context = context;

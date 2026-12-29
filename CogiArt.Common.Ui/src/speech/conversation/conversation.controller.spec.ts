@@ -4,7 +4,7 @@
  * Guards of the conversation mode: what may send a turn and what never does.
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal, WritableSignal } from '@angular/core';
+import { ErrorHandler, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { KC_ERROR_HANDLED_BY_APP, KcShellBridgeService, PreferenceStorageService, UiLanguage } from '../../core';
@@ -19,6 +19,7 @@ import { AudioRecording } from '../shared/audio-recording.interface';
 import { CaptureStart } from '../shared/capture-start.type';
 import { DataSpeechService } from '../shared/data-speech.service';
 import { MicrophoneRecordKeys } from '../shared/microphone-test-keys.constants';
+import { SpeechErrorKeys } from '../shared/speech-error-keys.constants';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { TestPhase } from '../shared/test-phase.type';
 import { TranscriptionResult } from '../shared/transcription-result.interface';
@@ -69,6 +70,8 @@ describe('KcConversationController', () => {
   let works: boolean;
   let sent: ConversationTurn[];
   let accepts: boolean;
+  let breaks: Error | null;
+  let handled: unknown[];
   let stopRun: ReturnType<typeof vi.fn>;
   let language: WritableSignal<UiLanguage>;
   let shell: ((message: { type: string }) => void)[];
@@ -111,6 +114,8 @@ describe('KcConversationController', () => {
     answers = [];
     sent = [];
     accepts = true;
+    breaks = null;
+    handled = [];
     works = true;
     generation = 0;
     shell = [];
@@ -175,6 +180,7 @@ describe('KcConversationController', () => {
             busy,
             stopRun,
             send: (turn: ConversationTurn): boolean => {
+              if (breaks !== null) throw breaks;
               if (!accepts) return false;
               sent.push(turn);
               busy.set(works);
@@ -189,6 +195,7 @@ describe('KcConversationController', () => {
         { provide: DataSpeechService, useValue: api },
         { provide: PreferenceStorageService, useValue: { read: () => null } },
         { provide: LanguageService, useValue: { language } },
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => handled.push(error) } },
         { provide: KC_ERROR_HANDLED_BY_APP, useValue: handledByTestApp },
         {
           provide: KcShellBridgeService,
@@ -219,13 +226,13 @@ describe('KcConversationController', () => {
     expect(input.refresh).toHaveBeenCalled();
   });
 
-  it('sends a sentence after the pause, without the AI correction, as heard and in the chosen language', async () => {
+  it('sends a sentence after the pause, without the AI correction and never to a cloud model, as heard and in the chosen language', async () => {
     await start();
     say();
     expect(conversation.state()).toBe('understanding');
     recognised('Wie spät ist es?');
 
-    expect(api.transcribe.mock.calls[0].slice(1)).toEqual(['de']);
+    expect(api.transcribe.mock.calls[0].slice(1)).toEqual(['de', false, true]);
     expect(sent).toEqual([{ text: 'Wie spät ist es?', origin: 'Heard', language: 'de' }]);
     expect(conversation.state()).toBe('thinking');
     expect(capture.session()).toBeNull();
@@ -333,6 +340,7 @@ describe('KcConversationController', () => {
     ['the microphone is muted', () => capture.muted.set(true), MicrophoneRecordKeys.MUTED],
     ['the microphone is lost', () => onLost(), MicrophoneRecordKeys.LOST],
     ['a cloud model is chosen', () => input.status.set(CLOUD), ConversationKeys.LOCAL_ONLY],
+    ['the status cannot be read', () => input.status.set(null), SpeechErrorKeys.LOCAL_UNREACHABLE],
     ['the person switches it off', () => conversation.end(), null],
   ];
 
@@ -396,16 +404,16 @@ describe('KcConversationController', () => {
     expect(conversation.state()).toBe('listening');
   });
 
-  it.each<[string, SpeechStatus | null]>([
-    ['a cloud model is chosen', CLOUD],
-    ['an older API does not say who recognises', { ...LOCAL, localRecognition: undefined }],
-    ['the status is not known', null],
-  ])('does not start and says why when %s', (_name, status) => {
+  it.each<[string, SpeechStatus | null, string]>([
+    ['a cloud model is chosen', CLOUD, ConversationKeys.LOCAL_ONLY],
+    ['an older API does not say who recognises', { ...LOCAL, localRecognition: undefined }, ConversationKeys.LOCAL_ONLY],
+    ['the status is not known', null, SpeechErrorKeys.LOCAL_UNREACHABLE],
+  ])('does not start and says why when %s', (_name, status, reason) => {
     input.status.set(status);
 
     expect(conversation.start()).toBe(false);
 
-    expect(conversation.messageKey()).toBe(ConversationKeys.LOCAL_ONLY);
+    expect(conversation.messageKey()).toBe(reason);
     expect(conversation.state()).toBe('off');
     expect(capture.start).not.toHaveBeenCalled();
     expect(playback.keepOpen).not.toHaveBeenCalled();
@@ -642,6 +650,20 @@ describe('KcConversationController', () => {
     expect(conversation.state()).toBe('off');
   });
 
+  it('ends and says why when the app fails to send, and hands its error on', async () => {
+    breaks = new Error('no answer');
+    await start();
+    say();
+    recognised('Hallo.');
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(conversation.state()).toBe('off');
+    expect(conversation.messageKey()).toBe(ConversationKeys.SEND_REFUSED);
+    expect(handled).toEqual([breaks]);
+    expect(capture.session()).toBeNull();
+    expect(flag().active()).toBe(false);
+  });
+
   it('drops a turn the app cannot send and listens again', async () => {
     accepts = false;
     await start();
@@ -671,6 +693,7 @@ describe('KcConversationController', () => {
 
   it.each<[string, HttpErrorResponse, string]>([
     ['fails', new HttpErrorResponse({ status: 429 }), 'speech.error.busy'],
+    ['is refused because a cloud model was chosen meanwhile', new HttpErrorResponse({ status: 409, error: { kind: 'LocalOnly' } }), ConversationKeys.LOCAL_ONLY],
     ['finds the person signed out', new HttpErrorResponse({ status: 401 }), ConversationKeys.ENDED_RECOGNITION],
     ['fails in a way the app handles itself', new HttpErrorResponse({ status: 403, error: APP_HANDLED_BODY }), ConversationKeys.ENDED_RECOGNITION],
   ])('ends without sending and says why when the recognition %s', async (_name, failure, reason) => {

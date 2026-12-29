@@ -51,6 +51,7 @@ export const SpeechFailureKind = {
   MODELS_NOT_INSTALLED: 'ModelsNotInstalled',
   CLOUD_KEY_MISSING: 'CloudKeyMissing',
   CLOUD_FAILED: 'CloudFailed',
+  LOCAL_ONLY: 'LocalOnly',
 } as const;
 
 export const SpeechModelInstallState = {
@@ -125,5 +126,6 @@ export const AUDIO_FIRST_CHANNEL = 0;
 export const WAV_MEDIA_TYPE = 'audio/wav';
 export const SPEECH_LANGUAGE_PARAMETER = 'language';
 export const SPEECH_CORRECT_PARAMETER = 'correct';
+export const SPEECH_LOCAL_ONLY_PARAMETER = 'localOnly';
 export const DEFAULT_AUDIO_DEVICE_ID = 'default';
 export const SPEECH_RECORDING_SECONDS = SpeechLimits.RECORDING_MAX_MS / MILLISECONDS_PER_SECOND;

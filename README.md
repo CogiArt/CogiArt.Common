@@ -628,7 +628,7 @@ Endpoints of `MapCogiArtCommonSpeech` (routes and JSON identical to Auditus, plu
 | `PUT api/speech/settings` | Write | JSON, at most 16384 bytes; 400 keys `Engine`, `ReplyVoice`, `RecognitionModel` |
 | `GET api/speech/status` | Read | `{ engine, ready, reason, chosenModel, missingModels?, localRecognition? }`; `localRecognition` is `true` when recordings go to the configured speech service and missing with a cloud model or speech off; reads Klacks.Stt's model list (at most every 30 s, shared with the voice route); `chosenModel` is the state of the installer |
 | `POST api/speech/models/install` | Write | `{ modelIds }`, only ids of `missingModels`; 202; 400 `ModelIds`, 409 speech off or no local service; refused to a recovery-code session, proven at the house; see S3 |
-| `POST api/speech/transcribe?language=..&correct=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
+| `POST api/speech/transcribe?language=..&correct=true&localOnly=true` | Write | raw `audio/wav` (PCM mono 16 bit) up to 10 MiB; `localOnly=true` refuses a chosen cloud model (409, kind `LocalOnly`) before anything is sent; 409 / 429 (+ `Retry-After`) / 502 with `{ kind }` |
 | `GET api/speech/glossary` | Read | `{ builtIn, own }` |
 | `POST api/speech/glossary` | Write | 201 with the entry; 400 `Term`/`Mishearings`, 409 full (100 entries) |
 | `PUT api/speech/glossary/{id}` | Destructive | rewrites stored data; 404 unknown |
@@ -964,21 +964,25 @@ A talk back and forth: hear, send, read the answer aloud, hear again. The librar
 - **Set up:** provide `KcConversationController` where `SpeechInputController` is provided, and `KC_CONVERSATION_HOST` with a
   `ConversationHost`. Forward the events of the answers to `SpeechOutputController.answer` as always.
 - **What the host has to do:**
-  - `send(turn)` sends one turn (`text`, `origin` always `Heard`, `language`), or returns `false`; the turn is then dropped.
+  - `send(turn)` sends one turn (`text`, `origin` always `Heard`, `language`), or returns `false`; the turn is then dropped. An error it throws ends the mode.
   - `busy` is true while the app works on an answer, also on a typed question: already when `send` returns `true`, and until the answer
     is complete, failed or stopped and, where it is spoken, was given to `answer`. The microphone is closed while it is true, and opens
-    again when it turns false. A `busy` that goes false too early lets the microphone hear the answer's beginning.
+    again when it turns false. A `busy` that goes false before the reading begins opens the microphone in between: it may hear the
+    answer's beginning, and what the person says in that moment is lost when the voice closes it again.
+  - Other windows of the app are the app's job, the library knows only its own page: while the mode is on, the app keeps the reading aloud in
+    its other windows silent, and `busy` stays true as long as one of them speaks nevertheless.
   - `cardOpen` is true while a card waits for a click; nothing said meanwhile is heard.
   - `stopRun()` ends the running answer.
 - **Switches:** `start()` belongs into the click on the button (it opens the audio); `end()` is the same button when the mode is on and
   ends voice, answer and mode. `stopAnswer()` belongs on the stop button (`stopRequested` of `kc-bar`): voice and answer end, what was
   not sent is dropped, the mode listens on. Escape does the same by itself, from anywhere on the page, and does nothing while an input
-  method is composing. `kc-bar` still emits `escaped` then: do not fold the bar on it while `active()`, a folded bar ends the mode.
+  method is composing. `kc-bar` still emits `escaped` then: the app must not fold the bar on it while `active()`, a folded bar ends the mode.
 - **Show** `state()`, `level()` and `messageKey()`. Every end that is not the person's own switch has a text there, and so has a `start()` that
   returned `false` because of a cloud model or an unfinished dictation. Without a ready recognition (`available()`) `start()` is `false` without one.
 - **Only with the app's own speech service:** the mode needs `localRecognition` in the speech status. With a cloud model, or an API too old
-  to say it, `start()` refuses. `start()` asks for the status again and the mode ends when the answer names a cloud model; keep calling
-  `SpeechInputController.refresh()` after the speech settings changed. Dictation is not affected.
+  to say it, `start()` refuses. `start()` asks for the status again and the mode ends when the answer names a cloud model or the status cannot
+  be read; keep calling `SpeechInputController.refresh()` after the speech settings changed. The server enforces it too: every recording
+  of the mode carries `localOnly=true`, so a cloud model chosen elsewhere meanwhile gets nothing. Dictation is not affected.
 - **Limits:** a turn of more than two minutes is dropped and ends the mode, so do two minutes without recognised words and 30 minutes in all.
 - **`microphoneLocked` of the bar** also keeps the mode's microphone closed. Do not lock it because the mode is on: a dictation the person
   starts ends the mode by itself.

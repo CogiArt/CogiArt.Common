@@ -11,6 +11,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   switches the app or the role and goes to the desktop client as `Foreign`.
 - **API:** `GET api/speech/status` carries `localRecognition: true` while recordings go to the configured speech service. It is missing with a
   cloud model; the conversation mode then does not start.
+- **API:** `POST api/speech/transcribe` takes `localOnly=true`: with a chosen cloud model it answers 409 with the new kind `LocalOnly`
+  (`SpeechFailureKind`, 15) and sends the recording nowhere. Only the conversation mode asks for it. `SpeechTranscriptionService.TranscribeAsync`
+  has the new parameter `localOnly` before the cancellation token.
+- **UI:** `SpeechPlaybackQueueService.prime()` resumes an open audio that was interrupted meanwhile.
 - **UI:** new `SpeechInputController.microphoneLocked` and `AudioCaptureService.attempt()`; a fake of either needs them only where the
   conversation mode runs. A recording that begins while the audio of an older one is still opening is no longer ended by it.
 

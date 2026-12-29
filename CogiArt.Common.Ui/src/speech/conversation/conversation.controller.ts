@@ -9,12 +9,13 @@
  * turn is sent at once when it ends a sentence, else after a longer quiet. While the app works or speaks, while a card waits
  * for a click and while the page locks the microphone, the microphone is closed.
  * The mode only runs with the app's own speech service: start refuses a cloud model or a status that does not say so, asks for
- * the status again, and a status that says otherwise later ends the mode. start also refuses while a dictation is not finished.
+ * the status again, and a status that says otherwise later, or that cannot be read, ends the mode. Every recording also tells the
+ * server to refuse a cloud model. start also refuses while a dictation is not finished.
  * stopAnswer (the stop button; Esc does it by itself) ends voice and answer at once and drops what was not sent yet; the mode
  * listens on. end is the mode's own switch: it ends voice, answer and mode. The mode ends by itself, always with a messageKey,
  * after two minutes without recognised words, after 30 minutes, when one turn is longer than two minutes, and when the app is
  * no longer in front, the bar is folded, the page is hidden or left, the person signs out, the language changes, the
- * recognition fails, or the microphone is taken, muted or lost. Whatever was recorded and not yet sent is then dropped, never
+ * recognition or the sending fails, or the microphone is taken, muted or lost. Whatever was recorded and not yet sent is then dropped, never
  * sent. Nothing about the mode is stored.
  * @param state - off, listening, understanding, thinking, speaking or awaiting-click
  * @param level - Lit bars of the level meter
@@ -22,7 +23,7 @@
  */
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, DestroyRef, effect, inject, Injectable, RendererFactory2, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, effect, ErrorHandler, inject, Injectable, RendererFactory2, signal, untracked } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { isCompositionKey } from '../../bar/kc-bar-composition-key.helper';
 import { KcBarOrigin } from '../../bar/provenance/kc-bar-origin.constants';
@@ -41,9 +42,11 @@ import { mutedMicrophoneMessage } from '../shared/microphone-message.helper';
 import { MICROPHONE_RECORD_FAILURE_KEYS, MicrophoneRecordKeys } from '../shared/microphone-test-keys.constants';
 import { nextRecordingVoice, RECORDING_VOICE_START } from '../shared/recording-voice.helper';
 import { RecordingVoiceState } from '../shared/recording-voice-state.interface';
+import { SpeechErrorKeys } from '../shared/speech-error-keys.constants';
+import { speechFailureKindOf } from '../shared/speech-failure-kind.helper';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { speechTranscribeErrorKey } from '../shared/speech-transcribe-error-key.helper';
-import { MILLISECONDS_PER_SECOND, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
+import { MILLISECONDS_PER_SECOND, SpeechFailureKind, SpeechLimits, WAV_MEDIA_TYPE } from '../shared/speech.constants';
 import { VOICE_ACTIVITY_START } from '../shared/voice-activity.helper';
 import { encodeWav } from '../shared/wav-encoder.helper';
 import { CONVERSATION_STOP_KEY, Conversation, ConversationKeys, ConversationStates } from './conversation.constants';
@@ -74,12 +77,17 @@ export class KcConversationController {
   private readonly front = inject(KcFrontService).front;
   private readonly flag = inject(SpeechConversationFlagService);
   private readonly document = inject(DOCUMENT);
+  private readonly errors = inject(ErrorHandler);
   private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly stateValue = signal<ConversationState>(ConversationStates.OFF);
   private readonly levelValue = signal(0);
   private readonly message = signal<string | null>(null);
-  private readonly local = computed(() => this.input.status()?.localRecognition === true);
+  private readonly recognitionProblem = computed(() => {
+    const status = this.input.status();
+    if (status === null) return SpeechErrorKeys.LOCAL_UNREACHABLE;
+    return status.localRecognition === true ? null : ConversationKeys.LOCAL_ONLY;
+  });
   private readonly taken = (): void => this.finish(ConversationKeys.ENDED_TAKEN);
 
   private run = 0;
@@ -142,7 +150,8 @@ export class KcConversationController {
       });
     });
     effect(() => {
-      if (!this.local()) untracked(() => this.finish(ConversationKeys.LOCAL_ONLY));
+      const problem = this.recognitionProblem();
+      if (problem !== null) untracked(() => this.finish(problem));
     });
     effect(() => {
       this.capture.session();
@@ -197,7 +206,7 @@ export class KcConversationController {
 
   private refusal(): string | null {
     if (this.input.phase() !== 'idle') return ConversationKeys.DICTATION_PENDING;
-    return this.local() ? null : ConversationKeys.LOCAL_ONLY;
+    return this.recognitionProblem();
   }
 
   private finish(messageKey: string | null): void {
@@ -350,7 +359,7 @@ export class KcConversationController {
     if (recording === undefined) return;
     const wav = encodeWav(recording.samples, recording.sampleRate);
     let done = false;
-    const request = this.api.transcribe(new Blob([wav], { type: WAV_MEDIA_TYPE }), this.turnLanguage).subscribe({
+    const request = this.api.transcribe(new Blob([wav], { type: WAV_MEDIA_TYPE }), this.turnLanguage, false, true).subscribe({
       next: (answer) => {
         done = true;
         this.request = null;
@@ -364,6 +373,10 @@ export class KcConversationController {
         done = true;
         this.request = null;
         const body = failure instanceof HttpErrorResponse ? failure.error : null;
+        if (speechFailureKindOf(body) === SpeechFailureKind.LOCAL_ONLY) {
+          this.finish(ConversationKeys.LOCAL_ONLY);
+          return;
+        }
         const reason = this.handledByApp(failure) ? null : speechTranscribeErrorKey(statusOf(failure), body);
         this.finish(reason ?? ConversationKeys.ENDED_RECOGNITION);
       },
@@ -388,7 +401,13 @@ export class KcConversationController {
     this.stateValue.set(ConversationStates.THINKING);
     this.clear(this.idleTimer);
     this.idleTimer = null;
-    if (!this.host.send({ text, origin: KcBarOrigin.HEARD, language: this.turnLanguage })) this.message.set(ConversationKeys.SEND_REFUSED);
+    try {
+      if (!this.host.send({ text, origin: KcBarOrigin.HEARD, language: this.turnLanguage })) this.message.set(ConversationKeys.SEND_REFUSED);
+    } catch (error) {
+      this.finish(ConversationKeys.SEND_REFUSED);
+      this.errors.handleError(error);
+      return;
+    }
     this.follow();
   }
 

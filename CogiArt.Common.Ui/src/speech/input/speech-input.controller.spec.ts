@@ -286,6 +286,13 @@ describe('SpeechInputController', () => {
       expect(heard).toEqual(['Guten Tag']);
     });
 
+    it('leaves the choice of the model to the settings: a dictation is never sent as local only', async () => {
+      await record();
+      microphone.toggle();
+
+      expect(api.transcribe.mock.calls[0].slice(2)).toEqual([true]);
+    });
+
     it('ends a recording of the held talk key too, and letting the key go later changes nothing', async () => {
       preferences.talkMode.set(true);
       microphone.talk();

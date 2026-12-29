@@ -120,6 +120,27 @@ public class SpeechTranscriptionServiceTests
         _repository.Stored!.RecognitionModel.ShouldBe(localModel);
     }
 
+    [Test]
+    public async Task A_caller_that_allows_only_the_configured_service_is_refused_with_a_cloud_model_and_nothing_is_sent()
+    {
+        _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.CloudGroq };
+
+        var result = await _handler.TranscribeAsync(_wav, Language, false, true, CancellationToken.None);
+
+        result.Failure.ShouldBe(SpeechFailureKind.LocalOnly);
+        result.Text.ShouldBeNull();
+        await _cloudClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
+        await _client.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);
+    }
+
+    [Test]
+    public async Task A_caller_that_allows_only_the_configured_service_gets_its_text_with_a_local_model()
+    {
+        (await _handler.TranscribeAsync(_wav, Language, false, true, CancellationToken.None)).Text.ShouldBe(Heard);
+
+        await _client.Received(1).TranscribeAsync(Address, _wav, Language, SpeechModelIds.Recognition, Arg.Any<CancellationToken>());
+    }
+
     private SpeechTranscriptionService Handler(CloudSpeechProviders providers) =>
         new(_repository, TestSpeechTarget.Create(), _client, providers, _cloudClient, _models, _refiner,
             new CapturingLogger<SpeechTranscriptionService>(_logs), _time);
@@ -145,7 +166,7 @@ public class SpeechTranscriptionServiceTests
     {
         _refiner.RefineAsync(Heard, Language, correct, false, Arg.Any<CancellationToken>()).Returns(new RefinedTranscript("Auditus‮heard\nagain", null, SpeechCorrectionOutcomes.Skipped));
 
-        var result = await _handler.TranscribeAsync(_wav, Language, correct, CancellationToken.None);
+        var result = await _handler.TranscribeAsync(_wav, Language, correct, false, CancellationToken.None);
 
         result.Text.ShouldBe("Auditusheard again");
         await _refiner.Received(1).RefineAsync(Heard, Language, correct, false, Arg.Any<CancellationToken>());
@@ -156,7 +177,7 @@ public class SpeechTranscriptionServiceTests
     {
         _repository.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false };
 
-        await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
 
         await _refiner.Received(1).RefineAsync(Heard, Language, false, false, Arg.Any<CancellationToken>());
     }
@@ -167,7 +188,7 @@ public class SpeechTranscriptionServiceTests
     {
         _repository.Stored = new SpeechSetting { Id = 1, Engine = SpeechEngine.LocalStt, AiCorrection = false, Cleanup = true };
 
-        await _handler.TranscribeAsync(_wav, Language, correct, CancellationToken.None);
+        await _handler.TranscribeAsync(_wav, Language, correct, false, CancellationToken.None);
 
         await _refiner.Received(1).RefineAsync(Heard, Language, false, asked, Arg.Any<CancellationToken>());
     }
@@ -175,7 +196,7 @@ public class SpeechTranscriptionServiceTests
     [Test]
     public async Task Without_a_stored_choice_the_cleanup_is_off()
     {
-        await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
 
         await _refiner.Received(1).RefineAsync(Heard, Language, true, false, Arg.Any<CancellationToken>());
     }
@@ -186,7 +207,7 @@ public class SpeechTranscriptionServiceTests
         _refiner.RefineAsync(default!, default!, default, default, default)
             .ReturnsForAnyArgs(new RefinedTranscript("Guten Morgen.", "äh guten\u0007 morgen", SpeechCorrectionOutcomes.Corrected));
 
-        var result = await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        var result = await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
 
         result.Text.ShouldBe("Guten Morgen.");
         result.BeforeCleanup.ShouldBe("äh guten morgen");
@@ -198,7 +219,7 @@ public class SpeechTranscriptionServiceTests
         _refiner.RefineAsync(default!, default!, default, default, default)
             .ReturnsForAnyArgs(new RefinedTranscript("Guten Morgen", "Guten\u0007 Morgen", SpeechCorrectionOutcomes.Corrected));
 
-        (await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None)).BeforeCleanup.ShouldBeNull();
+        (await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None)).BeforeCleanup.ShouldBeNull();
     }
 
     [Test]
@@ -350,7 +371,7 @@ public class SpeechTranscriptionServiceTests
         _refiner.RefineAsync(default!, default!, default, default, default)
             .ReturnsForAnyArgs(new RefinedTranscript(Heard, null, SpeechCorrectionOutcomes.UncorrectedTimeout));
 
-        (await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None)).Correction.ShouldBe(SpeechCorrectionOutcomes.UncorrectedTimeout);
+        (await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None)).Correction.ShouldBe(SpeechCorrectionOutcomes.UncorrectedTimeout);
     }
 
     [Test]
@@ -367,10 +388,10 @@ public class SpeechTranscriptionServiceTests
         _refiner.RefineAsync(default!, default!, default, default, default).ReturnsForAnyArgs(new RefinedTranscript(
             Heard + " " + Term, null, SpeechCorrectionOutcomes.Corrected, TimeSpan.Zero, TimeSpan.FromMilliseconds(250), "correction-model-1"));
 
-        await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
         _client.TranscribeAsync(default!, default!, default!, default!, default)
             .ReturnsForAnyArgs(SpeechTranscriptionResult.Failed(SpeechFailureKind.Unreachable));
-        await _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        await _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
 
         var lines = _logs.Entries.Where(entry => entry.Template == SpeechDurationLog.Message).Select(entry => entry.Message).ToList();
         lines.Count.ShouldBe(2);
@@ -404,7 +425,7 @@ public class SpeechTranscriptionServiceTests
             new SharedGlossaryReader(new NoAppLinkSharedContent()));
         _handler = Handler(new CloudSpeechProviders(new NoCloudSpeechProviders()));
 
-        var call = _handler.TranscribeAsync(_wav, Language, true, CancellationToken.None);
+        var call = _handler.TranscribeAsync(_wav, Language, true, false, CancellationToken.None);
         call.IsCompleted.ShouldBeFalse();
         _time.Advance(SpeechPostProcessingLimits.Deadline);
         await call.WaitAsync(TimeSpan.FromSeconds(30));
@@ -420,7 +441,7 @@ public class SpeechTranscriptionServiceTests
         WavHeaderRule.DurationSeconds(_wav).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
     private Task<SpeechTranscriptionResult> TranscribeAsync() =>
-        _handler.TranscribeAsync(_wav, Language, false, CancellationToken.None);
+        _handler.TranscribeAsync(_wav, Language, false, false, CancellationToken.None);
 
     private void Store(SpeechEngine engine) =>
         _repository.Stored = new SpeechSetting { Id = 1, Engine = engine };
