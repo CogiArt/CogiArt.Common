@@ -11,7 +11,6 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Web;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
-using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Core.Http;
 using CogiArt.Common.Api.Core.Tokens;
 using CogiArt.Common.Api.Hosting;
@@ -212,18 +211,7 @@ public static class AppLinkSourceEndpoints
             return unasked;
         }
 
-        if (!await service.RevokeAsync(clientId, cancellationToken))
-        {
-            return Results.NotFound();
-        }
-
-        // The owner's own disconnect answers the notice that the app was connected; an app that signs off itself leaves it standing.
-        if (http.RequestServices.GetService<IOwnerNoticeStore>() is { } notices)
-        {
-            await notices.MarkSeenAsync([clientId]);
-        }
-
-        return Results.NoContent();
+        return await service.RevokeAsync(clientId, cancellationToken) ? Results.NoContent() : Results.NotFound();
     }
 
     private static async Task<IResult> ShareSettingsAsync(

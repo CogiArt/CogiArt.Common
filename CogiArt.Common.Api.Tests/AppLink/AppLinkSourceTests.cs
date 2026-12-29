@@ -173,13 +173,14 @@ public class AppLinkSourceTests
     }
 
     [Test]
-    public async Task Disconnecting_an_app_closes_the_notice_that_it_was_connected()
+    public async Task Disconnecting_an_app_leaves_the_notice_that_it_was_connected_for_the_owner_to_close()
     {
         var app = await LinkedAppProbe.ConnectAsync(_linked, await CreateCodeAsync());
 
         using var revoked = await _owner.DeleteAsync($"api/app-link/clients/{app.LinkId}");
 
-        _openNotices.Seen.ShouldBe([app.LinkId]);
+        revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        _openNotices.Seen.ShouldBeEmpty();
     }
 
     [Test]
