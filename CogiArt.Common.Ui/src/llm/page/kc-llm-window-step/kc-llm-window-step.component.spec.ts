@@ -53,6 +53,21 @@ describe('KcLlmWindowStepComponent', () => {
     expect(ended).toEqual([false]);
   });
 
+  it('says that something was saved once a key is, before its result is closed, and not when the dialog is given up', async () => {
+    await open('provider-edit', 'other');
+    let saved = 0;
+    fixture.componentInstance.saved.subscribe(() => saved++);
+
+    result.resolve({ keySavedFor: 'other' });
+    await settle(fixture);
+
+    expect(saved).toBe(1);
+    expect(ended).toEqual([]);
+    http.expectOne({ method: 'POST', url: '/api/llm/providers/other/models/sync' }).flush(null, { status: 500, statusText: 'no' });
+    await settle(fixture);
+    http.match(() => true).forEach((request) => request.flush([]));
+  });
+
   it('deletes the named provider after the question and says it is done', async () => {
     await open('provider-delete', 'other');
 

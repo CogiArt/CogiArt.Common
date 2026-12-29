@@ -54,6 +54,8 @@ export class KcLlmWindowStepComponent implements OnInit {
   readonly kind = input.required<KcLlmWindowStepKind>();
   readonly reference = input.required<string>();
   readonly stepEnded = output<boolean>();
+  /** Something was saved while the step goes on to show what came of it: closing that is done, not given up. */
+  readonly saved = output<void>();
 
   protected readonly page = inject(LlmSettingsPageService);
   protected readonly errorKey = signal<string | null>(null);
@@ -162,6 +164,7 @@ export class KcLlmWindowStepComponent implements OnInit {
   }
 
   private showSyncResult(result: ModelSyncResult): void {
+    this.saved.emit();
     const dialog = this.dialogs.open(KcLlmModelSyncResultDialogComponent, {
       injector: this.injector,
       titleId: LlmDialogTitles.MODEL_SYNC,
@@ -199,6 +202,7 @@ export class KcLlmWindowStepComponent implements OnInit {
       this.stepEnded.emit(true);
       return;
     }
+    this.saved.emit();
     this.page
       .syncProviderModels(providerId)
       .pipe(takeUntilDestroyed(this.destroyRef))
