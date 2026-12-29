@@ -22,6 +22,19 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **WARNING:** going back to an older version deletes conversations older than 5 days again (the older version with a fixed 5),
   or older than 92 days if the setting was longer.
 
+## Unreleased (sign-in log by post)
+
+- **Api:** the sign-in log is read by `POST api/session/events` and answers with the newest 200 entries, without pages;
+  `GET api/session/events/reset` says whether a recent entry is a reset. With `Auth.OwnProofPerAction` the log takes password and
+  code, adding a model and every change at a model that sends content somewhere new take the own proof, with or without the mark
+  of a window.
+- **Ui:** the sign-in log card reads when its button is pressed, or at once with `atOnce`; `DataAuthService.events()` takes no
+  page. New `resetStands()` and `kcLockedMinutes`; the i18n keys `auth.log.newer`, `auth.log.older` and `auth.log.page` are gone.
+- **Api:** switching a provider off and renaming it are written to the sign-in log. A change that would switch on a provider that was
+  switched off after the request was checked answers 409 and stores nothing.
+- **Ui:** beside a window (`windowAt`) the providers card switches a provider off on the card, sending `{ isEnabled: false }`; the
+  sign-in log card emits `givenUp` when the proof is given up; the model window step emits `saved` before it shows what came of a save.
+
 ## Unreleased (conversations live 92 days)
 
 - **Api:** `KcConversationRetention.Days` is 92 instead of 5. Nothing to change in an app (superseded: the constant is removed,

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+import { kcLockedMinutes } from './kc-locked-minutes.helper';
 import {
   HttpBackend,
   HttpClient,
@@ -114,6 +115,12 @@ describe('kcOwnProofInterceptor', () => {
     expect(asked.map((question) => question.errorKey)).toEqual([null, 'auth.proof.wrong']);
     expect(failure?.status).toBe(403);
     controller().verify();
+  });
+
+  it('knows from the answer in how many minutes it works again', () => {
+    const after = (value: string | null) => kcLockedMinutes(new HttpErrorResponse({ status: 429, headers: new HttpHeaders(value === null ? {} : { 'Retry-After': value }) }));
+
+    expect([after('125'), after('60'), after('1'), after(null), after('soon'), after('0')]).toEqual([3, 1, 1, undefined, undefined, undefined]);
   });
 
   it.each([

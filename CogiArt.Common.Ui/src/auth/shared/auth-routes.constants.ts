@@ -11,6 +11,7 @@ export const AuthRoutes = {
   LOGIN: '/session/login',
   LOGOUT: '/session/logout',
   EVENTS: '/session/events',
+  EVENTS_RESET: '/session/events/reset',
   STEP_UP: '/session/step-up',
   SECOND_FACTOR: '/session/second-factor',
   TOTP_ENROLMENT: '/session/totp/enrolment',

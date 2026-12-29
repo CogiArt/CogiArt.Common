@@ -9,6 +9,7 @@
  * fetch backend with redirects refused (XMLHttpRequest would follow them unseen, so nothing is sent there). An app of a place with
  * the own proof registers it with withInterceptors; it never acts on other answers.
  */
+import { kcLockedMinutes } from './kc-locked-minutes.helper';
 import { HttpBackend, HttpErrorResponse, HttpEvent, HttpInterceptorFn, HttpResponse, HttpXhrBackend } from '@angular/common/http';
 import { inject, Injector } from '@angular/core';
 import { catchError, from, map, Observable, of, switchMap, tap, throwError } from 'rxjs';
@@ -109,7 +110,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (incoming, next) => {
           switchMap((result) => {
             if (typeof result === 'string') return send(result, first, true);
             const status = result.failure instanceof HttpErrorResponse ? result.failure.status : 0;
-            if (status === HttpStatus.TOO_MANY_REQUESTS) return ask({ mode: 'locked', errorKey: null }).pipe(switchMap(() => throwError(() => first)));
+            if (status === HttpStatus.TOO_MANY_REQUESTS) return ask({ mode: 'locked', errorKey: null, minutes: kcLockedMinutes(result.failure) }).pipe(switchMap(() => throwError(() => first)));
             return passkey(PASSKEY_FAILED_KEY, first);
           }),
         );
@@ -127,7 +128,7 @@ export const kcOwnProofInterceptor: HttpInterceptorFn = (incoming, next) => {
     const noAuthenticator = error.status === HttpStatus.CONFLICT && problemTitle(error.error) === AUTHENTICATOR_REQUIRED_TITLE;
     const locked = error.status === HttpStatus.TOO_MANY_REQUESTS;
     if (noAuthenticator || locked) {
-      return ask({ mode: locked ? 'locked' : 'no-authenticator', errorKey: null }).pipe(switchMap(() => throwError(() => first)));
+      return ask({ mode: locked ? 'locked' : 'no-authenticator', errorKey: null, minutes: locked ? kcLockedMinutes(error) : undefined }).pipe(switchMap(() => throwError(() => first)));
     }
     const asks = error.status === HttpStatus.FORBIDDEN || error.status === UNPROCESSABLE;
     if (!asks || backend instanceof HttpXhrBackend || !isOwnOrigin(request.url)) return throwError(() => error);

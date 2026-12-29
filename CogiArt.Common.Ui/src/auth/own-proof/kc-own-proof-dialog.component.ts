@@ -7,7 +7,7 @@
  * and code stays (closes with 'password'). Passkeys that belong to another address are not offered: the address is named; nor while that address is
  * not known. In a small window, where the passkey does not work, a button leads to the whole page of the same address
  * (KC_OWN_PROOF_WHOLE_PAGE) and the window ends. The other
- * modes only tell why the request cannot be confirmed now.
+ * modes only tell why the request cannot be confirmed now; locked names when it works again and leads nowhere.
  * @param question - Mode, the action that names what is confirmed, and the error of the last try
  */
 import { DOCUMENT } from '@angular/common';
@@ -55,7 +55,7 @@ export class KcOwnProofDialogComponent {
   protected readonly leadsToWholePage = computed(() => {
     const { mode, errorKey } = this.question();
     const passkeyFails = mode === 'passkey' && (errorKey !== null || this.unsupported || this.otherAddress() !== null);
-    return this.smallWindow && (passkeyFails || mode === 'whole-page' || mode === 'locked') && this.wholePageAddress() !== null;
+    return this.smallWindow && (passkeyFails || mode === 'whole-page') && this.wholePageAddress() !== null;
   });
   protected readonly password = signal('');
   protected readonly code = signal('');

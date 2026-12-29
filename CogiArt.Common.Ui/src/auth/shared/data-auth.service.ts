@@ -11,9 +11,9 @@
  */
 import { KC_OWN_PROOF_ACTIONS } from '../own-proof/kc-own-proof-actions.constants';
 import { ownProofContext } from '../own-proof/kc-own-proof-context.helper';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext } from '../../core';
 import { AuthRoutes } from './auth-routes.constants';
 import { OwnerNotices } from './owner-notices.interface';
@@ -78,9 +78,12 @@ export class DataAuthService {
     return this.http.post<RecoveryCodes>(this.url(AuthRoutes.RECOVERY_CODES), { currentCode }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.recoveryCodes) });
   }
 
-  events(page: number, pageSize: number): Observable<SignInEventPage> {
-    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
-    return this.http.get<SignInEventPage>(this.url(AuthRoutes.EVENTS), { params });
+  events(): Observable<SignInEventPage> {
+    return this.http.post<SignInEventPage>(this.url(AuthRoutes.EVENTS), null, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.signInLog) });
+  }
+
+  resetStands(): Observable<boolean> {
+    return this.http.get<{ reset: boolean }>(this.url(AuthRoutes.EVENTS_RESET)).pipe(map((state) => state.reset));
   }
 
   notices(background = false): Observable<OwnerNotices> {

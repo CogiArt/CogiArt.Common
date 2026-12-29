@@ -285,7 +285,7 @@ public sealed class SignInFreshSourceTests
         (await _link.StatusAsync(attempt, reference, used: true, kind: SignInKind.Fresh)).Kind.ShouldBe(SignInResultKind.Ended);
         (await _link.SignOffAsync(attempt, reference, SignInKind.Fresh)).Kind.ShouldBe(SignInResultKind.Ended);
 
-        using var house = await _house.Host.GetAsync("/api/session/events", _house.Cookie);
+        using var house = await _house.Host.GetAsync("/api/session/events/reset", _house.Cookie);
         house.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 

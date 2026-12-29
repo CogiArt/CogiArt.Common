@@ -110,22 +110,24 @@ public static class OwnerAccountEndpoints
         return Results.NoContent();
     }
 
-    public static async Task<IResult> ListEventsAsync(
-        HttpContext context, ISignInEventRepository events, IOptions<JsonOptions> json, CancellationToken cancellationToken,
-        int page = 1, int pageSize = SignInEventDefaults.DefaultPageSize)
+    public static async Task<IResult> ResetStandsAsync(
+        ISignInEventRepository events, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
-        if (page < 1 || page > SignInEventDefaults.MaxPage || pageSize < 1 || pageSize > SignInEventDefaults.MaxPageSize)
-        {
-            return JsonRequestBody.Refused(AuthEndpointTexts.PageKey, AuthEndpointTexts.PageNotValid);
-        }
+        var newest = await events.ListAsync(1, SignInEventDefaults.ResetToldWithin, cancellationToken);
+        return Results.Json(
+            new SignInResetState(newest.Items.Any(entry => entry.Kind == SignInEventKind.SignInReset)), json.Value.SerializerOptions);
+    }
 
+    public static async Task<IResult> ListEventsAsync(
+        HttpContext context, ISignInEventRepository events, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
         var current = OwnerSessionFeature.Of(context)?.Id;
-        var result = await events.ListAsync(page, pageSize, cancellationToken);
+        var result = await events.ListAsync(1, SignInEventDefaults.MaxShown, cancellationToken);
         var items = result.Items
             .Select(entry => new SignInEventItem(
                 entry.OccurredUtc, (int)entry.Kind, (int)entry.Outcome, (int?)entry.Method, entry.Ip, (int)entry.DevicePlatform,
                 (int)entry.DeviceBrowser, current is not null && entry.SessionId == current))
             .ToList();
-        return Results.Json(new SignInEventItemPage(items, result.TotalCount, result.Page, result.PageSize), json.Value.SerializerOptions);
+        return Results.Json(new SignInEventItemPage(items, result.TotalCount), json.Value.SerializerOptions);
     }
 }

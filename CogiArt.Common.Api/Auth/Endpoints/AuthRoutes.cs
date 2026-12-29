@@ -13,6 +13,8 @@ public static class AuthRoutes
     public const string Logout = "api/session/logout";
     public const string Password = "api/session/password";
     public const string Events = "api/session/events";
+
+    public const string EventsReset = "api/session/events/reset";
     public const string StepUp = "api/session/step-up";
     public const string SecondFactor = "api/session/second-factor";
     public const string TotpEnrolment = "api/session/totp/enrolment";

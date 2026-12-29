@@ -28,5 +28,6 @@ export const KC_OWN_PROOF_ACTIONS = {
   recoveryCodes: { text: 'auth.proof.action.recovery-codes', button: 'auth.proof.button.recovery-codes' },
   passkeyAdd: { text: 'auth.proof.action.passkey-add', button: 'auth.proof.button.passkey-add' },
   passkeyRemove: { text: 'auth.proof.action.passkey-remove', button: 'auth.proof.button.passkey-remove' },
+  signInLog: { text: 'auth.proof.action.sign-in-log', button: 'auth.proof.button.sign-in-log' },
   passwordChange: { text: 'auth.proof.action.password-change', button: 'auth.proof.button.password-change', passkeysStay: true },
 } as const;

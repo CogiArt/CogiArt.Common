@@ -201,7 +201,6 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
     },
   ],
   ['/api/session/second-factor', { totpEnabled: false, totpEnrolledUtc: null, recoveryCodesLeft: 0, canDisable: false, replaceNeedsCurrentCode: false }],
-  ['/api/session/events?page=1&pageSize=20', { items: [], totalCount: 0, page: 1, pageSize: 20 }],
 ];
 
 describe('SettingsPageComponent', () => {
@@ -293,6 +292,13 @@ describe('SettingsPageComponent', () => {
 
     expect(text('#demo-settings-security-heading')).toBe('Security');
     expect(text('#kc-totp-title')).toBe('Authenticator app');
+    // The log is read when asked for, by post.
+    element().querySelector<HTMLButtonElement>('#kc-sign-in-log-show')!.click();
+    const read = TestBed.inject(HttpTestingController).expectOne('/api/session/events');
+    expect(read.request.method).toBe('POST');
+    read.flush({ items: [], totalCount: 0 });
+    await fixture.whenStable();
+    fixture.detectChanges();
     expect(text('#kc-sign-in-log-empty')).toBe('No sign-ins yet.');
   });
 

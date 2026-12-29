@@ -228,15 +228,15 @@ public class AuthEndpointsTests
     {
         var host = await StartAsync();
         var cookie = await host.SetUpOwnerAsync();
-        (await host.GetAsync("/api/session/events")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        var bearer = new HttpRequestMessage(HttpMethod.Get, "/api/session/events");
+        (await host.GetAsync("/api/session/events/reset")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        var bearer = new HttpRequestMessage(HttpMethod.Get, "/api/session/events/reset");
         bearer.Headers.Add(HeaderNames.Authorization, "Bearer " + cookie.Split('=')[1]);
         (await host.Client.SendAsync(bearer)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.GetAsync("/api/session/events/reset", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         (await host.PostAsync("/api/session/logout", cookie: cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events/reset", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await host.PostAsync("/api/session/logout")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
@@ -252,8 +252,8 @@ public class AuthEndpointsTests
         (await host.PostAsync("/api/session/password", new { currentPassword = AuthTestHost.Password, newPassword = "a new long password" }, first))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await host.GetAsync("/api/session/events", second)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await host.GetAsync("/api/session/events", first)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.GetAsync("/api/session/events/reset", second)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events/reset", first)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await host.PostAsync("/api/session/login", new { password = "a new long password" })).StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
 
@@ -288,19 +288,56 @@ public class AuthEndpointsTests
         var cookie = await host.SetUpOwnerAsync();
         await host.PostAsync("/api/session/login", new { password = "wrong password!" });
 
-        var response = await host.GetAsync("/api/session/events?page=1&pageSize=10", cookie);
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var log = scope.ServiceProvider.GetRequiredService<ISignInEventRepository>();
+            for (var entry = 0; entry < SignInEventDefaults.MaxShown; entry++)
+            {
+                await log.AddAsync(new SignInEvent
+                {
+                    Id = Guid.NewGuid(), OccurredUtc = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                    Kind = SignInEventKind.SignOut, Outcome = SignInEventOutcome.Succeeded,
+                });
+            }
+        }
+
+        var response = await host.PostAsync("/api/session/events", new { }, cookie);
         var text = await response.Content.ReadAsStringAsync();
         var page = JsonDocument.Parse(text).RootElement;
 
-        page.GetProperty("totalCount").GetInt32().ShouldBe(2);
+        page.GetProperty("totalCount").GetInt32().ShouldBe(SignInEventDefaults.MaxShown + 2);
         var items = page.GetProperty("items").EnumerateArray().ToList();
         items[0].GetProperty("kind").GetInt32().ShouldBe((int)SignInEventKind.SignIn);
         items[0].GetProperty("outcome").GetInt32().ShouldBe((int)SignInEventOutcome.Failed);
         items[0].GetProperty("currentSession").GetBoolean().ShouldBeFalse();
         items[1].GetProperty("kind").GetInt32().ShouldBe((int)SignInEventKind.Setup);
         items[1].GetProperty("currentSession").GetBoolean().ShouldBeTrue();
+        items.Count.ShouldBe(SignInEventDefaults.MaxShown);
         text.ShouldNotContain("sessionId");
-        (await host.GetAsync("/api/session/events?pageSize=1000", cookie)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
+    }
+
+    [Test]
+    public async Task Whether_the_log_still_holds_a_reset_of_the_sign_in_is_told_without_the_log()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        const string Path = "/api/session/events/reset";
+        var before = await (await host.GetAsync(Path, cookie)).Content.ReadAsStringAsync();
+        using (var scope = host.App.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ISignInEventRepository>().AddAsync(new SignInEvent
+            {
+                Id = Guid.NewGuid(), OccurredUtc = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+                Kind = SignInEventKind.SignInReset, Outcome = SignInEventOutcome.Succeeded,
+            });
+        }
+
+        var after = await (await host.GetAsync(Path, cookie)).Content.ReadAsStringAsync();
+
+        before.ShouldBe("""{"reset":false}""");
+        after.ShouldBe("""{"reset":true}""");
+        (await host.GetAsync(Path)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]

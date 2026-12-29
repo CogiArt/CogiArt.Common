@@ -98,7 +98,7 @@ public static class LlmEndpoints
             KcEndpointKind.Read);
 
         configure(
-            routes.MapPost(LlmRoutes.Models, AddModelAsync).WithWriteKind(KcWriteKind.Ordinary)
+            routes.MapPost(LlmRoutes.Models, AddModelAsync).AllowPasskeyProof().WithWriteKind(KcWriteKind.Ordinary)
                 .WithMetadata(new RequestSizeLimitAttribute(LlmFieldLimits.MaxProviderBodyBytes)).AllowRecoveryRestrictedSessionExceptEmergencyLink(),
             KcEndpointKind.Write);
 
@@ -235,21 +235,30 @@ public static class LlmEndpoints
         return await LlmOutgoingProof.ChangeAsync(
             request.HttpContext,
             check => check.OfProviderChangeAsync(providerId, input, cancellationToken),
-            () => StoreProviderChangeAsync(providerId, input, redirects || switchesOnInternet, request.HttpContext, service, audit, cancellationToken));
+            () => StoreProviderChangeAsync(
+                providerId, input, AsksOwnProofPerChange(options.Value), request.HttpContext, service, audit, cancellationToken));
     }
 
     private static async Task<IResult> StoreProviderChangeAsync(
         string providerId,
         LlmProviderUpdateInput input,
-        bool proven,
+        bool asksOwnProof,
         HttpContext http,
         LlmProviderService service,
         ILlmProviderChangeAudit audit,
         CancellationToken cancellationToken)
     {
-        var switchesOn = !proven && await service.SwitchesOnAsync(providerId, input, cancellationToken);
+        var switches = await service.SwitchesOnAsync(providerId, input, cancellationToken);
+        // Asked again inside the gate: a request checked while the provider was on must not switch it on after another switched it off.
+        if (switches && asksOwnProof && !KcFreshSignIn.IsProven(http))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: LlmErrorTexts.ProviderChangedTitle);
+        }
+
+        var before = await service.ShownStateAsync(providerId, cancellationToken);
         var outcome = await service.UpdateAsync(providerId, input, cancellationToken);
-        if (switchesOn && outcome.Result == UpdateLlmProviderResult.Updated)
+        if (outcome.Result == UpdateLlmProviderResult.Updated
+            && before != await service.ShownStateAsync(providerId, cancellationToken))
         {
             await LlmUnprovenChangeLog.RecordAsync(http);
         }
@@ -296,8 +305,13 @@ public static class LlmEndpoints
     }
 
     private static async Task<IResult> AddModelAsync(
-        HttpRequest request, LlmModelService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+        HttpRequest request, LlmModelService service, IOptions<CogiArtCommonOptions> options, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
+        if (AsksOwnProofPerChange(options.Value) && await KcFreshSignIn.RefusalAsync(request.HttpContext) is { } unasked)
+        {
+            return unasked;
+        }
+
         var (input, refusal) = await ReadAsync<LlmModelInput>(request, LlmFieldLimits.MaxProviderBodyBytes, json, cancellationToken);
         if (input is null)
         {
@@ -353,12 +367,21 @@ public static class LlmEndpoints
         return await LlmOutgoingProof.ChangeAsync(
             request.HttpContext,
             check => check.OfModelSwitchAsync(modelId, isEnabled, cancellationToken),
-            async () => await service.SetEnabledAsync(modelId, isEnabled, cancellationToken) switch
+            async () =>
             {
-                SetLlmModelEnabledResult.Done => Results.NoContent(),
-                SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
-                SetLlmModelEnabledResult.ManagedElsewhere => ManagedElsewhere(),
-                _ => Status(StatusCodes.Status409Conflict),
+                var result = await service.SetEnabledAsync(modelId, isEnabled, cancellationToken);
+                if (result == SetLlmModelEnabledResult.Done)
+                {
+                    await LlmUnprovenChangeLog.RecordAsync(request.HttpContext);
+                }
+
+                return result switch
+                {
+                    SetLlmModelEnabledResult.Done => Results.NoContent(),
+                    SetLlmModelEnabledResult.UnknownModel => Status(StatusCodes.Status404NotFound),
+                    SetLlmModelEnabledResult.ManagedElsewhere => ManagedElsewhere(),
+                    _ => Status(StatusCodes.Status409Conflict),
+                };
             });
     }
 

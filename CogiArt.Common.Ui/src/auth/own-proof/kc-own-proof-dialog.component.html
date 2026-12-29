@@ -83,6 +83,9 @@
       }
       @case ('locked') {
         <p>{{ 'auth.proof.locked' | translate }}</p>
+        @if (question().minutes; as minutes) {
+          <p id="kc-own-proof-locked-wait">{{ (minutes === 1 ? 'auth.proof.locked-wait-one' : 'auth.proof.locked-wait') | translate: { minutes: minutes } }}</p>
+        }
       }
       @case ('no-authenticator') {
         <p>{{ 'auth.proof.no-authenticator' | translate }}</p>

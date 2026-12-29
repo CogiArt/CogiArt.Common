@@ -157,6 +157,8 @@ public sealed class SignInAtHouseTests
         // Refuses on its own: no password, no setup and no setup code at the house.
         "POST api/session/login", "POST api/session/logout", "POST api/session/setup", "POST api/session/setup/authenticator",
         "POST api/session/setup/code",
+        // Reads only: the sign-in log, sent as a write so that it can take a proof where each action has its own.
+        "POST api/session/events",
         // Asks for no fresh sign-in in any app: names and checks.
         "POST api/mcp-client/connections/{connectionId:guid}/test",
         "POST api/mcp-client/connections/{connectionId:guid}/tools/refresh", "PUT api/devices/{deviceId:guid}",

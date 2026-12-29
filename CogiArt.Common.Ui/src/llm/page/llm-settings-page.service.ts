@@ -243,6 +243,10 @@ export class LlmSettingsPageService {
     );
   }
 
+  switchProviderOff(providerId: string): Observable<ProviderSaveOutcome> {
+    return this.attemptRefined(this.llm.switchProviderOff(providerId), PROVIDER_UPDATE_ERROR_KEYS, () => this.reloadProvidersAndModels()).pipe(map(outcomeOf));
+  }
+
   addProvider(form: ProviderAddForm): Observable<ProviderSaveOutcome> {
     return this.attemptRefined(
       this.llm.addProvider(providerAddRequest(form)),

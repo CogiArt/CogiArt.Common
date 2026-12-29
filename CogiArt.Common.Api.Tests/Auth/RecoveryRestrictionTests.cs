@@ -140,7 +140,7 @@ public class RecoveryRestrictionTests
         var host = await StartAsync();
         var (restricted, _) = await RestrictedSessionAsync(host);
 
-        (await host.GetAsync("/api/session/events", restricted)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.GetAsync("/api/session/events/reset", restricted)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await host.GetAsync("/api/session/second-factor", restricted)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await host.GetAsync("/" + PreferenceRoutes.Preferences, restricted)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await host.SendAsync(HttpMethod.Put, "/" + PreferenceRoutes.Theme, new { theme = "dark" }, restricted)).IsSuccessStatusCode.ShouldBeTrue();

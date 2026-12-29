@@ -71,6 +71,9 @@ public class AppRulesBeforeProofGuardTests
         "POST api/app-link/source/confirm-host",
     ];
 
+    // Demanded only where every action takes its own proof.
+    private static readonly string[] AskedForTheOwnProof = ["POST api/session/events"];
+
     private static readonly string[] AskedForPasskeys =
     [
         "DELETE api/session/passkeys/{id:guid}", "POST api/session/passkeys", "POST api/session/passkeys/options", "POST api/session/passkeys/proof",
@@ -80,7 +83,7 @@ public class AppRulesBeforeProofGuardTests
     [
         "DELETE api/llm/models/{modelId}", "DELETE api/llm/providers/{providerId}", "POST api/llm/models/sync", "POST api/llm/providers",
         "POST api/llm/providers/{providerId}/models/sync", "PUT api/llm/models/{modelId}/default", "PUT api/llm/models/{modelId}/enabled",
-        "PUT api/llm/tasks/{taskKey}",
+        "PUT api/llm/tasks/{taskKey}", "POST api/llm/models",
         "POST api/speech/settings/cloud-consent", "PUT api/llm/providers/{providerId}", "PUT api/speech/settings",
     ];
 
@@ -93,7 +96,7 @@ public class AppRulesBeforeProofGuardTests
         await using var app = Build(linked, ownProof);
         var asking = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints).OfType<RouteEndpoint>().Where(AsksForProof).ToList();
 
-        asking.Select(KcRecoveryRestriction.RouteKey).ShouldBe(AskedOnBothSides.Concat(linked ? AskedAtTheLinkedApp : AskedAtTheSource).Concat(ownProof ? AskedForPasskeys : []), ignoreOrder: true);
+        asking.Select(KcRecoveryRestriction.RouteKey).ShouldBe(AskedOnBothSides.Concat(linked ? AskedAtTheLinkedApp : AskedAtTheSource).Concat(ownProof ? AskedForPasskeys.Concat(AskedForTheOwnProof) : []), ignoreOrder: true);
         var askedFirst = new List<string>();
         foreach (var endpoint in asking)
         {

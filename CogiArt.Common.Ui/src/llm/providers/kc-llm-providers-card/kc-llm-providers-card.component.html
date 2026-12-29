@@ -165,6 +165,26 @@
           >
             <fa-icon [icon]="icons.remove" aria-hidden="true" />
           </button>
+          @if (windowAt() !== null && provider.isEnabled) {
+            @if (switching() === provider.providerId) {
+              <span class="switch-off-question">
+                <span role="status">{{ 'ai-settings.provider.switch-off-question' | translate: { name: provider.providerName } }}</span>
+                <button type="button" class="btn btn-sm btn-primary switch-off-yes" [disabled]="busyProviderId() !== null" (click)="switchOff(provider)">
+                  {{ 'ai-settings.provider.switch-off' | translate }}
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary switch-off-back" (click)="switching.set(null)">{{ 'common.cancel' | translate }}</button>
+              </span>
+            } @else {
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary switch-off-button"
+                [attr.aria-label]="'ai-settings.provider.switch-off-label' | translate: { name: provider.providerName }"
+                (click)="switching.set(provider.providerId)"
+              >
+                {{ 'ai-settings.provider.switch-off' | translate }}
+              </button>
+            }
+          }
         }
       </li>
 </ng-template>

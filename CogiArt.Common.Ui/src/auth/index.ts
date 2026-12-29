@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './own-proof/kc-locked-minutes.helper';
 export * from './own-proof/kc-own-proof-action.interface';
 export * from './own-proof/kc-own-proof-action.token';
 export * from './own-proof/kc-own-proof-actions.constants';

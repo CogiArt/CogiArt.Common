@@ -67,8 +67,8 @@ public class SecondFactorEndpointsTests
         owner.TotpEnrolledUtc.ShouldNotBeNull();
         (await context.Set<OwnerRecoveryCode>().CountAsync()).ShouldBe(10);
         (await context.Set<OwnerRecoveryCode>().AnyAsync(code => codes.Contains(code.CodeHash))).ShouldBeFalse();
-        (await host.GetAsync("/api/session/events", other)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.GetAsync("/api/session/events/reset", other)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events/reset", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
         var status = await Json(await host.GetAsync("/api/session/second-factor", cookie));
         status.GetProperty("totpEnabled").GetBoolean().ShouldBeTrue();
         status.GetProperty("recoveryCodesLeft").GetInt32().ShouldBe(10);
@@ -272,7 +272,7 @@ public class SecondFactorEndpointsTests
             code = CodeNow(enrolment.GetProperty("secret").GetString()!),
         });
         var cookie = AuthTestHost.SessionCookie(setup);
-        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await host.GetAsync("/api/session/events/reset", cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         await using (var context = TestDatabase.CreateAuthContext())
         {
@@ -282,7 +282,7 @@ public class SecondFactorEndpointsTests
                 .SetProperty(owner => owner.TotpEnrolledUtc, (DateTime?)null));
         }
 
-        (await host.GetAsync("/api/session/events", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await host.GetAsync("/api/session/events/reset", cookie)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password })).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password, code = "123456" })).StatusCode
             .ShouldBe(HttpStatusCode.Unauthorized);

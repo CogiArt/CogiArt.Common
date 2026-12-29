@@ -48,7 +48,16 @@ public static class AuthEndpoints
             .RequireOwnPage()
             .AddEndpointFilter(OwnerAccountEndpoints.RefuseBeforeProofAsync)
             .RequireFreshOwnerSignIn();
-        Owner(endpoints.MapGet(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        Owner(endpoints.MapGet(AuthRoutes.EventsReset, OwnerAccountEndpoints.ResetStandsAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        // A post, so that a browser names its origin with it: where every action takes its own proof, reading the log is one.
+        var log = Owner(
+            endpoints.MapPost(AuthRoutes.Events, OwnerAccountEndpoints.ListEventsAsync).AllowRecoveryRestrictedSession().WithWriteKind(KcWriteKind.Ordinary),
+            auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
+        if (auth.OwnProofPerAction)
+        {
+            // No passkey, as for every route of the sign-in.
+            log.RequireFreshOwnerSignIn();
+        }
         Anonymous(endpoints.MapPost(AuthRoutes.SetupAuthenticator, SecondFactorEndpoints.StartSetupEnrolmentAsync), KcAuthEndpointKind.AnonymousWrite, configure, flood).RequireOwnPage();
         Owner(endpoints.MapGet(AuthRoutes.SecondFactor, SecondFactorEndpoints.StatusAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerRead, configure);
         Owner(endpoints.MapPost(AuthRoutes.StepUp, SecondFactorEndpoints.StepUpAsync).AllowRecoveryRestrictedSession(), auth.SchemeName, KcAuthEndpointKind.OwnerWrite, configure, flood)

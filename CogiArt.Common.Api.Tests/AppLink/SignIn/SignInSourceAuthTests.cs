@@ -79,7 +79,7 @@ public sealed class SignInSourceAuthTests
         (await _link.StatusAsync(attempt, reference, used: true)).Kind.ShouldBe(SignInResultKind.Alive);
         (await _link.SignOffAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Ended);
 
-        using var after = await _host.GetAsync("/api/session/events", _cookie);
+        using var after = await _host.GetAsync("/api/session/events/reset", _cookie);
         after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
@@ -203,7 +203,7 @@ public sealed class SignInSourceAuthTests
 
         status.Kind.ShouldBe(SignInResultKind.Ended);
         status.SinceSignOutEverywhere.ShouldNotBeNull().ShouldBe(TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(1));
-        using var after = await _host.GetAsync("/api/session/events", _cookie);
+        using var after = await _host.GetAsync("/api/session/events/reset", _cookie);
         after.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
@@ -309,7 +309,7 @@ public sealed class SignInSourceAuthTests
 
         (await _link.StatusAsync(attempt, reference)).Kind.ShouldBe(SignInResultKind.Ended);
         (await _link.CollectAsync(open, verifier, release)).Kind.ShouldBe(SignInResultKind.Ended);
-        using var owner = await _host.GetAsync("/api/session/events", _cookie);
+        using var owner = await _host.GetAsync("/api/session/events/reset", _cookie);
         owner.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 

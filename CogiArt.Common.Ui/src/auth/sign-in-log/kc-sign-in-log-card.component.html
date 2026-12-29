@@ -5,6 +5,9 @@
   <div class="container-line"></div>
   <div class="card-body">
     <p class="note" id="kc-sign-in-log-intro">{{ introKey() | translate }}</p>
+    @if (!asked()) {
+      <button type="button" class="btn btn-secondary" id="kc-sign-in-log-show" (click)="show()">{{ 'auth.log.show' | translate }}</button>
+    }
     <div class="load-state" role="status" aria-live="polite">
       @if (loading() && events() === null) {
         {{ 'common.loading' | translate }}
@@ -13,7 +16,7 @@
     @if (errorKey(); as key) {
       <div class="alert alert-danger load-error" id="kc-sign-in-log-error" role="alert">
         <p class="error-text">{{ key | translate }}</p>
-        <button kcIconCommand type="button" id="kc-sign-in-log-reload" [label]="'auth.reload' | translate" (click)="reload()">
+        <button kcIconCommand type="button" id="kc-sign-in-log-reload" [label]="'auth.reload' | translate" (click)="show()">
           <fa-icon [icon]="icons.reload" aria-hidden="true" />
         </button>
       </div>
@@ -42,15 +45,6 @@
             </li>
           }
         </ul>
-        <div class="paging">
-          <button type="button" class="btn btn-secondary" id="kc-sign-in-log-newer" [disabled]="page() === 1 || loading()" (click)="go(-1)">
-            {{ 'auth.log.newer' | translate }}
-          </button>
-          <span class="event-meta">{{ 'auth.log.page' | translate: { page: current.page } }}</span>
-          <button type="button" class="btn btn-secondary" id="kc-sign-in-log-older" [disabled]="!hasNext() || loading()" (click)="go(1)">
-            {{ 'auth.log.older' | translate }}
-          </button>
-        </div>
       }
     }
   </div>

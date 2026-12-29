@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 namespace CogiArt.Common.Api.Llm.Audit;
 
 /// <summary>
-/// With the own proof on, the AI changes that need none (a local provider switched on, the default model, most task models) are logged and
+/// With the own proof on, the AI changes that need none (a provider switched off or renamed, the default model, most task models) are logged and
 /// written to the sign-in log, so the owner can see them. Does nothing otherwise.
 /// </summary>
 internal static class LlmUnprovenChangeLog

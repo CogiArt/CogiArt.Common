@@ -264,6 +264,45 @@ describe('KcLlmProvidersCardComponent', () => {
     flushReloads([], []);
   });
 
+  it('switches a provider off beside a window after one short question in the card, sending only what switches it off', async () => {
+    await open([providerOf({ providerId: 'other', providerName: 'Other' })]);
+    fixture.componentRef.setInput('windowAt', 'home');
+    await settle(fixture);
+    const { modalOpen } = mockModal(Promise.resolve(true));
+
+    (rows()[0].querySelector('.switch-off-button') as HTMLButtonElement).click();
+    await settle(fixture);
+    http.expectNone('/api/llm/providers/other');
+    expect(textOf(rows()[0])).toContain('Switch "Other" off?');
+    (rows()[0].querySelector('.switch-off-back') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(rows()[0].querySelector('.switch-off-yes')).toBeNull();
+
+    (rows()[0].querySelector('.switch-off-button') as HTMLButtonElement).click();
+    await settle(fixture);
+    (rows()[0].querySelector('.switch-off-yes') as HTMLButtonElement).click();
+    await settle(fixture);
+    const sent = http.expectOne({ method: 'PUT', url: '/api/llm/providers/other' });
+    // The house takes nothing but the switch and the name from its frame.
+    expect(sent.request.body).toEqual({ isEnabled: false });
+    sent.flush(null, NO_CONTENT);
+    flushReloads([providerOf({ providerId: 'other', providerName: 'Other', isEnabled: false })], []);
+    await settle(fixture);
+
+    expect(rows()[0].querySelector('.switch-off-button')).toBeNull();
+    expect(modalOpen).not.toHaveBeenCalled();
+  });
+
+  it('offers no switch-off without a window, since the edit dialog holds the switch there, and none for a provider that is off', async () => {
+    await open([providerOf({ providerId: 'on' }), providerOf({ providerId: 'off', providerName: 'Off', isEnabled: false })]);
+    expect(host.querySelector('.switch-off-button')).toBeNull();
+
+    fixture.componentRef.setInput('windowAt', 'home');
+    await settle(fixture);
+
+    expect(host.querySelectorAll('.switch-off-button').length).toBe(1);
+  });
+
   describe('the search by name', () => {
     const search = (): HTMLInputElement => host.querySelector('.card-head input[type="search"]') as HTMLInputElement;
     const names = (): string[] => rows().map((row) => textOf(row.querySelector('.name')));
