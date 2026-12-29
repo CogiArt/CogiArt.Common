@@ -41,7 +41,13 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
     }
 
     public Task<bool> TakeBackAsync(CancellationToken cancellationToken) =>
-        ChangeAsync(state => state.Waiting(Now()) is null ? null : state.TakeBack(Now()), cancellationToken);
+        ChangeAsync(
+            state =>
+            {
+                var now = Now();
+                return state.Waiting(now) is null ? null : state.TakeBack(now);
+            },
+            cancellationToken);
 
     public async Task<ConversationRetentionState> ReadStoredAsync(CancellationToken cancellationToken)
     {

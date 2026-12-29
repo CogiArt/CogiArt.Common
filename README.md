@@ -201,8 +201,10 @@ deletes by:
 | nothing usable (unreachable, timeout, 5xx, 401, damaged, not a choice) | 365, for this run only |
 
 Kept is the longer of the stored row and memory, 92 when nothing was ever kept. A shorter value is held only once stored. A
-damaged row counts as 365, the link as new, and is written again with the next value; only a row that cannot be read at all,
-with nothing held, deletes nothing. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are
+damaged row counts as 365, the link as new, and is written again with the next value. A row that cannot be read at all, with
+nothing held, deletes nothing, except by 365 when the house is silent or says 365. The kept value survives a disconnect, an
+owner reset and the way back from the house. Restoring the house from a backup brings back the setting of that time: check it
+before the apps run again. `Days` and `ExpiredAtOrBefore` show the kept value, without a link at least 92: they are
 for hiding, never for removing. A house that is gone for good means 365 until the owner disconnects the app.
 
 **A sign-in-only app** (`SignInOnlyEnabled`) follows the house only once it says where to keep the value; without it, it keeps

@@ -10,6 +10,7 @@ using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.AppLink.Wire;
+using CogiArt.Common.Api.Auth.Maintenance;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.Tests.AppLink;
@@ -264,16 +265,81 @@ public class ConversationRetentionLinkTests
         Retention.Days.ShouldBe(365);
     }
 
-    [Test]
-    public async Task Without_a_link_a_shorter_kept_value_counts_as_92()
+    [TestCase(30, 92)]
+    [TestCase(180, 180)]
+    public async Task Without_a_link_the_kept_value_counts_and_at_least_92(int kept, int expected)
     {
-        await KeptAsync(30);
+        await KeptAsync(kept);
 
         await DisconnectAsync();
 
+        (await FreshDaysAsync()).ShouldBe(expected);
+        Retention.Days.ShouldBe(expected);
+        (await StoredAsync()).ShouldBe(kept);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task An_owner_reset_and_a_way_back_keep_the_kept_value(bool wayBack)
+    {
+        await KeptAsync(365);
+        await SqlAsync(
+            $"INSERT INTO app_link_shared_section (section, state, content) VALUES ('{AppLinkLocalSections.SpeechCloudConsent}', 'Held', 'x')");
+
+        await using (var context = new FullTestDbContext(
+            new DbContextOptionsBuilder<FullTestDbContext>().UseNpgsql(TestDatabase.ConnectionString).UseSnakeCaseNamingConvention().Options))
+        {
+            var reset = new OwnerReset<FullTestDbContext>(context);
+            await (wayBack ? reset.ReturnFromHouseAsync(Now) : reset.ResetAsync(Now));
+        }
+
+        await _app.DisposeAsync();
+        _app = await StartLinkedAsync();
+        (await FreshDaysAsync()).ShouldBe(365);
+        (await StoredAsync()).ShouldBe(365);
+        using var scope = _app.Services.CreateScope();
+        var sections = scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>();
+        (await sections.ReadLocalAsync(AppLinkLocalSections.SpeechCloudConsent, CancellationToken.None)).ShouldBeNull();
+    }
+
+    [Test]
+    public async Task The_time_of_a_link_in_preview_does_not_count_towards_the_24_hours()
+    {
+        await SetAtHouseAsync(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        await ConnectAsync(active: false);
         (await FreshDaysAsync()).ShouldBe(92);
-        Retention.Days.ShouldBe(92);
-        (await StoredAsync()).ShouldBe(30);
+        _time.Advance(TimeSpan.FromHours(24));
+        (await FreshDaysAsync()).ShouldBe(92);
+
+        await UseTheSettingsAsync();
+
+        (await FreshDaysAsync()).ShouldBe(92);
+        _time.Advance(TimeSpan.FromHours(24));
+        (await FreshDaysAsync()).ShouldBe(30);
+    }
+
+    [TestCase(92, true, 365)]
+    [TestCase(365, false, 365)]
+    [TestCase(180, false, null)]
+    public async Task A_row_that_cannot_be_read_deletes_at_most_by_365(int atHouse, bool silent, int? expected)
+    {
+        await _app.DisposeAsync();
+        var database = new TableRefusingInterceptor(AppLinkTables.SharedSection) { Repaired = true };
+        _app = await StartLinkedAsync(database);
+        await ConnectAsync();
+        await SetAtHouseAsync(atHouse);
+        if (silent)
+        {
+            _wire.Instead = (_, _) => throw new HttpRequestException("unreachable");
+        }
+
+        database.Repaired = false;
+        using var holder = ActivatorUtilities.CreateInstance<ConversationRetention>(_app.Services);
+        var cutoff = await holder.ExpiredAtOrBeforeFreshAsync(Now, CancellationToken.None);
+
+        cutoff.ShouldBe(expected is { } days ? Now.AddDays(-days) : null);
+        holder.Days.ShouldBe(silent ? null : expected);
     }
 
     [Test]
@@ -492,7 +558,14 @@ public class ConversationRetentionLinkTests
             return;
         }
 
-        // The owner's "use these".
+        await UseTheSettingsAsync();
+    }
+
+    // The owner's "use these".
+    private async Task UseTheSettingsAsync()
+    {
+        using var linked = _app.GetTestClient();
+        linked.DefaultRequestHeaders.Add(TestOwnerAuthenticationHandler.Header, "1");
         var preview = await linked.GetFromJsonAsync<JsonElement>(AppLinkRoutes.SourcePreview);
         using var applied = await linked.PostAsJsonAsync(
             AppLinkRoutes.SourceApply, new { contentTag = preview.GetProperty("contentTag").GetString() });
