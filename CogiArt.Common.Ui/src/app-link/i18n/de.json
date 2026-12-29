@@ -40,7 +40,7 @@
   "app-link.about-me.marital.single": "Ledig",
   "app-link.about-me.marital.widowed": "Verwitwet",
   "app-link.about-me.more": "Mehr dazu",
-  "app-link.about-me.note-after-yes": "Geburtsjahr, Zivilstand und Kinder gehen erst nach deinem Ja an die KI.",
+  "app-link.about-me.note-after-yes": "Geburtsjahr, Zivilstand und Kinder gehen nicht an die KI.",
   "app-link.about-me.note-delete": "Löschen ändert keine früheren Antworten.",
   "app-link.about-me.note-provider": "Deine Apps geben diese Angaben bei Bedarf an deinen KI-Anbieter weiter.",
   "app-link.about-me.note-restraint": "Bei jeder Angabe siehst du, für welche Apps sie bestimmt ist.",
