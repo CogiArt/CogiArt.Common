@@ -47,6 +47,19 @@
   @include page.settings-list-row;
 }
 
+.provider-row {
+  flex-wrap: wrap;
+}
+
+.switch-off-question {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spaceXs);
+}
+
 .row-text {
   display: flex;
   flex: 1;

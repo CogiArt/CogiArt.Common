@@ -62,8 +62,8 @@
   "auth.log.current": "This session",
   "auth.log.device-unknown": "Unknown device",
   "auth.log.empty": "No sign-ins yet.",
-  "auth.log.intro": "Sign-ins and changes to the sign-in, newest first. Entries you do not know? Change your password.",
-  "auth.log.intro-house": "Sign-ins and changes to the sign-in, newest first. Entries you do not know? Change your password at the shared sign-in and sign out everywhere there.",
+  "auth.log.intro": "Sign-ins and changes to the sign-in, the newest 200, newest first. Entries you do not know? Change your password.",
+  "auth.log.intro-house": "Sign-ins and changes to the sign-in, the newest 200, newest first. Entries you do not know? Change your password at the shared sign-in and sign out everywhere there.",
   "auth.log.kind.action-confirmed": "Change confirmed",
   "auth.log.kind.address-locked": "Address locked",
   "auth.log.kind.ai-address-changed": "AI address changed",
@@ -214,6 +214,7 @@
   "auth.proof.locked": "Too many wrong attempts. Sign out and sign in again, or wait and try again later.",
 
   "auth.proof.locked-wait": "It works again in about {{minutes}} minutes.",
+  "auth.proof.locked-wait-one": "It works again in about a minute.",
   "auth.proof.needed": "Not confirmed, nothing was changed.",
   "auth.proof.no-authenticator": "This needs an authenticator app first. Set it up in the sign-in settings.",
   "auth.proof.open-whole-page": "Confirm on the whole page",

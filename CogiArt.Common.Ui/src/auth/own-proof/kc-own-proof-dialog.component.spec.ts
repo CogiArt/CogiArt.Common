@@ -160,6 +160,12 @@ describe('KcOwnProofDialogComponent', () => {
     expect(password().getAttribute('aria-describedby')).toBe('kc-own-proof-error');
   });
 
+  it('speaks of one minute in the singular', async () => {
+    await create({ mode: 'locked', minutes: 1 });
+
+    expect(field('kc-own-proof-locked-wait')!.textContent).toContain('about a minute');
+  });
+
   it('says when it works again after too many wrong tries, and offers no other page', async () => {
     await create({ mode: 'locked', minutes: 3 });
 

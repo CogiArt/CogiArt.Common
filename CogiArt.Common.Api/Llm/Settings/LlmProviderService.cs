@@ -105,6 +105,10 @@ public sealed class LlmProviderService(
     public async Task<bool> SwitchesOnAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
         (input.IsEnabled == true || !string.IsNullOrWhiteSpace(input.ApiKey)) && await repository.ReadProviderAsync(providerId, cancellationToken) is { IsEnabled: false };
 
+    /// <returns>What the owner sees of a provider besides where it leads: whether it is on and its name; null for none</returns>
+    internal async Task<(bool Enabled, string Name)?> ShownStateAsync(string providerId, CancellationToken cancellationToken) =>
+        await repository.ReadProviderAsync(providerId, cancellationToken) is { } provider ? (provider.IsEnabled, provider.ProviderName) : null;
+
     /// <returns>True when the update switches on an own provider outside this machine and network, so that content goes there anew</returns>
     public async Task<bool> SwitchesOnInternetAsync(string providerId, LlmProviderUpdateInput input, CancellationToken cancellationToken) =>
         await SwitchesOnAsync(providerId, input, cancellationToken)

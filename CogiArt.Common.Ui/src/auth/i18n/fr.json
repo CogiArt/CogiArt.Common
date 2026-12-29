@@ -62,8 +62,8 @@
   "auth.log.current": "Cette session",
   "auth.log.device-unknown": "Appareil inconnu",
   "auth.log.empty": "Aucune connexion pour le moment.",
-  "auth.log.intro": "Connexions et modifications de la connexion, les plus récentes en premier. Des entrées inconnues ? Changez votre mot de passe.",
-  "auth.log.intro-house": "Connexions et modifications de la connexion, les plus récentes en premier. Des entrées inconnues ? Changez votre mot de passe dans la connexion commune et déconnectez-vous-y partout.",
+  "auth.log.intro": "Connexions et modifications de la connexion, les 200 plus récentes, la plus récente en premier. Des entrées inconnues ? Changez votre mot de passe.",
+  "auth.log.intro-house": "Connexions et modifications de la connexion, les 200 plus récentes, la plus récente en premier. Des entrées inconnues ? Changez votre mot de passe dans la connexion commune et déconnectez-vous-y partout.",
   "auth.log.kind.action-confirmed": "Modification confirmée",
   "auth.log.kind.address-locked": "Adresse bloquée",
   "auth.log.kind.ai-address-changed": "Adresse IA modifiée",
@@ -214,6 +214,7 @@
   "auth.proof.locked": "Trop de tentatives incorrectes. Déconnectez-vous puis reconnectez-vous, ou réessayez plus tard.",
 
   "auth.proof.locked-wait": "Cela fonctionnera de nouveau dans environ {{minutes}} minutes.",
+  "auth.proof.locked-wait-one": "Cela fonctionnera de nouveau dans environ une minute.",
   "auth.proof.needed": "Non confirmé, rien n’a été modifié.",
   "auth.proof.no-authenticator": "Il faut d’abord une application d’authentification. Configurez-la dans les réglages de connexion.",
   "auth.proof.open-whole-page": "Confirmer sur la page entière",

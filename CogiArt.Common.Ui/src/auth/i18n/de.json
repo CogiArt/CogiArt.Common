@@ -62,8 +62,8 @@
   "auth.log.current": "Diese Sitzung",
   "auth.log.device-unknown": "Unbekanntes Gerät",
   "auth.log.empty": "Noch keine Anmeldungen.",
-  "auth.log.intro": "Anmeldungen und Änderungen an der Anmeldung, die neusten zuerst. Fremde Einträge? Ändere dein Passwort.",
-  "auth.log.intro-house": "Anmeldungen und Änderungen an der Anmeldung, die neusten zuerst. Fremde Einträge? Ändere bei der gemeinsamen Anmeldung dein Passwort und melde dich dort überall ab.",
+  "auth.log.intro": "Anmeldungen und Änderungen an der Anmeldung, die neusten 200, die neuste zuerst. Fremde Einträge? Ändere dein Passwort.",
+  "auth.log.intro-house": "Anmeldungen und Änderungen an der Anmeldung, die neusten 200, die neuste zuerst. Fremde Einträge? Ändere bei der gemeinsamen Anmeldung dein Passwort und melde dich dort überall ab.",
   "auth.log.kind.action-confirmed": "Änderung bestätigt",
   "auth.log.kind.address-locked": "Adresse gesperrt",
   "auth.log.kind.ai-address-changed": "KI-Adresse geändert",
@@ -214,6 +214,7 @@
   "auth.proof.locked": "Zu viele Fehlversuche. Melde dich ab und wieder an, oder warte und versuche es später noch einmal.",
 
   "auth.proof.locked-wait": "In etwa {{minutes}} Minuten geht es wieder.",
+  "auth.proof.locked-wait-one": "In etwa einer Minute geht es wieder.",
   "auth.proof.needed": "Nicht bestätigt, es wurde nichts geändert.",
   "auth.proof.no-authenticator": "Dafür braucht es zuerst eine Authenticator-App. Richte sie in den Einstellungen zur Anmeldung ein.",
   "auth.proof.open-whole-page": "Auf der ganzen Seite bestätigen",

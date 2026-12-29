@@ -96,6 +96,8 @@ export class KcLlmProvidersCardComponent {
   private readonly ask = kcLlmWindowAsker(this.host);
 
   protected readonly busyProviderId = signal<string | null>(null);
+  /** The provider whose switch-off is being asked about in its row. */
+  protected readonly switching = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
   protected readonly term = signal('');
@@ -161,6 +163,30 @@ export class KcLlmProvidersCardComponent {
       configure: (shown) => shown.configure(provider),
     });
     dialog.result.then((close: unknown) => this.syncAfterKeySaved(close), () => undefined);
+  }
+
+  // Switching off takes no proof, so beside a window it is done here; switching on stays in the window.
+  protected switchOff(provider: LlmProvider): void {
+    this.busyProviderId.set(provider.providerId);
+    this.actionErrorKey.set(null);
+    this.kept.drop();
+    this.page
+      .saveProvider(provider, {
+        providerName: provider.providerName,
+        apiKey: '',
+        clearApiKey: false,
+        requiresApiKey: provider.requiresApiKey,
+        baseUrl: provider.baseUrl ?? '',
+        apiVersion: provider.apiVersion ?? '',
+        priority: provider.priority,
+        isEnabled: false,
+      })
+      .pipe(finalize(() => this.busyProviderId.set(null)))
+      .subscribe((outcome) => {
+        this.switching.set(null);
+        focusCardHeading(this.host);
+        this.actionErrorKey.set(outcome.errorKey);
+      });
   }
 
   protected remove(provider: LlmProvider): void {

@@ -62,8 +62,8 @@
   "auth.log.current": "Questa sessione",
   "auth.log.device-unknown": "Dispositivo sconosciuto",
   "auth.log.empty": "Ancora nessun accesso.",
-  "auth.log.intro": "Accessi e modifiche all’accesso, i più recenti per primi. Voci che non conosci? Cambia la tua password.",
-  "auth.log.intro-house": "Accessi e modifiche all’accesso, i più recenti per primi. Voci che non conosci? Cambia la password nell’accesso comune ed esci lì ovunque.",
+  "auth.log.intro": "Accessi e modifiche all’accesso, i 200 più recenti, il più recente per primo. Voci che non conosci? Cambia la tua password.",
+  "auth.log.intro-house": "Accessi e modifiche all’accesso, i 200 più recenti, il più recente per primo. Voci che non conosci? Cambia la password nell’accesso comune ed esci lì ovunque.",
   "auth.log.kind.action-confirmed": "Modifica confermata",
   "auth.log.kind.address-locked": "Indirizzo bloccato",
   "auth.log.kind.ai-address-changed": "Indirizzo IA modificato",
@@ -214,6 +214,7 @@
   "auth.proof.locked": "Troppi tentativi errati. Esci e accedi di nuovo, oppure riprova più tardi.",
 
   "auth.proof.locked-wait": "Funzionerà di nuovo tra circa {{minutes}} minuti.",
+  "auth.proof.locked-wait-one": "Funzionerà di nuovo tra circa un minuto.",
   "auth.proof.needed": "Non confermato, nulla è stato modificato.",
   "auth.proof.no-authenticator": "Serve prima un’app di autenticazione. Configurala nelle impostazioni di accesso.",
   "auth.proof.open-whole-page": "Conferma nella pagina intera",

@@ -10,6 +10,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   of a window.
 - **Ui:** the sign-in log card reads when its button is pressed, or at once with `atOnce`; `DataAuthService.events()` takes no
   page. New `resetStands()` and `kcLockedMinutes`; the i18n keys `auth.log.newer`, `auth.log.older` and `auth.log.page` are gone.
+- **Api:** a change of a provider that would switch it on without a proof of its own answers 409 and stores nothing; switching a provider
+  off and renaming it are written to the sign-in log.
+- **Ui:** the providers card beside a window switches a provider off on the card; the sign-in log card emits `givenUp` when the proof
+  is given up.
 
 ## Unreleased (conversations live 92 days)
 

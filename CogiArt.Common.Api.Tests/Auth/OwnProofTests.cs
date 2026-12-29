@@ -26,6 +26,8 @@ using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Outgoing;
+using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Tests.Mcp;
 using CogiArt.Common.Api.Tests.McpClient;
 using CogiArt.Common.Api.Tests.Devices;
@@ -405,7 +407,7 @@ public class OwnProofTests
         ShouldAsk(asked, HttpStatusCode.Forbidden);
         ShouldAsk(unproven, HttpStatusCode.Forbidden);
         switched.StatusCode.ShouldBe(HttpStatusCode.NoContent, await switched.Content.ReadAsStringAsync());
-        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(0);
+        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(1); // the switch-off above takes no proof
         (await SendAsync(HttpMethod.Put, Provider, redirect, Proof(AuthTestHost.Password, NextCode())))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
@@ -521,6 +523,56 @@ public class OwnProofTests
         ShouldAsk(chosen, HttpStatusCode.Forbidden);
         off.StatusCode.ShouldBe(HttpStatusCode.NoContent, await off.Content.ReadAsStringAsync());
         (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(1);
+    }
+
+    [Test]
+    public async Task Switching_a_provider_off_and_renaming_it_stand_in_the_sign_in_log()
+    {
+        await EnrolledAsync();
+        await AddAsync("cloud", enabled: true);
+
+        var renamed = await SendAsync(HttpMethod.Put, Provider, new { providerName = "Renamed", baseUrl = Address, isEnabled = true });
+        var off = await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = false });
+        var same = await SendAsync(HttpMethod.Put, Provider, new { baseUrl = Address, isEnabled = false, priority = 2 });
+
+        renamed.StatusCode.ShouldBe(HttpStatusCode.NoContent, await renamed.Content.ReadAsStringAsync());
+        off.StatusCode.ShouldBe(HttpStatusCode.NoContent, await off.Content.ReadAsStringAsync());
+        same.StatusCode.ShouldBe(HttpStatusCode.NoContent, await same.Content.ReadAsStringAsync());
+        (await CountAsync("sign_in_event WHERE kind = 10002")).ShouldBe(2);
+    }
+
+    // Two requests: the second is checked while the provider is still on, and stored only after the first switched it off.
+    [Test]
+    public async Task A_rename_checked_before_the_provider_was_switched_off_does_not_switch_it_on_again()
+    {
+        await EnrolledAsync();
+        const string local = "http://127.0.0.1:1234/v1/";
+        var body = new { providerName = "Renamed", baseUrl = local, isEnabled = true };
+        (await SendAsync(HttpMethod.Post, Providers,
+                new { providerId = "cloud", providerName = "cloud", requiresApiKey = false, baseUrl = local, isEnabled = true, priority = 1 },
+                Proof(AuthTestHost.Password, NextCode())))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await SendAsync(HttpMethod.Put, Provider, body)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var release = new TaskCompletionSource();
+        var held = _host!.App.Services.GetRequiredService<LlmChoiceGate>().RunAsync(
+            async () =>
+            {
+                await release.Task;
+                return 0;
+            },
+            CancellationToken.None);
+        var late = SendAsync(HttpMethod.Put, Provider, body);
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        late.IsCompleted.ShouldBeFalse();
+        await UseAsync(context => context.Set<LlmProviderSetting>().ExecuteUpdateAsync(set => set.SetProperty(provider => provider.IsEnabled, false)));
+        release.SetResult();
+        await held;
+
+        var answer = await late;
+
+        answer.StatusCode.ShouldBe(HttpStatusCode.Conflict, await answer.Content.ReadAsStringAsync());
+        (await UseAsync(context => context.Set<LlmProviderSetting>().CountAsync(provider => provider.IsEnabled))).ShouldBe(0);
     }
 
     [Test]

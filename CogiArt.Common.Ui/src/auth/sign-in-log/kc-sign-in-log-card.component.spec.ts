@@ -51,6 +51,21 @@ describe('KcSignInLogCardComponent', () => {
     read().flush({ items: [], totalCount: 0 });
   });
 
+  it('goes back to its button without an error text and says so when the proof for reading it is given up', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    const givenUp = vi.fn();
+    fixture.componentInstance.givenUp.subscribe(givenUp);
+    await show();
+    read().flush(null, { status: 401, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+    await settle(fixture);
+
+    expect(givenUp).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('#kc-sign-in-log-show')).not.toBeNull();
+  });
+
   it('lists the rows with kind, outcome, method, device and address, all at once', async () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);
