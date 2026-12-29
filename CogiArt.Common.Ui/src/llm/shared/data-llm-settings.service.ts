@@ -71,6 +71,11 @@ export class DataLlmSettingsService {
     return this.http.put<void>(this.url(llmProviderRoute(providerId)), body, { context });
   }
 
+  /** The switch alone, with no other field: it takes no proof, and the house takes it from its frame. */
+  switchProviderOff(providerId: string): Observable<void> {
+    return this.http.put<void>(this.url(llmProviderRoute(providerId)), { isEnabled: false });
+  }
+
   /** `askedAs` is the provider's name where the proof dialog is the only question, so it also says what goes with it. */
   deleteProvider(providerId: string, askedAs?: string): Observable<void> {
     const context = ownProofContext(KC_OWN_PROOF_ACTIONS.providerDelete, askedAs ?? providerId, askedAs === undefined ? [] : ['ai-settings.provider.delete-with-models', APPS_LOSE_IT_KEY]);

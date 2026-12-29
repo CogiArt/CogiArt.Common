@@ -171,16 +171,7 @@ export class KcLlmProvidersCardComponent {
     this.actionErrorKey.set(null);
     this.kept.drop();
     this.page
-      .saveProvider(provider, {
-        providerName: provider.providerName,
-        apiKey: '',
-        clearApiKey: false,
-        requiresApiKey: provider.requiresApiKey,
-        baseUrl: provider.baseUrl ?? '',
-        apiVersion: provider.apiVersion ?? '',
-        priority: provider.priority,
-        isEnabled: false,
-      })
+      .switchProviderOff(provider.providerId)
       .pipe(finalize(() => this.busyProviderId.set(null)))
       .subscribe((outcome) => {
         this.switching.set(null);

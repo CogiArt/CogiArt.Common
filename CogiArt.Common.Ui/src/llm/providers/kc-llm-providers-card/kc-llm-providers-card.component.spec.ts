@@ -283,7 +283,8 @@ describe('KcLlmProvidersCardComponent', () => {
     (rows()[0].querySelector('.switch-off-yes') as HTMLButtonElement).click();
     await settle(fixture);
     const sent = http.expectOne({ method: 'PUT', url: '/api/llm/providers/other' });
-    expect(sent.request.body).toEqual({ clearApiKey: false, requiresApiKey: true, priority: 10, isEnabled: false });
+    // The house takes nothing but the switch and the name from its frame.
+    expect(sent.request.body).toEqual({ isEnabled: false });
     sent.flush(null, NO_CONTENT);
     flushReloads([providerOf({ providerId: 'other', providerName: 'Other', isEnabled: false })], []);
     await settle(fixture);
