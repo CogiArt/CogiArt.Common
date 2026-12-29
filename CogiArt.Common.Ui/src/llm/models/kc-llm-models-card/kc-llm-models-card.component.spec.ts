@@ -6,6 +6,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { KC_LLM_HOOKS, KcNotifier } from '../../../core';
 import { KcConfirmDialogComponent } from '../../../core/dialog';
+import { KC_FRAME_OUTSIDE } from '../../../frame/outside/kc-frame-outside.token';
+import { kcEncodeWindowReference } from '../../shared/llm-window-reference.helper';
 import { settle, textOf, typeInto } from '../../../testing/dom.testing';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../../testing/kc-translation.testing';
@@ -43,6 +45,7 @@ describe('KcLlmModelsCardComponent', () => {
     models: readonly LlmModel[] = MODELS,
     providers: readonly LlmProvider[] = PROVIDERS,
     tasks: readonly LlmTask[] = [],
+    outside?: object,
   ): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcLlmModelsCardComponent],
@@ -53,6 +56,7 @@ describe('KcLlmModelsCardComponent', () => {
         kcTestConfig({ notifier }),
         kcTestTranslation(),
         { provide: KC_LLM_HOOKS, useValue: { afterAiStep: offerAfterAiStep } },
+        ...(outside ? [{ provide: KC_FRAME_OUTSIDE, useValue: outside }] : []),
       ],
     });
     useEnglish();
@@ -961,6 +965,44 @@ describe('KcLlmModelsCardComponent', () => {
       expect(modalOpen).not.toHaveBeenCalled();
       http.expectNone('/api/llm/models');
       expect(TestBed.inject(LlmSettingsPageService).modelSyncRunning()).toBe(false);
+    });
+  });
+
+  describe('inside a frame', () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    const framed = async (): Promise<void> => {
+      confirm.mockClear();
+      await open(MODELS, PROVIDERS, [], { confirm });
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+    };
+    const reread = async (): Promise<void> => {
+      await afterClick();
+      http.expectOne('/api/llm/providers').flush(PROVIDERS);
+      flushModels();
+      await settle(fixture);
+    };
+
+    it.each(['proof', 'own-page'])('opens the protected window for a default the frame was refused with "%s", then reads again', async (demand) => {
+      await framed();
+
+      buttonOf(rows()[1], 'Use as default')!.click();
+      await settle(fixture);
+      http.expectOne({ method: 'PUT', url: '/api/llm/models/llama/default' }).flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': demand } });
+      await reread();
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-default', ref: kcEncodeWindowReference('llama') });
+      expect(host.querySelector('[role="alert"] .error-text')).toBeNull();
+      expect(rows()[0].querySelector('button.make-default-button')).toBeNull();
+    });
+
+    it('opens the window to remove a model without asking the server first', async () => {
+      await framed();
+
+      buttonOf(rows()[1], 'Delete')!.click();
+      await reread();
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'model-delete', ref: kcEncodeWindowReference('llama') });
     });
   });
 });

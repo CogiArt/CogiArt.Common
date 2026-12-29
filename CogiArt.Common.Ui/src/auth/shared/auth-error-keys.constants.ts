@@ -17,6 +17,7 @@ export const AuthErrorKeys = {
   NO_ENROLMENT: 'auth.error.no-enrolment',
   NOT_POSSIBLE: 'auth.error.not-possible',
   PROOF_NEEDED: 'auth.proof.needed',
+  OWN_PAGE: 'frame.own-page-note',
   FRESH_SIGN_IN: 'auth.error.fresh-sign-in',
   NOT_FROM_HERE: 'auth.error.not-from-here',
   HOUSE_UNREACHABLE: 'auth.error.house-unreachable',

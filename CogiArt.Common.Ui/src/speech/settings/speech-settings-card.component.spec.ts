@@ -14,6 +14,7 @@ import { SpeechStatus } from '../shared/speech-status.interface';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { SpeechSettingsCardComponent } from './speech-settings-card.component';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
@@ -43,6 +44,7 @@ describe('SpeechSettingsCardComponent', () => {
     settings: SpeechSettings | null = LOCAL,
     status: SpeechStatus = READY,
     appNotifier: KcNotifier | null = null,
+    outside?: object,
   ): Promise<void> => {
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     TestBed.configureTestingModule({
@@ -53,6 +55,7 @@ describe('SpeechSettingsCardComponent', () => {
         kcTestConfig({ notifier: appNotifier ?? notifier }),
         kcTestTranslation(),
         { provide: KC_WAIT, useValue: () => NEVER },
+        ...(outside ? [{ provide: KC_FRAME_OUTSIDE, useValue: outside }] : []),
       ],
     });
     useEnglish();
@@ -87,6 +90,28 @@ describe('SpeechSettingsCardComponent', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  describe('inside a frame', () => {
+    it.each(['proof', 'own-page'])('opens the protected window for a change refused with "%s" and shows what the server holds', async (demand) => {
+      const confirm = vi.fn(() => Promise.resolve());
+      await create(LOCAL, READY, null, { confirm });
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+
+      await chooseEngine('None');
+      put().flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': demand } });
+      await settle(fixture);
+      await Promise.resolve();
+      await settle(fixture);
+      http.match(SETTINGS_URL).forEach((request) => request.flush(LOCAL));
+      http.match(STATUS_URL).forEach((request) => request.flush(READY));
+      await settle(fixture);
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'speech-setting', ref: 'engine-None' });
+      expect(engine().value).toBe('LocalStt');
+      expect(errorText()).toBe('');
+    });
   });
 
   describe('a change the house wants proof for', () => {

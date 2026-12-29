@@ -27,7 +27,7 @@
  * @param errorKey - i18n key of the refusal of the last save; null when there is none
  * @param pauseMs - The speech pause shown by the slider, in milliseconds
  */
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, OnInit, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, OnInit, signal, untracked, ElementRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -59,6 +59,8 @@ import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
 import { kcOwnPageOpener } from '../../frame/own-page/kc-own-page-opener.helper';
+import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
+import { KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
 import { faPen } from '@fortawesome/free-solid-svg-icons';
 
 @Component({
@@ -77,6 +79,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   readonly windowAt = input<string | null>(null);
   protected readonly framed = computed(() => this.windowAt() !== null);
   protected readonly openOwnPage = kcOwnPageOpener();
+  private readonly ask = kcLlmWindowAsker(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement);
   private readonly notifier = inject(KC_NOTIFIER);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly kept = new KcKeptCall();
@@ -164,12 +167,6 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.recognitionModel ?? RecognitionModel.PARAKEET;
       return;
     }
-    // Choosing a cloud service is a step of the own page.
-    if (this.framed() && this.cloudHosts().has(recognitionModel)) {
-      select.value = stored.recognitionModel;
-      this.openOwnPage();
-      return;
-    }
     this.save(this.choice(stored.engine, recognitionModel), this.afterChoice(select, recognitionModel), () => (select.value = stored.recognitionModel));
   }
 
@@ -250,10 +247,10 @@ export class SpeechSettingsCardComponent implements OnInit {
   }
 
   private save(request: UpdateSpeechSettingsRequest, after: KcAfterProof, revert: () => void, keep?: () => void): void {
-    this.write(() => this.page.save(request), after, revert, keep);
+    this.write(() => this.page.save(request), after, revert, keep, true, kcSpeechStepReference(request));
   }
 
-  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true): void {
+  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true, step?: string): void {
     this.kept.drop();
     this.busy.set(true);
     this.errorKey.set(null);
@@ -271,10 +268,14 @@ export class SpeechSettingsCardComponent implements OnInit {
         this.errorKey.set(result.errorKey);
         if (result.errorKey !== null) {
           revert();
-          if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
+          // Refused inside the frame: the protected window takes the change at once; afterwards the card shows what the server holds.
+          const at = this.windowAt();
+          if (at !== null && step !== undefined && (result.errorKey === AuthErrorKeys.PROOF_NEEDED || result.errorKey === AuthErrorKeys.OWN_PAGE)) {
             this.errorKey.set(null);
-            if (this.framed()) this.openOwnPage();
-            else this.kept.keep(() => this.write(send, after, revert, keep, confirm), after);
+            this.ask(at, KC_SPEECH_WINDOW_STEP, step, () => this.page.reload());
+          } else if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
+            this.errorKey.set(null);
+            this.kept.keep(() => this.write(send, after, revert, keep, confirm, step), after);
           }
           return;
         }

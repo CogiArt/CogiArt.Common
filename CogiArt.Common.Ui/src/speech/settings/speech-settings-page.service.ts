@@ -34,7 +34,7 @@ import { SpeechSettingsRevisionService } from './speech-settings-revision.servic
 
 const CLOUD_CONSENT_OUTDATED_KEY = 'settings.speech.cloud-consent.outdated';
 const CLOUD_HOST_CHANGED_KEY = 'settings.speech.cloud-host-changed';
-const HOUSE_KEYS: readonly string[] = [AuthErrorKeys.NOT_FROM_HERE, AuthErrorKeys.HOUSE_UNREACHABLE];
+const HOUSE_KEYS: readonly string[] = [AuthErrorKeys.NOT_FROM_HERE, AuthErrorKeys.HOUSE_UNREACHABLE, AuthErrorKeys.PROOF_NEEDED, AuthErrorKeys.OWN_PAGE];
 
 @Injectable()
 export class SpeechSettingsPageService {

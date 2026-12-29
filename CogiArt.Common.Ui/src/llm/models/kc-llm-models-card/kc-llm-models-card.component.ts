@@ -62,7 +62,8 @@ import { ModelSyncResult } from '../../shared/model-sync-result.interface';
 import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles } from '../../shared/llm-dialog.constants';
 import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
-import { KC_LLM_NEW_REFERENCE, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
+import { KC_LLM_NEW_REFERENCE, KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
+import { kcEncodeWindowReference } from '../../shared/llm-window-reference.helper';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
 import { KcKeptCall } from '../../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../../auth/step-up/kc-step-up-again.component';
@@ -167,7 +168,9 @@ export class KcLlmModelsCardComponent {
   private sendSwitch(model: LlmModel, enabled: boolean): void {
     if (!this.begin(model)) return;
     const after = { key: enabled ? 'auth.step-up.after.model-on' : 'auth.step-up.after.model-off', params: { name: model.modelName } };
-    this.finish(this.page.setModelEnabled(model.modelId, enabled), () => this.sendSwitch(model, enabled), after);
+    const prefix = enabled ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
+    const step = { kind: KcLlmWindowSteps.MODEL_SWITCH, reference: prefix + kcEncodeWindowReference(model.modelId) };
+    this.finish(this.page.setModelEnabled(model.modelId, enabled), () => this.sendSwitch(model, enabled), after, step);
   }
 
   protected sync(): void {
@@ -201,14 +204,16 @@ export class KcLlmModelsCardComponent {
       .setDefaultModel(model.modelId)
       .pipe(finalize(() => this.busyModelId.set(null)))
       .subscribe((key) => {
-        this.show(key, () => this.sendDefault(model), { key: 'auth.step-up.after.model-default', params: { name: model.modelName } });
+        const step = { kind: KcLlmWindowSteps.MODEL_DEFAULT, reference: kcEncodeWindowReference(model.modelId) };
+        this.show(key, () => this.sendDefault(model), { key: 'auth.step-up.after.model-default', params: { name: model.modelName } }, step);
         if (key === null) this.hooks.afterAiStep();
       });
   }
 
   protected remove(model: LlmModel): void {
-    if (this.windowAt() !== null) {
-      this.openOwnPage();
+    const at = this.windowAt();
+    if (at !== null) {
+      this.ask(at, KcLlmWindowSteps.MODEL_DELETE, kcEncodeWindowReference(model.modelId), () => this.page.load());
       return;
     }
     if (this.syncing() || !this.begin(model)) return;
@@ -243,13 +248,17 @@ export class KcLlmModelsCardComponent {
   }
 
   // A missing proof is no error to read: the step says what happens once it is given.
-  private show(errorKey: string | null, repeat: () => void, after: KcAfterProof): void {
+  private show(errorKey: string | null, repeat: () => void, after: KcAfterProof, step?: { kind: string; reference: string }): void {
+    // Refused inside the frame: the protected window takes the step at once; afterwards the lists show what the server holds.
+    const at = this.windowAt();
+    if (at !== null && step !== undefined && (errorKey === AuthErrorKeys.PROOF_NEEDED || errorKey === AuthErrorKeys.OWN_PAGE)) {
+      this.actionErrorKey.set(null);
+      this.ask(at, step.kind, step.reference, () => this.page.load());
+      return;
+    }
     const proofWanted = errorKey === AuthErrorKeys.FRESH_SIGN_IN;
     this.actionErrorKey.set(proofWanted ? null : errorKey);
-    if (!proofWanted) return;
-    // Inside a frame nothing is proven: the own page takes that step.
-    if (this.windowAt() !== null) this.openOwnPage();
-    else this.kept.keep(repeat, after);
+    if (proofWanted) this.kept.keep(repeat, after);
   }
 
   private showOutcome(outcome: ModelSyncOutcome): void {
@@ -258,7 +267,8 @@ export class KcLlmModelsCardComponent {
       this.showResult(outcome.result);
       return;
     }
-    this.show(outcome.errorKey, () => this.sync(), { key: 'auth.step-up.after.models-update' });
+    const step = { kind: KcLlmWindowSteps.MODEL_SYNC, reference: KC_LLM_NEW_REFERENCE };
+    this.show(outcome.errorKey, () => this.sync(), { key: 'auth.step-up.after.models-update' }, step);
     afterNextRender(() => this.focusSyncButton(), { injector: this.injector });
   }
 
@@ -288,7 +298,7 @@ export class KcLlmModelsCardComponent {
     return true;
   }
 
-  private finish(call: Observable<string | null>, repeat: () => void, after: KcAfterProof): void {
-    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.show(key, repeat, after));
+  private finish(call: Observable<string | null>, repeat: () => void, after: KcAfterProof, step?: { kind: string; reference: string }): void {
+    call.pipe(finalize(() => this.busyModelId.set(null))).subscribe((key) => this.show(key, repeat, after, step));
   }
 }

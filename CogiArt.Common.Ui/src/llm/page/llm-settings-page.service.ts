@@ -419,7 +419,7 @@ export class LlmSettingsPageService {
   private lockErrorKey(error: unknown, status: number): string | null {
     const failure = authFailure(error);
     const { errorKey } = failure;
-    if (failure.freshSignInRequired || errorKey === AuthErrorKeys.PROOF_NEEDED || errorKey === AuthErrorKeys.NOT_FROM_HERE || errorKey === AuthErrorKeys.HOUSE_UNREACHABLE) return errorKey;
+    if (failure.freshSignInRequired || errorKey === AuthErrorKeys.PROOF_NEEDED || errorKey === AuthErrorKeys.NOT_FROM_HERE || errorKey === AuthErrorKeys.HOUSE_UNREACHABLE || errorKey === AuthErrorKeys.OWN_PAGE) return errorKey;
     const body: unknown = error instanceof HttpErrorResponse ? error.error : null;
     const key = providerLockErrorKey(status, body);
     if (key === null) return managedElsewhereErrorKey(status, body);

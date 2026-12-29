@@ -82,6 +82,18 @@ describe('KcLlmWindowStepComponent', () => {
     expect(ended).toEqual([false]);
   });
 
+  it('asks for the update of the model lists before it makes it, and makes none on a no', async () => {
+    await open('model-sync', 'new');
+
+    expect(modalOpen).toHaveBeenCalledTimes(1);
+    http.expectNone('/api/llm/models/sync');
+    result.reject();
+    await settle(fixture);
+
+    expect(ended).toEqual([false]);
+    http.expectNone('/api/llm/models/sync');
+  });
+
   it('opens nothing for a provider the server does not know', async () => {
     await open('provider-edit', 'unknown');
 

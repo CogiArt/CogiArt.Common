@@ -70,7 +70,7 @@
       <div class="alert alert-warning" id="kc-speech-choose-cloud" role="status">
         <p>{{ 'settings.speech.choose-cloud.text' | translate }}</p>
         @for (model of usableCloudModels(); track model.id) {
-          <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy()" (click)="framed() ? openOwnPage() : onUseCloud(model.id)">
+          <button type="button" class="btn btn-outline-primary" [id]="'kc-speech-use-' + model.id" [disabled]="busy()" (click)="onUseCloud(model.id)">
             {{ 'settings.speech.choose-cloud.use' | translate: { service: model.name } }}
             @if (cloudHosts().get(model.id); as host) {
               <span class="cloud-host">{{ host }}</span>
