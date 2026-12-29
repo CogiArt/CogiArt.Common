@@ -230,6 +230,7 @@
                   kcIconCommand
                   type="button"
                   class="client-revoke"
+                  [hidden]="framed() && client.state !== 'Active'"
                   tone="danger"
                   [label]="
                     client.state === 'Waiting'

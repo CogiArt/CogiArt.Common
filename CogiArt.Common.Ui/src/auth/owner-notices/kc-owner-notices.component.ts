@@ -9,7 +9,7 @@
  * warning away: there it leads to the app's own page, or, where the app names its server (windowAt), to a small window of its own,
  * and goes once it was marked as seen there.
  */
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal, input, output } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
@@ -50,6 +50,8 @@ export class KcOwnerNoticesComponent implements OnInit {
 
   /** The server whose small window marks the notices as read inside a frame; without it the frame leads to the own page. */
   readonly windowAt = input<string | null>(null);
+  /** The shown notices were marked as read; the window of this step closes on it. */
+  readonly marked = output<void>();
   private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
 
   protected readInWindow(at: string): void {
@@ -89,7 +91,10 @@ export class KcOwnerNoticesComponent implements OnInit {
         this.busy.set(false);
         const failure = errorKeyOfLoad(answer);
         if (failure !== null) this.notifier.error(failure);
-        if (answer.ok) this.resource.load();
+        if (answer.ok) {
+          this.marked.emit();
+          this.resource.load();
+        }
       });
   }
 }

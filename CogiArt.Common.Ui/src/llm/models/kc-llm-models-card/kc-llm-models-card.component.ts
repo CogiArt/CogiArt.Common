@@ -60,7 +60,6 @@ import { LlmModel } from '../../shared/llm-model.interface';
 import { ModelSyncOutcome } from '../../shared/model-sync-outcome.interface';
 import { ModelSyncResult } from '../../shared/model-sync-result.interface';
 import { LLM_DIALOG_KEEPS_INPUT, LlmDialogTitles } from '../../shared/llm-dialog.constants';
-import { kcOwnPageOpener } from '../../../frame/own-page/kc-own-page-opener.helper';
 import { kcLlmWindowAsker } from '../../shared/llm-window-asker.helper';
 import { KC_LLM_NEW_REFERENCE, KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON, KcLlmWindowSteps } from '../../shared/llm-window-step.constants';
 import { KcAfterProof } from '../../../auth/step-up/kc-after-proof.interface';
@@ -102,7 +101,6 @@ export class KcLlmModelsCardComponent {
 
   readonly windowAt = input<string | null>(null);
   private readonly ask = kcLlmWindowAsker(this.host);
-  private readonly openOwnPage = kcOwnPageOpener();
   protected readonly syncing = this.page.modelSyncRunning;
   protected readonly busyModelId = signal<string | null>(null);
   protected readonly actionErrorKey = signal<string | null>(null);

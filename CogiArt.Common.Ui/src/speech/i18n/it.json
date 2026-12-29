@@ -144,7 +144,6 @@
   "settings.speech.step-correction-on": "Attivare la correzione con IA?",
   "settings.speech.step-engine-off": "Disattivare il riconoscimento vocale?",
   "settings.speech.step-engine-on": "Attivare il riconoscimento vocale?",
-  "settings.speech.step-install": "Scarica: {{target}}",
   "settings.speech.step-model": "Riconoscere il parlato con «{{target}}»?",
   "settings.speech.step-pause": "Impostare la pausa prima dell’invio a {{target}} ms?",
   "settings.speech.step-title": "Modifica un’impostazione vocale",

@@ -144,7 +144,6 @@
   "settings.speech.step-correction-on": "Die KI-Korrektur einschalten?",
   "settings.speech.step-engine-off": "Die Spracherkennung ausschalten?",
   "settings.speech.step-engine-on": "Die Spracherkennung einschalten?",
-  "settings.speech.step-install": "Herunterladen: {{target}}",
   "settings.speech.step-model": "Spracherkennung mit «{{target}}»?",
   "settings.speech.step-pause": "Sendepause auf {{target}} ms setzen?",
   "settings.speech.step-title": "Spracheinstellung ändern",

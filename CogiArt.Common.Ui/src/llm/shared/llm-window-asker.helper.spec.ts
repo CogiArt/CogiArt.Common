@@ -25,6 +25,18 @@ describe('the asker for the small window', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('asks once for two quick clicks, and again after the window is gone', async () => {
+    const ask = asker();
+
+    ask('home', 'speech-setting', 'agree-recognition', vi.fn());
+    ask('home', 'speech-setting', 'agree-recognition', vi.fn());
+    expect(confirm).toHaveBeenCalledTimes(1);
+    await new Promise((resolve) => setTimeout(resolve));
+    ask('home', 'speech-setting', 'agree-recognition', vi.fn());
+
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
   it('opens the own page for a reference the window cannot be asked with', () => {
     asker()('home', 'provider-edit', 'a name with spaces', vi.fn());
 

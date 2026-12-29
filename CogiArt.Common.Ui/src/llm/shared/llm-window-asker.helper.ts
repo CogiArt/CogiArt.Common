@@ -18,19 +18,24 @@ export function kcLlmWindowAsker(card: HTMLElement): (at: string, kind: string, 
   const outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   const document = inject(DOCUMENT);
   const openOwnPage = kcOwnPageOpener();
+  // A second click while the window is being asked for must not ask again.
+  let asking = false;
   return (at, kind, reference, reload) => {
     if (outside === null || !KC_LLM_WINDOW_REFERENCE.test(reference)) {
       openOwnPage();
       return;
     }
+    if (asking) return;
+    asking = true;
     const opener = document.activeElement as HTMLElement | null;
     void outside.confirm({ at, kind, ref: reference }).then(() => {
+      asking = false;
       reload();
       // The frame takes its cover away with its next drawing; before that nothing below it takes the focus.
       document.defaultView?.requestAnimationFrame(() => {
         if (opener?.isConnected) opener.focus();
         else focusCardHeading(card);
       });
-    });
+    }, () => (asking = false));
   };
 }
