@@ -507,13 +507,13 @@ public sealed class McpClientRun
 
         McpClientCallOutcome? withheld = null;
         // Asked by each send right before tools/call: waiting for a slot and for initialize takes time, so the store is read once more.
-        async Task<bool> MaySendAsync(CancellationToken sendToken)
+        async Task<bool> IsStillAllowedAsync(CancellationToken sendToken)
         {
             withheld = (await ReadAgainAsync(kind, tool, sendToken)).Refusal;
             return withheld is null;
         }
 
-        var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, MaySendAsync, cancellationToken);
+        var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, IsStillAllowedAsync, cancellationToken);
         // A renewed secret the other app never confirmed: a 401 before the call went out, so nothing ran. Which secret holds is settled in the
         // store first, so everything after it (also a refresh of the tools) uses the same one.
         if (result.RefusedAtSignIn && connection.KeptTokenProtected is not null
@@ -532,7 +532,7 @@ public sealed class McpClientRun
                 return await FailedAsync(kind, connection, tool, McpClientCallOutcome.TokenUnreadable, 0, argumentsHmac, requestBytes);
             }
 
-            result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, MaySendAsync, cancellationToken);
+            result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, IsStillAllowedAsync, cancellationToken);
         }
 
         if (result.Failure == McpClientRemoteFailure.VersionChanged)
@@ -551,7 +551,7 @@ public sealed class McpClientRun
                 return await FailedAsync(kind, connection, tool, OutcomeOf(refreshed?.Status), 0, argumentsHmac, requestBytes);
             }
 
-            result = await CallRemoteAsync(connection, tool, values, token, null, MaySendAsync, cancellationToken);
+            result = await CallRemoteAsync(connection, tool, values, token, null, IsStillAllowedAsync, cancellationToken);
         }
 
         if (withheld is { } switchedOff)
