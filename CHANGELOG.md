@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one more question before a call is sent)
+
+- **Api:** right before `tools/call` the MCP client reads connection and tool from the store once more. A connection or tool that is
+  switched off, changed or deleted by then ends the call with the existing refusal, and nothing is sent. No migration.
+- **Api:** `McpClientRemoteFailure` has a new value, `Withheld`.
+- **Api:** a log row of a call names its connection by id only while that connection is stored; the name stays either way.
+
 ## Unreleased (emergency link notice on the own page, the voice in the settings card)
 
 - **Api:** `POST api/app-link/sign-in/once/notices/{id}/seen` moved from the ordinary writing routes to the steps of the app's own page.
