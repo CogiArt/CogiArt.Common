@@ -8,6 +8,7 @@ using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Tests.Architecture;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
+using CogiArt.Common.Api.Tests.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Shouldly;
@@ -23,54 +24,86 @@ public class OwnerNoticeReadTraceTests
     private static readonly DateTime Happened = new(2026, 3, 1, 8, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
-    /// The row of every kind: written when the notice is marked as seen, or (false) where the change itself happens. A new kind has to be
-    /// entered here.
+    /// The rows of every kind, one of two ways: <c>Happen</c> produces the event, which writes them itself, or it is null and marking the
+    /// notice as seen writes the one row. A new kind has to be entered here with one of the two.
     /// </summary>
-    private static readonly IReadOnlyDictionary<OwnerSecurityNoticeKind, (int Row, bool WhenSeen)> Rows =
-        new Dictionary<OwnerSecurityNoticeKind, (int, bool)>
+    private static readonly IReadOnlyDictionary<OwnerSecurityNoticeKind, (int[] Rows, Func<OwnerNoticeRealEvents, Task>? Happen)> Traces =
+        new Dictionary<OwnerSecurityNoticeKind, (int[], Func<OwnerNoticeRealEvents, Task>?)>
         {
-            [OwnerSecurityNoticeKind.AppConnected] = ((int)SignInEventKind.AppConnected, false),
-            [OwnerSecurityNoticeKind.ConnectedToHouse] = (10_101, true),
-            [OwnerSecurityNoticeKind.AiAddressChanged] = ((int)SignInEventKind.AiAddressChanged, false),
-            [OwnerSecurityNoticeKind.HouseCredentialsChanged] = (10_103, true),
-            [OwnerSecurityNoticeKind.HouseUnreachable] = (10_104, true),
-            [OwnerSecurityNoticeKind.HouseReachableAgain] = (10_105, true),
-            [OwnerSecurityNoticeKind.HouseLinkEnded] = (10_106, true),
-            [OwnerSecurityNoticeKind.HouseCredentialsNotNamed] = (10_107, true),
-            [OwnerSecurityNoticeKind.PasskeyAdded] = ((int)SignInEventKind.PasskeyAdded, false),
-            [OwnerSecurityNoticeKind.PasskeyRemoved] = ((int)SignInEventKind.PasskeyRemoved, false),
-            [OwnerSecurityNoticeKind.ConversationRetentionShortened] = (11_030, true),
-            [OwnerSecurityNoticeKind.PasswordChanged] = ((int)SignInEventKind.PasswordChange, false),
-            [OwnerSecurityNoticeKind.AuthenticatorChanged] = ((int)SignInEventKind.TotpEnabled, false),
-            [OwnerSecurityNoticeKind.RecoveryCodesRenewed] = ((int)SignInEventKind.RecoveryCodesRenewed, false),
-            [OwnerSecurityNoticeKind.EmergencyLinkCreated] = ((int)SignInEventKind.EmergencyLinkCreated, false),
-            [OwnerSecurityNoticeKind.EmergencyLinkUsed] = ((int)SignInEventKind.EmergencyLinkUsed, false),
+            [OwnerSecurityNoticeKind.AppConnected] = ([10_000], events => events.ConnectAppAsync()),
+            [OwnerSecurityNoticeKind.ConnectedToHouse] = ([10_101], null),
+            [OwnerSecurityNoticeKind.AiAddressChanged] = ([10_004], events => events.MoveAiAddressAsync()),
+            [OwnerSecurityNoticeKind.HouseCredentialsChanged] = ([10_103], null),
+            [OwnerSecurityNoticeKind.HouseUnreachable] = ([10_104], null),
+            [OwnerSecurityNoticeKind.HouseReachableAgain] = ([10_105], null),
+            [OwnerSecurityNoticeKind.HouseLinkEnded] = ([10_106], null),
+            [OwnerSecurityNoticeKind.HouseCredentialsNotNamed] = ([10_107], null),
+            [OwnerSecurityNoticeKind.PasskeyAdded] = ([17], events => events.AddPasskeyAsync()),
+            [OwnerSecurityNoticeKind.PasskeyRemoved] = ([18], events => events.RemovePasskeyAsync()),
+            [OwnerSecurityNoticeKind.ConversationRetentionShortened] = ([11_030], null),
+            [OwnerSecurityNoticeKind.PasswordChanged] = ([2], events => events.ChangePasswordAsync()),
+            [OwnerSecurityNoticeKind.AuthenticatorChanged] = ([11, 12], events => events.SwitchAuthenticatorOnAndOffAsync()),
+            [OwnerSecurityNoticeKind.RecoveryCodesRenewed] = ([13], events => events.RenewRecoveryCodesAsync()),
+            [OwnerSecurityNoticeKind.EmergencyLinkCreated] = ([10_005], events => events.CreateEmergencyLinkAsync()),
+            [OwnerSecurityNoticeKind.EmergencyLinkUsed] = ([10_006], events => events.UseEmergencyLinkAsync()),
         };
 
     [SetUp]
     public Task SetUp() => TestDatabase.ResetAsync();
 
     [TestCaseSource(nameof(AllKinds))]
-    public async Task Marking_a_notice_as_seen_leaves_a_row_of_the_kind_dated_when_it_happened(OwnerSecurityNoticeKind kind)
+    public async Task Every_kind_leaves_its_row_from_the_event_itself_or_from_marking_the_notice_as_seen(OwnerSecurityNoticeKind kind)
     {
-        Rows.ContainsKey(kind).ShouldBeTrue($"{kind} has no row in the sign-in log: enter it in this table");
-        var (row, whenSeen) = Rows[kind];
-        var id = await TellAsync(kind, NameOf(kind));
-        (await LogAsync()).ShouldBeEmpty();
-
-        await SeenAsync(id);
-
-        var log = await LogAsync();
-        if (!whenSeen)
+        Traces.ContainsKey(kind).ShouldBeTrue($"{kind} has no row in the sign-in log: enter it in this table");
+        var (rows, happen) = Traces[kind];
+        if (happen is null)
         {
-            log.ShouldBeEmpty();
+            await ShouldBeWrittenWhenSeenAsync(kind, rows.ShouldHaveSingleItem());
             return;
         }
 
-        var entry = log.ShouldHaveSingleItem();
-        ((int)entry.Kind).ShouldBe(row);
-        entry.OccurredUtc.ShouldBe(Happened);
-        (entry.Outcome, entry.Method, entry.Ip, entry.SessionId).ShouldBe((SignInEventOutcome.Succeeded, null, null, null));
+        await using var events = new OwnerNoticeRealEvents();
+        await happen(events);
+
+        var written = await events.NewRowsAsync();
+        foreach (var row in rows)
+        {
+            written.Count(entry => (int)entry.Kind == row && entry.Outcome == SignInEventOutcome.Succeeded)
+                .ShouldBe(1, $"{kind}: row {row}");
+        }
+
+        var open = await OpenIdsAsync(kind);
+        open.ShouldNotBeEmpty($"{kind}: the event told nothing, so marking it as seen proves nothing");
+        await SeenAsync([.. open]);
+        (await events.NewRowsAsync()).Count.ShouldBe(written.Count, $"{kind}: a second row on marking as seen");
+    }
+
+    [Test]
+    public async Task Two_marks_at_the_same_moment_write_one_row_for_each_notice()
+    {
+        Guid[] ids =
+        [
+            await TellAsync(OwnerSecurityNoticeKind.ConnectedToHouse, "House"),
+            await TellAsync(OwnerSecurityNoticeKind.HouseLinkEnded, "House"),
+        ];
+        var interceptor = new AfterReadInterceptor();
+        await using var first = new OwnerNoticeAuthTestDbContext(new DbContextOptionsBuilder<OwnerNoticeAuthTestDbContext>(
+            Options<OwnerNoticeAuthTestDbContext>()).AddInterceptors(interceptor).Options);
+        await using var second = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        Task? other = null;
+        // The first has closed both rows and not committed yet: the second has to wait for them.
+        interceptor.Once("UPDATE owner_notice", async () =>
+        {
+            other = Task.Run(() => Store(second, appSessions: false).MarkSeenAsync(ids));
+            await OwnerRowLock.WaitForWaiterAsync(other);
+            other.IsCompleted.ShouldBeFalse("the second mark did not overlap the first");
+        });
+
+        await Store(first, appSessions: false).MarkSeenAsync(ids);
+
+        interceptor.Done.ShouldBeTrue();
+        await other.ShouldNotBeNull();
+        (await LogAsync()).Select(entry => (int)entry.Kind).ShouldBe([10_101, 10_106], ignoreOrder: true);
     }
 
     [TestCase(OwnerSecurityNoticeKind.EmergencyLinkCreated)]
@@ -88,7 +121,7 @@ public class OwnerNoticeReadTraceTests
     public void Every_row_written_on_reading_has_its_text_in_the_four_languages(OwnerSecurityNoticeKind kind)
     {
         var appSessionsOnly = kind is OwnerSecurityNoticeKind.EmergencyLinkCreated or OwnerSecurityNoticeKind.EmergencyLinkUsed;
-        if (!Rows[kind].WhenSeen && !appSessionsOnly)
+        if (Traces[kind].Happen is not null && !appSessionsOnly)
         {
             return;
         }
@@ -138,6 +171,26 @@ public class OwnerNoticeReadTraceTests
         (await LogAsync()).ShouldBeEmpty();
     }
 
+    private static async Task ShouldBeWrittenWhenSeenAsync(OwnerSecurityNoticeKind kind, int row)
+    {
+        var id = await TellAsync(kind, NameOf(kind));
+        (await LogAsync()).ShouldBeEmpty();
+
+        await SeenAsync(id);
+
+        var entry = (await LogAsync()).ShouldHaveSingleItem();
+        ((int)entry.Kind).ShouldBe(row);
+        entry.OccurredUtc.ShouldBe(Happened);
+        (entry.Outcome, entry.Method, entry.Ip, entry.SessionId).ShouldBe((SignInEventOutcome.Succeeded, null, null, null));
+    }
+
+    private static async Task<List<Guid>> OpenIdsAsync(OwnerSecurityNoticeKind kind)
+    {
+        await using var context = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        return await context.Set<OwnerNotice>().Where(notice => notice.Kind == kind && notice.SeenUtc == null)
+            .Select(notice => notice.Id).ToListAsync();
+    }
+
     private static IEnumerable<OwnerSecurityNoticeKind> AllKinds() => Enum.GetValues<OwnerSecurityNoticeKind>();
 
     private static string NameOf(OwnerSecurityNoticeKind kind) =>
@@ -158,10 +211,12 @@ public class OwnerNoticeReadTraceTests
         return id;
     }
 
-    private static async Task SeenAsync(Guid id, bool appSessions = false)
+    private static Task SeenAsync(Guid id, bool appSessions = false) => SeenAsync([id], appSessions);
+
+    private static async Task SeenAsync(Guid[] ids, bool appSessions = false)
     {
         await using var context = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
-        await Store(context, appSessions).MarkSeenAsync([id]);
+        await Store(context, appSessions).MarkSeenAsync(ids);
     }
 
     private static async Task<List<SignInEvent>> LogAsync()
