@@ -176,7 +176,7 @@
   "settings.speech.voice-sample": "Listen to a sample",
   "settings.speech.voice-sample-stop": "Stop the sample",
   "settings.speech.voice-sample-text": "Hello, this is what the computer voice of {{appName}} sounds like.",
-  "settings.speech.voice-shared-hint": "The apps take over the choice after a few minutes. It is heard only where reading aloud is set up.",
+  "settings.speech.voice-shared-hint": "Apps that get their settings from here take over the choice after a few minutes. It is heard only where reading aloud is set up.",
   "settings.speech.voice-title": "Speech output",
   "settings.speech.voice-unknown": "The state of the voice is not known.",
   "speech.consent.needed": "Speech input needs your permission.",

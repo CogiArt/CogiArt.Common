@@ -334,7 +334,7 @@ describe('SpeechSettingsCardComponent', () => {
     it('says that the other apps take the choice over, and the select is described by it', async () => {
       await create(HOLDS);
 
-      expect(textOf(field('kc-speech-voice-shared-hint'))).toContain('after a few minutes');
+      expect(textOf(field('kc-speech-voice-shared-hint'))).toContain('Apps that get their settings from here');
       expect(voice().getAttribute('aria-describedby')).toContain('kc-speech-voice-shared-hint');
     });
 

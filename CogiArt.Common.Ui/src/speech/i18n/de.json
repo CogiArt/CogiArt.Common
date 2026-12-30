@@ -176,7 +176,7 @@
   "settings.speech.voice-sample": "Probe anhören",
   "settings.speech.voice-sample-stop": "Probe beenden",
   "settings.speech.voice-sample-text": "Hallo, so klingt die Computerstimme von {{appName}}.",
-  "settings.speech.voice-shared-hint": "Die Apps übernehmen die Wahl nach wenigen Minuten. Zu hören ist sie nur, wo das Vorlesen eingerichtet ist.",
+  "settings.speech.voice-shared-hint": "Apps, die ihre Einstellungen von hier beziehen, übernehmen die Wahl nach wenigen Minuten. Zu hören ist sie nur, wo das Vorlesen eingerichtet ist.",
   "settings.speech.voice-title": "Sprachausgabe",
   "settings.speech.voice-unknown": "Der Zustand der Stimme ist nicht bekannt.",
   "speech.consent.needed": "Für die Spracheingabe braucht es deine Erlaubnis.",

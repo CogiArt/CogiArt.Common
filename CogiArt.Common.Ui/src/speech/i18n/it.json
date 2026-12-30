@@ -176,7 +176,7 @@
   "settings.speech.voice-sample": "Ascolta un campione",
   "settings.speech.voice-sample-stop": "Interrompi il campione",
   "settings.speech.voice-sample-text": "Ciao, ecco come suona la voce sintetica di {{appName}}.",
-  "settings.speech.voice-shared-hint": "Le app riprendono la scelta dopo pochi minuti. Si sente solo dove è configurata la lettura ad alta voce.",
+  "settings.speech.voice-shared-hint": "Le app che ricevono le impostazioni da qui riprendono la scelta dopo pochi minuti. Si sente solo dove è configurata la lettura ad alta voce.",
   "settings.speech.voice-title": "Sintesi vocale",
   "settings.speech.voice-unknown": "Lo stato della voce non è noto.",
   "speech.consent.needed": "L’immissione vocale richiede il tuo permesso.",
