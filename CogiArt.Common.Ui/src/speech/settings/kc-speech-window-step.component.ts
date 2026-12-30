@@ -18,6 +18,7 @@ import { CLOUD_RECOGNITION_MODELS, SpeechEngine } from '../shared/speech.constan
 import { KC_SPEECH_AGREE_STEP, kcSpeechStepRequest } from '../shared/speech-window-step.helper';
 import { WriteResult } from '../../core';
 import { DataLlmSettingsService } from '../../llm/shared/data-llm-settings.service';
+import { SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
 
@@ -96,7 +97,7 @@ export class KcSpeechWindowStepComponent implements OnInit {
   // The model recordings go to after the change: the chosen one, or the stored one when speech is switched on with it.
   private sentTo(request: UpdateSpeechSettingsRequest): string | undefined {
     if (request.recognitionModel !== undefined) return request.recognitionModel;
-    const switches = request.pauseMs === undefined && request.aiCorrection === undefined && request.cleanup === undefined;
+    const switches = request.pauseMs === undefined && request.aiCorrection === undefined && request.cleanup === undefined && request.replyVoice === undefined;
     const stored = this.page.settings()?.recognitionModel;
     return switches && request.engine !== SpeechEngine.NONE && CLOUD_RECOGNITION_MODELS.some((model) => model.id === stored) ? stored : undefined;
   }
@@ -106,6 +107,8 @@ export class KcSpeechWindowStepComponent implements OnInit {
     if (request.pauseMs !== undefined) return of('settings.speech.step-pause', String(request.pauseMs));
     if (request.aiCorrection !== undefined) return of(request.aiCorrection ? 'settings.speech.step-correction-on' : 'settings.speech.step-correction-off');
     if (request.cleanup !== undefined) return of(request.cleanup ? 'settings.speech.step-cleanup-on' : 'settings.speech.step-cleanup-off');
+    const voice = SPEECH_VOICE_OPTIONS.find((entry) => entry.id === request.replyVoice);
+    if (voice !== undefined) return of('settings.speech.step-voice', this.translate.instant(voice.labelKey));
     if (model !== undefined) {
       const cloud = CLOUD_RECOGNITION_MODELS.find((entry) => entry.id === model);
       if (cloud === undefined) return of('settings.speech.step-model', model);

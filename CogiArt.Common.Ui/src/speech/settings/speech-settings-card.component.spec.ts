@@ -9,6 +9,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NEVER } from 'rxjs';
 import type { Mock } from 'vitest';
 import { KC_ERROR_HANDLED_BY_APP, KC_WAIT, KcNotifier } from '../../core';
+import { kcSpeechStepReference } from '../shared/speech-window-step.helper';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
@@ -366,6 +367,26 @@ describe('SpeechSettingsCardComponent', () => {
 
       expect(voice().value).toBe('supertonic:M2');
       expect(errorText()).not.toBe('');
+    });
+
+    it('hands the voice to the protected window when the change is refused inside a frame', async () => {
+      const confirm = vi.fn(() => Promise.resolve());
+      await create(HOLDS, READY, null, { confirm });
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+
+      await chooseVoice('supertonic:F4');
+      put().flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+      await settle(fixture);
+      await Promise.resolve();
+      http.match(SETTINGS_URL).forEach((request) => request.flush(HOLDS));
+      http.match(STATUS_URL).forEach((request) => request.flush(READY));
+
+      expect(confirm).toHaveBeenCalledWith({
+        at: 'home',
+        kind: 'speech-setting',
+        ref: kcSpeechStepReference({ engine: 'LocalStt', replyVoice: 'supertonic:F4' }),
+      });
     });
 
     it('is disabled while the settings come from a linked app', async () => {

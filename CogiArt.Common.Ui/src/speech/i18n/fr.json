@@ -148,6 +148,7 @@
   "settings.speech.step-model-unnamed": "Reconnaître la parole avec « {{target}} – adresse inconnue » ?",
   "settings.speech.step-pause": "Régler la pause avant l’envoi à {{target}} ms ?",
   "settings.speech.step-title": "Modifier un réglage vocal",
+  "settings.speech.step-voice": "Lire à voix haute avec « {{target}} » ?",
   "settings.speech.title": "Reconnaissance vocale",
   "settings.speech.voice-choice": "Voix",
   "settings.speech.voice-f1": "Voix F1 (féminine)",

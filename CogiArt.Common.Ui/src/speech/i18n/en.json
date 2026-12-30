@@ -148,6 +148,7 @@
   "settings.speech.step-model-unnamed": "Recognise speech with “{{target}} – address unknown”?",
   "settings.speech.step-pause": "Set the pause before sending to {{target}} ms?",
   "settings.speech.step-title": "Change a speech setting",
+  "settings.speech.step-voice": "Read aloud with “{{target}}”?",
   "settings.speech.title": "Speech recognition",
   "settings.speech.voice-choice": "Voice",
   "settings.speech.voice-f1": "Voice F1 (female)",

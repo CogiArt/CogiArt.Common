@@ -148,6 +148,7 @@
   "settings.speech.step-model-unnamed": "Spracherkennung mit «{{target}} – Adresse unbekannt»?",
   "settings.speech.step-pause": "Sendepause auf {{target}} ms setzen?",
   "settings.speech.step-title": "Spracheinstellung ändern",
+  "settings.speech.step-voice": "Mit «{{target}}» vorlesen?",
   "settings.speech.title": "Spracherkennung",
   "settings.speech.voice-choice": "Stimme",
   "settings.speech.voice-f1": "Stimme F1 (weiblich)",

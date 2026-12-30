@@ -51,6 +51,15 @@ describe('KcSpeechWindowStepComponent', () => {
     expect(held()).toBeUndefined();
   });
 
+  it('names the voice and changes nothing else, also while speech is off and a cloud model is stored', async () => {
+    await open(`voice-${kcEncodeWindowReference('supertonic:F4')}`, { engine: 'None', recognitionModel: 'cloud-openai', usableCloudModels: ['cloud-openai'] });
+
+    expect(held()).toMatchObject({ text: 'settings.speech.step-voice', target: 'Voice F4 (female)' });
+    const write = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
+    expect(write.request.body).toEqual({ engine: 'None', replyVoice: 'supertonic:F4' });
+    write.flush(null, giveUp);
+  });
+
   it('agrees to the cloud service the server names, with its host in the proof', async () => {
     await open('agree-recognition', { cloudQuestions: [{ kind: 'recognition', service: 'OpenAI', host: 'api.openai.com' }] });
 

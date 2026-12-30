@@ -7,6 +7,7 @@
  * @param reference - The reference to read
  */
 import { kcDecodeWindowReference, kcEncodeWindowReference } from '../../llm/shared/llm-window-reference.helper';
+import { SPEECH_VOICE_OPTIONS } from './speech-voices.constants';
 import { RecognitionModel, SpeechEngine } from './speech.constants';
 import { UpdateSpeechSettingsRequest } from './update-speech-settings-request.interface';
 
@@ -18,6 +19,7 @@ export function kcSpeechStepReference(request: UpdateSpeechSettingsRequest): str
   if (request.pauseMs !== undefined) return `pause-${request.pauseMs}`;
   if (request.aiCorrection !== undefined) return `correction-${request.aiCorrection ? 'on' : 'off'}`;
   if (request.cleanup !== undefined) return `cleanup-${request.cleanup ? 'on' : 'off'}`;
+  if (request.replyVoice !== undefined) return `voice-${kcEncodeWindowReference(request.replyVoice)}`;
   if (request.recognitionModel !== undefined) return `model-${request.engine}-${kcEncodeWindowReference(request.recognitionModel)}`;
   return `engine-${request.engine}`;
 }
@@ -29,6 +31,10 @@ export function kcSpeechStepRequest(reference: string, current: UpdateSpeechSett
   if (head === 'pause' && /^\d{1,6}$/.test(value)) return { engine: current, pauseMs: Number(value) };
   if ((head === 'correction' || head === 'cleanup') && (value === 'on' || value === 'off')) {
     return head === 'correction' ? { engine: current, aiCorrection: value === 'on' } : { engine: current, cleanup: value === 'on' };
+  }
+  if (head === 'voice') {
+    const replyVoice = SPEECH_VOICE_OPTIONS.find((voice) => voice.id === kcDecodeWindowReference(value))?.id;
+    return replyVoice === undefined ? null : { engine: current, replyVoice };
   }
   const engine = engines.find((candidate) => candidate === rest[0]);
   if (engine === undefined) return null;

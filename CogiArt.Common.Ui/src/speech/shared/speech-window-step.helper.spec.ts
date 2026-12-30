@@ -10,6 +10,7 @@ describe('speech window step reference', () => {
     { engine: SpeechEngine.NONE, pauseMs: 700 },
     { engine: SpeechEngine.LOCAL_STT, aiCorrection: true },
     { engine: SpeechEngine.LOCAL_STT, cleanup: false },
+    { engine: SpeechEngine.NONE, replyVoice: 'supertonic:F4' },
     { engine: SpeechEngine.LOCAL_STT, recognitionModel: RecognitionModel.CLOUD_OPENAI },
   ];
 
@@ -20,7 +21,7 @@ describe('speech window step reference', () => {
     expect(kcSpeechStepRequest(reference, change.engine)).toEqual(change);
   });
 
-  it.each(['', 'engine-other', 'pause-x', 'cleanup-maybe', 'model-LocalStt-eA'])('reads nothing out of "%s"', (reference) => {
+  it.each(['', 'engine-other', 'pause-x', 'cleanup-maybe', 'model-LocalStt-eA', 'voice-', 'voice-eA'])('reads nothing out of "%s"', (reference) => {
     expect(kcSpeechStepRequest(reference, SpeechEngine.LOCAL_STT)).toBeNull();
   });
 });

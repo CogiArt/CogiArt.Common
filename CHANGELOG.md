@@ -9,7 +9,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Ui:** in an app that only holds the speech settings, the speech settings card offers the voice of the spoken replies. New texts
   `settings.speech.voice-shared-hint` and `auth.step-up.after.voice`.
 - **Ui:** inside a frame the voice card of managed settings points to the shared settings (`settings.speech.voice-managed-framed`) and
-  shows no link to the linked app.
+  shows no link to the linked app. Raise the app that holds the settings first: before that it has no field for the voice.
+- **Ui:** the protected window takes the voice as a speech setting of its own (`settings.speech.step-voice`).
 
 ## Unreleased (a read notice stays in the sign-in log)
 
