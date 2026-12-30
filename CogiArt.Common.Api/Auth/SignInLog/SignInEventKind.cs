@@ -55,4 +55,13 @@ public enum SignInEventKind : short
 
     /// <summary>The owner's sign-in was taken over from another app of this installation.</summary>
     SignInTakenOver = 10_007,
+
+    /// <summary>
+    /// A notice whose event has no row of its own was marked as seen: this number plus the one of the
+    /// <see cref="Core.Notices.OwnerSecurityNoticeKind"/>. The row is dated when the event happened.
+    /// </summary>
+    NoticeRead = 10_100,
+
+    /// <summary>The same for a shorter time for keeping conversations: this number plus the chosen days.</summary>
+    ShorterRetentionRead = 11_000,
 }

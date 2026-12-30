@@ -42,9 +42,13 @@ import {
   SIGN_IN_EVENT_EMERGENCY_LINK_USED_KIND,
   SIGN_IN_EVENT_KIND_KEYS,
   SIGN_IN_EVENT_METHOD_KEYS,
+  SIGN_IN_EVENT_NOTICE_READ_KEYS,
   SIGN_IN_EVENT_OTHER_KIND_KEY,
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_PLATFORMS,
+  SIGN_IN_EVENT_SHORTER_RETENTION_READ_END,
+  SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY,
+  SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND,
   SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KEY,
   SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KIND,
   SIGN_IN_EVENT_UNKNOWN_DEVICE_KEY,
@@ -102,7 +106,16 @@ export class KcSignInLogCardComponent implements OnInit {
     if (event.kind === SIGN_IN_EVENT_EMERGENCY_LINK_CREATED_KIND) return SIGN_IN_EVENT_EMERGENCY_LINK_CREATED_KEY;
     if (event.kind === SIGN_IN_EVENT_EMERGENCY_LINK_USED_KIND) return SIGN_IN_EVENT_EMERGENCY_LINK_USED_KEY;
     if (event.kind === SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KIND) return SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KEY;
-    return SIGN_IN_EVENT_KIND_KEYS[event.kind] ?? SIGN_IN_EVENT_OTHER_KIND_KEY;
+    if (this.isShorterRetentionRead(event)) return SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY;
+    return SIGN_IN_EVENT_NOTICE_READ_KEYS[event.kind] ?? SIGN_IN_EVENT_KIND_KEYS[event.kind] ?? SIGN_IN_EVENT_OTHER_KIND_KEY;
+  }
+
+  protected kindParams(event: SignInEvent): { days?: number } {
+    return this.isShorterRetentionRead(event) ? { days: event.kind - SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND } : {};
+  }
+
+  private isShorterRetentionRead(event: SignInEvent): boolean {
+    return event.kind > SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND && event.kind < SIGN_IN_EVENT_SHORTER_RETENTION_READ_END;
   }
 
   protected outcomeKey(event: SignInEvent): string {

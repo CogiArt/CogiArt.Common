@@ -42,6 +42,22 @@ export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KIND = 10006;
 export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KEY = 'auth.log.kind.emergency-link-used';
 export const SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KIND = 10007;
 export const SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KEY = 'auth.log.kind.sign-in-taken-over';
+/** A notice that was marked as read and had no row of its own: the base plus the number of the notice's kind. */
+export const SIGN_IN_EVENT_NOTICE_READ_KIND = 10100;
+export const SIGN_IN_EVENT_NOTICE_READ_KEYS: Readonly<Record<number, string>> = {
+  10101: 'auth.log.kind.read-connected-to-house',
+  10103: 'auth.log.kind.read-house-credentials-changed',
+  10104: 'auth.log.kind.read-house-unreachable',
+  10105: 'auth.log.kind.read-house-reachable-again',
+  10106: 'auth.log.kind.read-house-link-ended',
+  10107: 'auth.log.kind.read-house-credentials-not-named',
+  10114: 'auth.log.kind.read-emergency-link-created',
+  10115: 'auth.log.kind.read-emergency-link-used',
+};
+/** The same for a shorter time for keeping conversations: the base plus the chosen days. */
+export const SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND = 11000;
+export const SIGN_IN_EVENT_SHORTER_RETENTION_READ_END = 12000;
+export const SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY = 'auth.log.kind.read-conversation-retention-shortened';
 export const SIGN_IN_EVENT_OTHER_KIND_KEY = 'auth.log.kind.other';
 export const SIGN_IN_EVENT_OUTCOME_KEYS: readonly string[] = ['auth.log.outcome.succeeded', 'auth.log.outcome.failed'];
 export const SIGN_IN_EVENT_METHOD_KEYS: readonly string[] = [

@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a read notice stays in the sign-in log)
+
+- **Api:** marking a notice as seen writes a sign-in log row where its event wrote none: kind 10100 plus the notice kind, and for a
+  shorter time for keeping conversations 11000 plus the chosen days, dated when the event happened. An app without the sign-in log
+  writes none. No migration. `OwnerNoticeStore` also takes the options.
+- **Ui:** the sign-in log card names these rows in the four languages.
+
 ## Unreleased (proof for a shorter time, the notices window, notices about the access)
 
 - **Breaking, the house only:** `IOwnerConversationRetentionStore.SetAsync(days, proven, cancellationToken)` takes whether the

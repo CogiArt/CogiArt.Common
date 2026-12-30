@@ -3,9 +3,14 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import de from '../i18n/de.json';
+import en from '../i18n/en.json';
+import fr from '../i18n/fr.json';
+import it_ from '../i18n/it.json';
 import { settle, textOf } from '../../testing/dom.testing';
 import { configureAuthTest } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
+import { SIGN_IN_EVENT_NOTICE_READ_KEYS, SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY } from '../shared/sign-in-event-keys.constants';
 import { SignInEvent } from '../shared/sign-in-event.interface';
 import { KcSignInLogCardComponent } from './kc-sign-in-log-card.component';
 
@@ -64,6 +69,23 @@ describe('KcSignInLogCardComponent', () => {
     expect(givenUp).toHaveBeenCalledTimes(1);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('#kc-sign-in-log-show')).not.toBeNull();
+  });
+
+  it('names a read notice, a shorter keeping time with its days, and has every such text in the four languages', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    read().flush({ items: [{ ...EVENT, kind: 10101 }, { ...EVENT, kind: 11030 }], totalCount: 2 });
+    await settle(fixture);
+
+    const rows = Array.from(host.querySelectorAll('.event-row')).map((row) => textOf(row));
+    expect(rows[0]).toContain('Read notice: connected with the shared sign-in');
+    expect(rows[1]).toContain('Read notice: shorter time for keeping conversations chosen (30 days)');
+    const keys = [...Object.values(SIGN_IN_EVENT_NOTICE_READ_KEYS), SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY];
+    for (const catalogue of [de, en, fr, it_]) {
+      expect(keys.filter((key) => !(catalogue as Record<string, string>)[key])).toEqual([]);
+    }
   });
 
   it('lists the rows with kind, outcome, method, device and address, all at once', async () => {

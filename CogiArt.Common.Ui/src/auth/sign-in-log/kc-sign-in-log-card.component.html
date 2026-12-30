@@ -30,7 +30,7 @@
             <li class="event-row" [attr.data-outcome]="event.outcome">
               <div class="event-text">
                 <span class="event-head">
-                  <strong>{{ kindKey(event) | translate }}</strong>
+                  <strong>{{ kindKey(event) | translate: kindParams(event) }}</strong>
                   <span class="chip event-outcome" [attr.data-outcome]="event.outcome">{{ outcomeKey(event) | translate }}</span>
                   @if (event.currentSession) {
                     <span class="chip event-current">{{ 'auth.log.current' | translate }}</span>

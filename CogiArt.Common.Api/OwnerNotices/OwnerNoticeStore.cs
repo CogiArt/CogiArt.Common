@@ -1,8 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Auth.SignInLog;
+using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CogiArt.Common.Api.OwnerNotices;
 
@@ -10,11 +13,15 @@ namespace CogiArt.Common.Api.OwnerNotices;
 /// Keeps what the owner is told until it was seen. The name and the number of notices come from outside, so they are bounded: a notice
 /// closes an older open one of the same kind and name, and with <see cref="MaxOpenPerKind"/> open ones of a kind the newest of them. The
 /// new one has an id of its own, so marking the closed one as seen leaves it open, and the closed row still keeps its id from being told
-/// again. Above <see cref="MaxKept"/> the oldest rows that are no longer open are deleted.
+/// again. Above <see cref="MaxKept"/> the oldest rows that are no longer open are deleted. Where the app has the sign-in log, marking a
+/// notice as seen writes the row its event did not write itself (<see cref="OwnerNoticeTrace"/>), in the same transaction: one for each
+/// notice this call closed, so the bounds on open notices bound these rows too.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="time">Dates the moment a notice was seen</param>
-public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider time) : IOwnerSecurityNotices, IOwnerNoticeStore
+/// <param name="options">Whether the app has sessions of its own, whose emergency links write no row</param>
+public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider time, IOptions<CogiArtCommonOptions> options)
+    : IOwnerSecurityNotices, IOwnerNoticeStore
     where TContext : DbContext
 {
     public const int MaxKept = OwnerNoticeRows.MaxKept;
@@ -55,10 +62,31 @@ public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider ti
             await open.MinAsync(notice => (DateTime?)notice.OccurredUtc, cancellationToken));
     }
 
-    public Task MarkSeenAsync(IReadOnlyCollection<Guid> ids)
+    public async Task MarkSeenAsync(IReadOnlyCollection<Guid> ids)
     {
+        var none = CancellationToken.None;
         var now = time.GetUtcNow().UtcDateTime;
-        return context.Set<OwnerNotice>().Where(notice => notice.SeenUtc == null && ids.Contains(notice.Id))
-            .ExecuteUpdateAsync(set => set.SetProperty(notice => notice.SeenUtc, now), CancellationToken.None);
+        var wanted = ids.ToArray();
+        await using var transaction = await context.Database.BeginTransactionAsync(none);
+        var closed = await context.Set<OwnerNotice>()
+            .FromSql($"UPDATE owner_notice SET seen_utc = {now} WHERE seen_utc IS NULL AND id = ANY({wanted}) RETURNING *")
+            .AsNoTracking()
+            .ToListAsync(none);
+        List<SignInEvent> rows = context.Model.FindEntityType(typeof(SignInEvent)) is null
+            ? []
+            : [.. closed.Select(notice => OwnerNoticeTrace.RowOf(notice, options.Value.AppLink.SignInOnlyEnabled)).OfType<SignInEvent>()];
+        context.AddRange(rows);
+        try
+        {
+            await context.SaveChangesAsync(none);
+            await transaction.CommitAsync(none);
+        }
+        finally
+        {
+            foreach (var row in rows)
+            {
+                context.Entry(row).State = EntityState.Detached;
+            }
+        }
     }
 }

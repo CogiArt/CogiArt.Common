@@ -8,6 +8,7 @@ using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.SecondFactor;
 using CogiArt.Common.Api.Auth.Sessions;
+using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Hosting;
@@ -237,11 +238,32 @@ public class OwnerCredentialNoticeTests
             [OwnerSecurityNoticeKind.EmergencyLinkCreated, OwnerSecurityNoticeKind.EmergencyLinkUsed], ignoreOrder: true);
     }
 
+    [Test]
+    public async Task Every_told_change_of_the_access_has_a_row_of_its_own_in_the_sign_in_log()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        await ChangePasswordAsync(host, cookie, AuthTestHost.Password, NewPassword);
+        cookie = await SignInAsync(host, NewPassword);
+        var secret = await EnrolAsync(host, cookie);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        (await host.PostAsync("/api/session/recovery-codes", new { currentCode = CodeNow(secret) }, cookie)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        _time.Advance(TimeSpan.FromSeconds(30));
+        (await host.PostAsync("/api/session/totp/disable", new { code = CodeNow(secret) }, cookie)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        await using var context = FullContext();
+        var kinds = await context.Set<SignInEvent>().Select(entry => entry.Kind).ToListAsync();
+        new[]
+        {
+            SignInEventKind.PasswordChange, SignInEventKind.TotpEnabled, SignInEventKind.RecoveryCodesRenewed, SignInEventKind.TotpDisabled,
+        }.ShouldAllBe(kind => kinds.Contains(kind));
+    }
+
     private async Task<AuthTestHost> StartAsync() =>
         _host = await AuthTestHost.StartAsync<OwnerNoticeAuthTestDbContext>(time: _time, common: options => options.OwnerNotices.Enabled = true);
 
-    private static async Task<string> SignInAsync(AuthTestHost host) =>
-        AuthTestHost.SessionCookie(await host.PostAsync("/api/session/login", new { password = AuthTestHost.Password }));
+    private static async Task<string> SignInAsync(AuthTestHost host, string password = AuthTestHost.Password) =>
+        AuthTestHost.SessionCookie(await host.PostAsync("/api/session/login", new { password }));
 
     private static async Task<HttpStatusCode> ChangePasswordAsync(AuthTestHost host, string cookie, string current, string next) =>
         (await host.PostAsync("/api/session/password", new { currentPassword = current, newPassword = next }, cookie)).StatusCode;
