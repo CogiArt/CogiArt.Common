@@ -19,6 +19,7 @@ import { LanguageService } from '../../language';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
 import { SpeechOutputController } from '../output/speech-output.controller';
 import { SpeechInputController } from './speech-input.controller';
+import { SpeechConversationFlagService } from '../conversation/speech-conversation-flag.service';
 import { KcFrontService } from '../../frame/outside/kc-front.service';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
@@ -283,6 +284,13 @@ describe('SpeechInputController', () => {
       expect(capture.stop).toHaveBeenCalledTimes(1);
       transcription.next({ text: 'Guten Tag', correction: 'skipped' });
       expect(heard).toEqual(['Guten Tag']);
+    });
+
+    it('leaves the choice of the model to the settings: a dictation is never sent as local only', async () => {
+      await record();
+      microphone.toggle();
+
+      expect(api.transcribe.mock.calls[0].slice(2)).toEqual([true]);
     });
 
     it('ends a recording of the held talk key too, and letting the key go later changes nothing', async () => {
@@ -1141,8 +1149,10 @@ describe('SpeechInputController', () => {
       expect(microphone.follow(true)).toBe(false);
       ready();
       microphone.lockMicrophone(true);
+      expect(microphone.microphoneLocked()).toBe(true);
       expect(microphone.follow(true)).toBe(false);
       microphone.lockMicrophone(false);
+      expect(microphone.microphoneLocked()).toBe(false);
       capture.busy.mockReturnValue(true);
       expect(microphone.follow(true)).toBe(false);
 
@@ -1659,5 +1669,27 @@ describe('SpeechInputController', () => {
       expect(output.stop).toHaveBeenCalled();
       expect(microphone.phase()).toBe('recording');
     });
+  });
+
+  it('never listens for a speech interruption while a conversation mode runs', async () => {
+    ready();
+    preferences.bargeIn.set(true);
+    TestBed.inject(SpeechConversationFlagService).begin(() => undefined);
+
+    await startReply();
+
+    expect(capture.start).not.toHaveBeenCalled();
+  });
+
+  it('ends a conversation mode before the person records', async () => {
+    ready();
+    const flag = TestBed.inject(SpeechConversationFlagService);
+    const ender = vi.fn(() => flag.clear(ender));
+    flag.begin(ender);
+
+    await record();
+
+    expect(ender).toHaveBeenCalled();
+    expect(microphone.phase()).toBe('recording');
   });
 });

@@ -382,6 +382,35 @@ describe('AudioCaptureService', () => {
     expect(microphone.stopped()).toBe(false);
   });
 
+  it('leaves the microphone to a newer start that comes while the audio of the older one opens', async () => {
+    const stale = fakeStream();
+    devices.getUserMedia.mockResolvedValueOnce(stale.stream);
+    const first = capture.start(null, onLevel, onLost);
+    while (FakeAudioContext.instances.length === 0) await Promise.resolve();
+
+    const second = capture.start(null, onLevel, onLost);
+
+    expect(await first).toBe('cancelled');
+    expect(await second).toBe('started');
+    expect(stale.stopped()).toBe(true);
+    expect(microphone.stopped()).toBe(false);
+    expect(capture.session()).not.toBeNull();
+  });
+
+  it('knows the number of the newest start before the microphone is open, and another one after a release or a newer start', async () => {
+    const pending = capture.start(null, onLevel, onLost);
+    const attempt = capture.attempt();
+    await pending;
+    expect(capture.session()).toBe(attempt);
+
+    await capture.start(null, onLevel, onLost);
+    const newer = capture.attempt();
+    expect(newer).not.toBe(attempt);
+    capture.release();
+
+    expect(capture.attempt()).not.toBe(newer);
+  });
+
   it('releases everything and may be released twice', async () => {
     await capture.start(null, onLevel, onLost);
 
@@ -391,5 +420,24 @@ describe('AudioCaptureService', () => {
     expect(microphone.stopped()).toBe(true);
     expect(FakeAudioContext.instances[0].closed).toBe(true);
     expect(capture.stop()).toBeNull();
+  });
+
+  it('gives what was kept without its tail and goes on recording, and rolls until keepAll', async () => {
+    await capture.start(null, onLevel, onLost, 30);
+    const [context] = FakeAudioContext.instances;
+    const tenth = (value: number): number[] => new Array<number>(1600).fill(value);
+
+    feed(context, tenth(0.1));
+    feed(context, tenth(0.2));
+    expect(capture.take(0.1)?.samples.length).toBe(1600);
+    expect(microphone.stopped()).toBe(false);
+    capture.roll(0.1);
+    feed(context, tenth(0.3));
+    feed(context, tenth(0.4));
+    capture.keepAll(30);
+    feed(context, tenth(0.5));
+
+    expect(capture.take(0)?.samples.length).toBe(2 * 1600);
+    expect(capture.take(0)).toBeNull();
   });
 });

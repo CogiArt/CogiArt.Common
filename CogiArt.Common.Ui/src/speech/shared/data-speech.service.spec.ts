@@ -101,6 +101,12 @@ describe('DataSpeechService', () => {
     expect(request.request.urlWithParams).toBe('/api/speech/transcribe?language=it');
   });
 
+  it('forbids a cloud model with localOnly=true only when the caller wants it', () => {
+    api.transcribe(new Blob([]), 'it', false, true).subscribe();
+
+    http.expectOne('/api/speech/transcribe?language=it&localOnly=true').flush({ text: '', correction: 'skipped' });
+  });
+
 
 
 

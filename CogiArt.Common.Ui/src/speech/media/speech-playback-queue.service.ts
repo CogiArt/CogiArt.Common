@@ -2,14 +2,16 @@
 
 /**
  * Plays spoken pieces one after the other through the Web Audio API (an audio element with a blob address would be blocked by
- * the Content-Security-Policy of the page, which has no media-src). prime opens and resumes the audio context and must be
+ * the Content-Security-Policy of the page, which has no media-src). prime opens and resumes the audio context (an open one the
+ * browser or the system has interrupted is resumed again) and must be
  * called synchronously inside the click or key handler of the owner (the autoplay policy of the browser); primeRunning does the same
  * and then waits at most AUDIO_RESUME_WAIT_MS for the context to really run (false when the browser keeps it suspended or has not
  * resumed it by then, so a late resume can never start speech minutes later; the caller then stops the queue); enqueue decodes the
  * WAV bytes of one piece and plays it when nothing plays, or after the pieces before it with a short gap; a piece that cannot
  * be decoded is dropped and counted, never printed. stop ends everything at once, closes the context and ignores any piece
  * that is still being decoded; enqueue without a primed context does nothing. onIdle sets the one function that is called each
- * time the queue ran empty on its own (not after stop). Nothing is kept after stop.
+ * time the queue ran empty on its own (not after stop). While keepOpen is
+ * on, stop ends the speech but keeps the audio open, so a later answer can speak without a click. Nothing is kept after stop.
  * @param playing - A piece is playing or the gap before the next one runs
  * @param pending - Number of pieces that wait for their turn or are being decoded
  * @param dropped - Number of pieces that could not be decoded since the last prime
@@ -31,14 +33,23 @@ export class SpeechPlaybackQueueService {
   private source: AudioBufferSourceNode | null = null;
   private gapTimer: ReturnType<typeof setTimeout> | null = null;
   private decoding = 0;
+  private held = false;
   private idleHandler: (() => void) | null = null;
+
+  keepOpen(keep: boolean): void {
+    this.held = keep;
+    if (!keep) this.stop();
+  }
 
   onIdle(handler: (() => void) | null): void {
     this.idleHandler = handler;
   }
 
   prime(): boolean {
-    if (this.context !== null) return true;
+    if (this.context !== null) {
+      if (this.context.state !== 'running') void this.context.resume().catch(() => undefined);
+      return true;
+    }
     try {
       const context = new AudioContext();
       this.context = context;
@@ -104,6 +115,7 @@ export class SpeechPlaybackQueueService {
     this.decoding = 0;
     this.syncPending();
     this.playing.set(false);
+    if (this.held) return;
     if (this.context !== null) void this.context.close().catch(() => undefined);
     this.context = null;
   }

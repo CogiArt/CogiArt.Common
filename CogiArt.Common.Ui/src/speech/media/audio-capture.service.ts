@@ -13,8 +13,10 @@
  * permission is revoked) the track ends and onLost is called once. stop ends the recording and gives the samples resampled to
  * 16 kHz, a quiet recording made louder (null when nothing was recorded). release drops everything at once (tracks, nodes, context, samples), also while the
  * microphone permission is still being asked: the stream that arrives afterwards is stopped and start answers "cancelled".
- * Nothing is kept after stop or release. session names the open recording (a signal, null while none is open), so a caller
- * can tell whether the microphone is still its own; busy is also true while a start still waits for the microphone. muted says
+ * roll makes a running recording keep only the newest seconds until keepAll; take gives what was kept and goes on recording,
+ * without its last dropTailSeconds (null when nothing is left). Nothing is kept after stop or release. session names the open recording (a signal, null while none is open), so a caller
+ * can tell whether the microphone is still its own; attempt is the number the newest start opens its session with, known before
+ * the microphone is open and changed by every start and release after it; busy is also true while a start still waits for the microphone. muted says
  * that the open microphone delivers no sound because it is muted (on the microphone, by a key, or in the sound settings of
  * the computer): it is read from the track when the microphone opens and follows its mute and unmute events, and it is false
  * again once the recording is stopped or released. Chrome and Edge report the mute this way; a browser that does not report
@@ -82,6 +84,10 @@ export class AudioCaptureService {
     }
   }
 
+  attempt(): number {
+    return this.generation;
+  }
+
   busy(): boolean {
     return this.stream !== null || this.starting;
   }
@@ -89,6 +95,20 @@ export class AudioCaptureService {
   keepAll(maxSeconds: number): void {
     this.rolling = false;
     if (this.context !== null) this.limit = Math.round(this.context.sampleRate * maxSeconds);
+  }
+
+  roll(seconds: number): void {
+    this.rolling = true;
+    if (this.context !== null) this.limit = Math.round(this.context.sampleRate * seconds);
+  }
+
+  take(dropTailSeconds: number): AudioRecording | null {
+    const sampleRate = this.context?.sampleRate ?? 0;
+    const samples = concatSamples(this.chunks);
+    this.chunks = [];
+    this.collected = 0;
+    const kept = samples.subarray(0, Math.max(0, samples.length - Math.round(sampleRate * Math.max(0, dropTailSeconds))));
+    return this.recordingOf(kept, sampleRate);
   }
 
   private async acquire(
@@ -124,17 +144,17 @@ export class AudioCaptureService {
       this.release();
       return microphoneFailureOf(error);
     }
-    if (run !== this.generation) {
-      this.release();
-      return 'cancelled';
-    }
-    return 'started';
+    return run === this.generation ? 'started' : 'cancelled';
   }
 
   stop(): AudioRecording | null {
     const sampleRate = this.context?.sampleRate ?? 0;
     const samples = concatSamples(this.chunks);
     this.release();
+    return this.recordingOf(samples, sampleRate);
+  }
+
+  private recordingOf(samples: Float32Array<ArrayBuffer>, sampleRate: number): AudioRecording | null {
     if (samples.length === 0 || sampleRate <= 0) return null;
     return { ...liftQuiet(resampleLinear(samples, sampleRate, SpeechLimits.TARGET_SAMPLE_RATE)), sampleRate: SpeechLimits.TARGET_SAMPLE_RATE };
   }

@@ -213,4 +213,31 @@ describe('SpeechPlaybackQueueService', () => {
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
   });
+
+  it('keeps the audio open over a stop while keepOpen is on, and closes it with keepOpen off', () => {
+    queue.keepOpen(true);
+    queue.prime();
+    queue.stop();
+
+    expect(context().closed).toBe(false);
+    queue.prime();
+    expect(FakeAudioContext.instances).toHaveLength(1);
+
+    queue.keepOpen(false);
+
+    expect(context().closed).toBe(true);
+  });
+
+  it('resumes an audio that was kept open and interrupted meanwhile when it is primed again', () => {
+    queue.keepOpen(true);
+    queue.prime();
+    context().state = 'suspended';
+
+    expect(queue.prime()).toBe(true);
+
+    expect(FakeAudioContext.instances).toHaveLength(1);
+    expect(context().resume).toHaveBeenCalledTimes(2);
+    expect(context().state).toBe('running');
+    queue.keepOpen(false);
+  });
 });

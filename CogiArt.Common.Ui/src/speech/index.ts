@@ -1,5 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+export * from './conversation/conversation-host.interface';
+export * from './conversation/conversation-host.token';
+export * from './conversation/conversation-state.type';
+export * from './conversation/conversation-turn.interface';
+export * from './conversation/conversation.constants';
+export * from './conversation/conversation.controller';
 export * from './glossary/speech-glossary-card.component';
 export * from './glossary/speech-glossary-page.service';
 export * from './input/hold-to-talk-callbacks.interface';

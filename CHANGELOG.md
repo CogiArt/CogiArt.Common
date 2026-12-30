@@ -9,6 +9,22 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   writes none. No migration. `OwnerNoticeStore` also takes the options.
 - **Ui:** the sign-in log card names these rows in the four languages.
 
+## Unreleased (the core of a conversation mode)
+
+- **UI:** new `KcConversationController` with `KC_CONVERSATION_HOST` in `@cogiart/common/speech`: a talk back and forth with the app, off
+  until an app offers it. What an app has to do is in the README, "UI conversation mode". Dictation and reading aloud stay as they were.
+- **UI:** `KcBarOrigin` has a fourth value, `Heard`: recognised and sent by the conversation mode, read by nobody before. A
+  `Record<KcBarOrigin, ...>` or an exhaustive `switch` of an app no longer compiles until it says what `Heard` means there. It never
+  switches the app or the role and goes to the desktop client as `Foreign`.
+- **API:** `GET api/speech/status` carries `localRecognition: true` while recordings go to the configured speech service. It is missing with a
+  cloud model; the conversation mode then does not start.
+- **API:** `POST api/speech/transcribe` takes `localOnly=true`: with a chosen cloud model it answers 409 with the new kind `LocalOnly`
+  (`SpeechFailureKind`, 15) and sends the recording nowhere. Only the conversation mode asks for it. `SpeechTranscriptionService.TranscribeAsync`
+  has the new parameter `localOnly` before the cancellation token.
+- **UI:** `SpeechPlaybackQueueService.prime()` resumes an open audio that was interrupted meanwhile.
+- **UI:** new `SpeechInputController.microphoneLocked` and `AudioCaptureService.attempt()`; a fake of either needs them only where the
+  conversation mode runs. A recording that begins while the audio of an older one is still opening is no longer ended by it.
+
 ## Unreleased (proof for a shorter time, the notices window, notices about the access)
 
 - **Breaking, the house only:** `IOwnerConversationRetentionStore.SetAsync(days, proven, cancellationToken)` takes whether the

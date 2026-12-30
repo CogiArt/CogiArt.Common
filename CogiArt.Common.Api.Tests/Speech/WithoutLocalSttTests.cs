@@ -120,7 +120,7 @@ public class WithoutLocalSttTests
         _repository.Stored = new SpeechSetting { Engine = SpeechEngine.LocalStt, RecognitionModel = SpeechModelIds.Recognition };
 
         var result = await TranscriptionService(CloudSpeechModels.GroqProviderId)
-            .TranscribeAsync(TestWav.Pcm16Mono(), "de", false, CancellationToken.None);
+            .TranscribeAsync(TestWav.Pcm16Mono(), "de", false, false, CancellationToken.None);
 
         result.Text.ShouldBeNull();
         await _cloudClient.DidNotReceiveWithAnyArgs().TranscribeAsync(default!, default!, default!, default!, default);

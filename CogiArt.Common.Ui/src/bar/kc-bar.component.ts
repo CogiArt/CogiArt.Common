@@ -480,7 +480,7 @@ export class KcBarComponent {
       return false;
     }
     const runs = field.takeSubmission();
-    if (runs.some((run) => run.origin === KcBarOrigin.FOREIGN)) {
+    if (runs.some((run) => run.origin === KcBarOrigin.FOREIGN || run.origin === KcBarOrigin.HEARD)) {
       return false;
     }
     const apps = (this.bridge.roles() ?? []).flatMap(({ role, name }) => (isKcShellAppRole(role) && switchable.includes(role) ? [{ role, name }] : []));

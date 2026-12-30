@@ -62,6 +62,7 @@ public class WithoutLocalSttEndpointTests
         status.GetProperty("ready").GetBoolean().ShouldBeTrue();
         status.GetProperty("reason").ValueKind.ShouldBe(JsonValueKind.Null);
         status.GetProperty("chosenModel").GetString().ShouldBe("NotNeeded");
+        status.TryGetProperty("localRecognition", out _).ShouldBeFalse();
     }
 
     [Test]

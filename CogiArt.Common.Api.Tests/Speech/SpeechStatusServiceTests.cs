@@ -55,6 +55,7 @@ public class SpeechStatusServiceTests
         status.Ready.ShouldBeTrue();
         status.Reason.ShouldBeNull();
         status.ChosenModel.ShouldBe(SpeechModelInstallState.Ready);
+        status.LocalRecognition.ShouldBeTrue();
         await _client.Received(1).CheckHealthAsync(TestSpeechTarget.LocalAddress, Arg.Any<CancellationToken>());
     }
 
@@ -118,6 +119,7 @@ public class SpeechStatusServiceTests
         var status = await Service(source).GetAsync(CancellationToken.None);
 
         status.ShouldBe(new SpeechStatus(SpeechEngine.LocalStt, hasKey, reason, SpeechModelInstallState.NotNeeded));
+        status.LocalRecognition.ShouldBeFalse();
         await _client.DidNotReceiveWithAnyArgs().CheckHealthAsync(default!, default);
         await _modelsClient.DidNotReceiveWithAnyArgs().ListInstalledAsync(default!, default);
     }
@@ -132,6 +134,7 @@ public class SpeechStatusServiceTests
         status.Engine.ShouldBe(SpeechEngine.None);
         status.Ready.ShouldBeFalse();
         status.Reason.ShouldBe(SpeechFailureKind.NotConfigured);
+        status.LocalRecognition.ShouldBeFalse();
         await _client.DidNotReceiveWithAnyArgs().CheckHealthAsync(default!, default);
     }
 
@@ -145,6 +148,7 @@ public class SpeechStatusServiceTests
 
         status.Ready.ShouldBeFalse();
         status.Reason.ShouldBe(reason);
+        status.LocalRecognition.ShouldBeTrue();
         await _modelsClient.DidNotReceiveWithAnyArgs().ListInstalledAsync(default!, default);
     }
 

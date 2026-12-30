@@ -11,6 +11,8 @@ export interface SpeechStatus {
   readonly reason: SpeechReasonName | null;
   readonly chosenModel: SpeechModelInstallStateName;
   readonly pauseMs?: number | null;
+  /** True: recordings are recognised by the app's own speech service. Missing with a cloud model and from an older API. */
+  readonly localRecognition?: boolean;
   /** A shared cloud service waits for the owner's agreement. */
   readonly cloudConsentNeeded?: boolean;
   /** Needed models the speech service does not have. */

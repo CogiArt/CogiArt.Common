@@ -140,7 +140,9 @@ public class SpeechStatusEndpointTests
 
     private static void AssertStatus(JsonElement status, string engine, bool ready, string? reason)
     {
-        status.EnumerateObject().Select(property => property.Name).ShouldBe(["engine", "ready", "reason", "chosenModel", "pauseMs"], ignoreOrder: true);
+        string[] local = engine == "LocalStt" ? ["localRecognition"] : [];
+        status.EnumerateObject().Select(property => property.Name)
+            .ShouldBe(["engine", "ready", "reason", "chosenModel", "pauseMs", .. local], ignoreOrder: true);
         status.GetProperty("engine").GetString().ShouldBe(engine);
         status.GetProperty("ready").GetBoolean().ShouldBe(ready);
         status.GetProperty("reason").ValueKind.ShouldBe(reason is null ? JsonValueKind.Null : JsonValueKind.String);

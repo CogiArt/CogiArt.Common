@@ -42,7 +42,8 @@ namespace CogiArt.Common.Api.Speech;
 /// <see cref="SpeechRules.Languages"/>), then the content type (<c>audio/wav</c> only, otherwise 415), then the size (413 over
 /// <see cref="SpeechRules.MaxAudioBytes"/>, before it is read when the length says so, and never read beyond it), then the header
 /// (400 unless <see cref="WavHeaderRule"/> accepts it); it answers the text, the text before the cleanup when that changed it, and
-/// the correction outcome, or the kind of failure: 409 while speech cannot be used yet, 429 with <c>Retry-After</c> when the service is
+/// the correction outcome, or the kind of failure: 409 while speech cannot be used yet or when the query <c>localOnly=true</c> meets a
+/// chosen cloud model, 429 with <c>Retry-After</c> when the service is
 /// busy, 502 otherwise; never the service's words. <c>GET glossary</c> answers the app's built-in names (read only) and the owner's
 /// entries; <c>POST glossary</c> adds an entry (201 with the stored entry, no location), <c>PUT glossary/{id}</c> changes one (204) and
 /// <c>DELETE glossary/{id}</c> removes one (204): a write body follows the rules of <c>PUT settings</c> with the limit
@@ -354,8 +355,8 @@ public static class SpeechEndpoints
             return Results.BadRequest();
         }
 
-        var correct = bool.TryParse(request.Query[SpeechRules.CorrectQueryKey].ToString(), out var asked) && asked;
-        var result = await service.TranscribeAsync(wav, query.Language, correct, cancellationToken);
+        var result = await service.TranscribeAsync(
+            wav, query.Language, IsAsked(request, SpeechRules.CorrectQueryKey), IsAsked(request, SpeechRules.LocalOnlyQueryKey), cancellationToken);
         return Answer(request.HttpContext.Response, result);
     }
 
@@ -435,6 +436,9 @@ public static class SpeechEndpoints
         return FailureAnswer(response, failure, result.RetryAfterSeconds);
     }
 
+    private static bool IsAsked(HttpRequest request, string key) =>
+        bool.TryParse(request.Query[key].ToString(), out var asked) && asked;
+
     private static IResult FailureAnswer(HttpResponse response, SpeechFailureKind failure, int? retryAfterSeconds)
     {
         var body = new SpeechFailure(failure);
@@ -449,6 +453,7 @@ public static class SpeechEndpoints
             case SpeechFailureKind.ModelsNotInstalled:
             case SpeechFailureKind.CloudKeyMissing:
             case SpeechFailureKind.NoLocalService:
+            case SpeechFailureKind.LocalOnly:
                 return Results.Conflict(body);
             case SpeechFailureKind.Busy:
                 if (retryAfterSeconds is { } seconds)

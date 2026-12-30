@@ -521,6 +521,36 @@ public class SpeechTranscribeEndpointTests
         _service.Requests.Count.ShouldBe(1);
     }
 
+    [Test]
+    public async Task With_local_only_a_chosen_cloud_model_is_409_and_the_recording_goes_nowhere()
+    {
+        var cloudRequests = 0;
+        _cloud.Handler = new FakeLocalSttService((_, _) =>
+        {
+            cloudRequests++;
+            return Task.FromResult(Json(HttpStatusCode.OK, $"{{\"text\":\"{Heard}\"}}"));
+        });
+        (await _client.PutAsJsonAsync(SettingsPath, new { engine = "LocalStt", recognitionModel = SpeechModelIds.CloudGroq }))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var response = await _client.PostAsync($"{TranscribePath}?language=de&localOnly=true", WavContent(TestWav.Pcm16Mono()));
+
+        await ShouldBeFailureAsync(response, HttpStatusCode.Conflict, "LocalOnly");
+        cloudRequests.ShouldBe(0);
+        _service.Requests.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task With_local_only_a_local_model_answers_as_always()
+    {
+        await ConfigureAsync();
+
+        var response = await _client.PostAsync($"{TranscribePath}?language=de&localOnly=true", WavContent(TestWav.Pcm16Mono()));
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        _service.Requests.Count.ShouldBe(1);
+    }
+
     private SpeechModelInstallStatus Models => _host.Services.GetRequiredService<SpeechModelInstallStatus>();
 
     private static async Task AddGlossaryEntryAsync(string term, params string[] mishearings)

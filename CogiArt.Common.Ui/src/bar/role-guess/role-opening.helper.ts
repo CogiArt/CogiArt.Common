@@ -2,7 +2,7 @@
 
 /**
  * The part of a field text that may steer the role: the person's own words up to the first sentence end or the word limit.
- * @param runs - Ordered runs of the field text; foreign runs are left out
+ * @param runs - Ordered runs of the field text; foreign and heard runs are left out
  * @param atSend - False while typing, so that an unfinished typed word at the end is not read yet
  */
 import { KcBarOrigin } from '../provenance/kc-bar-origin.constants';
@@ -23,7 +23,7 @@ const fold = (text: string): string => text.toLowerCase().normalize('NFD').repla
 
 function ownText(runs: readonly KcBarRun[]): string {
   return runs.reduce((text, run, index) => {
-    if (run.origin === KcBarOrigin.FOREIGN) return `${text} `;
+    if (run.origin === KcBarOrigin.FOREIGN || run.origin === KcBarOrigin.HEARD) return `${text} `;
     const boundary = run.origin === KcBarOrigin.DICTATED || runs[index - 1]?.origin === KcBarOrigin.DICTATED;
     return boundary && ENDS_IN_WORD.test(text) && ENDS_IN_WORD.test(run.text.charAt(0)) ? `${text} ${run.text}` : text + run.text;
   }, '');

@@ -37,9 +37,11 @@
  * microphone only listens, a missing or muted microphone is ignored and nothing is shown (a muted microphone hears no speech, so it
  * never interrupts); a recording begun by interrupting names them like any other, and runs the app's beforeRecording too, after
  * the voice stopped.
+ * While a conversation mode runs nothing listens for a speech interruption, and a recording the person starts ends the mode.
  * When the client shell reports that the bar was folded, the voice stops and a recording ends as for a hidden window.
  * @param status - What the status route said last; null before the first answer or when it failed
  * @param available - The recognition is ready
+ * @param microphoneLocked - The page wants no recording now (see lockMicrophone)
  * @param phase - idle, starting (the permission is asked), recording or sending
  * @param level - Lit bars of the level meter
  * @param messageKey - i18n key of the last hint or failure; null when there is none
@@ -62,6 +64,7 @@ import { Subject, Subscription } from 'rxjs';
 import { SpeechUseService } from '../shared/speech-use.service';
 import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, KcShellMessageType, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
+import { SpeechConversationFlagService } from '../conversation/speech-conversation-flag.service';
 import { AudioCaptureService } from '../media/audio-capture.service';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
 import { SpeechOutputController } from '../output/speech-output.controller';
@@ -113,6 +116,7 @@ export class SpeechInputController {
   private readonly output = inject(SpeechOutputController);
   private readonly speechUse = inject(SpeechUseService);
   private readonly preferences = inject(SpeechInputPreferencesService);
+  private readonly conversation = inject(SpeechConversationFlagService);
   private readonly handledByApp = injectErrorHandledByApp();
 
   private readonly statusValue = signal<SpeechStatus | null>(null);
@@ -141,6 +145,7 @@ export class SpeechInputController {
   private readonly listenSession = signal<number | null>(null);
 
   readonly status = this.statusValue.asReadonly();
+  readonly microphoneLocked = this.locked.asReadonly();
   readonly available = computed(() => this.statusValue()?.ready === true);
   /** Speech input is off only because a shared cloud service waits for the owner's consent. */
   readonly consentNeeded = computed(() => !this.available() && this.statusValue()?.cloudConsentNeeded === true);
@@ -191,7 +196,7 @@ export class SpeechInputController {
       });
     });
     effect(() => {
-      const bargeIn = this.front() && this.preferences.bargeIn() && this.available() && !this.locked();
+      const bargeIn = this.front() && this.preferences.bargeIn() && this.available() && !this.locked() && !this.conversation.active();
       const answering = this.output.answering();
       untracked(() => {
         if (bargeIn && answering) {
@@ -336,6 +341,7 @@ export class SpeechInputController {
       this.held = false;
       return;
     }
+    this.conversation.end();
     this.stopListening();
     this.speechUse.note();
     this.output.stop();
@@ -371,7 +377,7 @@ export class SpeechInputController {
   }
 
   private async listen(): Promise<void> {
-    if (this.locked() || !this.front() || this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.document.visibilityState === 'hidden') return;
+    if (this.locked() || !this.front() || this.monitoring || this.phaseValue() !== 'idle' || this.capture.busy() || this.conversation.active() || this.document.visibilityState === 'hidden') return;
     this.monitoring = true;
     this.activity = VOICE_ACTIVITY_START;
     const run = ++this.run;
