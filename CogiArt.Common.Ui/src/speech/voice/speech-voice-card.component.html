@@ -28,8 +28,12 @@
     }
 
     @if (page.settings()?.managed) {
-      <p class="note managed-note" id="kc-voice-managed" role="status">{{ 'settings.speech.voice-managed' | translate }}</p>
-      <kc-linked-source-link />
+      <p class="note managed-note" id="kc-voice-managed" role="status">
+        {{ (framed ? 'settings.speech.voice-managed-framed' : 'settings.speech.voice-managed') | translate }}
+      </p>
+      @if (!framed) {
+        <kc-linked-source-link />
+      }
     }
 
     @if (page.settings(); as stored) {

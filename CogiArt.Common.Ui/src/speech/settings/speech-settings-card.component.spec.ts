@@ -315,6 +315,66 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('the voice, where the app only holds the settings', () => {
+    const HOLDS: SpeechSettings = { ...LOCAL, settingsOnly: true, replyVoice: 'supertonic:M2' };
+    const voice = (): HTMLSelectElement => field<HTMLSelectElement>('kc-speech-voice');
+    const chooseVoice = async (value: string): Promise<void> => {
+      typeInto(voice(), value);
+      await settle(fixture);
+    };
+
+    it('offers the ten voices with the stored one selected', async () => {
+      await create(HOLDS);
+
+      expect(voice().options).toHaveLength(10);
+      expect(voice().value).toBe('supertonic:M2');
+      expect(textOf(field('kc-speech-voice-generated'))).toBe('Computer-generated voice');
+    });
+
+    it('says that the other apps take the choice over, and the select is described by it', async () => {
+      await create(HOLDS);
+
+      expect(textOf(field('kc-speech-voice-shared-hint'))).toContain('after a few minutes');
+      expect(voice().getAttribute('aria-describedby')).toContain('kc-speech-voice-shared-hint');
+    });
+
+    it.each([LOCAL, { ...HOLDS, engine: 'None' as const }])('is not there for %o', async (settings) => {
+      await create(settings);
+
+      expect(voice()).toBeNull();
+    });
+
+    it('saves the engine and the voice, and nothing else', async () => {
+      await create(HOLDS);
+
+      await chooseVoice('supertonic:F4');
+      const request = put();
+
+      expect(request.request.body).toEqual({ engine: 'LocalStt', replyVoice: 'supertonic:F4' });
+      await answerSave(request, NO_CONTENT);
+      http.expectOne(SETTINGS_URL).flush({ ...HOLDS, replyVoice: 'supertonic:F4' });
+      http.expectOne(STATUS_URL).flush(READY);
+      await settle(fixture);
+      expect(voice().value).toBe('supertonic:F4');
+    });
+
+    it('puts the stored voice back on a refusal', async () => {
+      await create(HOLDS);
+
+      await chooseVoice('supertonic:F4');
+      await answerSave(put(), { status: 500, statusText: 'x' });
+
+      expect(voice().value).toBe('supertonic:M2');
+      expect(errorText()).not.toBe('');
+    });
+
+    it('is disabled while the settings come from a linked app', async () => {
+      await create({ ...HOLDS, managed: true });
+
+      expect(voice().disabled).toBe(true);
+    });
+  });
+
   describe('models the speech service does not have', () => {
     const INSTALL_URL = '/api/speech/models/install';
     const VOICE = {

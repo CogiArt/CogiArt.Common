@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (emergency link notice on the own page, the voice in the settings card)
+
+- **Api:** `POST api/app-link/sign-in/once/notices/{id}/seen` moved from the ordinary writing routes to the steps of the app's own page.
+  An app that lists the ordinary writing routes takes it out of its list. No effect without `Hosting.FrameOrigins`.
+- **Ui:** in an app that only holds the speech settings, the speech settings card offers the voice of the spoken replies. New texts
+  `settings.speech.voice-shared-hint` and `auth.step-up.after.voice`.
+- **Ui:** inside a frame the voice card of managed settings points to the shared settings (`settings.speech.voice-managed-framed`) and
+  shows no link to the linked app.
+
 ## Unreleased (a read notice stays in the sign-in log)
 
 - **Api:** marking a notice as seen writes a sign-in log row where its event wrote none: kind 10100 plus the notice kind, and for a

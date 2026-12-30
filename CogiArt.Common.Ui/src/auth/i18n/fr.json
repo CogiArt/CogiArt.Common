@@ -309,6 +309,7 @@
   "auth.step-up.after.token-create": "Ensuite, le jeton « {{name}} » sera créé.",
   "auth.step-up.after.tool-allow": "Ensuite, « {{name}} » pourra s’exécuter sans demander.",
   "auth.step-up.after.tool-confirm": "Ensuite, « {{name}} » s’exécutera après confirmation.",
+  "auth.step-up.after.voice": "Ensuite, la voix sera enregistrée.",
   "auth.step-up.after.withdraw": "Ensuite, votre accord pour « {{name}} » sera retiré.",
   "auth.step-up.confirm": "Confirmer",
   "auth.step-up.done": "Confirmé. Exécutez maintenant l'action encore une fois.",

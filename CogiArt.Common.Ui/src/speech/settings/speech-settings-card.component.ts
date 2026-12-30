@@ -6,7 +6,8 @@
  * no address, no key and no save button: the app knows where Klacks.Stt runs (its configuration hands it the address), and every
  * change is saved at once. The engine is saved as soon as it is chosen (the model the same way; until a newly chosen one is loaded a hint says that Parakeet stands in), one save at a time (the select is busy and disabled while it
  * runs); a refusal puts the select back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app
- * offers one) and reloads the settings and the state. The
+ * offers one) and reloads the settings and the state. Where the app only holds the settings (settingsOnly) there is no voice card, so
+ * the voice of the spoken replies is chosen here and saved the same way. The
  * slider of the speech pause (the silence that ends a recording of the assistant microphone) is saved when the slider is let go,
  * never per step: at the server first and in this browser only when the server took it (a refusal puts the slider back); without
  * settings to save to (not loaded, or managed) it is stored in this browser at once. While the settings come from a linked app (managed) every control is read-only
@@ -58,6 +59,7 @@ import { clampPauseMs } from '../shared/speech-input-preferences.helper';
 import { SpeechOutageService } from '../outage/speech-outage.service';
 import { speechStatusTextKey } from '../shared/speech-status-text.helper';
 import { SPEECH_SETTINGS_ICONS } from './speech-settings-icons.constants';
+import { DEFAULT_REPLY_VOICE, SPEECH_VOICE_OPTIONS } from '../shared/speech-voices.constants';
 import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
 import { KC_SPEECH_AGREE_STEP, KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } from '../shared/speech-window-step.helper';
 
@@ -86,6 +88,8 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected readonly engines = SpeechEngine;
   protected readonly models = RecognitionModel;
   protected readonly cloudModels = CLOUD_RECOGNITION_MODELS;
+  protected readonly voices = SPEECH_VOICE_OPTIONS;
+  protected readonly defaultVoice = DEFAULT_REPLY_VOICE;
   protected readonly pauseLimits = SpeechPause;
   protected readonly cleanupStates = SpeechCleanupServiceState;
   protected readonly modelStates = SpeechMissingModelState;
@@ -164,6 +168,17 @@ export class SpeechSettingsCardComponent implements OnInit {
       return;
     }
     this.save(this.choice(stored.engine, recognitionModel), this.afterChoice(select, recognitionModel), () => (select.value = stored.recognitionModel));
+  }
+
+  protected onVoice(select: HTMLSelectElement): void {
+    const stored = this.page.settings();
+    const current = stored?.replyVoice ?? DEFAULT_REPLY_VOICE;
+    const voice = this.voices.find((candidate) => candidate.id === select.value);
+    if (stored === null || voice === undefined || this.busy() || voice.id === current) {
+      select.value = current;
+      return;
+    }
+    this.save({ engine: stored.engine, replyVoice: voice.id }, { key: 'auth.step-up.after.voice' }, () => (select.value = current));
   }
 
   protected onAiCorrection(input: HTMLInputElement): void {

@@ -5,7 +5,8 @@
  * the voice among the ten voices, the label "computer-generated voice", the state of the voice (ready, not set up, voice model not
  * installed, the service does not answer) with an icon command to ask again, and an icon command that plays a sample sentence (it
  * works with the switch off, as soon as the voice is ready). The switch and the voice are saved at once, one at a time; while the settings
- * come from a linked app the voice is read only and the switch stays usable, since it belongs to this app. a refusal
+ * come from a linked app the voice is read only and the switch stays usable, since it belongs to this app; inside a frame around
+ * several apps the card then points to the shared settings and shows no link to the linked app. a refusal
  * puts the control back and shows its text, a success shows the app's confirmation (KC_NOTIFIER success, if the app offers it).
  * The text of a sample goes only to the service of the recognition card, like every spoken text. The card provides the page
  * service. The switch for speech interruption (speaking over a spoken reply stops it and starts a recording; off by default) is a
@@ -20,6 +21,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { COMMON_SAVED_KEY, KC_NOTIFIER, KcIconCommandDirective, KcLinkedSourceLinkComponent, kcOnLinkedRefresh } from '../../core';
 import { KcExplanationComponent } from '../../core/explanation';
 import { SpeechInputPreferencesService } from '../settings/speech-input-preferences.service';
@@ -57,6 +59,7 @@ export class SpeechVoiceCardComponent {
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly framed = inject(KC_FRAME_OUTSIDE, { optional: true }) !== null;
   protected readonly icons = SPEECH_VOICE_ICONS;
   protected readonly voices = SPEECH_VOICE_OPTIONS;
   protected readonly busy = signal(false);

@@ -309,6 +309,7 @@
   "auth.step-up.after.token-create": "Poi verrà creato il token «{{name}}».",
   "auth.step-up.after.tool-allow": "Poi «{{name}}» potrà essere eseguito senza chiedere.",
   "auth.step-up.after.tool-confirm": "Poi «{{name}}» verrà eseguito dopo conferma.",
+  "auth.step-up.after.voice": "Poi la voce verrà salvata.",
   "auth.step-up.after.withdraw": "Poi il tuo consenso per «{{name}}» sarà ritirato.",
   "auth.step-up.confirm": "Conferma",
   "auth.step-up.done": "Confermato. Ora esegui di nuovo l'azione.",

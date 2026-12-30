@@ -62,7 +62,7 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
 
     internal static async Task<EmergencyLinkTestApp> StartAsync(
         bool atHouse = true, string? returnOrigin = Origin, string? file = null, bool serverMode = false,
-        bool atHouseBySetting = false)
+        bool atHouseBySetting = false, IReadOnlyList<string>? frameOrigins = null)
     {
         var house = new SwitchableSourceHandler(new HttpClientHandler());
         var app = new EmergencyLinkTestApp(house, new ManualTimeProvider(DateTimeOffset.UtcNow), new LogCapture());
@@ -78,6 +78,7 @@ internal sealed class EmergencyLinkTestApp : IAsyncDisposable
                 options.AppLink.ReturnOrigin = serverMode ? null : returnOrigin;
                 options.Auth.SignInAtHouse = atHouseBySetting;
                 options.AppLink.EmergencyLinkFile = file;
+                options.Hosting.FrameOrigins = frameOrigins ?? [];
                 if (serverMode)
                 {
                     options.Hosting.Mode = KcHostingMode.Server;

@@ -883,7 +883,8 @@ What else changes for Auditus when it switches to the library:
 
 - Cards: `<kc-speech-settings-card>`, `<kc-speech-glossary-card>`, `<kc-speech-microphone-test-card>`; each provides its own page
   service. The app places them (Auditus: section "Sprache" of its settings page). The speech settings card is also the place where
-  missing models are loaded (see S3), so an app without `AutoInstallModels` has to show it.
+  missing models are loaded (see S3), so an app without `AutoInstallModels` has to show it. In an app that only holds the settings
+  (`SettingsOnly`) it also offers the voice of the spoken replies, saved with `PUT api/speech/settings`.
 - Required app keys `SPEECH_REQUIRED_APP_KEYS`, ten (they name the app's start script, configuration key, example names, where its
   data goes or where its voice runs): `settings.speech.privacy`, `settings.speech.cleanup.not-configured`,
   `settings.speech.glossary.intro`, `settings.speech.glossary.mishearings-hint`, `settings.speech.microphone.hint`,
@@ -925,7 +926,8 @@ What else changes for Auditus when it switches to the library:
 - Card `<kc-speech-voice-card>` (spoken replies switch, voice choice of ten, speech interruption switch, state, sample button with stop);
   it provides its own page service. The app places it next to the other speech cards. While the speech models are being installed
   (or will be tried again) it asks the voice state again every 10 s without a spinner (`SpeechOutputController.refreshQuietly`), so
-  it reaches ready by itself (S3).
+  it reaches ready by itself (S3). While the settings come from a linked app and the card is inside a frame around several apps, it says
+  that the voice is chosen in the shared settings and shows no link to the linked app.
 - `SpeechOutputController` is **root**, so the card, the app's bar, its message speakers and its explanation buttons share one voice
   and one stop. Signals: `status`, `refreshing`, `enabled` (ready and spoken replies on), `muted`, `speaking`, `answering`,
   `readingKey`, `failureKey`. Playback uses the Web Audio API (no `<audio>` element, so a strict Content-Security-Policy is fine).
@@ -1851,7 +1853,7 @@ wildcards stop the start. **Breaking (2026-12-18):** an app that listed a cookie
 
 **A page that shows several apps together:** its origin stands in `Hosting:FrameOrigins` of every app it shows (exact, default empty:
 nothing changes), and in none of the other lists. It writes with the app's cookies, except for the steps that are done on the app's own
-page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link, marking the notices of
+page (`KcOwnPage`): signing in, every entry of a password, code or proof, an emergency link and confirming its use, marking the notices of
 `OwnerNotices` as seen, and everything that needs a fresh sign-in or sends content out anew (also taking the app off its source, a speech model download and switching a tool connection on), and what takes a stored key or token away
 for good: deleting an AI provider (with or without a key) or its key, a tool connection, an access token, a paired device or a linked
 app. Taking something away asks for no password. Those need exactly one `Origin`, the app's own: `PublicOrigin` in the server mode; in the local mode the API's own
@@ -2578,7 +2580,8 @@ only its path; it refuses (4) a folder that another account owns or may write to
 put it below a folder only this account or the administrator writes to. Exit codes: 0; 1 failed, in the server mode also for a key ring the start would refuse (not for `revoke-all`); 2 usage, no terminal or no file; 4 not possible for this app now; 8 the database knows no such table yet.
 Creation and use are in the sign-in log. A use stays as a notice until the owner confirms it in an unrestricted session. Routes:
 `POST api/app-link/sign-in/once` (`{ value }`: 204 signed in, 409 for every value that does not work, 429), `GET
-api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen`.
+api/app-link/sign-in/once/notices` and `POST api/app-link/sign-in/once/notices/{id}/seen` (with `Hosting.FrameOrigins` set, on the
+app's own page only).
 The page `from-house` (`KcHouseReturnComponent`) takes the value out of the address, says what the link gives and uses it only
 after a click, so a preview that opens links does not use it up.
 

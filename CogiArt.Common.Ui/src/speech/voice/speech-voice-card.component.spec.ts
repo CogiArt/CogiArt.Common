@@ -14,6 +14,7 @@ import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
 import { SpeechVoiceCardComponent } from './speech-voice-card.component';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
@@ -125,6 +126,35 @@ describe('SpeechVoiceCardComponent', () => {
     expect(host.querySelector<HTMLInputElement>('#kc-voice-replies')?.disabled).toBe(false);
     expect(host.querySelector<HTMLSelectElement>('#kc-voice-select')?.disabled).toBe(true);
     expect(textOf(host.querySelector('#kc-voice-managed'))).toContain('linked app');
+  });
+
+  describe('the note on where the voice is chosen', () => {
+    const inFrame = (): void => {
+      TestBed.overrideProvider(KC_FRAME_OUTSIDE, { useValue: {} });
+    };
+
+    it('points to the shared settings and offers no link when managed inside a frame', async () => {
+      inFrame();
+      await create({ ...STORED, managed: true });
+
+      expect(textOf(field('kc-voice-managed'))).toContain('shared settings');
+      expect(host.querySelector('kc-linked-source-link')).toBeNull();
+    });
+
+    it('names the linked app and keeps the link when managed without a frame', async () => {
+      await create({ ...STORED, managed: true });
+
+      expect(textOf(field('kc-voice-managed'))).toContain('linked app');
+      expect(host.querySelector('kc-linked-source-link')).not.toBeNull();
+    });
+
+    it('is not there inside a frame when the settings are not managed', async () => {
+      inFrame();
+      await create();
+
+      expect(field('kc-voice-managed')).toBeNull();
+      expect(field<HTMLSelectElement>('kc-voice-select').disabled).toBe(false);
+    });
   });
 
   describe('the state of the voice', () => {

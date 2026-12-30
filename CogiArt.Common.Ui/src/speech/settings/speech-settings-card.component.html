@@ -151,6 +151,28 @@
             }
           </div>
         </div>
+
+        @if (stored.settingsOnly === true) {
+          <div class="field">
+            <label class="form-label" for="kc-speech-voice">{{ 'settings.speech.voice-choice' | translate }}</label>
+            <select
+              class="form-select engine-select"
+              id="kc-speech-voice"
+              name="speech-voice"
+              #replyVoiceSelect
+              aria-describedby="kc-speech-voice-generated kc-speech-voice-shared-hint kc-speech-error"
+              [disabled]="busy() || managed"
+              [attr.aria-busy]="busy()"
+              (change)="onVoice(replyVoiceSelect)"
+            >
+              @for (voice of voices; track voice.id) {
+                <option [value]="voice.id" [selected]="voice.id === (stored.replyVoice || defaultVoice)">{{ voice.labelKey | translate }}</option>
+              }
+            </select>
+            <div class="form-text" id="kc-speech-voice-generated">{{ 'settings.speech.voice-generated' | translate }}</div>
+            <div class="form-text" id="kc-speech-voice-shared-hint">{{ 'settings.speech.voice-shared-hint' | translate }}</div>
+          </div>
+        }
       }
 
       @let merged = stored.postProcessMerged === true;

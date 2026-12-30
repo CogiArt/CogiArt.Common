@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn;
@@ -19,6 +20,7 @@ using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Net.Http.Headers;
 using Shouldly;
 
 namespace CogiArt.Common.Api.Tests.AppLink.SignIn.Emergency;
@@ -415,6 +417,48 @@ public sealed class EmergencyLinkTests
         (await NoticesAsync(own)).ShouldBeEmpty();
         using var again = await _app.Host.PostAsync(seen, cookie: own);
         again.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task A_frame_around_the_app_does_not_confirm_the_notice()
+    {
+        const string own = "http://localhost";
+        const string frame = "http://localhost:5600";
+        await _app.DisposeAsync();
+        _app = await EmergencyLinkTestApp.StartAsync(frameOrigins: [frame]);
+        await _app.ConnectAsync();
+        using (var used = await PostFromAsync(own, "/" + SignInRoutes.Once, new { value = await _app.CreateAsync() }))
+        {
+            used.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var id = (await _app.LinksAsync()).Single().Id;
+        var seen = "/" + SignInRoutes.OnceNoticeSeen.Replace("{id:guid}", id.ToString());
+        var session = await _app.OpenAsHouseAsync();
+
+        using (var refused = await PostFromAsync(frame, seen, cookie: session))
+        {
+            refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            refused.Headers.GetValues(KcFreshSignIn.HeaderName).ShouldBe([KcFreshSignIn.OwnPageValue]);
+        }
+
+        (await NoticesAsync(session)).ShouldBe([id]);
+        using var confirmed = await PostFromAsync(own, seen, cookie: session);
+        confirmed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await NoticesAsync(session)).ShouldBeEmpty();
+    }
+
+    private Task<HttpResponseMessage> PostFromAsync(string origin, string path, object? body = null, string? cookie = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.Add("Sec-Fetch-Site", "same-origin");
+        request.Headers.Add(HeaderNames.Origin, origin);
+        if (cookie is not null)
+        {
+            request.Headers.Add(HeaderNames.Cookie, cookie);
+        }
+
+        return _app.Host.Client.SendAsync(request);
     }
 
     private async Task<List<Guid>> NoticesAsync(string? cookie)
