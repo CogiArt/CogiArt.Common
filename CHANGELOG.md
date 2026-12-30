@@ -9,6 +9,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   writes none. No migration. `OwnerNoticeStore` also takes the options.
 - **Api:** a shorter keeping time is logged with its days when its notice is closed, in the same transaction.
 - **Ui:** the sign-in log card names these rows in the four languages.
+- **Ui:** the card shows these rows without an outcome and without a device line; a device or an address a row carries is shown.
 
 ## Unreleased (the core of a conversation mode)
 

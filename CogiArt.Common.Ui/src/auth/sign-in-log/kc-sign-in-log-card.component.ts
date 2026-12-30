@@ -5,7 +5,8 @@
  * proof: when, what happened, the
  * outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current session is marked.
  * The API keeps the log for a limited time and never answers session ids. The line above the rows sends the reader of an unknown entry to
- * the place that holds the password: this app or the house.
+ * the place that holds the password: this app or the house. A row of a notice has no outcome and shows a device or an address only
+ * when it carries one.
  * @param atOnce - Reads it as soon as the card is there, for a window that shows nothing else
  * @param givenUp - The proof for reading it was given up: no error, and a window around the card closes
  */
@@ -43,6 +44,7 @@ import {
   SIGN_IN_EVENT_KIND_KEYS,
   SIGN_IN_EVENT_METHOD_KEYS,
   SIGN_IN_EVENT_NOTICE_READ_KEYS,
+  SIGN_IN_EVENT_NOTICE_READ_KIND,
   SIGN_IN_EVENT_OTHER_KIND_KEY,
   SIGN_IN_EVENT_OUTCOME_KEYS,
   SIGN_IN_EVENT_PLATFORMS,
@@ -112,6 +114,10 @@ export class KcSignInLogCardComponent implements OnInit {
 
   protected kindParams(event: SignInEvent): { days?: number } {
     return this.isShorterRetentionRead(event) ? { days: event.kind - SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND } : {};
+  }
+
+  protected isNotice(event: SignInEvent): boolean {
+    return event.kind >= SIGN_IN_EVENT_NOTICE_READ_KIND;
   }
 
   private isShorterRetentionRead(event: SignInEvent): boolean {

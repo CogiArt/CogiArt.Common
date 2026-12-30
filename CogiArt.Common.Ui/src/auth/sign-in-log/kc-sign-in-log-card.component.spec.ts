@@ -111,6 +111,38 @@ describe('KcSignInLogCardComponent', () => {
     expect(host.querySelector('.paging')).toBeNull();
   });
 
+  it('shows a notice row without a result and a device line, and a device or address it carries', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    const bare: SignInEvent = { ...EVENT, method: null, ip: null, devicePlatform: 0, deviceBrowser: 0, currentSession: false };
+    read().flush({
+      items: [
+        { ...bare, kind: 10101 },
+        { ...bare, kind: 11030 },
+        { ...bare, kind: 10199 },
+        { ...bare, kind: 10101, ip: '203.0.113.7', devicePlatform: 4, deviceBrowser: 3 },
+        { ...bare, kind: 10101, ip: '203.0.113.7' },
+        { ...bare, kind: 10007 },
+      ],
+      totalCount: 6,
+    });
+    await settle(fixture);
+
+    const rows = Array.from(host.querySelectorAll('.event-row'));
+    const metas = rows.map((row) => Array.from(row.querySelectorAll('.event-meta')).map((meta) => textOf(meta)));
+    expect(rows.map((row) => row.querySelector('.event-outcome') !== null)).toEqual([false, false, false, false, false, true]);
+    expect(metas.map((meta) => meta.slice(1))).toEqual([
+      [],
+      [],
+      [],
+      ['Windows · Edge · 203.0.113.7'],
+      ['203.0.113.7'],
+      ['Unknown device'],
+    ]);
+  });
+
   it.each([
     [true, 'Change your password at the shared sign-in and sign out everywhere there.'],
     [false, 'Change your password.'],
