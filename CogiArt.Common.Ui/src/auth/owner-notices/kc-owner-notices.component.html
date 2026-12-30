@@ -1,4 +1,37 @@
-@if (open(); as current) {
+@if (inWindow()) {
+  @if (open(); as current) {
+    <div class="kc-notices-window">
+      @if (current.notices.length === 0) {
+        <p role="status">{{ 'auth.notices.none' | translate }}</p>
+      }
+      <ul class="list">
+        @for (notice of current.notices; track notice.id) {
+          @let texts = keys(notice.kind);
+          @let time = isToday(notice.occurredUtc)
+            ? ('auth.notices.today' | translate: { time: clock(notice.occurredUtc) })
+            : (notice.occurredUtc | kcTimestamp: language());
+          <li class="notice">
+            <p class="text">{{ (texts.whatMore && notice.name !== '1' ? texts.whatMore : texts.what) | translate: { name: notice.name, time: time } }} {{ texts.act | translate }}</p>
+          </li>
+        }
+      </ul>
+      @if (current.further > 0) {
+        <p class="further">
+          {{ 'auth.notices.further' | translate: { count: current.further, time: (current.oldestUtc | kcTimestamp: language()) } }}
+        </p>
+      }
+      @if (current.notices.length > 0 && !restricted()) {
+        <div class="foot">
+          <button type="button" class="btn btn-primary" id="kc-owner-notices-seen" kcRefuseHeldKey [disabled]="busy() || !armed() || !allSeen()" (click)="seen(current)">
+            {{ 'auth.notices.seen' | translate }}
+          </button>
+        </div>
+      }
+    </div>
+  } @else if (errorKey()) {
+    <p class="alert alert-warning kc-notices-window" id="kc-owner-notices-error" role="alert">{{ 'auth.notices.load-failed' | translate }}</p>
+  }
+} @else if (open(); as current) {
   @if (current.notices.length > 0) {
     <section class="alert alert-warning notices" aria-labelledby="kc-owner-notices-title">
       <h2 class="visually-hidden" id="kc-owner-notices-title">{{ 'auth.notices.title' | translate }}</h2>
@@ -9,7 +42,7 @@
             ? ('auth.notices.today' | translate: { time: clock(notice.occurredUtc) })
             : (notice.occurredUtc | kcTimestamp: language());
           <li class="notice">
-            <p class="text">{{ texts.what | translate: { name: notice.name, time: time } }} {{ (inFrame && windowAt() && texts.actBehindWindow ? texts.actBehindWindow : texts.act) | translate }}</p>
+            <p class="text">{{ (texts.whatMore && notice.name !== '1' ? texts.whatMore : texts.what) | translate: { name: notice.name, time: time } }} {{ (inFrame ? ((windowAt() ? texts.actBehindWindow : texts.actOnOwnPage) ?? texts.act) : texts.act) | translate }}</p>
             @if (!inFrame) {
               <div class="actions">
                 @if (placeOf(notice.kind); as place) {

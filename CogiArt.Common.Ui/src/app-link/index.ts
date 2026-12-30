@@ -26,3 +26,5 @@ export * from './shared/app-link-resting-provider.interface';
 export * from './shared/data-app-link.service';
 export * from './source-card/kc-app-link-source-card.component';
 export * from './retention-card/kc-conversation-retention-card.component';
+export * from './retention-card/kc-retention-window-step.component';
+export * from './shared/retention-window-step.constants';

@@ -2,8 +2,11 @@
 
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Provider } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
+import { KC_FRAME_OUTSIDE } from '../../frame/outside/kc-frame-outside.token';
 import { settle, textOf } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
@@ -16,17 +19,20 @@ const stored = (days: number, pendingDays: number | null = null, pendingFromUtc:
   choices: CHOICES,
   pendingDays,
   pendingFromUtc,
+  proofPerChange: true,
 });
+/** An app where a change takes no proof of its own. */
+const unproven = (days: number) => ({ ...stored(days), proofPerChange: false });
 
 describe('KcConversationRetentionCardComponent', () => {
   let fixture: ComponentFixture<KcConversationRetentionCardComponent>;
   let host: HTMLElement;
   let http: HttpTestingController;
 
-  const create = async (answer: object | null = stored(92)): Promise<void> => {
+  const create = async (answer: object | null = stored(92), more: Provider[] = []): Promise<void> => {
     TestBed.configureTestingModule({
       imports: [KcConversationRetentionCardComponent],
-      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation(), ...more],
     });
     useEnglish();
     http = TestBed.inject(HttpTestingController);
@@ -84,25 +90,73 @@ describe('KcConversationRetentionCardComponent', () => {
     expect(select().value).toBe('365');
   });
 
-  it('asks before a shorter time and sends it only after the yes', async () => {
+  it('sends a shorter time with the words of the one proof window and asks no question of its own', async () => {
     await create();
 
     await choose(30);
 
-    expect(textOf(dialog()?.querySelector('.modal-body') as HTMLElement)).toContain('cannot be undone');
-    http.expectNone({ method: 'PUT', url: URL });
-    await press('.btn-danger');
-    expect(await answerAndReload('PUT', URL, stored(92, 30, '2026-03-02T08:00:00Z'))).toEqual({ days: 30 });
+    expect(dialog()).toBeNull();
+    const request = http.expectOne({ method: 'PUT', url: URL });
+    expect(request.request.body).toEqual({ days: 30 });
+    expect(request.request.context.get(KC_OWN_PROOF_ACTION)).toMatchObject({ text: 'app-link.retention.shorten-message', button: 'app-link.retention.shorten-confirm', target: '30' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: URL }).flush(stored(92, 30, '2026-03-02T08:00:00Z'));
+    await settle(fixture);
     expect(select().value).toBe('30');
     expect(textOf(host.querySelector('#kc-retention-pending') as HTMLElement)).toContain('2026');
   });
 
-  it('sends nothing and shows the stored time again after a cancel', async () => {
+  it('shows the stored time again and no error after a given-up proof', async () => {
     await create();
 
     await choose(5);
+    http.expectOne({ method: 'PUT', url: URL }).flush('', { status: 403, statusText: 'Forbidden', headers: { 'X-Kc-Fresh-Sign-In': 'proof' } });
+    http.expectOne({ method: 'GET', url: URL }).flush(stored(92));
+    await settle(fixture);
+
+    expect(select().value).toBe('92');
+    expect(select().disabled).toBe(false);
+    expect(textOf(host)).not.toContain('Not saved');
+  });
+
+  it('opens the protected window for a shorter time inside a frame and sends nothing itself', async () => {
+    let done = (): void => undefined;
+    const confirm = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
+    await create(stored(92), [{ provide: KC_FRAME_OUTSIDE, useValue: { confirm } }]);
+    fixture.componentRef.setInput('windowAt', '/home');
+
+    await choose(30);
+
+    expect(confirm).toHaveBeenCalledWith({ at: '/home', kind: 'retention-shorten', ref: '30' });
+    expect(select().disabled).toBe(true);
+    done();
+    await settle(fixture);
+    http.expectOne({ method: 'GET', url: URL }).flush(stored(92));
+    await settle(fixture);
+    expect(select().value).toBe('92');
+    expect(select().disabled).toBe(false);
+  });
+
+  it('asks first where a change takes no proof of its own, and sends the shorter time only after the yes', async () => {
+    await create(unproven(92));
+
+    await choose(30);
+    expect(textOf(dialog()?.querySelector('.modal-body') as HTMLElement)).toContain('30');
+    http.expectNone({ method: 'PUT', url: URL });
+    await press('.btn-danger');
+
+    expect(await answerAndReload('PUT', URL, unproven(92))).toEqual({ days: 30 });
+  });
+
+  it('asks in its own dialog inside a frame too where a change takes no proof, and sends nothing after a cancel', async () => {
+    const confirm = vi.fn(() => Promise.resolve());
+    await create(unproven(92), [{ provide: KC_FRAME_OUTSIDE, useValue: { confirm } }]);
+    fixture.componentRef.setInput('windowAt', '/home');
+
+    await choose(30);
     await press('.cancel-btn');
 
+    expect(confirm).not.toHaveBeenCalled();
     expect(select().value).toBe('92');
     expect(select().disabled).toBe(false);
   });

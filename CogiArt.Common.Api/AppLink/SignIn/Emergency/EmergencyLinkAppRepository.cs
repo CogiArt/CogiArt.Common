@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Core.Notices;
 using System.Linq.Expressions;
 using CogiArt.Common.Api.AppLink.SignIn.Linked;
 using Microsoft.EntityFrameworkCore;
@@ -26,15 +28,27 @@ public sealed class EmergencyLinkAppRepository<TContext>(TContext context, ISign
             await Context.Database.ExecuteSqlRawAsync(LockSql, CancellationToken.None);
             await EmergencyLinkLifecycle.InvalidateOpenAsync(Context, link.CreatedUtc);
             await SaveAsync(link);
+            await OwnerNoticeWriter.WriteAsync(Context, OwnerSecurityNoticeKind.EmergencyLinkCreated, link.CreatedUtc);
             await transaction.CommitAsync(CancellationToken.None);
         }
 
         await app.EmergencyLinkCreatedAsync(link.CreatedUtc);
     }
 
-    public async Task<bool> ClaimAsync(string valueHash, Guid sessionId, DateTime nowUtc) =>
-        await OpenLinks(valueHash, nowUtc).ExecuteUpdateAsync(
+    // Told with the claim: should the app then give no session, the owner hears of a use that opened nothing, never of one too few.
+    public async Task<bool> ClaimAsync(string valueHash, Guid sessionId, DateTime nowUtc)
+    {
+        await using var transaction = await Context.Database.BeginTransactionAsync(CancellationToken.None);
+        var claimed = await OpenLinks(valueHash, nowUtc).ExecuteUpdateAsync(
             set => set.SetProperty(link => link.UsedUtc, nowUtc).SetProperty(link => link.SessionId, sessionId), CancellationToken.None) == 1;
+        if (claimed)
+        {
+            await OwnerNoticeWriter.WriteAsync(Context, OwnerSecurityNoticeKind.EmergencyLinkUsed, nowUtc);
+            await transaction.CommitAsync(CancellationToken.None);
+        }
+
+        return claimed;
+    }
 
     // Creating a link locks the table, so this either sees the newer link or is seen by it.
     public Task ReleaseAsync(Guid sessionId, DateTime nowUtc) =>

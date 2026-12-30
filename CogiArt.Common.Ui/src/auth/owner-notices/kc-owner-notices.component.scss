@@ -45,3 +45,24 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+.kc-notices-window:not(.alert) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  overflow-wrap: anywhere;
+
+  .list {
+    flex: none;
+  }
+}
+
+// Stays in sight while a long list scrolls under it.
+.foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-block: var(--spaceSm);
+  background-color: var(--backgroundColorWindow);
+}

@@ -8,6 +8,7 @@ import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KcAboutMeCardComponent } from './kc-about-me-card.component';
+import de from '../i18n/de.json';
 
 const URL = '/api/about-me';
 const row = (value: string, id = value, label = '') => ({ id, value, label, origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' });
@@ -122,11 +123,12 @@ describe('KcAboutMeCardComponent', () => {
     expect(host.querySelectorAll('.app-note')).toHaveLength(1);
   });
 
-  it('says that year of birth, marital status and children go to the AI only after a yes, while no app is named for them', async () => {
+  it('says that year of birth, marital status and children do not go to the AI while no app is named for them', async () => {
     await create([...ALL, kind('birthYear', 4, [], []), kind('maritalStatus', 16, [], []), kind('child', 8, [], [])]);
 
     expect(control('birthYear')).toBeNull();
-    expect(textOf(host.querySelector('.after-yes'))).toBe('Year of birth, marital status and children go to the AI only after your yes.');
+    expect(textOf(host.querySelector('.after-yes'))).toBe('Year of birth, marital status and children do not go to the AI.');
+    expect(de['app-link.about-me.note-after-yes']).toBe('Geburtsjahr, Zivilstand und Kinder gehen nicht an die KI.');
   });
 
   it('drops that sentence once an app is named for one of them', async () => {

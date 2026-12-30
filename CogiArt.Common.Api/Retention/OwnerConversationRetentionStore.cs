@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using CogiArt.Common.Api.Core;
+using CogiArt.Common.Api.Core.Notices;
+using CogiArt.Common.Api.OwnerNotices;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.Retention;
@@ -30,24 +33,34 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
         };
     }
 
-    public async Task<(bool Stored, bool ShorterStartedToWait)> SetAsync(int days, CancellationToken cancellationToken)
+    public async Task<ConversationRetentionChange> SetAsync(int days, bool proven, CancellationToken cancellationToken)
     {
         if (!KcConversationRetention.IsChoice(days))
         {
-            return (false, false);
+            return new ConversationRetentionChange(Stored: false);
         }
 
+        var proofNeeded = false;
         var shorterStartedToWait = false;
+        var told = false;
         var stored = await ChangeAsync(
             state =>
             {
                 var now = Now();
                 var next = state.Request(days, now);
+                if (!proven && next.Waiting(now) is not null)
+                {
+                    proofNeeded = true;
+                    return null;
+                }
+
                 shorterStartedToWait = next.Waiting(now) is { } waiting && waiting.PendingDays != state.Waiting(now)?.PendingDays;
                 return next;
             },
-            cancellationToken);
-        return (stored, shorterStartedToWait);
+            cancellationToken,
+            async () => told = shorterStartedToWait && await OwnerNoticeWriter.WriteAsync(
+                context, OwnerSecurityNoticeKind.ConversationRetentionShortened, Now(), days.ToString(CultureInfo.InvariantCulture)));
+        return new ConversationRetentionChange(stored, shorterStartedToWait, proofNeeded, told);
     }
 
     public Task<bool> TakeBackAsync(CancellationToken cancellationToken) =>
@@ -80,7 +93,8 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
     }
 
     private async Task<bool> ChangeAsync(
-        Func<ConversationRetentionState, ConversationRetentionState?> change, CancellationToken cancellationToken)
+        Func<ConversationRetentionState, ConversationRetentionState?> change, CancellationToken cancellationToken,
+        Func<Task>? beforeCommit = null)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         await context.Database.ExecuteSqlRawAsync(LockSql, cancellationToken);
@@ -96,7 +110,12 @@ internal sealed class OwnerConversationRetentionStore<TContext>(TContext context
             ON CONFLICT (id) DO UPDATE SET days = EXCLUDED.days, pending_days = EXCLUDED.pending_days, pending_from_utc = EXCLUDED.pending_from_utc
             """,
             cancellationToken);
-        // Not with the request's token: an abort during the commit would store the value and tell nobody.
+        if (beforeCommit is not null)
+        {
+            await beforeCommit();
+        }
+
+        // Not with the request's token: an abort during the commit would leave open whether the value is stored.
         await transaction.CommitAsync(CancellationToken.None);
         return true;
     }

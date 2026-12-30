@@ -48,4 +48,19 @@ public enum OwnerSecurityNoticeKind
     /// when the value is taken back.
     /// </summary>
     ConversationRetentionShortened = 10,
+
+    /// <summary>The owner's password was changed. The name counts how often since the notice before was seen, as for the four below.</summary>
+    PasswordChanged = 11,
+
+    /// <summary>The authenticator was set up anew or removed.</summary>
+    AuthenticatorChanged = 12,
+
+    /// <summary>New recovery codes replaced the old ones.</summary>
+    RecoveryCodesRenewed = 13,
+
+    /// <summary>At a linked app: a link was created that opens it once while the house cannot sign the owner in.</summary>
+    EmergencyLinkCreated = 14,
+
+    /// <summary>At a linked app: it was opened with such a link.</summary>
+    EmergencyLinkUsed = 15,
 }

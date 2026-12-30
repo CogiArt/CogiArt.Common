@@ -269,7 +269,7 @@ public class ConversationRetentionHouseTests
         {
             using var scope = _source.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<IOwnerConversationRetentionStore>()
-                .SetAsync(choices[index % choices.Length], CancellationToken.None);
+                .SetAsync(choices[index % choices.Length], proven: true, CancellationToken.None);
         }));
 
         (await CountRowsAsync()).ShouldBe(1);

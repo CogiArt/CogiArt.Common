@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Auth.Accounts;
 using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Auth.Sessions;
@@ -53,6 +55,7 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
             .Where(session => session.Id == keptSessionId && session.AuthMethod != OwnerAuthMethod.Linked
                 && session.AuthMethod != OwnerAuthMethod.EmergencyLink)
             .ExecuteUpdateAsync(setters => setters.SetProperty(session => session.AuthMethod, OwnerAuthMethod.PasswordTotp), none);
+        await OwnerNoticeWriter.WriteAsync(context, OwnerSecurityNoticeKind.AuthenticatorChanged, enrolledUtc);
         await transaction.CommitAsync(none);
         return true;
     }
@@ -81,6 +84,7 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
         await OwnerCredentials.RaiseAsync(context);
         await Codes.ExecuteDeleteAsync(none);
         await RevokeOthersAsync(disabledUtc, keptSessionId);
+        await OwnerNoticeWriter.WriteAsync(context, OwnerSecurityNoticeKind.AuthenticatorChanged, disabledUtc);
         await transaction.CommitAsync(none);
         return true;
     }
@@ -98,6 +102,7 @@ public sealed class OwnerSecondFactorRepository<TContext>(TContext context, IPai
 
         await OwnerCredentials.RaiseAsync(context);
         await WriteRecoveryCodesAsync(recoveryCodes);
+        await OwnerNoticeWriter.WriteAsync(context, OwnerSecurityNoticeKind.RecoveryCodesRenewed, replacedUtc);
         await transaction.CommitAsync(none);
         return true;
     }

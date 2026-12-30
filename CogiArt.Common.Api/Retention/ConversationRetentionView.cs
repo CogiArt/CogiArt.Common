@@ -19,4 +19,7 @@ public sealed record ConversationRetentionView
     public int? PendingDays { get; init; }
 
     public DateTime? PendingFromUtc { get; init; }
+
+    /// <summary>A change takes password and code in the request itself; elsewhere the page asks first on its own.</summary>
+    public bool ProofPerChange { get; init; }
 }

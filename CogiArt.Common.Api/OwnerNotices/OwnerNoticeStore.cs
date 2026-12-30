@@ -17,7 +17,7 @@ namespace CogiArt.Common.Api.OwnerNotices;
 public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider time) : IOwnerSecurityNotices, IOwnerNoticeStore
     where TContext : DbContext
 {
-    public const int MaxKept = 200;
+    public const int MaxKept = OwnerNoticeRows.MaxKept;
     public const int MaxOpenPerKind = 10;
 
     public async Task NoticeAsync(Guid id, OwnerSecurityNoticeKind kind, string name, DateTime occurredUtc)
@@ -41,13 +41,7 @@ public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider ti
                 SELECT id FROM counted WHERE position >= {MaxOpenPerKind} AND position < open)
             """,
             none);
-        await context.Database.ExecuteSqlAsync(
-            $"""
-            DELETE FROM owner_notice WHERE id IN (
-                SELECT id FROM owner_notice WHERE seen_utc IS NOT NULL ORDER BY occurred_utc, id
-                LIMIT GREATEST((SELECT count(*) FROM owner_notice) - {MaxKept}, 0))
-            """,
-            none);
+        await OwnerNoticeRows.TrimAsync(context);
     }
 
     public async Task<OwnerNoticesAnswer> ReadOpenAsync(int count, CancellationToken cancellationToken)
