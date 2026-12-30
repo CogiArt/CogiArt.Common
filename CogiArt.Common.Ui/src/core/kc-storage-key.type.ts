@@ -8,6 +8,7 @@ export type KcStorageKey =
   | 'barge-in'
   | 'speech-pause-ms'
   | 'talk-mode'
+  | 'conversation-notice'
   | 'assistant-bar-offset'
   | 'assistant-bar-collapsed'
   | 'expandedExplanations';
