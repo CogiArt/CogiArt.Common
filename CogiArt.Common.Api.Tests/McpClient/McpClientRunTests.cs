@@ -237,6 +237,103 @@ public class McpClientRunTests
         _peer.CallArguments.ShouldBeEmpty();
     }
 
+    [TestCase(false, McpClientCallOutcome.ToolOff)]
+    [TestCase(true, McpClientCallOutcome.ConnectionDisabled)]
+    public async Task A_confirmed_call_is_not_sent_when_switched_off_before_it_goes_out(bool wholeConnection, McpClientCallOutcome expected)
+    {
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+        SwitchOffWhileTheNextCallConnects(McpPeerHost.WriteToolName, wholeConnection);
+
+        var result = await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None);
+
+        result.Outcome.ShouldBe(expected);
+        _peer.Methods.ShouldNotContain("tools/call");
+        var audit = await LastAuditAsync();
+        audit.Kind.ShouldBe(McpClientAuditKind.ConfirmationGiven);
+        audit.Outcome.ShouldBe((short)expected);
+    }
+
+    [TestCase(false, McpClientCallOutcome.ToolOff)]
+    [TestCase(true, McpClientCallOutcome.ConnectionDisabled)]
+    public async Task A_call_without_a_question_is_not_sent_when_switched_off_before_it_goes_out(bool wholeConnection, McpClientCallOutcome expected)
+    {
+        var run = Service.BeginRun(false);
+        SwitchOffWhileTheNextCallConnects(McpPeerHost.ReadToolName, wholeConnection);
+
+        var result = await run.CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(expected);
+        _peer.Methods.ShouldNotContain("tools/call");
+        var audit = await LastAuditAsync();
+        audit.Kind.ShouldBe(McpClientAuditKind.Call);
+        audit.Outcome.ShouldBe((short)expected);
+    }
+
+    [Test]
+    public async Task A_confirmed_call_is_not_sent_when_its_connection_is_deleted_before_it_goes_out()
+    {
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+        _peer.BeforeAnswer = async () =>
+        {
+            _peer.BeforeAnswer = null;
+            (await Scoped<McpClientConnectionService>().DeleteAsync(_connectionId)).ShouldBeTrue();
+        };
+
+        var result = await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ToolUnknown);
+        _peer.Methods.ShouldNotContain("tools/call");
+        var audit = await LastAuditAsync();
+        audit.Kind.ShouldBe(McpClientAuditKind.ConfirmationGiven);
+        audit.Outcome.ShouldBe((short)McpClientCallOutcome.ToolUnknown);
+        audit.ConnectionId.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_sent_call_whose_connection_is_deleted_meanwhile_returns_its_answer_and_is_logged()
+    {
+        var run = Service.BeginRun(false);
+        var waiting = await run.CallToolAsync(WriteKey, new JsonObject { ["text"] = "draft" }, CancellationToken.None);
+        _peer.BeforeAnswer = async () =>
+        {
+            if (_peer.Methods.Last() != "tools/call")
+            {
+                return;
+            }
+
+            _peer.BeforeAnswer = null;
+            (await Scoped<McpClientConnectionService>().DeleteAsync(_connectionId)).ShouldBeTrue();
+        };
+
+        var result = await run.ConfirmAsync(waiting.Pending!.Id, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.Ok);
+        _peer.CallArguments.Count.ShouldBe(1);
+        var audit = await LastAuditAsync();
+        audit.Kind.ShouldBe(McpClientAuditKind.ConfirmationGiven);
+        audit.Outcome.ShouldBe((short)McpClientCallOutcome.Ok);
+        audit.ConnectionId.ShouldBeNull();
+        audit.ConnectionName.ShouldBe("Peer app");
+    }
+
+    /// <summary>The next request to the peer is held until the tool or its whole connection is off in the store.</summary>
+    private void SwitchOffWhileTheNextCallConnects(string toolName, bool wholeConnection) =>
+        _peer.BeforeAnswer = async () =>
+        {
+            _peer.BeforeAnswer = null;
+            if (wholeConnection)
+            {
+                await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", enabled: false);
+                return;
+            }
+
+            var tools = Scoped<McpClientToolService>();
+            var tool = (await tools.ToolsAsync(_connectionId, CancellationToken.None))!.Single(listed => listed.Name == toolName);
+            await tools.SetPolicyAsync(tool.Id, McpClientToolPolicy.Off, null);
+        };
+
     [Test]
     public async Task A_waiting_call_does_not_run_against_a_new_address_even_when_its_tool_was_accepted_again()
     {
@@ -460,6 +557,55 @@ public class McpClientRunTests
         result.Outcome.ShouldBe(McpClientCallOutcome.Unauthorized);
         _peer.CallArguments.ShouldBeEmpty();
     }
+
+    [Test]
+    public async Task The_send_with_the_kept_secret_asks_the_store_once_more()
+    {
+        var protector = _services.GetRequiredService<McpClientTokenProtector>();
+        await ChangeConnectionAsync(row =>
+        {
+            row.Tie(Guid.NewGuid());
+            row.PreviousTokenProtected = row.TokenProtected;
+            row.PreviousDisplaySuffix = row.DisplaySuffix;
+            row.TokenProtected = protector.Protect("peer_token_never_taken");
+        });
+        SwitchOffWhenTheRequestMatches(async () =>
+        {
+            await using var context = TestDatabase.CreateMcpClientContext();
+            return (await context.Set<McpClientConnection>().SingleAsync(row => row.Id == _connectionId)).PreviousTokenProtected is null;
+        });
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ConnectionDisabled);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_send_after_a_new_version_asks_the_store_once_more()
+    {
+        await ChangeConnectionAsync(row => row.ServerVersion = "0.9.0");
+        var listed = _peer.Methods.Count(method => method == "tools/list");
+        SwitchOffWhenTheRequestMatches(() => Task.FromResult(_peer.Methods.Count(method => method == "tools/list") > listed));
+
+        var result = await Service.BeginRun(false).CallToolAsync(ReadKey, new JsonObject { ["filter"] = "a" }, CancellationToken.None);
+
+        result.Outcome.ShouldBe(McpClientCallOutcome.ConnectionDisabled);
+        _peer.CallArguments.ShouldBeEmpty();
+    }
+
+    /// <summary>The first server/discover the condition holds for is answered only once the connection is off in the store.</summary>
+    private void SwitchOffWhenTheRequestMatches(Func<Task<bool>> condition) =>
+        _peer.BeforeAnswer = async () =>
+        {
+            if (_peer.Methods.Last() != "server/discover" || !await condition())
+            {
+                return;
+            }
+
+            _peer.BeforeAnswer = null;
+            await Scoped<McpClientConnectionService>().UpdateAsync(_connectionId, "Peer app", enabled: false);
+        };
 
     [Test]
     public async Task A_403_at_the_sign_in_is_not_tried_with_the_kept_secret()

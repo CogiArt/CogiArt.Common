@@ -3086,7 +3086,9 @@ the waiting call already stored, without a second audit row; at most `McpClientR
 address, the token and the accepted server name are still those of the moment the call was stored, otherwise `ToolChanged`) → otherwise a slot, the call under its deadline, the frame. Before a new call waits for a tool set to ask, one short question goes to the other app
 whether it is there at all (without the arguments; `McpClientRun.ReachDeadlineSeconds` = 3; not reached or a server error ends the call as
 `Unreachable` and nothing waits, a slow answer lets the owner be asked). A call that waits under "Reaching outside" sends nothing before
-the owner's yes. The frame:
+the owner's yes. Right before tools/call, after the slot and initialize, connection and tool are read from the store once more: one
+switched off, changed or deleted meanwhile ends the call as refused (`ConnectionDisabled`, `ToolOff`, `ToolChanged` or `ToolUnknown`)
+and tools/call is not sent. The frame:
 `{"untrustedExternalContent": true, "notice", "source": {"connection", "tool"}, "isError", "truncated", "data": [...]}` with the text
 blocks (control and format characters removed), the cleaned structured content and `{"omitted": "<type>"}` for image, audio and
 resource blocks (never fetched), cut at `MaxResultChars` without splitting a character; every stored token of the owner (and its other-case, percent-, hex- and

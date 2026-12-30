@@ -75,10 +75,18 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
     /// <param name="cancellationToken">Ends the call early</param>
     public Task<McpClientRemoteResult<CallToolResult>> CallAsync(
         string url, string token, string toolName, JsonObject? arguments, string? expectedName, string? expectedVersion, int deadlineSeconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        CallAsync(url, token, toolName, arguments, expectedName, expectedVersion, deadlineSeconds, null, cancellationToken);
+
+    /// <summary>
+    /// The same call with a last question right before tools/call, after the slot and initialize: a no ends it in Withheld, nothing sent.
+    /// </summary>
+    internal Task<McpClientRemoteResult<CallToolResult>> CallAsync(
+        string url, string token, string toolName, JsonObject? arguments, string? expectedName, string? expectedVersion, int deadlineSeconds,
+        Func<CancellationToken, Task<bool>>? maySend, CancellationToken cancellationToken)
     {
         var send = new McpClientCallSendState();
-        return RunAsync(url, token, deadlineSeconds, (client, token) =>
+        return RunAsync(url, token, deadlineSeconds, async (client, token) =>
         {
             var name = McpClientServerIdentity.Name(client.ServerInfo?.Name);
             if (name is null || !string.Equals(name, expectedName, StringComparison.Ordinal))
@@ -91,8 +99,13 @@ public sealed class RemoteMcpServerClient(IHttpClientFactory clients, McpClientC
                 throw new McpClientServerIdentityException(McpClientRemoteFailure.VersionChanged);
             }
 
+            if (maySend is not null && !await maySend(token))
+            {
+                throw new McpClientServerIdentityException(McpClientRemoteFailure.Withheld);
+            }
+
             send.Arm();
-            return client.CallToolAsync(new CallToolRequestParams { Name = toolName, Arguments = Arguments(arguments) }, token).AsTask();
+            return await client.CallToolAsync(new CallToolRequestParams { Name = toolName, Arguments = Arguments(arguments) }, token);
         }, cancellationToken, send);
     }
 

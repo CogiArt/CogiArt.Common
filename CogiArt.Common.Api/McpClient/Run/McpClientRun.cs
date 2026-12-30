@@ -19,7 +19,8 @@ namespace CogiArt.Common.Api.McpClient.Run;
 /// (<see cref="McpClientSecretScan"/>),
 /// an identical waiting call is returned again, budget, repeated write, a call that waits (McpClientConfirmRule: Confirm, or foreign content and a connection that reaches outside) is stored (it takes a slot of
 /// the budget, at most <see cref="MaxPendingPerRun"/> wait at a time), otherwise a slot, the remote call under its deadline, the
-/// untrusted frame with every stored token redacted. At call time the server must still answer initialize with the accepted name
+/// untrusted frame with every stored token redacted. Right before tools/call, after the slot and initialize, connection and tool are
+/// read from the store once more; one that is switched off by then ends the call as refused and nothing is sent. At call time the server must still answer initialize with the accepted name
 /// (otherwise ServerChanged, the arguments never leave); a new version first refreshes the connection's tools (fingerprints decide) and
 /// then calls, or answers ToolChanged. A writing tool (accepted read-only hint not true) whose call left the client and then broke off
 /// without a refusal (no answer, an answer that broke off or stalled until the deadline, a server error) ends in OutcomeUnknown: it may
@@ -369,6 +370,7 @@ public sealed class McpClientRun
         McpClientRemoteFailure.ServerError => McpClientCallOutcome.ServerError,
         McpClientRemoteFailure.Busy => McpClientCallOutcome.Busy,
         McpClientRemoteFailure.TokenUnreadable => McpClientCallOutcome.TokenUnreadable,
+        McpClientRemoteFailure.Withheld => McpClientCallOutcome.ToolOff,
         McpClientRemoteFailure.ServerChanged or McpClientRemoteFailure.VersionChanged => McpClientCallOutcome.ServerChanged,
         _ => McpClientCallOutcome.Unreachable,
     };
@@ -503,7 +505,15 @@ public sealed class McpClientRun
             return await FailedAsync(kind, connection, tool, McpClientCallOutcome.TokenUnreadable, 0, argumentsHmac, requestBytes);
         }
 
-        var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
+        McpClientCallOutcome? withheld = null;
+        // Asked by each send right before tools/call: waiting for a slot and for initialize takes time, so the store is read once more.
+        async Task<bool> MaySendAsync(CancellationToken sendToken)
+        {
+            withheld = (await ReadAgainAsync(kind, tool, sendToken)).Refusal;
+            return withheld is null;
+        }
+
+        var result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, MaySendAsync, cancellationToken);
         // A renewed secret the other app never confirmed: a 401 before the call went out, so nothing ran. Which secret holds is settled in the
         // store first, so everything after it (also a refresh of the tools) uses the same one.
         if (result.RefusedAtSignIn && connection.KeptTokenProtected is not null
@@ -522,7 +532,7 @@ public sealed class McpClientRun
                 return await FailedAsync(kind, connection, tool, McpClientCallOutcome.TokenUnreadable, 0, argumentsHmac, requestBytes);
             }
 
-            result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, cancellationToken);
+            result = await CallRemoteAsync(connection, tool, values, token, connection.ServerVersion, MaySendAsync, cancellationToken);
         }
 
         if (result.Failure == McpClientRemoteFailure.VersionChanged)
@@ -541,7 +551,12 @@ public sealed class McpClientRun
                 return await FailedAsync(kind, connection, tool, OutcomeOf(refreshed?.Status), 0, argumentsHmac, requestBytes);
             }
 
-            result = await CallRemoteAsync(connection, tool, values, token, null, cancellationToken);
+            result = await CallRemoteAsync(connection, tool, values, token, null, MaySendAsync, cancellationToken);
+        }
+
+        if (withheld is { } switchedOff)
+        {
+            return await RefuseAsync(switchedOff, kind, connection, tool.Name, requestBytes, argumentsHmac);
         }
 
         if (result.Value is not { } value)
@@ -569,13 +584,14 @@ public sealed class McpClientRun
     }
 
     private async Task<McpClientRemoteResult<CallToolResult>> CallRemoteAsync(
-        McpClientConnection connection, McpClientTool tool, JsonObject values, string token, string? expectedVersion, CancellationToken cancellationToken)
+        McpClientConnection connection, McpClientTool tool, JsonObject values, string token, string? expectedVersion,
+        Func<CancellationToken, Task<bool>> maySend, CancellationToken cancellationToken)
     {
         try
         {
             return await _services.Remote.CallAsync(
                 connection.BaseUrl, token, tool.Name, values, connection.AcceptedServerName, expectedVersion, Settings.CallDeadlineSeconds,
-                cancellationToken);
+                maySend, cancellationToken);
         }
         catch (McpClientCallAbortedAfterSendException aborted) when (tool.AcceptedReadOnlyHint != true)
         {
@@ -648,9 +664,13 @@ public sealed class McpClientRun
         McpClientAuditKind kind, McpClientConnection? connection, string? toolName, McpClientCallOutcome outcome, McpClientToolPolicy? policy,
         int durationMs, int requestBytes, int responseBytes, string? argumentsHmac, string? resultHmac)
     {
+        // The row names its connection by id only while that connection is stored; the name stays either way.
+        var stored = connection is null
+            ? null
+            : (await _services.Repository.ResolveAsync(_state.OwnerId, connection.Key, string.Empty, CancellationToken.None)).Connection;
         _services.Repository.AddAudit(new McpClientCall
         {
-            OwnerId = _state.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = connection?.Id, ConnectionName = connection?.Name ?? string.Empty,
+            OwnerId = _state.OwnerId, OccurredUtc = Now(), Kind = kind, ConnectionId = stored?.Id == connection?.Id ? stored?.Id : null, ConnectionName = connection?.Name ?? string.Empty,
             ToolName = toolName is null ? null : Clip(toolName), RunId = _state.Id, Outcome = (short)outcome, Policy = policy,
             DurationMs = durationMs, RequestBytes = requestBytes, ResponseBytes = responseBytes, ArgumentsHmac = argumentsHmac,
             ResultHmac = resultHmac,

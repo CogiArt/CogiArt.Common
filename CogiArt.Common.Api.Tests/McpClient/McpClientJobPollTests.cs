@@ -94,6 +94,36 @@ public class McpClientJobPollTests
         (await context.Set<McpClientCall>().CountAsync(row => row.Kind == McpClientAuditKind.JobPolled)).ShouldBe(3);
     }
 
+    [TestCase(false, McpClientCallOutcome.ToolOff)]
+    [TestCase(true, McpClientCallOutcome.ConnectionDisabled)]
+    public async Task A_question_about_a_job_is_not_sent_when_switched_off_before_it_goes_out(bool wholeConnection, McpClientCallOutcome expected)
+    {
+        var run = await StartedAsync();
+        var before = _peer.CallArguments.Count;
+        _peer.BeforeAnswer = async () =>
+        {
+            _peer.BeforeAnswer = null;
+            await using var scope = _services.CreateAsyncScope();
+            if (wholeConnection)
+            {
+                await scope.ServiceProvider.GetRequiredService<McpClientConnectionService>().UpdateAsync(_connectionId, "peer", enabled: false);
+                return;
+            }
+
+            var tools = scope.ServiceProvider.GetRequiredService<McpClientToolService>();
+            var tool = (await tools.ToolsAsync(_connectionId, CancellationToken.None))!.Single(listed => listed.Name == McpPeerHost.ReadToolName);
+            await tools.SetPolicyAsync(tool.Id, McpClientToolPolicy.Off, null);
+        };
+
+        var result = await run.PollJobAsync(ReadKey, CancellationToken.None);
+
+        result.Outcome.ShouldBe(expected);
+        _peer.CallArguments.Count.ShouldBe(before);
+        await using var context = TestDatabase.CreateMcpClientContext();
+        var audit = await context.Set<McpClientCall>().SingleAsync(row => row.Kind == McpClientAuditKind.JobPolled);
+        audit.Outcome.ShouldBe((short)expected);
+    }
+
     [Test]
     public async Task A_run_that_read_no_job_asks_nothing()
     {
