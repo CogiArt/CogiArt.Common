@@ -80,8 +80,8 @@ describe('KcSignInLogCardComponent', () => {
     await settle(fixture);
 
     const rows = Array.from(host.querySelectorAll('.event-row')).map((row) => textOf(row));
-    expect(rows[0]).toContain('Read notice: connected with the shared sign-in');
-    expect(rows[1]).toContain('Read notice: shorter time for keeping conversations chosen (30 days)');
+    expect(rows[0]).toContain('Notice: connected with the shared sign-in');
+    expect(rows[1]).toContain('Notice: shorter time for keeping conversations chosen (30 days)');
     const keys = [...Object.values(SIGN_IN_EVENT_NOTICE_READ_KEYS), SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY];
     for (const catalogue of [de, en, fr, it_]) {
       expect(keys.filter((key) => !(catalogue as Record<string, string>)[key])).toEqual([]);

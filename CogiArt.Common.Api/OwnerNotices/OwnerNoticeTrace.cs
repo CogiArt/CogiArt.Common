@@ -4,21 +4,44 @@ using System.Globalization;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core.Notices;
+using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.OwnerNotices;
 
 /// <summary>
-/// The sign-in log row of a notice that was marked as seen, for an event that wrote none where it happened. A kind this list does not
+/// The sign-in log row of a notice that was closed, for an event that wrote none where it happened. A kind this list does not
 /// know gets a row, so a new kind is never left out by forgetting it here.
 /// </summary>
 internal static class OwnerNoticeTrace
 {
     private const int MaxDays = 999;
 
-    /// <param name="notice">The notice that was just marked as seen</param>
+    /// <param name="context">The context that closed the notices, with its transaction open; without the sign-in log nothing is written</param>
+    /// <param name="closed">The notices that were just closed</param>
+    /// <param name="appSessions">The app has sessions of its own, whose emergency links write no row</param>
+    internal static async Task WriteAsync(DbContext context, IReadOnlyList<OwnerNotice> closed, bool appSessions)
+    {
+        List<SignInEvent> rows = context.Model.FindEntityType(typeof(SignInEvent)) is null
+            ? []
+            : [.. closed.Select(notice => RowOf(notice, appSessions)).OfType<SignInEvent>()];
+        context.AddRange(rows);
+        try
+        {
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        finally
+        {
+            foreach (var row in rows)
+            {
+                context.Entry(row).State = EntityState.Detached;
+            }
+        }
+    }
+
+    /// <param name="notice">The notice that was just closed</param>
     /// <param name="appSessions">The app has sessions of its own, whose emergency links write no row</param>
     /// <returns>Null when the event has its own row</returns>
-    internal static SignInEvent? RowOf(OwnerNotice notice, bool appSessions)
+    private static SignInEvent? RowOf(OwnerNotice notice, bool appSessions)
     {
         var writtenWhereItHappens = notice.Kind switch
         {

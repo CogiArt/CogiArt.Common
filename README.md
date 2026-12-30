@@ -2646,7 +2646,9 @@ them. A notice of the same kind and name as an open one takes its place with the
 takes the place of the newest of them, so nobody outside can fill the page. Above 200 rows the oldest that are no longer open are
 deleted. A kind the page does not know gets a neutral text. Where the app has the sign-in log,
 marking a notice as seen writes a row for an event that wrote none where it happened, dated when it happened: kind 10100 plus the number
-of the notice kind, 11000 plus the days for a shorter keeping time; one row for each notice closed by that call. **Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
+of the notice kind, 11000 plus the days for a shorter keeping time; one row for each notice closed by that call. A shorter keeping time is
+logged with its days when its notice is closed.
+**Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
 and the owner never reads them. Against that only a notice over another channel helps, which an app sends itself.
 
 **Changes at the house, for an app with sessions of its own (`AppLink.SignInOnlyEnabled`).** The status answers of the house carry, on wish, a

@@ -62,6 +62,6 @@ public enum SignInEventKind : short
     /// </summary>
     NoticeRead = 10_100,
 
-    /// <summary>The same for a shorter time for keeping conversations: this number plus the chosen days.</summary>
+    /// <summary>A shorter time for keeping conversations: this number plus the chosen days.</summary>
     ShorterRetentionRead = 11_000,
 }

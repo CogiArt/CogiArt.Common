@@ -7,7 +7,8 @@ namespace CogiArt.Common.Api.OwnerNotices;
 
 /// <summary>
 /// Writes a notice on the context that stores the change it is about, inside its transaction, so the two are stored together or not at
-/// all. The open notice of the same kind is closed and a new one, with an id of its own, takes its place.
+/// all. The open notice of the same kind is closed and a new one, with an id of its own, takes its place. A closed one that named a value
+/// of its own gets its row of the sign-in log (<see cref="OwnerNoticeTrace"/>); the count of a counting one is carried on by the new one.
 /// </summary>
 internal static class OwnerNoticeWriter
 {
@@ -25,6 +26,16 @@ internal static class OwnerNoticeWriter
         }
 
         var none = CancellationToken.None;
+        if (value is not null)
+        {
+            var closed = await context.Set<OwnerNotice>()
+                .FromSql($"UPDATE owner_notice SET seen_utc = {occurredUtc} WHERE seen_utc IS NULL AND kind = {(int)kind} RETURNING *")
+                .AsNoTracking()
+                .ToListAsync(none);
+            // A value is named by the retention only, whose row does not depend on the app's sessions.
+            await OwnerNoticeTrace.WriteAsync(context, closed, appSessions: false);
+        }
+
         await context.Database.ExecuteSqlAsync(
             $"""
             WITH closed AS (

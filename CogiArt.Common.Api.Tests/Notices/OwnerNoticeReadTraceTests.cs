@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.OwnerNotices;
+using CogiArt.Common.Api.Retention;
 using CogiArt.Common.Api.Tests.Architecture;
 using CogiArt.Common.Api.Tests.Auth;
 using CogiArt.Common.Api.Tests.Integration;
@@ -160,6 +161,66 @@ public class OwnerNoticeReadTraceTests
     }
 
     [Test]
+    public async Task Every_shorter_keeping_time_chosen_is_in_the_log()
+    {
+        await using var context = FullContext();
+        var store = new OwnerConversationRetentionStore<FullTestDbContext>(context, TimeProvider.System);
+        // From a year both of the following are shorter; a longer time counts at once and is no notice.
+        await store.SetAsync(365, proven: true, CancellationToken.None);
+
+        await store.SetAsync(5, proven: true, CancellationToken.None);
+        (await LogAsync()).ShouldBeEmpty();
+        await store.SetAsync(180, proven: true, CancellationToken.None);
+
+        var replaced = (await LogAsync()).ShouldHaveSingleItem();
+        ((int)replaced.Kind).ShouldBe(11_005);
+        await SeenAsync([.. await OpenIdsAsync(OwnerSecurityNoticeKind.ConversationRetentionShortened)]);
+        (await LogAsync()).Select(entry => (int)entry.Kind).ShouldBe([11_005, 11_180], ignoreOrder: true);
+    }
+
+    [Test]
+    public async Task The_row_written_with_a_change_is_undone_with_it()
+    {
+        await WriteAsync(OwnerSecurityNoticeKind.ConversationRetentionShortened, "5", commit: true);
+
+        await WriteAsync(OwnerSecurityNoticeKind.ConversationRetentionShortened, "30", commit: false);
+
+        (await LogAsync()).ShouldBeEmpty();
+        (await OpenIdsAsync(OwnerSecurityNoticeKind.ConversationRetentionShortened)).Count.ShouldBe(1);
+    }
+
+    [TestCase(OwnerSecurityNoticeKind.PasswordChanged)]
+    [TestCase(OwnerSecurityNoticeKind.AuthenticatorChanged)]
+    [TestCase(OwnerSecurityNoticeKind.RecoveryCodesRenewed)]
+    [TestCase(OwnerSecurityNoticeKind.EmergencyLinkCreated)]
+    [TestCase(OwnerSecurityNoticeKind.EmergencyLinkUsed)]
+    public async Task A_counting_notice_that_is_replaced_writes_no_row(OwnerSecurityNoticeKind kind)
+    {
+        await WriteAsync(kind, value: null, commit: true);
+
+        await WriteAsync(kind, value: null, commit: true);
+
+        (await LogAsync()).ShouldBeEmpty();
+        await using var context = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        (await context.Set<OwnerNotice>().AsNoTracking().SingleAsync(notice => notice.SeenUtc == null)).Name.ShouldBe("2");
+    }
+
+    [Test]
+    public async Task An_app_without_the_sign_in_log_replaces_a_notice_as_before()
+    {
+        await using var context = new OwnerNoticesTestDbContext(Options<OwnerNoticesTestDbContext>());
+        foreach (var days in new[] { "5", "30" })
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await OwnerNoticeWriter.WriteAsync(context, OwnerSecurityNoticeKind.ConversationRetentionShortened, Happened, days);
+            await transaction.CommitAsync();
+        }
+
+        (await context.Set<OwnerNotice>().AsNoTracking().Where(notice => notice.SeenUtc == null).SingleAsync()).Name.ShouldBe("30");
+        (await LogAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
     public async Task An_app_without_the_sign_in_log_marks_a_notice_as_before()
     {
         var id = await TellAsync(OwnerSecurityNoticeKind.ConnectedToHouse, "House");
@@ -190,6 +251,20 @@ public class OwnerNoticeReadTraceTests
         return await context.Set<OwnerNotice>().Where(notice => notice.Kind == kind && notice.SeenUtc == null)
             .Select(notice => notice.Id).ToListAsync();
     }
+
+    /// <summary>One change as the library's own stores write it: the notice inside their transaction.</summary>
+    private static async Task WriteAsync(OwnerSecurityNoticeKind kind, string? value, bool commit)
+    {
+        await using var context = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        (await OwnerNoticeWriter.WriteAsync(context, kind, Happened, value)).ShouldBeTrue();
+        if (commit)
+        {
+            await transaction.CommitAsync();
+        }
+    }
+
+    private static FullTestDbContext FullContext() => new(Options<FullTestDbContext>());
 
     private static IEnumerable<OwnerSecurityNoticeKind> AllKinds() => Enum.GetValues<OwnerSecurityNoticeKind>();
 

@@ -1,6 +1,5 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core;
 using CogiArt.Common.Api.Core.Notices;
 using CogiArt.Common.Api.Core.Text;
@@ -72,21 +71,7 @@ public sealed class OwnerNoticeStore<TContext>(TContext context, TimeProvider ti
             .FromSql($"UPDATE owner_notice SET seen_utc = {now} WHERE seen_utc IS NULL AND id = ANY({wanted}) RETURNING *")
             .AsNoTracking()
             .ToListAsync(none);
-        List<SignInEvent> rows = context.Model.FindEntityType(typeof(SignInEvent)) is null
-            ? []
-            : [.. closed.Select(notice => OwnerNoticeTrace.RowOf(notice, options.Value.AppLink.SignInOnlyEnabled)).OfType<SignInEvent>()];
-        context.AddRange(rows);
-        try
-        {
-            await context.SaveChangesAsync(none);
-            await transaction.CommitAsync(none);
-        }
-        finally
-        {
-            foreach (var row in rows)
-            {
-                context.Entry(row).State = EntityState.Detached;
-            }
-        }
+        await OwnerNoticeTrace.WriteAsync(context, closed, options.Value.AppLink.SignInOnlyEnabled);
+        await transaction.CommitAsync(none);
     }
 }

@@ -7,6 +7,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** marking a notice as seen writes a sign-in log row where its event wrote none: kind 10100 plus the notice kind, and for a
   shorter time for keeping conversations 11000 plus the chosen days, dated when the event happened. An app without the sign-in log
   writes none. No migration. `OwnerNoticeStore` also takes the options.
+- **Api:** a shorter keeping time is logged with its days when its notice is closed, in the same transaction.
 - **Ui:** the sign-in log card names these rows in the four languages.
 
 ## Unreleased (the core of a conversation mode)
