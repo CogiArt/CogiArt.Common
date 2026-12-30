@@ -9,7 +9,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NEVER } from 'rxjs';
 import type { Mock } from 'vitest';
 import { KC_ERROR_HANDLED_BY_APP, KC_WAIT, KcNotifier } from '../../core';
-import { kcSpeechStepReference } from '../shared/speech-window-step.helper';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { SpeechStatus } from '../shared/speech-status.interface';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
@@ -385,7 +384,7 @@ describe('SpeechSettingsCardComponent', () => {
       expect(confirm).toHaveBeenCalledWith({
         at: 'home',
         kind: 'speech-setting',
-        ref: kcSpeechStepReference({ engine: 'LocalStt', replyVoice: 'supertonic:F4' }),
+        ref: 'voice-c3VwZXJ0b25pYzpGNA',
       });
     });
 
