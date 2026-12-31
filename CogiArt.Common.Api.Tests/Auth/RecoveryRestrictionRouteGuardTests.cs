@@ -53,6 +53,7 @@ public class RecoveryRestrictionRouteGuardTests
         ["GET api/llm/providers"] = Read,
         ["POST api/llm/providers/discover"] = NormalWork,
         ["GET api/llm/administration"] = Read,
+        ["GET api/llm/usage/today"] = Read,
         ["GET api/llm/models"] = Read,
         ["POST api/llm/models"] = Additive,
         ["POST api/llm/models/sync"] = Additive,

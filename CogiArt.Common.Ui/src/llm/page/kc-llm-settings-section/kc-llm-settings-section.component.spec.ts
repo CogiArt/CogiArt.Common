@@ -36,6 +36,8 @@ class LeadingCardHostComponent {
   readonly shown = true;
 }
 
+const USAGE_URL = '/api/llm/usage/today';
+
 describe('KcLlmSettingsSectionComponent', () => {
   let fixture: ComponentFixture<SectionHostComponent>;
   let host: HTMLElement;
@@ -70,7 +72,24 @@ describe('KcLlmSettingsSectionComponent', () => {
   const cardOrder = (): string[] =>
     Array.from(host.querySelectorAll('.container-profilline > *')).map((element) => element.tagName.toLowerCase() + (element.className.includes('app-card') ? '.app-card' : ''));
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match(USAGE_URL);
+    http.verify();
+  });
+
+  const USED = { counted: true, inputTokens: 40, outputTokens: 2, calls: 3, failedCalls: 0, estimatedCalls: 0 };
+  const usageLine = (): string => textOf(host.querySelector('.usage-line'));
+
+  it('says what was used today on the task card', async () => {
+    await open();
+    flushStart();
+    await settle(fixture);
+    http.expectOne(USAGE_URL).flush(USED);
+    await settle(fixture);
+
+    expect(textOf(host.querySelector('kc-llm-task-models-card .usage-line'))).toBe(usageLine());
+    expect(usageLine()).toBe('Used today: 42 tokens in 3 calls.');
+  });
 
   it('the section projects app cards between the task card and the sync log and emits loaded once', async () => {
     await open();
@@ -135,6 +154,9 @@ describe('KcLlmSettingsSectionComponent', () => {
     await settle(fixture);
 
     expect(Array.from(host.querySelectorAll('.framed-model')).map(textOf)).toEqual(['Quill', 'No model ready', 'No post-processing']);
+    http.expectOne(USAGE_URL).flush({ counted: true, inputTokens: 1, outputTokens: 0, calls: 1, failedCalls: 0, estimatedCalls: 0 });
+    await settle(fixture);
+    expect(textOf(host.querySelector('.usage-line'))).toBe('Used today: 1 token in 1 call.');
     expect(host.querySelectorAll('button:not(.explanation-toggle):not(.own-page-command), select, input, .app-card')).toHaveLength(0);
     expect(host.querySelector('kc-own-page-note')).toBeNull();
     const opened = vi.spyOn(window, 'open').mockReturnValue(null);

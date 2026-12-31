@@ -12,6 +12,7 @@ using CogiArt.Common.Api.Llm.Outgoing;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Llm.Usage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,7 +25,7 @@ namespace CogiArt.Common.Api.Llm;
 
 /// <summary>
 /// Maps the LLM area: providers with their key (create, change, delete, discover), models, the default model, the model update and
-/// its log, the lock state and the model per task. Keys are accepted and never returned. A body is read by the route itself (JSON only,
+/// its log, the lock state, the model per task and the count of today's calls (<c>counted</c> false when the app does not count). Keys are accepted and never returned. A body is read by the route itself (JSON only,
 /// 415 otherwise; 413 over <see cref="LlmFieldLimits.MaxProviderBodyBytes"/>, or <see cref="LlmFieldLimits.MaxTaskBodyBytes"/> for a
 /// task, before it is read when the length says so and never read beyond it). A refusal of a rule is a 400 with the problem-details key
 /// of the field (<c>BaseUrl</c> for an endpoint that is not allowed, <c>ProviderName</c> for a name that is empty after cleaning,
@@ -90,6 +91,11 @@ public static class LlmEndpoints
             routes.MapGet(LlmRoutes.Administration, (IOptions<CogiArtCommonOptions> options, LlmEndpointPolicy policy) =>
                 new LlmAdministrationSummary(
                     options.Value.Llm.ProviderSettingsLocked, policy.AllowKeyOverPlainHttp, AsksOwnProofPerChange(options.Value))).AllowRecoveryRestrictedSession(),
+            KcEndpointKind.Read);
+
+        configure(
+            routes.MapGet(LlmRoutes.UsageToday, (LlmDailyUsageReader reader, CancellationToken cancellationToken) =>
+                reader.TodayAsync(cancellationToken)).AllowRecoveryRestrictedSession(),
             KcEndpointKind.Read);
 
         configure(

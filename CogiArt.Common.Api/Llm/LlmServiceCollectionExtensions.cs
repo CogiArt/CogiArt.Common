@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Llm.Usage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,11 +23,11 @@ namespace CogiArt.Common.Api.Llm;
 /// their default only when the app registered none: <see cref="ISecretProtector"/> (Data Protection under the app's purpose),
 /// <see cref="ILlmProviderChangeAudit"/> (no record), <see cref="ILlmProviderWebSearch"/> (not available),
 /// <see cref="ILlmUsageMeter"/> (no budget) and <see cref="ILlmHttpClientCustomizer"/> (no extra rules). Everything that reads the
-/// tables is scoped; the endpoint rule, the declared tasks and the gate of the model update live once per process.
+/// tables is scoped; the daily count (store and recorder) only with <see cref="KcLlmOptions.CountDailyUsage"/>; the endpoint rule, the declared tasks and the gate of the model update live once per process.
 /// </summary>
 internal static class LlmServiceCollectionExtensions
 {
-    internal static IServiceCollection AddCogiArtCommonLlm<TContext>(this IServiceCollection services)
+    internal static IServiceCollection AddCogiArtCommonLlm<TContext>(this IServiceCollection services, bool countDailyUsage)
         where TContext : DbContext
     {
         services.TryAddSingleton<ISecretProtector, DataProtectionSecretProtector>();
@@ -57,6 +58,13 @@ internal static class LlmServiceCollectionExtensions
         services.AddScoped<LlmProviderDiscoveryService>();
         services.AddScoped<ILlmModelEndpointClient, ModelEndpointLlmProviderClient>();
         services.AddScoped<LlmModelSyncService>();
+        services.AddScoped<LlmDailyUsageReader>();
+        if (countDailyUsage)
+        {
+            services.AddScoped<ILlmDailyUsageStore, LlmDailyUsageStore<TContext>>();
+            services.TryAddSingleton<ILlmCallRecorder, LlmDailyUsageRecorder>();
+        }
+
         return services;
     }
 }

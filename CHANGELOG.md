@@ -24,6 +24,18 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   change that raises the library; without the raise its links would fall back to Bootstrap's blue, which is hard to read on dark.
 - **Ui:** a hovered or focused page number of `.pagination` stands on the page background of the theme instead of Bootstrap's near white.
 
+## Unreleased (daily count of model calls)
+
+- **Api:** an app can count its model calls per day. Off by default: without `Llm.CountDailyUsage` nothing changes and no migration
+  is needed. With it, add `CogiArtCommonAreas.LlmDailyUsage` and a migration. See the README, "Daily count of model calls".
+- **Api:** new route `GET api/llm/usage/today` (kind Read), mapped by `MapCogiArtCommonLlm` whether the app counts or not. An app
+  that lists the library's routes adds it. It is open to a recovery-restricted session, like the other reads
+  of this area: an app's list of those routes adds it too.
+- **Api:** `CogiArtCommonModelCheck.Mismatches` has a new optional parameter `llmDailyUsageEnabled`; `LlmProviderFactory` two new
+  optional constructor parameters.
+- **Ui:** the card "Model per task" and its framed form show today's count while the app counts. New texts `ai-settings.usage.*`.
+  Specs of an app that render the AI settings see one more request, `GET api/llm/usage/today`.
+
 ## Unreleased (one more question before a call is sent)
 
 - **Api:** right before `tools/call` the MCP client reads connection and tool from the store once more. A connection or tool that is

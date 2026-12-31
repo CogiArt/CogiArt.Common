@@ -1,0 +1,11 @@
+@if (line(); as today) {
+  <p class="usage-line">
+    {{ 'ai-settings.usage.today' | translate: { tokens: (today.tokens.key | translate: today.tokens), calls: (today.calls.key | translate: today.calls) } }}
+    @if (today.estimated; as part) {
+      <span class="usage-estimated">{{ part.key | translate: part }}</span>
+    }
+    @if (today.failed; as part) {
+      &ngsp;<span class="usage-failed">{{ part.key | translate: part }}</span>
+    }
+  </p>
+}

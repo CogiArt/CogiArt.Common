@@ -18,6 +18,7 @@ import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../..
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const TASKS_URL = '/api/llm/tasks';
+const USAGE_URL = '/api/llm/usage/today';
 const PROVIDERS = [providerOf(), providerOf({ providerId: 'ollama', providerName: 'Ollama', isEnabled: false })];
 const MODELS: readonly LlmModel[] = [
   modelOf({ modelId: 'chat', modelName: 'Chat', isDefault: true }),
@@ -85,7 +86,10 @@ describe('KcLlmTaskModelsCardComponent', () => {
     await settle(fixture);
   };
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    http.match(USAGE_URL);
+    http.verify();
+  });
 
   const UNPROVEN = { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } };
   const prove = async (): Promise<void> => {

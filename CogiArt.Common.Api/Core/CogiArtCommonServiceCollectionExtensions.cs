@@ -69,6 +69,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         var probe = new CogiArtCommonOptions();
         configure?.Invoke(probe);
         var llmEnabled = probe.Llm.Enabled;
+        var countDailyUsage = probe.Llm.CountDailyUsage;
         var speechEnabled = probe.Speech.Enabled;
         var speechSettingsOnly = probe.Speech.SettingsOnly;
         var mcpEnabled = probe.Mcp.Enabled;
@@ -119,6 +120,7 @@ public static class CogiArtCommonServiceCollectionExtensions
             .Validate(value => value.Auth.IsPasskeyOriginValid(value.Hosting), KcAuthOptions.InvalidPasskeyOriginMessage)
             .Validate(value => value.Auth.IsPasskeyOriginOwn(value.Hosting), KcAuthOptions.PasskeyOriginNotPublicOriginMessage)
             .Validate(value => value.Llm.Enabled == llmEnabled, KcLlmOptions.EnabledOutsideCallbackMessage)
+            .Validate(value => value.Llm.CountDailyUsage == countDailyUsage, KcLlmOptions.CountOutsideCallbackMessage)
             .Validate(value => KcLlmOptions.AreTasksValid(value.Llm.Tasks), KcLlmOptions.InvalidTaskMessage)
             .Validate(value => !value.Llm.Enabled || !string.IsNullOrWhiteSpace(value.Llm.SecretPurpose), KcLlmOptions.MissingSecretPurposeMessage)
             .Validate(value => value.Llm.MaxResponseBytes > 0, KcLlmOptions.InvalidMaxResponseBytesMessage)
@@ -229,7 +231,7 @@ public static class CogiArtCommonServiceCollectionExtensions
         services.AddCogiArtCommonHosting(hostingMode);
         if (llmEnabled)
         {
-            services.AddCogiArtCommonLlm<TContext>();
+            services.AddCogiArtCommonLlm<TContext>(countDailyUsage);
         }
 
         if (llmEnabled && speechEnabled)

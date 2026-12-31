@@ -12,6 +12,7 @@ export const LlmRoutes = {
   PROVIDERS: '/llm/providers',
   PROVIDERS_DISCOVER: '/llm/providers/discover',
   TASKS: '/llm/tasks',
+  USAGE_TODAY: '/llm/usage/today',
 } as const;
 
 export const LLM_SYNC_LOG_LIMIT_PARAMETER = 'limit';

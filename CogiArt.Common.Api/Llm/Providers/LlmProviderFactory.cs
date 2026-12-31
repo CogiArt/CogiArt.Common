@@ -5,6 +5,7 @@ using CogiArt.Common.Api.Llm.Clients.Anthropic;
 using CogiArt.Common.Api.Llm.Clients.Gemini;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Llm.Usage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -23,6 +24,8 @@ namespace CogiArt.Common.Api.Llm.Providers;
 /// <param name="usability">Decides whether a stored model can answer and decrypts its provider's key</param>
 /// <param name="logger">Receives the note when a task's model is passed over</param>
 /// <param name="rest">Says which providers are held back; no client is built for one, and no other model stands in for a task's</param>
+/// <param name="recorder">Counts the calls of every client handed out; null when the app does not count</param>
+/// <param name="time">Gives the calendar date of a counted call in the app's time zone</param>
 public sealed class LlmProviderFactory(
     IServiceProvider serviceProvider,
     IHttpClientFactory httpClientFactory,
@@ -31,7 +34,9 @@ public sealed class LlmProviderFactory(
     LlmTaskRegistry registry,
     LlmModelUsability usability,
     ILogger<LlmProviderFactory> logger,
-    ILlmProviderRest rest) : ILlmProviderFactory
+    ILlmProviderRest rest,
+    ILlmCallRecorder? recorder = null,
+    TimeProvider? time = null) : ILlmProviderFactory
 {
     public const string UndeclaredTaskMessage = "The task is not declared by the app.";
 
@@ -94,7 +99,7 @@ public sealed class LlmProviderFactory(
     public async Task<ILLMProvider?> CreateProviderAsync(
         LlmProviderSetting stored, HttpClient httpClient, CancellationToken cancellationToken) =>
         !await rest.IsRestingAsync(stored, cancellationToken) && usability.TryOpenKey(stored, out var apiKey)
-            ? Build(stored, apiKey, httpClient)
+            ? Counted(Build(stored, apiKey, httpClient))
             : null;
 
     private async Task<ConfiguredLlm?> ConfigureAsync(LlmModelSetting model, CancellationToken cancellationToken)
@@ -106,8 +111,11 @@ public sealed class LlmProviderFactory(
         }
 
         var provider = Build(stored!, apiKey, httpClientFactory.CreateClient(LlmHttpClientNames.Llm));
-        return new ConfiguredLlm(provider, model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null, stored!.ProviderName, stored!.BaseUrl);
+        return new ConfiguredLlm(Counted(provider), model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null, stored!.ProviderName, stored!.BaseUrl);
     }
+
+    private ILLMProvider Counted(ILLMProvider provider) =>
+        recorder is null ? provider : new CountingLlmProvider(provider, recorder, time ?? TimeProvider.System, logger);
 
     private ILLMProvider Build(LlmProviderSetting stored, string? apiKey, HttpClient httpClient)
     {

@@ -248,5 +248,12 @@
   "ai-settings.task.no-postprocess-option": "Aucun post-traitement",
   "ai-settings.task.none-ready": "Aucun modèle prêt",
   "ai-settings.task.slow-model": "lent (modèle de raisonnement)",
-  "ai-settings.task.title": "Modèle par tâche"
+  "ai-settings.task.title": "Modèle par tâche",
+  "ai-settings.usage.calls": "{{count}} appels",
+  "ai-settings.usage.calls-one": "{{count}} appel",
+  "ai-settings.usage.estimated": "Appels estimés : {{count}}.",
+  "ai-settings.usage.failed": "Appels échoués : {{count}}.",
+  "ai-settings.usage.today": "Consommé aujourd’hui : {{tokens}} en {{calls}}.",
+  "ai-settings.usage.tokens": "{{count}} jetons",
+  "ai-settings.usage.tokens-one": "{{count}} jeton"
 }

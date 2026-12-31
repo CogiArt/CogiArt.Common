@@ -78,6 +78,7 @@ const SPEECH_ANSWERS: readonly (readonly [string, object])[] = [
   ],
   ['/api/llm/models/sync-log?limit=20', []],
   ['/api/llm/administration', { providerSettingsLocked: false, allowKeyOverPlainHttp: false }],
+  ['/api/llm/usage/today', { counted: true, inputTokens: 0, outputTokens: 0, calls: 0, failedCalls: 0, estimatedCalls: 0 }],
   [
     '/api/mcp/settings',
     { route: '/mcp', serverName: 'cogiart-common-demo', tokenPrefix: 'kcm_', scopes: [], defaultScope: null, tokenLifetimeDays: 90, maxActiveTokensPerOwner: 5 },

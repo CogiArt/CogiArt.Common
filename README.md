@@ -1097,6 +1097,7 @@ Endpoints of `MapCogiArtCommonLlm` (routes and JSON as in Auditus, plus the two 
 | `DELETE api/llm/providers/{providerId}` | Destructive | locked |
 | `POST api/llm/providers/{providerId}/models/sync` | Write | |
 | `GET api/llm/administration` | Read | `{ providerSettingsLocked, allowKeyOverPlainHttp }` |
+| `GET api/llm/usage/today` | Read | `{ counted, day, inputTokens, outputTokens, calls, failedCalls, estimatedCalls }`; `counted` false and zeros while the app does not count |
 | `GET api/llm/models` / `POST api/llm/models` | Read / Write | |
 | `POST api/llm/models/sync` | Write | test call per new model, asks `ILlmUsageMeter` first |
 | `GET api/llm/models/sync-log?limit=` | Read | 1–100 |
@@ -1235,6 +1236,29 @@ o.OutboundAddressGuard.AllowedPrivateEndpoints = ["localhost:11434", "192.168.1.
 - Demo: `Demo:OutboundAddressGuard` is bound into `o.OutboundAddressGuard` (off unless configured); `Demo:LlmLoopbackOnly=false` drops
   the demo's own loopback-only handler of the LLM clients so the guard alone decides. The Linux kit `deploy/linux-check/` runs with the
   guard on and one allow-listed fake model server, and checks refusals before connect with counting listeners (its README).
+
+#### Daily count of model calls (opt-in)
+
+Off by default. An app that wants the count does all three:
+
+1. `options.Llm.CountDailyUsage = true;` in the `AddCogiArtCommon` callback (next to `options.Llm.Enabled`).
+2. `ApplyCogiArtCommonConfigurations(... | CogiArtCommonAreas.LlmDailyUsage)` in `OnModelCreating`.
+3. `dotnet ef migrations add LlmDailyUsage` (one table, `llm_daily_usage`) and apply it as the app applies its migrations.
+
+Switch and flag must agree, else the start stops. The AI settings then show today's tokens and calls below the tasks.
+
+- **What is counted:** every call of a client that `ILlmProviderFactory` hands out, and the test calls of the model update. Tokens are
+  what the provider reported (cache tokens as input, reasoning tokens as output). Without a report, and for a failed, cancelled or
+  timed-out call, they are estimated from the length of the texts and the call is marked estimated. A stream and
+  `TestModelAsync` always count as estimates. A failed call counts also when it never reached the provider.
+- **What is not counted:** the local cleanup service, cloud speech, key checks (`ValidateApiKeyAsync`; with Anthropic this is a small
+  billed request), model lists, clients an app builds itself, and the second request some clients send inside one call.
+- **It is not a limit.** `ILlmUsageMeter` is unchanged and independent; the count does not go through it.
+- **Cost of counting:** one statement after each call, in a scope of its own; it waits at most 2 seconds, logs the type of a failure
+  and drops that call. Rows hold the date and numbers only and are kept 180 days, as long as the sign-in log.
+- **The day** is the calendar date of `TimeProvider.LocalTimeZone` when the call was made: the time zone of the server, which in a
+  container is UTC unless `TZ` is set. An app with its own zone registers, before `AddCogiArtCommon`, a `TimeProvider` that overrides only
+  `LocalTimeZone` (the same provider drives the library's time limits).
 
 #### UI (`@cogiart/common/llm`)
 

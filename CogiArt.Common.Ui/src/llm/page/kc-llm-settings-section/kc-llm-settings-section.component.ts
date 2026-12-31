@@ -27,6 +27,7 @@ import { KcLlmSyncLogCardComponent } from '../../sync-log/kc-llm-sync-log-card/k
 import { KcLlmTaskModelsCardComponent } from '../../tasks/kc-llm-task-models-card/kc-llm-task-models-card.component';
 import { LlmTask } from '../../shared/llm-task.interface';
 import { taskNoModelTexts } from '../../shared/task-no-model-texts.helper';
+import { KcLlmUsageLineComponent } from '../../usage/kc-llm-usage-line/kc-llm-usage-line.component';
 import { KcLlmUnassignedTasksComponent } from '../kc-llm-unassigned-tasks/kc-llm-unassigned-tasks.component';
 import { LlmSettingsPageService } from '../llm-settings-page.service';
 
@@ -46,6 +47,7 @@ const NO_DEFAULT_KEY = 'ai-settings.readiness.no-default';
     KcIconCommandDirective,
     KcOwnPageNoteComponent,
     KcSettingsCardComponent,
+    KcLlmUsageLineComponent,
   ],
   providers: [LlmSettingsPageService],
   templateUrl: './kc-llm-settings-section.component.html',

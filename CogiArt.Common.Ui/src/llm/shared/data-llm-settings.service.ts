@@ -8,7 +8,7 @@
  * answer without candidates is an empty list), list the models, add a model, choose the default model, delete a model, switch a model on or off by hand, run the
  * model update (one POST without a body and without a retry; it answers when the update is done, which can take minutes) and
  * read the log of the model update, read whether the IT locked the providers, list the tasks the app declared with their models,
- * and choose the model of one task (PUT with { modelId }, null for the default model).
+ * and choose the model of one task (PUT with { modelId }, null for the default model), and read today's count of the model calls.
  * @param taskKey - The key of a declared task
  * @param modelId - The model id for the task, or null for the default model
  */
@@ -20,6 +20,7 @@ import { map, Observable } from 'rxjs';
 import { KC_API_BASE } from '../../core';
 import { AddLlmModelRequest } from './add-llm-model-request.interface';
 import { AddLlmProviderRequest } from './add-llm-provider-request.interface';
+import { LlmDailyUsage } from './llm-daily-usage.interface';
 import { LlmAdministration } from './llm-administration.interface';
 import { LlmModel } from './llm-model.interface';
 import { LlmProvider } from './llm-provider.interface';
@@ -85,6 +86,10 @@ export class DataLlmSettingsService {
   discoverProviders(webSearch = false): Observable<ProviderDiscovery> {
     const body: ProviderDiscoverRequest | null = webSearch ? { webSearch: true } : null;
     return this.http.post<ProviderDiscoveryWire | null>(this.url(LlmRoutes.PROVIDERS_DISCOVER), body).pipe(map(normalizeProviderDiscovery));
+  }
+
+  usageToday(): Observable<LlmDailyUsage> {
+    return this.http.get<LlmDailyUsage>(this.url(LlmRoutes.USAGE_TODAY));
   }
 
   models(): Observable<readonly LlmModel[]> {

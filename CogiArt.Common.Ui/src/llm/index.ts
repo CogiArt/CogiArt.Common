@@ -16,6 +16,7 @@ export * from './shared/add-llm-provider-request.interface';
 export * from './shared/candidate-import-result.interface';
 export * from './shared/candidate-import-status.type';
 export * from './shared/data-llm-settings.service';
+export * from './shared/llm-daily-usage.interface';
 export * from './shared/default-model-problem.interface';
 export * from './shared/default-model-readiness.helper';
 export * from './shared/is-slow-model.helper';

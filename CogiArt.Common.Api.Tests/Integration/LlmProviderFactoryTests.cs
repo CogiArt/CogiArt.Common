@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.Llm.Usage;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Clients;
@@ -246,6 +247,20 @@ public class LlmProviderFactoryTests
 
         llm.ShouldNotBeNull();
         llm.LocalCandidateBaseUrl.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_counting_factory_still_hands_the_local_candidate_on_for_the_generic_client()
+    {
+        await AddProviderWithStoredKeyAsync(null, requiresApiKey: false, baseUrl: "http://ollama:11434/v1/");
+        await AddDefaultModelAsync();
+        var factory = LlmFactoryBuilder.Factory(
+            _services, _context, _protector, new CapturingLogger<LlmProviderFactory>(_log), recorder: new RecordingCallRecorder());
+
+        var llm = await factory.ResolveDefaultAsync(CancellationToken.None);
+
+        llm!.LocalCandidateBaseUrl.ShouldBe("http://ollama:11434/v1/");
+        llm.Provider.ShouldBeOfType<CountingLlmProvider>();
     }
 
     private void AssertOneErrorWithoutSecrets(string protectedValue)

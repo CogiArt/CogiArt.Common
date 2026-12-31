@@ -20,5 +20,6 @@ public static class LlmRoutes
     public const string ModelSyncLog = Models + "/sync-log";
     public const string Tasks = "api/llm/tasks";
     public const string Task = Tasks + "/{taskKey}";
+    public const string UsageToday = "api/llm/usage/today";
     public const string LimitQueryKey = "limit";
 }

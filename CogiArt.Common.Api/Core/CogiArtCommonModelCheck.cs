@@ -10,6 +10,7 @@ using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Sync;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Llm.Usage;
 using CogiArt.Common.Api.AppLink.SignIn.Emergency;
 using CogiArt.Common.Api.Mcp.Tokens;
 using CogiArt.Common.Api.OwnerNotices;
@@ -50,6 +51,15 @@ public static class CogiArtCommonModelCheck
         "The LLM area is off (CogiArtCommonOptions.Llm.Enabled = false) but the app's model has the LLM tables: call " +
         "ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.Llm, or switch the LLM area on with options.Llm.Enabled = true " +
         "in the AddCogiArtCommon callback.";
+
+    public const string LlmDailyUsageWithoutTableMessage =
+        "The daily count of model calls is on (CogiArtCommonOptions.Llm.CountDailyUsage = true) but the app's model has no table for " +
+        "it: pass CogiArtCommonAreas.LlmDailyUsage to ApplyCogiArtCommonConfigurations and add a migration, or leave the count off.";
+
+    public const string LlmDailyUsageTableWithoutCountMessage =
+        "The daily count of model calls is off (CogiArtCommonOptions.Llm.CountDailyUsage = false) but the app's model has its table: " +
+        "call ApplyCogiArtCommonConfigurations without CogiArtCommonAreas.LlmDailyUsage, or switch the count on in the " +
+        "AddCogiArtCommon callback.";
 
     public const string McpWithoutTablesMessage =
         "The MCP area is on (CogiArtCommonOptions.Mcp.Enabled = true) but the app's model has no MCP token table: pass " +
@@ -165,6 +175,8 @@ public static class CogiArtCommonModelCheck
 
     private static readonly Type[] DevicesEntities = [typeof(PairedDevice), typeof(DeviceEvent), typeof(DeviceAuditKey)];
 
+    private static readonly Type[] LlmDailyUsageEntities = [typeof(LlmDailyUsage)];
+
     private static readonly Type[] McpEntities = [typeof(McpAccessToken)];
 
     private static readonly Type[] AuthEntities =
@@ -186,17 +198,21 @@ public static class CogiArtCommonModelCheck
     /// <param name="appLinkLinkedEnabled">The switch of the linked side of AppLink</param>
     /// <param name="signInOnlyEnabled">The switch of the sign-in-only side</param>
     /// <param name="ownerNoticesEnabled">The switch of the owner notices</param>
+    /// <param name="llmDailyUsageEnabled">True when the daily count of model calls is on</param>
     /// <param name="passkeysEnabled">True when the origin of the passkeys is set; the table alone, with the origin empty, is no mismatch</param>
     /// <returns>The messages of all mismatches; empty when model and switches agree</returns>
     public static IReadOnlyList<string> Mismatches(
         IModel model, bool speechEnabled, bool llmEnabled, bool mcpEnabled = false, bool authEnabled = false, bool devicesEnabled = false,
         bool mcpClientEnabled = false, bool appLinkSourceEnabled = false, bool appLinkLinkedEnabled = false,
         bool profileEnabled = false, bool signInOnlyEnabled = false, bool ownerNoticesEnabled = false,
-        bool passkeysEnabled = false, bool aboutMeEnabled = false, bool conversationRetentionEnabled = false)
+        bool passkeysEnabled = false, bool aboutMeEnabled = false, bool conversationRetentionEnabled = false,
+        bool llmDailyUsageEnabled = false)
     {
         var mismatches = new List<string>();
         AddMismatch(mismatches, model, SpeechEntities, speechEnabled, SpeechWithoutTablesMessage, SpeechTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, LlmEntities, llmEnabled, LlmWithoutTablesMessage, LlmTablesWithoutAreaMessage);
+        AddMismatch(
+            mismatches, model, LlmDailyUsageEntities, llmDailyUsageEnabled, LlmDailyUsageWithoutTableMessage, LlmDailyUsageTableWithoutCountMessage);
         AddMismatch(mismatches, model, McpEntities, mcpEnabled, McpWithoutTablesMessage, McpTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, AuthEntities, authEnabled, AuthWithoutTablesMessage, AuthTablesWithoutAreaMessage);
         AddMismatch(mismatches, model, DevicesEntities, devicesEnabled, DevicesWithoutTablesMessage, DevicesTablesWithoutAreaMessage);

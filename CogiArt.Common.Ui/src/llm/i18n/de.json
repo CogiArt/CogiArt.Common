@@ -248,5 +248,12 @@
   "ai-settings.task.no-postprocess-option": "Keine Nachbearbeitung",
   "ai-settings.task.none-ready": "Kein Modell bereit",
   "ai-settings.task.slow-model": "langsam (Denkmodell)",
-  "ai-settings.task.title": "Modell pro Aufgabe"
+  "ai-settings.task.title": "Modell pro Aufgabe",
+  "ai-settings.usage.calls": "{{count}} Aufrufen",
+  "ai-settings.usage.calls-one": "{{count}} Aufruf",
+  "ai-settings.usage.estimated": "Davon geschätzt: {{count}}.",
+  "ai-settings.usage.failed": "Fehlgeschlagen: {{count}}.",
+  "ai-settings.usage.today": "Heute verbraucht: {{tokens}} in {{calls}}.",
+  "ai-settings.usage.tokens": "{{count}} Tokens",
+  "ai-settings.usage.tokens-one": "{{count}} Token"
 }

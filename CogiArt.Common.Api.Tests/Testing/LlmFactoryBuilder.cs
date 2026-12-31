@@ -6,6 +6,7 @@ using CogiArt.Common.Api.Llm.Providers;
 using CogiArt.Common.Api.Llm.Secrets;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Tasks;
+using CogiArt.Common.Api.Llm.Usage;
 using CogiArt.Common.Api.Tests.Integration;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,7 +45,7 @@ internal static class LlmFactoryBuilder
 
     internal static LlmProviderFactory Factory(
         IServiceProvider services, TestDbContext context, ISecretProtector protector, ILogger<LlmProviderFactory> logger,
-        ILlmSettingsRepository? settings = null)
+        ILlmSettingsRepository? settings = null, ILlmCallRecorder? recorder = null)
     {
         var options = Microsoft.Extensions.Options.Options.Create(Options());
         return new LlmProviderFactory(
@@ -55,6 +56,7 @@ internal static class LlmFactoryBuilder
             new LlmTaskRegistry(options),
             Usability(protector, new ForwardingLogger<LlmModelUsability>(logger)),
             logger,
-            new NoLlmProviderRest());
+            new NoLlmProviderRest(),
+            recorder);
     }
 }

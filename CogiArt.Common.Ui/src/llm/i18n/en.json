@@ -248,5 +248,12 @@
   "ai-settings.task.no-postprocess-option": "No post-processing",
   "ai-settings.task.none-ready": "No model ready",
   "ai-settings.task.slow-model": "slow (reasoning model)",
-  "ai-settings.task.title": "Model per task"
+  "ai-settings.task.title": "Model per task",
+  "ai-settings.usage.calls": "{{count}} calls",
+  "ai-settings.usage.calls-one": "{{count}} call",
+  "ai-settings.usage.estimated": "Estimated calls: {{count}}.",
+  "ai-settings.usage.failed": "Failed calls: {{count}}.",
+  "ai-settings.usage.today": "Used today: {{tokens}} in {{calls}}.",
+  "ai-settings.usage.tokens": "{{count}} tokens",
+  "ai-settings.usage.tokens-one": "{{count}} token"
 }

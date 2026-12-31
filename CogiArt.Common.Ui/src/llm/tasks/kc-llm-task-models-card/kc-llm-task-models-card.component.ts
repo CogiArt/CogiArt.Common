@@ -27,6 +27,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { finalize } from 'rxjs';
 import { KcExplanationComponent } from '../../../core/explanation';
+import { KcLlmUsageLineComponent } from '../../usage/kc-llm-usage-line/kc-llm-usage-line.component';
 import { LlmSettingsPageService } from '../../page/llm-settings-page.service';
 import { usableTaskModels } from '../../shared/usable-task-models.helper';
 import { isSlowModel } from '../../shared/is-slow-model.helper';
@@ -48,7 +49,7 @@ const KEY_UNREADABLE_NO_MODEL_KEY = 'ai-settings.task.key-unreadable-no-model';
 @Component({
   selector: 'kc-llm-task-models-card',
   hostDirectives: [KcRefuseHeldKeyDirective],
-  imports: [TranslateModule, KcExplanationComponent, KcStepUpAgainComponent],
+  imports: [TranslateModule, KcExplanationComponent, KcStepUpAgainComponent, KcLlmUsageLineComponent],
   templateUrl: './kc-llm-task-models-card.component.html',
   styleUrl: './kc-llm-task-models-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

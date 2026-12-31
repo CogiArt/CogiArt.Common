@@ -25,7 +25,7 @@ public sealed class CogiArtCommonModelCheckService<TContext>(IServiceScopeFactor
             options.Value.Devices.Enabled, options.Value.McpClient.Enabled, options.Value.AppLink.SourceEnabled, options.Value.AppLink.LinkedEnabled,
             options.Value.Profile.Enabled, options.Value.AppLink.SignInOnlyEnabled, options.Value.OwnerNotices.Enabled,
             options.Value.Auth.PasskeyOrigin is not null, options.Value.AboutMe.Enabled,
-            options.Value.ConversationRetention.Enabled);
+            options.Value.ConversationRetention.Enabled, options.Value.Llm.Enabled && options.Value.Llm.CountDailyUsage);
         if (mismatches.Count > 0)
         {
             throw new InvalidOperationException(string.Join(Environment.NewLine, mismatches));

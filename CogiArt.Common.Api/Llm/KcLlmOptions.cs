@@ -12,6 +12,9 @@ namespace CogiArt.Common.Api.Llm;
 /// <param name="Enabled">True when the app uses the LLM area (its services, endpoints and tables); off by default, so an app that
 /// uses only the speech area needs no Data Protection, no secret purpose and no LLM tables. Set it in the <c>AddCogiArtCommon</c>
 /// callback: the area is registered from it, and <c>MapCogiArtCommonLlm</c> refuses to map without it</param>
+/// <param name="CountDailyUsage">True to count the model calls of the factory per day (tokens and calls, no content); off by
+/// default. It needs the table: <c>CogiArtCommonAreas.LlmDailyUsage</c> and a migration of the app. Set it in the
+/// <c>AddCogiArtCommon</c> callback</param>
 /// <param name="Tasks">The app's tasks (kebab-case keys, at most <see cref="LlmTaskKeys.MaxKeyLength"/> characters, each once)</param>
 /// <param name="ProviderSettingsLocked">True when the owner may not add, change, discover or delete providers</param>
 /// <param name="SecretPurpose">The Data Protection purpose of the stored keys; the app keeps its existing one</param>
@@ -25,6 +28,9 @@ public sealed partial class KcLlmOptions
 {
     public const string InvalidTaskMessage =
         "LLM tasks must have kebab-case keys (lower-case letters and digits joined by single hyphens) of at most 50 characters, each declared once.";
+
+    public const string CountOutsideCallbackMessage =
+        "CogiArtCommonOptions.Llm.CountDailyUsage must be set in the AddCogiArtCommon callback: the count is registered from it.";
 
     public const string MissingSecretPurposeMessage =
         "LLM SecretPurpose must name the Data Protection purpose the app protects its stored provider keys under.";
@@ -40,6 +46,8 @@ public sealed partial class KcLlmOptions
     public const string InvalidMaxResponseBytesMessage = "LLM MaxResponseBytes must be greater than zero.";
 
     public bool Enabled { get; set; }
+
+    public bool CountDailyUsage { get; set; }
 
     public IList<KcLlmTask> Tasks { get; set; } = [];
 

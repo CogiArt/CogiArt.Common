@@ -8,6 +8,7 @@ using CogiArt.Common.Api.AppLink.Source;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Passkeys;
 using CogiArt.Common.Api.Llm;
+using CogiArt.Common.Api.Llm.Usage;
 using CogiArt.Common.Api.Mcp;
 using CogiArt.Common.Api.OwnerNotices;
 using CogiArt.Common.Api.Preferences;
@@ -26,6 +27,8 @@ namespace CogiArt.Common.Api.Core;
 /// The preference tables are always added; the speech tables unless the app passes <see cref="CogiArtCommonAreas.WithoutSpeech"/>, which
 /// it does exactly when it switches the speech area off (<c>CogiArtCommonOptions.Speech.Enabled = false</c>); the LLM tables only with
 /// <see cref="CogiArtCommonAreas.Llm"/>, which an app passes exactly when it switches the LLM area on (<c>CogiArtCommonOptions.Llm.Enabled</c>).
+/// The table of the daily count only with <see cref="CogiArtCommonAreas.LlmDailyUsage"/>, passed exactly when
+/// <c>CogiArtCommonOptions.Llm.CountDailyUsage</c> is on as well.
 /// The MCP token table only with <see cref="CogiArtCommonAreas.Mcp"/>, passed exactly when <c>CogiArtCommonOptions.Mcp.Enabled</c> is on;
 /// the Auth tables only with <see cref="CogiArtCommonAreas.Auth"/>, passed exactly when <c>CogiArtCommonOptions.Auth.Enabled</c> is on;
 /// the Devices tables only with <see cref="CogiArtCommonAreas.Devices"/>, passed exactly when <c>CogiArtCommonOptions.Devices.Enabled</c> is on;
@@ -51,6 +54,11 @@ public static class CogiArtCommonModelBuilderExtensions
         if (areas.HasFlag(CogiArtCommonAreas.Llm))
         {
             LlmModelConfiguration.Apply(modelBuilder);
+        }
+
+        if (areas.HasFlag(CogiArtCommonAreas.LlmDailyUsage))
+        {
+            LlmDailyUsageModelConfiguration.Apply(modelBuilder);
         }
 
         if (areas.HasFlag(CogiArtCommonAreas.Mcp))

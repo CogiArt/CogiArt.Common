@@ -31,6 +31,7 @@ public class LlmEndpointKindTests
             $"PUT api/llm/providers/{{providerId}} {KcEndpointKind.SecretWrite}",
             $"DELETE api/llm/providers/{{providerId}} {KcEndpointKind.Destructive}",
             $"GET api/llm/administration {KcEndpointKind.Read}",
+            $"GET api/llm/usage/today {KcEndpointKind.Read}",
             $"GET api/llm/models {KcEndpointKind.Read}",
             $"POST api/llm/models {KcEndpointKind.Write}",
             $"POST api/llm/models/sync {KcEndpointKind.Write}",

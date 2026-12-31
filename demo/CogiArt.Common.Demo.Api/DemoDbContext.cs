@@ -11,5 +11,5 @@ namespace CogiArt.Common.Demo.Api;
 /// <param name="options">Npgsql with snake_case names (set in Program.cs and in <see cref="DemoDbContextFactory"/>)</param>
 public sealed class DemoDbContext(DbContextOptions<DemoDbContext> options) : DbContext(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm | CogiArtCommonAreas.Mcp | CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices | CogiArtCommonAreas.McpClient);
+    protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCogiArtCommonConfigurations(CogiArtCommonAreas.Llm | CogiArtCommonAreas.Mcp | CogiArtCommonAreas.Auth | CogiArtCommonAreas.Devices | CogiArtCommonAreas.McpClient | CogiArtCommonAreas.LlmDailyUsage);
 }

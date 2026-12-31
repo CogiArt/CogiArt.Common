@@ -11,6 +11,7 @@ public static class LlmTables
     public const string ModelSetting = "llm_model_setting";
     public const string ModelSyncLog = "llm_model_sync_log";
     public const string TaskModel = "llm_task_model";
+    public const string DailyUsage = "llm_daily_usage";
     public const string ModelTestResultsColumn = "model_test_results";
     public const string SingleDefaultFilter = "\"is_default\" = true";
 }

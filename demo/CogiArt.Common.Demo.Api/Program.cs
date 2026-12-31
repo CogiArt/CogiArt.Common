@@ -122,6 +122,7 @@ builder.Services.AddCogiArtCommon<DemoDbContext>(options =>
     builder.Configuration.GetSection(DemoSettings.SpeechSectionKey).Bind(options.Speech);
     builder.Configuration.GetSection(DemoSettings.LlmSectionKey).Bind(options.Llm);
     options.Llm.Enabled = true;
+    options.Llm.CountDailyUsage = true;
     options.Llm.Tasks = DemoLlmTasks.For(options.Speech.PostProcessing);
     options.Llm.SecretPurpose = DemoSettings.SecretPurpose;
     options.Speech.BuiltInGlossary = DemoSpeechBuiltIns.All;

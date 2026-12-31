@@ -1,0 +1,10 @@
+@use "../../../core/styles/page";
+
+:host {
+  display: block;
+}
+
+.usage-line {
+  @include page.settings-card-note;
+  margin: 0;
+}

@@ -248,5 +248,12 @@
   "ai-settings.task.no-postprocess-option": "Nessuna rielaborazione",
   "ai-settings.task.none-ready": "Nessun modello pronto",
   "ai-settings.task.slow-model": "lento (modello di ragionamento)",
-  "ai-settings.task.title": "Modello per attività"
+  "ai-settings.task.title": "Modello per attività",
+  "ai-settings.usage.calls": "{{count}} chiamate",
+  "ai-settings.usage.calls-one": "{{count}} chiamata",
+  "ai-settings.usage.estimated": "Chiamate stimate: {{count}}.",
+  "ai-settings.usage.failed": "Chiamate non riuscite: {{count}}.",
+  "ai-settings.usage.today": "Consumo di oggi: {{tokens}} in {{calls}}.",
+  "ai-settings.usage.tokens": "{{count}} token",
+  "ai-settings.usage.tokens-one": "{{count}} token"
 }
