@@ -32,6 +32,12 @@
   @include page.settings-list;
 }
 
+.list-title {
+  font-size: var(--fontSizeLabel);
+  font-weight: 600;
+  margin: var(--spaceSm) 0;
+}
+
 .event-row {
   @include page.settings-list-row;
 }

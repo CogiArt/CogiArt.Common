@@ -25,34 +25,52 @@
       @if (current.items.length === 0) {
         <p class="empty" id="kc-sign-in-log-empty">{{ 'auth.log.empty' | translate }}</p>
       } @else {
-        <ul class="event-list" id="kc-sign-in-log-list" aria-labelledby="kc-sign-in-log-title">
+        @if (current.important?.length) {
+          <h4 class="list-title" id="kc-sign-in-log-important-title">{{ 'auth.log.important.title' | translate }}</h4>
+          <p class="note">{{ 'auth.log.important.hint' | translate }}</p>
+          <ul class="event-list" id="kc-sign-in-log-important" aria-labelledby="kc-sign-in-log-important-title">
+            @for (event of current.important; track $index) {
+              <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: event }" />
+            }
+          </ul>
+          <h4 class="list-title" id="kc-sign-in-log-all-title">{{ 'auth.log.all.title' | translate }}</h4>
+        }
+        <ul
+          class="event-list"
+          id="kc-sign-in-log-list"
+          [attr.aria-labelledby]="current.important?.length ? 'kc-sign-in-log-all-title' : 'kc-sign-in-log-title'"
+        >
           @for (event of current.items; track $index) {
-            <li class="event-row" [attr.data-outcome]="event.outcome">
-              <div class="event-text">
-                <span class="event-head">
-                  <strong>{{ kindKey(event) | translate: kindParams(event) }}</strong>
-                  @if (!isNotice(event)) {
-                    <span class="chip event-outcome" [attr.data-outcome]="event.outcome">{{ outcomeKey(event) | translate }}</span>
-                  }
-                  @if (event.currentSession) {
-                    <span class="chip event-current">{{ 'auth.log.current' | translate }}</span>
-                  }
-                </span>
-                <span class="event-meta">{{ event.occurredUtc | kcTimestamp: language() }}</span>
-                @if (methodKey(event); as method) {
-                  <span class="event-meta">{{ method | translate }}</span>
-                }
-                @let deviceText = device(event) ?? (isNotice(event) ? null : (unknownDeviceKey | translate));
-                @if (deviceText && event.ip) {
-                  <span class="event-meta">{{ deviceText }} · {{ event.ip }}</span>
-                } @else if (deviceText || event.ip) {
-                  <span class="event-meta">{{ deviceText || event.ip }}</span>
-                }
-              </div>
-            </li>
+            <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: event }" />
           }
         </ul>
       }
     }
   </div>
 </section>
+
+<ng-template #row let-event>
+  <li class="event-row" [attr.data-outcome]="event.outcome">
+    <div class="event-text">
+      <span class="event-head">
+        <strong>{{ kindKey(event) | translate: kindParams(event) }}</strong>
+        @if (!isNotice(event)) {
+          <span class="chip event-outcome" [attr.data-outcome]="event.outcome">{{ outcomeKey(event) | translate }}</span>
+        }
+        @if (event.currentSession) {
+          <span class="chip event-current">{{ 'auth.log.current' | translate }}</span>
+        }
+      </span>
+      <span class="event-meta">{{ event.occurredUtc | kcTimestamp: language() }}</span>
+      @if (methodKey(event); as method) {
+        <span class="event-meta">{{ method | translate }}</span>
+      }
+      @let deviceText = device(event) ?? (isNotice(event) ? null : (unknownDeviceKey | translate));
+      @if (deviceText && event.ip) {
+        <span class="event-meta">{{ deviceText }} · {{ event.ip }}</span>
+      } @else if (deviceText || event.ip) {
+        <span class="event-meta">{{ deviceText || event.ip }}</span>
+      }
+    </div>
+  </li>
+</ng-template>

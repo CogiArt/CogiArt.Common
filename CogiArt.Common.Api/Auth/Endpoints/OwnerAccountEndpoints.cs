@@ -113,9 +113,8 @@ public static class OwnerAccountEndpoints
     public static async Task<IResult> ResetStandsAsync(
         ISignInEventRepository events, IOptions<JsonOptions> json, CancellationToken cancellationToken)
     {
-        var newest = await events.ListAsync(1, SignInEventDefaults.ResetToldWithin, cancellationToken);
-        return Results.Json(
-            new SignInResetState(newest.Items.Any(entry => entry.Kind == SignInEventKind.SignInReset)), json.Value.SerializerOptions);
+        var recent = await events.HasRecentResetAsync(SignInEventDefaults.ResetToldWithin, cancellationToken);
+        return Results.Json(new SignInResetState(recent), json.Value.SerializerOptions);
     }
 
     public static async Task<IResult> ListEventsAsync(
@@ -123,11 +122,16 @@ public static class OwnerAccountEndpoints
     {
         var current = OwnerSessionFeature.Of(context)?.Id;
         var result = await events.ListAsync(1, SignInEventDefaults.MaxShown, cancellationToken);
-        var items = result.Items
-            .Select(entry => new SignInEventItem(
-                entry.OccurredUtc, (int)entry.Kind, (int)entry.Outcome, (int?)entry.Method, entry.Ip, (int)entry.DevicePlatform,
-                (int)entry.DeviceBrowser, current is not null && entry.SessionId == current))
-            .ToList();
-        return Results.Json(new SignInEventItemPage(items, result.TotalCount), json.Value.SerializerOptions);
+        var important = await events.ListImportantAsync(SignInEventDefaults.MaxImportantShown, cancellationToken);
+        return Results.Json(
+            new SignInEventItemPage(Items(result.Items, current), result.TotalCount, Items(important, current)),
+            json.Value.SerializerOptions);
     }
+
+    private static List<SignInEventItem> Items(IReadOnlyList<SignInEvent> entries, Guid? current) =>
+    [
+        .. entries.Select(entry => new SignInEventItem(
+            entry.OccurredUtc, (int)entry.Kind, (int)entry.Outcome, (int?)entry.Method, entry.Ip, (int)entry.DevicePlatform,
+            (int)entry.DeviceBrowser, current is not null && entry.SessionId == current)),
+    ];
 }

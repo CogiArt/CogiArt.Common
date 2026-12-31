@@ -157,6 +157,41 @@ describe('KcSignInLogCardComponent', () => {
     expect(textOf(host)).toContain(`Entries you do not know? ${advice}`);
   });
 
+  it('shows the events that matter in a list of their own above all entries, with the texts in the four languages', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    read().flush({ items: [{ ...EVENT, kind: 3 }], totalCount: 300, important: [{ ...EVENT, kind: 17 }, { ...EVENT, kind: 1 }] });
+    await settle(fixture);
+
+    const lists = Array.from(host.querySelectorAll('.event-list'));
+    expect(lists.map((list) => list.id)).toEqual(['kc-sign-in-log-important', 'kc-sign-in-log-list']);
+    expect(Array.from(lists[0].querySelectorAll('.event-row strong')).map((title) => textOf(title))).toEqual(['Passkey added', 'Setup']);
+    expect(Array.from(lists[1].querySelectorAll('.event-row strong')).map((title) => textOf(title))).toEqual(['Sign-out']);
+    expect(textOf(host)).toContain('Important events');
+    expect(textOf(host)).toContain('All entries');
+    for (const catalogue of [de, en, fr, it_]) {
+      const texts = catalogue as Record<string, string>;
+      expect(['auth.log.important.title', 'auth.log.important.hint', 'auth.log.all.title'].filter((key) => !texts[key])).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['names none', {}],
+    ['has none', { important: [] }],
+  ])('shows one list without headings when the answer %s of the events that matter', async (_, part) => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    read().flush({ items: [EVENT], totalCount: 1, ...part });
+    await settle(fixture);
+
+    expect(Array.from(host.querySelectorAll('.event-list')).map((list) => list.id)).toEqual(['kc-sign-in-log-list']);
+    expect(host.querySelector('h4')).toBeNull();
+  });
+
   it('names the taking over of the sign-in', async () => {
     http = configureAuthTest(KcSignInLogCardComponent).http;
     fixture = TestBed.createComponent(KcSignInLogCardComponent);

@@ -37,6 +37,24 @@ public sealed class SignInEventRepository<TContext>(TContext context) : ISignInE
         return new SignInEventPage(items, total, page, pageSize);
     }
 
+    public async Task<IReadOnlyList<SignInEvent>> ListImportantAsync(int count, CancellationToken cancellationToken) =>
+        await context.Set<SignInEvent>().AsNoTracking()
+            .Where(SignInEventImportance.Matters)
+            .OrderByDescending(entry => entry.OccurredUtc)
+            .ThenByDescending(entry => entry.Id)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+    public async Task<bool> HasRecentResetAsync(int successesAfter, CancellationToken cancellationToken)
+    {
+        var reset = await context.Set<SignInEvent>()
+            .Where(entry => entry.Kind == SignInEventKind.SignInReset)
+            .MaxAsync(entry => (DateTime?)entry.OccurredUtc, cancellationToken);
+        return reset is not null
+            && await context.Set<SignInEvent>().CountAsync(
+                entry => entry.OccurredUtc > reset && entry.Outcome == SignInEventOutcome.Succeeded, cancellationToken) < successesAfter;
+    }
+
     public Task<int> DeleteOlderThanAsync(DateTime cutoffUtc, CancellationToken cancellationToken) =>
         context.Set<SignInEvent>().Where(entry => entry.OccurredUtc < cutoffUtc).ExecuteDeleteAsync(cancellationToken);
 }

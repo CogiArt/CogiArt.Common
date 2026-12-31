@@ -2,6 +2,19 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (the events that matter in a list of their own)
+
+- **Api:** `POST api/session/events` also answers `important`, the newest 50 succeeded events that matter (see the README).
+  `items` and `totalCount` are unchanged. No migration.
+- **Api:** `ISignInEventRepository` has two new members, `ListImportantAsync` and `HasRecentResetAsync`; `SignInEventItemPage` takes
+  `Important`.
+- **Api:** `GET api/session/events/reset` finds the reset by its kind and says true until 20 succeeded rows followed it (before: while
+  it was among the newest 20 rows).
+- **Api:** a notice closed for a newer one writes its sign-in log row, for the kinds connected to the house, house credentials
+  changed, house connection ended, shorter keeping time and emergency link.
+- **Ui:** the sign-in log card shows the events that matter above all entries. New texts `auth.log.important.title`,
+  `auth.log.important.hint` and `auth.log.all.title`.
+
 ## Unreleased (plainer German wording)
 
 - **Ui:** German texts say «Zugangsschlüssel» for an access token, «Kennung» for a provider ID, «Server» instead of «Host» and name the

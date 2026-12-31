@@ -57,7 +57,7 @@ public enum SignInEventKind : short
     SignInTakenOver = 10_007,
 
     /// <summary>
-    /// A notice whose event has no row of its own was marked as seen: this number plus the one of the
+    /// A notice whose event has no row of its own was closed (marked as seen, or replaced by a newer one): this number plus the one of the
     /// <see cref="Core.Notices.OwnerSecurityNoticeKind"/>. The row is dated when the event happened.
     /// </summary>
     NoticeRead = 10_100,

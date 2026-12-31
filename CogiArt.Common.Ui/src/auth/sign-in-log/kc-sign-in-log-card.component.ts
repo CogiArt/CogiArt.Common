@@ -2,14 +2,16 @@
 
 /**
  * Card "Sign-ins": the sign-in log of the owner, the newest rows in one list, read only when asked, since reading it may take the own
- * proof: when, what happened, the
- * outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current session is marked.
+ * proof. Above that list the events that matter, when the API answers them, in a list of their own. A row tells: when, what
+ * happened, the outcome, the way of the sign-in, the device (platform and browser) and the client address; the row of the current
+ * session is marked.
  * The API keeps the log for a limited time and never answers session ids. The line above the rows sends the reader of an unknown entry to
  * the place that holds the password: this app or the house. A row of a notice has no outcome and shows a device or an address only
  * when it carries one.
  * @param atOnce - Reads it as soon as the card is there, for a window that shows nothing else
  * @param givenUp - The proof for reading it was given up: no error, and a window around the card closes
  */
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
@@ -60,7 +62,7 @@ const DEVICE_SEPARATOR = ' · ';
 
 @Component({
   selector: 'kc-sign-in-log-card',
-  imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe],
+  imports: [NgTemplateOutlet, TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe],
   templateUrl: './kc-sign-in-log-card.component.html',
   styleUrl: './kc-sign-in-log-card.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

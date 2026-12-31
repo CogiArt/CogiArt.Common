@@ -42,7 +42,7 @@ export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KIND = 10006;
 export const SIGN_IN_EVENT_EMERGENCY_LINK_USED_KEY = 'auth.log.kind.emergency-link-used';
 export const SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KIND = 10007;
 export const SIGN_IN_EVENT_SIGN_IN_TAKEN_OVER_KEY = 'auth.log.kind.sign-in-taken-over';
-/** A notice that was marked as read and had no row of its own: the base plus the number of the notice's kind. */
+/** A notice that was closed and had no row of its own: the base plus the number of the notice's kind. */
 export const SIGN_IN_EVENT_NOTICE_READ_KIND = 10100;
 export const SIGN_IN_EVENT_NOTICE_READ_KEYS: Readonly<Record<number, string>> = {
   10101: 'auth.log.kind.read-connected-to-house',

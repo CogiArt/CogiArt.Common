@@ -146,18 +146,90 @@ public class OwnerNoticeReadTraceTests
     }
 
     [Test]
-    public async Task A_notice_leaves_one_row_however_often_it_is_marked_and_none_when_a_newer_one_closed_it()
+    public async Task A_notice_leaves_one_row_however_often_it_is_marked_and_no_second_one_after_a_newer_one_closed_it()
     {
         var older = await TellAsync(OwnerSecurityNoticeKind.HouseLinkEnded, "House", Happened.AddMinutes(-1));
         var newer = await TellAsync(OwnerSecurityNoticeKind.HouseLinkEnded, "House");
 
+        (await LogAsync()).ShouldHaveSingleItem().OccurredUtc.ShouldBe(Happened.AddMinutes(-1));
         await SeenAsync(older);
-        (await LogAsync()).ShouldBeEmpty();
         await SeenAsync(newer);
         await SeenAsync(newer);
         await SeenAsync(Guid.NewGuid());
 
-        (await LogAsync()).ShouldHaveSingleItem().OccurredUtc.ShouldBe(Happened);
+        (await LogAsync()).Select(entry => entry.OccurredUtc).ShouldBe([Happened.AddMinutes(-1), Happened], ignoreOrder: true);
+    }
+
+    [TestCase(OwnerSecurityNoticeKind.ConnectedToHouse, false, 10_101)]
+    [TestCase(OwnerSecurityNoticeKind.HouseCredentialsChanged, false, 10_103)]
+    [TestCase(OwnerSecurityNoticeKind.HouseLinkEnded, false, 10_106)]
+    [TestCase(OwnerSecurityNoticeKind.ConversationRetentionShortened, false, 11_030)]
+    [TestCase(OwnerSecurityNoticeKind.EmergencyLinkCreated, true, 10_114)]
+    [TestCase(OwnerSecurityNoticeKind.EmergencyLinkUsed, true, 10_115)]
+    public async Task A_notice_closed_for_a_newer_one_of_its_name_has_its_row(
+        OwnerSecurityNoticeKind kind, bool appSessions, int row)
+    {
+        var older = Guid.NewGuid();
+        await TellAsync(older, kind, NameOf(kind), Happened.AddMinutes(-1), appSessions);
+        (await LogAsync()).ShouldBeEmpty();
+
+        await TellAsync(Guid.NewGuid(), kind, NameOf(kind), Happened, appSessions);
+        await TellAsync(older, kind, NameOf(kind), Happened.AddMinutes(-1), appSessions);
+        await SeenAsync(older, appSessions);
+
+        var entry = (await LogAsync()).ShouldHaveSingleItem();
+        ((int)entry.Kind).ShouldBe(row);
+        entry.OccurredUtc.ShouldBe(Happened.AddMinutes(-1));
+        (entry.Outcome, entry.Method, entry.Ip, entry.SessionId).ShouldBe((SignInEventOutcome.Succeeded, null, null, null));
+    }
+
+    [Test]
+    public async Task A_notice_closed_to_keep_the_bound_of_open_ones_has_its_row()
+    {
+        for (var index = 0; index <= OwnerNoticeStore<OwnerNoticeAuthTestDbContext>.MaxOpenPerKind; index++)
+        {
+            await TellAsync(OwnerSecurityNoticeKind.ConnectedToHouse, "House " + index, Happened.AddMinutes(index));
+        }
+
+        var entry = (await LogAsync()).ShouldHaveSingleItem();
+        ((int)entry.Kind).ShouldBe(10_101);
+        entry.OccurredUtc.ShouldBe(Happened.AddMinutes(OwnerNoticeStore<OwnerNoticeAuthTestDbContext>.MaxOpenPerKind - 1));
+    }
+
+    [TestCaseSource(nameof(KindsWithoutARowOnReplacing))]
+    public async Task A_notice_of_another_kind_that_is_closed_for_a_newer_one_writes_no_row(
+        OwnerSecurityNoticeKind kind, bool appSessions)
+    {
+        await TellAsync(Guid.NewGuid(), kind, "Example", Happened.AddMinutes(-1), appSessions);
+        await TellAsync(Guid.NewGuid(), kind, "Example", Happened, appSessions);
+
+        (await OpenIdsAsync(kind)).Count.ShouldBe(1);
+        (await LogAsync()).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_notice_marked_while_a_newer_one_closes_it_has_one_row()
+    {
+        var older = await TellAsync(OwnerSecurityNoticeKind.ConnectedToHouse, "House", Happened.AddMinutes(-1));
+        var interceptor = new AfterReadInterceptor();
+        await using var first = new OwnerNoticeAuthTestDbContext(new DbContextOptionsBuilder<OwnerNoticeAuthTestDbContext>(
+            Options<OwnerNoticeAuthTestDbContext>()).AddInterceptors(interceptor).Options);
+        await using var second = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        Task? other = null;
+        // The first has closed the row and not committed yet: the newer notice has to wait for it.
+        interceptor.Once("UPDATE owner_notice", async () =>
+        {
+            other = Task.Run(() => Store(second, appSessions: false)
+                .NoticeAsync(Guid.NewGuid(), OwnerSecurityNoticeKind.ConnectedToHouse, "House", Happened));
+            await OwnerRowLock.WaitForWaiterAsync(other);
+            other.IsCompleted.ShouldBeFalse("the newer notice did not overlap the mark");
+        });
+
+        await Store(first, appSessions: false).MarkSeenAsync([older]);
+
+        interceptor.Done.ShouldBeTrue();
+        await other.ShouldNotBeNull();
+        (await LogAsync()).ShouldHaveSingleItem().OccurredUtc.ShouldBe(Happened.AddMinutes(-1));
     }
 
     [Test]
@@ -267,6 +339,31 @@ public class OwnerNoticeReadTraceTests
     private static FullTestDbContext FullContext() => new(Options<FullTestDbContext>());
 
     private static IEnumerable<OwnerSecurityNoticeKind> AllKinds() => Enum.GetValues<OwnerSecurityNoticeKind>();
+
+    private static IEnumerable<TestCaseData> KindsWithoutARowOnReplacing()
+    {
+        OwnerSecurityNoticeKind[] withRow =
+        [
+            OwnerSecurityNoticeKind.ConnectedToHouse, OwnerSecurityNoticeKind.HouseCredentialsChanged,
+            OwnerSecurityNoticeKind.HouseLinkEnded, OwnerSecurityNoticeKind.ConversationRetentionShortened,
+            OwnerSecurityNoticeKind.EmergencyLinkCreated, OwnerSecurityNoticeKind.EmergencyLinkUsed,
+        ];
+        foreach (var kind in AllKinds().Except(withRow))
+        {
+            yield return new TestCaseData(kind, false);
+            yield return new TestCaseData(kind, true);
+        }
+
+        // Without sessions of its own the app writes the row of a link where it happens.
+        yield return new TestCaseData(OwnerSecurityNoticeKind.EmergencyLinkCreated, false);
+        yield return new TestCaseData(OwnerSecurityNoticeKind.EmergencyLinkUsed, false);
+    }
+
+    private static async Task TellAsync(Guid id, OwnerSecurityNoticeKind kind, string name, DateTime happened, bool appSessions)
+    {
+        await using var context = new OwnerNoticeAuthTestDbContext(Options<OwnerNoticeAuthTestDbContext>());
+        await Store(context, appSessions).NoticeAsync(id, kind, name, happened);
+    }
 
     private static string NameOf(OwnerSecurityNoticeKind kind) =>
         kind == OwnerSecurityNoticeKind.ConversationRetentionShortened ? Days : "Example";

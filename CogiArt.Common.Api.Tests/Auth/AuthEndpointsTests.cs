@@ -4,6 +4,7 @@ using System.Net;
 using System.Text.Json;
 using CogiArt.Common.Api.Auth;
 using CogiArt.Common.Api.Auth.Endpoints;
+using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Auth.Throttle;
 using CogiArt.Common.Api.Core;
@@ -341,6 +342,99 @@ public class AuthEndpointsTests
     }
 
     [Test]
+    public async Task The_events_that_matter_are_listed_apart_however_many_rows_are_newer()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        SignInEventKind[] listed =
+        [
+            SignInEventKind.PasswordChange, SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled,
+            SignInEventKind.RecoveryCodesRenewed, SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved,
+            SignInEventKind.SignInReset, SignInEventKind.AppConnected, SignInEventKind.EmergencyLinkCreated,
+            SignInEventKind.EmergencyLinkUsed, SignInEventKind.SignInTakenOver, (SignInEventKind)10_101, (SignInEventKind)10_103,
+            (SignInEventKind)10_106, (SignInEventKind)10_110, (SignInEventKind)10_114, (SignInEventKind)10_115,
+            (SignInEventKind)11_030,
+        ];
+        var old = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var log = scope.ServiceProvider.GetRequiredService<ISignInEventRepository>();
+            foreach (var kind in listed)
+            {
+                await AddAsync(log, kind, old);
+            }
+
+            await AddAsync(log, SignInEventKind.SignIn, old, method: OwnerAuthMethod.Passkey);
+            await AddAsync(log, SignInEventKind.SignIn, old);
+            await AddAsync(log, SignInEventKind.SignIn, old, method: OwnerAuthMethod.Linked);
+            await AddAsync(log, SignInEventKind.PasswordChange, old, SignInEventOutcome.Failed);
+            foreach (var kind in new[] { SignInEventKind.SignOut, SignInEventKind.StepUp, (SignInEventKind)10_104, (SignInEventKind)10_105 })
+            {
+                await AddAsync(log, kind, old);
+            }
+
+            for (var entry = 0; entry < SignInEventDefaults.MaxShown; entry++)
+            {
+                await AddAsync(log, SignInEventKind.SignOut, old.AddDays(1));
+            }
+        }
+
+        var page = await Events(host, cookie);
+
+        var important = page.GetProperty("important").EnumerateArray().ToList();
+        important[0].GetProperty("kind").GetInt32().ShouldBe((int)SignInEventKind.Setup);
+        important[0].GetProperty("currentSession").GetBoolean().ShouldBeTrue();
+        important.Skip(1).Select(item => item.GetProperty("kind").GetInt32()).ShouldBe(
+            listed.Select(kind => (int)kind).Append(0).Append(0), ignoreOrder: true);
+        important.ShouldAllBe(item => item.GetProperty("outcome").GetInt32() == (int)SignInEventOutcome.Succeeded);
+        page.GetProperty("items").GetArrayLength().ShouldBe(SignInEventDefaults.MaxShown);
+    }
+
+    [Test]
+    public async Task The_events_that_matter_are_the_newest_fifty()
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var log = scope.ServiceProvider.GetRequiredService<ISignInEventRepository>();
+            for (var day = 0; day < 60; day++)
+            {
+                await AddAsync(log, SignInEventKind.PasskeyAdded, new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(day));
+            }
+        }
+
+        var important = (await Events(host, cookie)).GetProperty("important").EnumerateArray().ToList();
+
+        important.Count.ShouldBe(50);
+        important[^1].GetProperty("occurredUtc").GetDateTime().ShouldBe(new DateTime(2000, 1, 12, 0, 0, 0, DateTimeKind.Utc));
+    }
+
+    [TestCase(SignInEventOutcome.Failed, 40, true)]
+    [TestCase(SignInEventOutcome.Succeeded, 19, true)]
+    [TestCase(SignInEventOutcome.Succeeded, 20, false)]
+    public async Task A_reset_of_the_sign_in_is_told_until_twenty_successful_steps_followed_it(
+        SignInEventOutcome outcome, int newer, bool told)
+    {
+        var host = await StartAsync();
+        var cookie = await host.SetUpOwnerAsync();
+        using (var scope = host.App.Services.CreateScope())
+        {
+            var log = scope.ServiceProvider.GetRequiredService<ISignInEventRepository>();
+            var reset = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            await AddAsync(log, SignInEventKind.SignInReset, reset);
+            for (var entry = 1; entry <= newer; entry++)
+            {
+                await AddAsync(log, SignInEventKind.SignIn, reset.AddMinutes(entry), outcome);
+            }
+        }
+
+        var answer = await (await host.GetAsync("/api/session/events/reset", cookie)).Content.ReadAsStringAsync();
+
+        answer.ShouldBe(told ? """{"reset":true}""" : """{"reset":false}""");
+    }
+
+    [Test]
     public void The_cookie_gets_the_host_prefix_in_the_server_mode()
     {
         var services = new ServiceCollection().AddLogging();
@@ -362,6 +456,20 @@ public class AuthEndpointsTests
 
     private async Task<AuthTestHost> StartAsync(Action<KcAuthOptions>? configure = null, TimeProvider? time = null) =>
         _host = await AuthTestHost.StartAsync(configure, time);
+
+    private static Task AddAsync(
+        ISignInEventRepository log, SignInEventKind kind, DateTime occurredUtc,
+        SignInEventOutcome outcome = SignInEventOutcome.Succeeded, OwnerAuthMethod? method = null) =>
+        log.AddAsync(new SignInEvent
+        {
+            Id = Guid.NewGuid(), OccurredUtc = occurredUtc, Kind = kind, Outcome = outcome, Method = method,
+        });
+
+    private static async Task<JsonElement> Events(AuthTestHost host, string cookie)
+    {
+        var response = await host.PostAsync("/api/session/events", new { }, cookie);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+    }
 
     private static async Task<JsonElement> State(AuthTestHost host, string? cookie = null)
     {

@@ -2,6 +2,6 @@
 
 namespace CogiArt.Common.Api.Auth.Endpoints;
 
-/// <summary>Whether a reset of the sign-in still stands among the newest rows of the log: the one thing told of it without a proof.</summary>
+/// <summary>Whether a reset of the sign-in in the log is still recent: the one thing told of it without a proof.</summary>
 /// <param name="Reset">True while it does</param>
 public sealed record SignInResetState(bool Reset);

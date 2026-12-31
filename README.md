@@ -2356,7 +2356,13 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
   stops when the owner exists without one or the owner state cannot be read; the sign-in and the session check refuse such an owner.
 - **Step-up:** `POST api/session/step-up` (password + code) renews the sign-in time of the session; routes marked "fresh" answer 403 with
   `X-Kc-Fresh-Sign-In: required` when it is older than 15 minutes (`RequireFreshOwnerSignIn()` for an app's own routes).
-- **Sign-in log** `sign_in_event` (kept 180 days), never with passwords, codes, secrets or session ids; GET answers 20 rows per page.
+- **Sign-in log** `sign_in_event` (kept 180 days), never with passwords, codes, secrets or session ids. `POST api/session/events`
+  answers `items` (the newest 200 rows), `totalCount` and `important`: the newest 50 succeeded events that matter, read on their own,
+  so they stay listed however many other rows are newer. Those are: sign-ins (not the ones passed on by a linked source), setup,
+  password change, authenticator on and off, new recovery codes, passkey added and removed, sign-in reset, app connected, emergency
+  link created and used, sign-in taken over, and the notice rows 10101, 10103, 10106, 10110, 10114, 10115 and 11000 to 11999. The card
+  `kc-sign-in-log-card` shows them above the list; without `important` in the answer it shows the list alone.
+  `GET api/session/events/reset` says true from a reset of the sign-in until 20 succeeded rows followed it.
 - **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.
 - **Owner reset (Linux/Windows command line):** `dotnet MyApp.dll --reset-owner --confirm` deletes the owner, the sessions, the recovery
   codes, the throttle rows and, with the MCP area, every MCP token, writes a `SignInReset` event, all in one transaction; without
@@ -2374,7 +2380,7 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 | `POST api/session/login` | AnonymousWrite | 204 + cookie; 400 code missing, 401 refused, 429 |
 | `POST api/session/logout` | AnonymousWrite | 204, ends the session row |
 | `POST api/session/password` | OwnerWrite, fresh | ends every other session |
-| `GET api/session/events?page=&pageSize=` | OwnerRead | the sign-in log |
+| `POST api/session/events` | OwnerRead | the sign-in log |
 | `POST api/session/step-up` | OwnerWrite | renews the sign-in time |
 | `GET api/session/second-factor` | OwnerRead | `{ totpEnabled, totpEnrolledUtc, recoveryCodesLeft, canDisable, replaceNeedsCurrentCode }` |
 | `POST api/session/totp/enrolment` | OwnerWrite, fresh | starts a set-up (pending in memory, 10 min, 5 tries) |
@@ -2673,8 +2679,10 @@ them. A notice of the same kind and name as an open one takes its place with the
 takes the place of the newest of them, so nobody outside can fill the page. Above 200 rows the oldest that are no longer open are
 deleted. A kind the page does not know gets a neutral text. Where the app has the sign-in log,
 marking a notice as seen writes a row for an event that wrote none where it happened, dated when it happened: kind 10100 plus the number
-of the notice kind, 11000 plus the days for a shorter keeping time; one row for each notice closed by that call. A shorter keeping time is
-logged with its days when its notice is closed.
+of the notice kind, 11000 plus the days for a shorter keeping time; one row for each notice closed by that call. A notice closed for a
+newer one gets the same row then, for the kinds connected to the house, house credentials changed, house connection ended, shorter
+keeping time and emergency link (the latter where the app has sessions of its own). A shorter keeping time is logged with its days when
+its notice is closed.
 **Limit:** whoever has taken over the app, or the house where it is shown there, can mark the notices as seen
 and the owner never reads them. Against that only a notice over another channel helps, which an app sends itself.
 

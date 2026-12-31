@@ -2,7 +2,9 @@
 
 namespace CogiArt.Common.Api.Auth.Endpoints;
 
-/// <summary>The newest rows of the sign-in log, the newest first.</summary>
+/// <summary>The newest rows of the sign-in log and, apart, the newest events that matter, each the newest first.</summary>
 /// <param name="Items">The rows</param>
 /// <param name="TotalCount">All rows of the log</param>
-public sealed record SignInEventItemPage(IReadOnlyList<SignInEventItem> Items, int TotalCount);
+/// <param name="Important">The events that matter, also those older than the rows</param>
+public sealed record SignInEventItemPage(
+    IReadOnlyList<SignInEventItem> Items, int TotalCount, IReadOnlyList<SignInEventItem> Important);
