@@ -203,6 +203,67 @@ describe('SpeechPlaybackQueueService', () => {
     expect(queue.playing()).toBe(true);
   });
 
+  describe('when the audio does not run although a piece was started', () => {
+    beforeEach(() => (FakeAudioContext.staySuspended = true));
+
+    it('does not play on for ever: it stops after the limit, drops what waits and tells it, but not as idle', async () => {
+      const blocked = vi.fn<() => void>();
+      queue.onBlocked(blocked);
+      queue.prime();
+      await queue.enqueue(wav(1));
+      await queue.enqueue(wav(2));
+      vi.advanceTimersByTime(SpeechOutput.AUDIO_START_LIMIT_MS - 1);
+      expect(queue.playing()).toBe(true);
+      vi.advanceTimersByTime(1);
+
+      expect(queue.playing()).toBe(false);
+      expect(queue.pending()).toBe(0);
+      expect(blocked).toHaveBeenCalledTimes(1);
+      expect(idle).not.toHaveBeenCalled();
+      expect(context().closed).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('waits out an interruption once the audio ran, also between two pieces', async () => {
+      queue.prime();
+      await queue.enqueue(wav(1));
+      await queue.enqueue(wav(2));
+      context().turn('running');
+      context().turn('suspended');
+      vi.advanceTimersByTime(60_000);
+      context().sources[0].onended?.();
+      vi.advanceTimersByTime(60_000);
+
+      expect(context().sources).toHaveLength(2);
+      expect(queue.playing()).toBe(true);
+    });
+
+    it('keeps no timer after a stop', async () => {
+      queue.prime();
+      await queue.enqueue(wav());
+      queue.stop();
+
+      expect(vi.getTimerCount()).toBe(0);
+      expect(context().onstatechange).toBeNull();
+    });
+  });
+
+  it('tells once what became of each piece', async () => {
+    const told: string[] = [];
+    const tell = (name: string) => (heard: string) => void told.push(`${name} ${heard}`);
+    await queue.enqueue(wav(), tell('no audio'));
+    queue.prime();
+    await queue.enqueue(wav(), tell('first'));
+    await queue.enqueue(wav(), tell('second'));
+    context().sources[0].onended?.();
+    vi.advanceTimersByTime(SpeechOutput.SENTENCE_GAP_MS);
+    void queue.enqueue(wav(), tell('decoding'));
+    queue.stop();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(told).toEqual(['no audio unheard', 'first played', 'second stopped', 'decoding stopped']);
+  });
+
   it('does not log anything', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);

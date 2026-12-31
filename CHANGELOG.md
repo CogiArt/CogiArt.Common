@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (an app can ask whether its words were played)
+
+- **Ui:** `SpeechOutputController.whenHeard()`, asked right after words were handed over, says once how they ended: `played` (every
+  sentence ran to its end), `stopped` or `unheard` (nothing handed over, audio closed, no or unusable sound, the voice failed). It cannot
+  know about a muted device. An app that does not call it has nothing to do.
+- **Ui:** changed for every app: when the browser keeps the audio closed, speaking ends two seconds after the first piece was started.
+  Before, `speaking()` stayed true until something else stopped the voice, the conversation mode kept its microphone closed, and the
+  words could start at some later click. An interruption after the audio ran is waited out as before.
+
 ## Unreleased (words can be added to what is being read aloud)
 
 - **Ui:** `SpeechOutputController.append(text)` says words after the text that is read, instead of replacing it, also while

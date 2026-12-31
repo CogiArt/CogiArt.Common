@@ -41,6 +41,7 @@ export class FakeAudioContext {
   readonly sampleRate: number;
   readonly destination = {};
   closed = false;
+  onstatechange: (() => void) | null = null;
   state: 'running' | 'suspended' | 'closed' = 'suspended';
   readonly source = node();
   readonly processor = node();
@@ -64,6 +65,12 @@ export class FakeAudioContext {
     return decoded;
   });
   readonly createBuffer = vi.fn((_channels: number, length: number, sampleRate: number) => Object.assign(this.buffer, { length, sampleRate }));
+
+  /** The browser or the system changes the state on its own and tells it. */
+  turn(state: 'running' | 'suspended'): void {
+    this.state = state;
+    this.onstatechange?.();
+  }
 
   constructor(options?: { sampleRate?: number }) {
     if (FakeAudioContext.failConstructor) throw new Error('no audio');

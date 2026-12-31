@@ -20,7 +20,13 @@
  * ready and the switch on and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once
  * and the text stays text. append adds words behind a text that is read or an answer that was handed over to its end, also while
  * readAutomatically still waits for the audio; it returns false and adds nothing when nothing speaks, during a sample and while
- * an answer still streams in. Whatever ends the speech drops the added words with it.
+ * an answer still streams in. Whatever ends the speech drops the added words with it. whenHeard, asked right after words were handed
+ * over (also while readAutomatically still waits for the audio), says how all words handed over so far ended: played only when each of
+ * their sentences ran to its end, unheard when nothing was handed over, the audio stayed closed or one sentence brought no sound, stopped
+ * when stop ended them; words added later do not change it. Of an answer that still streams in it covers the whole sentences so far.
+ * It stays open only while the words are still on their way or the system interrupts a sentence that already ran (a call).
+ * When the audio does not run within AUDIO_START_LIMIT_MS after the first piece was started, everything stops like stop, so nothing
+ * starts late at some later click.
  * When a question is prepared with spoken replies switched on while the speech models are still being
  * installed (or will be tried again), the answer stays text, the failure text is the calm hint about the models instead, and the
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
@@ -75,6 +81,7 @@ import { DataSpeechService } from '../shared/data-speech.service';
 import { speechModelInstallKey } from '../shared/speech-model-install-key.helper';
 import { speechSaveErrorKey } from '../shared/speech-save-error-key.helper';
 import { SpeechAnswerEvent } from '../shared/speech-answer-event.type';
+import { SpeechHeard } from '../shared/speech-heard.type';
 import { SpeechReadOptions } from '../shared/speech-read-options.interface';
 import { splitSentences } from '../shared/speech-sentence-splitter.helper';
 import { synthesisErrorKey, synthesisFailureOf } from '../shared/synthesis-failure.helper';
@@ -107,6 +114,13 @@ export class SpeechOutputController {
   private armed = false;
   /** What append added while readAutomatically still waits for the audio; null while it does not. */
   private startingWith: string[] | null = null;
+  /** How many sentences of the text itself readAutomatically will hand over once the audio runs. */
+  private startingSentences = 0;
+  /** The sentences of the current speech are counted from 1 in the order they are spoken. */
+  private taken = 0;
+  private playedUpTo = 0;
+  private firstUnheard = Infinity;
+  private listeners: { readonly upTo: number; readonly tell: (heard: SpeechHeard) => void }[] = [];
   private generation = 0;
   private ended = false;
   private buffer = '';
@@ -147,6 +161,7 @@ export class SpeechOutputController {
     inject(DestroyRef).onDestroy(leaveShell);
     inject(DestroyRef).onDestroy(inject(KcPageHoldService).hold(() => this.speaking()));
     this.queue.onIdle(() => this.releaseWhenDone());
+    this.queue.onBlocked(() => this.stop());
     effect(() => {
       const language = this.language.language();
       untracked(() => {
@@ -218,10 +233,12 @@ export class SpeechOutputController {
     this.failure.set(null);
     if (!this.mayRead(AUTOMATIC_READ)) return false;
     this.startingWith = [];
+    this.startingSentences = this.sentencesOf(text).length;
     const run = this.generation;
     const running = await this.queue.primeRunning();
     if (run !== this.generation) return false;
     if (!running) {
+      this.tellAll('unheard');
       this.stop();
       return false;
     }
@@ -239,6 +256,13 @@ export class SpeechOutputController {
     this.waiting.push(...this.sentencesOf(text));
     this.pump();
     return true;
+  }
+
+  whenHeard(): Promise<SpeechHeard> {
+    const upTo = this.startingWith !== null ? this.startingSentences + this.startingWith.length : this.taken + this.waiting.length;
+    if (upTo === 0 || this.firstUnheard <= upTo) return Promise.resolve('unheard');
+    if (this.playedUpTo >= upTo) return Promise.resolve('played');
+    return new Promise((tell) => this.listeners.push({ upTo, tell }));
   }
 
   prepare(): void {
@@ -268,6 +292,7 @@ export class SpeechOutputController {
     if (!this.armed) return;
     if (event.kind === 'begin') {
       this.buffer = '';
+      if (this.waiting.length > 0) this.tellAll('stopped');
       this.waiting = [];
       this.ended = false;
       return;
@@ -301,6 +326,10 @@ export class SpeechOutputController {
 
   stop(): void {
     this.generation++;
+    this.tellAll('stopped');
+    this.taken = 0;
+    this.playedUpTo = 0;
+    this.firstUnheard = Infinity;
     this.request?.unsubscribe();
     this.request = null;
     this.inFlightId = 0;
@@ -370,23 +399,44 @@ export class SpeechOutputController {
     const sentence = this.waiting.shift();
     if (sentence === undefined) return;
     const id = ++this.requestCounter;
+    const number = ++this.taken;
     this.inFlightId = id;
     this.fetching.set(true);
     const request = this.api.synthesize(sentence, this.language.language()).subscribe({
-      next: (wav) => this.onAudio(id, wav),
+      next: (wav) => this.onAudio(id, number, wav),
       error: (error: unknown) => this.onError(id, error),
     });
     if (this.inFlightId === id) this.request = request;
   }
 
-  private onAudio(id: number, wav: ArrayBuffer | null): void {
+  private onAudio(id: number, number: number, wav: ArrayBuffer | null): void {
     if (id !== this.inFlightId) return;
     this.inFlightId = 0;
     this.request = null;
     this.fetching.set(false);
-    if (wav !== null) void this.queue.enqueue(wav);
+    const run = this.generation;
+    if (wav === null) this.noteHeard(number, 'unheard');
+    else void this.queue.enqueue(wav, (heard) => run === this.generation && this.noteHeard(number, heard));
     this.pump();
     this.releaseWhenDone();
+  }
+
+  private noteHeard(number: number, heard: SpeechHeard): void {
+    if (heard === 'stopped') this.tellAll('stopped');
+    if (heard === 'played') this.playedUpTo = number;
+    else this.firstUnheard = Math.min(this.firstUnheard, number);
+    const settled = (upTo: number): SpeechHeard | null => (this.firstUnheard <= upTo ? 'unheard' : this.playedUpTo >= upTo ? 'played' : null);
+    this.listeners = this.listeners.filter(({ upTo, tell }) => {
+      const result = settled(upTo);
+      if (result !== null) tell(result);
+      return result === null;
+    });
+  }
+
+  private tellAll(heard: SpeechHeard): void {
+    const listeners = this.listeners;
+    this.listeners = [];
+    listeners.forEach(({ tell }) => tell(heard));
   }
 
   private onError(id: number, error: unknown): void {
@@ -394,6 +444,7 @@ export class SpeechOutputController {
     const failure = this.handledByApp(error)
       ? null
       : synthesisFailureOf(statusOf(error), error instanceof HttpErrorResponse ? error.error : null);
+    this.tellAll('unheard');
     this.stop();
     if (failure !== null) this.failure.set(synthesisErrorKey(failure));
   }

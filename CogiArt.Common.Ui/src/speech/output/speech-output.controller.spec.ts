@@ -16,6 +16,7 @@ import { SpeechReadOptions } from '../shared/speech-read-options.interface';
 import { SpeechSettings } from '../shared/speech-settings.interface';
 import { VoiceStatus } from '../shared/voice-status.interface';
 import { FakeAudioContext, installAudio, removeAudio } from '../../testing/fake-audio.testing';
+import { SpeechPlaybackQueueService } from '../media/speech-playback-queue.service';
 import { SpeechOutputController } from './speech-output.controller';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 
@@ -921,6 +922,329 @@ describe('SpeechOutputController', () => {
 
       speech.sample('Ciao, questa è la prova.');
       expect(speech.append(SECOND)).toBe(false);
+    });
+  });
+
+  describe('whenHeard', () => {
+    const FIRST = 'Guten Morgen, schön dass du da bist.';
+    const SECOND = 'Drei neue Notizen warten auf dich.';
+    /** What the promise said so far, 'open' while it said nothing. */
+    const watch = (heard = speech.whenHeard()): { said: string } => {
+      const result = { said: 'open' };
+      void heard.then((value) => (result.said = value));
+      return result;
+    };
+    const endPiece = async (piece: number): Promise<void> => {
+      context().sources[piece].onended?.();
+      await vi.advanceTimersByTimeAsync(SpeechOutput.SENTENCE_GAP_MS);
+      await settle();
+    };
+    const begin = async (text = FIRST): Promise<void> => {
+      enable();
+      speech.read('warning', text, EXPLANATION);
+      await settle();
+    };
+
+    it('says played only once the last sentence has ended', async () => {
+      await begin(`${FIRST} ${SECOND}`);
+      const heard = watch();
+      await play(calls[0]);
+      await endPiece(0);
+      await play(calls[1]);
+      expect(heard.said).toBe('open');
+
+      await endPiece(1);
+
+      expect(heard.said).toBe('played');
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('covers only what was handed over before it was asked, whatever becomes of the words added later', async () => {
+      await begin();
+      const first = watch();
+      speech.append(SECOND);
+      const both = watch();
+      await play(calls[0]);
+      await endPiece(0);
+      expect(first.said).toBe('played');
+      expect(both.said).toBe('open');
+
+      speech.stop();
+      await settle();
+
+      expect(first.said).toBe('played');
+      expect(both.said).toBe('stopped');
+    });
+
+    it('gives the same result to everyone who asks for the same words', async () => {
+      await begin();
+      const one = watch();
+      const two = watch();
+      await play(calls[0]);
+      await endPiece(0);
+
+      expect([one.said, two.said]).toEqual(['played', 'played']);
+    });
+
+    it('says unheard at once when nothing was handed over', async () => {
+      const never = watch();
+      enable({ ...READY, ready: false, reason: 'VoiceNotInstalled' });
+      speech.read('warning', FIRST, EXPLANATION);
+      const refused = watch();
+      enable();
+      speech.prepare();
+      const nothingYet = watch();
+      speech.read('warning', '  ', EXPLANATION);
+      const blank = watch();
+      await settle();
+
+      expect([never.said, refused.said, nothingYet.said, blank.said]).toEqual(['unheard', 'unheard', 'unheard', 'unheard']);
+    });
+
+    it('works for an answer that was handed over in one go', async () => {
+      enable();
+      speech.prepare();
+      speech.answer({ kind: 'begin' });
+      speech.answer({ kind: 'text', text: FIRST });
+      speech.answer({ kind: 'end' });
+      const heard = watch();
+      await settle();
+      await play(calls[0]);
+      await endPiece(0);
+
+      expect(heard.said).toBe('played');
+    });
+
+    it('covers the whole sentences of an answer that still streams in, so it never waits for a text without an end', async () => {
+      enable();
+      speech.prepare();
+      await say(SENTENCE_ONE + 'Ein offener');
+      const heard = watch();
+      await play(calls[0]);
+      await endPiece(0);
+
+      expect(heard.said).toBe('played');
+    });
+
+    it('says stopped for the words that a new answer replaced', async () => {
+      enable();
+      speech.prepare();
+      await say(SENTENCE_ONE + SENTENCE_TWO + 'Rest');
+      const heard = watch();
+      speech.answer({ kind: 'begin' });
+      await settle();
+
+      expect(heard.said).toBe('stopped');
+    });
+
+    it.each([
+      ['the voice had nothing to speak', async () => play204()],
+      ['the audio cannot be decoded', async () => {
+        FakeAudioContext.failDecode = true;
+        await play(calls[0]);
+      }],
+      ['the piece cannot be started', async () => {
+        context().bufferSource.start?.mockImplementation(() => {
+          throw new Error('no start');
+        });
+        await play(calls[0]);
+      }],
+      ['the voice route fails', async () => {
+        calls[0].answer.error(new HttpErrorResponse({ status: 503 }));
+        await settle();
+      }],
+      ['the app handles the error of the voice route itself', async () => {
+        calls[0].answer.error(new HttpErrorResponse({ ...APP_HANDLED_STATUS, error: APP_HANDLED_BODY }));
+        await settle();
+      }],
+    ])('says unheard when %s', async (_name, fail) => {
+      await begin();
+      const heard = watch();
+      await fail();
+
+      expect(heard.said).toBe('unheard');
+    });
+
+    async function play204(): Promise<void> {
+      calls[0].answer.next(null);
+      await settle();
+    }
+
+    it('says unheard when one sentence is missing, also to one who asks afterwards, and still speaks the rest', async () => {
+      await begin(`${FIRST} ${SECOND}`);
+      const before = watch();
+      await play204();
+      const after = watch();
+      await settle();
+      expect([before.said, after.said]).toEqual(['unheard', 'unheard']);
+
+      await play(calls[1]);
+      expect(context().sources).toHaveLength(1);
+      await endPiece(0);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('does not count a missing sentence behind the words it was asked for', async () => {
+      await begin();
+      const heard = watch();
+      speech.append(SECOND);
+      await play(calls[0]);
+      calls[1].answer.next(null);
+      await settle();
+      expect(heard.said).toBe('open');
+      await endPiece(0);
+
+      expect(heard.said).toBe('played');
+    });
+
+    it.each<[string, () => void]>([
+      ['the stop command', () => speech.stop()],
+      ['the next question', () => speech.prepare()],
+      ['another text', () => speech.read('other', SECOND, EXPLANATION)],
+      ['another page language', () => language.set('fr')],
+      ['muting', () => void speech.setMuted(true).subscribe()],
+      ['the folded bar', () => folded.forEach((listener) => listener({ type: 'folded' }))],
+      ['the end of the conversation mode, which closes the audio itself', () => TestBed.inject(SpeechPlaybackQueueService).keepOpen(false)],
+    ])('says stopped after %s', async (_name, end) => {
+      await begin();
+      const heard = watch();
+      await play(calls[0]);
+      end();
+      await settle();
+
+      expect(heard.said).toBe('stopped');
+    });
+
+    it('does not stay open when the audio is closed past it while the voice route still works', async () => {
+      await begin();
+      const heard = watch();
+      TestBed.inject(SpeechPlaybackQueueService).keepOpen(false);
+      await play(calls[0]);
+
+      expect(heard.said).toBe('unheard');
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('starts afresh with the next text: what the one before lost does not count', async () => {
+      await begin(`${FIRST} ${SECOND}`);
+      await play204();
+      await play(calls[1]);
+      speech.read('other', SECOND, EXPLANATION);
+      const heard = watch();
+      await settle();
+      await play(calls[2]);
+      FakeAudioContext.instances[1].sources[0].onended?.();
+      await settle();
+
+      expect(heard.said).toBe('played');
+    });
+
+    describe('while readAutomatically still opens the audio', () => {
+      it('covers the text and says played at its end', async () => {
+        enable();
+        void speech.readAutomatically('warning', FIRST);
+        const heard = watch();
+        speech.append(SECOND);
+        await settle();
+        expect(heard.said).toBe('open');
+        await play(calls[0]);
+        await endPiece(0);
+
+        expect(heard.said).toBe('played');
+      });
+
+      it('says unheard when the browser keeps the audio closed', async () => {
+        enable();
+        FakeAudioContext.staySuspended = true;
+        void speech.readAutomatically('warning', FIRST);
+        const heard = watch();
+        await settle();
+
+        expect(heard.said).toBe('unheard');
+      });
+
+      it('says stopped when it is stopped meanwhile', async () => {
+        enable();
+        void speech.readAutomatically('warning', FIRST);
+        const heard = watch();
+        speech.stop();
+        await settle();
+
+        expect(heard.said).toBe('stopped');
+      });
+    });
+
+    describe('when the audio does not run although the piece was started', () => {
+      beforeEach(() => (FakeAudioContext.staySuspended = true));
+
+      it('gives up after the limit: unheard, silent, and nothing starts later', async () => {
+        await begin(`${FIRST} ${SECOND}`);
+        const heard = watch();
+        await play(calls[0]);
+        await play(calls[1]);
+        await vi.advanceTimersByTimeAsync(SpeechOutput.AUDIO_START_LIMIT_MS - 1);
+        expect(heard.said).toBe('open');
+        expect(speech.speaking()).toBe(true);
+        await vi.advanceTimersByTimeAsync(1);
+        await settle();
+
+        expect(heard.said).toBe('unheard');
+        expect(speech.speaking()).toBe(false);
+        expect(speech.failureKey()).toBeNull();
+        expect(context().closed).toBe(true);
+        expect(calls).toHaveLength(2);
+      });
+
+      it('goes on when the audio runs before the limit, as with wireless headphones', async () => {
+        await begin();
+        const heard = watch();
+        await play(calls[0]);
+        await vi.advanceTimersByTimeAsync(SpeechOutput.AUDIO_START_LIMIT_MS - 1);
+        context().turn('running');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(heard.said).toBe('open');
+        expect(speech.speaking()).toBe(true);
+        await endPiece(0);
+
+        expect(heard.said).toBe('played');
+      });
+
+      it('stays open while the system interrupts a sentence that was already heard', async () => {
+        await begin();
+        const heard = watch();
+        await play(calls[0]);
+        context().turn('running');
+        context().turn('suspended');
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(heard.said).toBe('open');
+        context().turn('running');
+        await endPiece(0);
+
+        expect(heard.said).toBe('played');
+      });
+
+      it('gives up in the conversation mode too, keeps its audio open and lets the next answer speak', async () => {
+        const queue = TestBed.inject(SpeechPlaybackQueueService);
+        queue.keepOpen(true);
+        await begin();
+        const heard = watch();
+        await play(calls[0]);
+        await vi.advanceTimersByTimeAsync(SpeechOutput.AUDIO_START_LIMIT_MS);
+        await settle();
+        expect(heard.said).toBe('unheard');
+        expect(speech.speaking()).toBe(false);
+        expect(context().closed).toBe(false);
+
+        FakeAudioContext.staySuspended = false;
+        speech.read('warning', SECOND, EXPLANATION);
+        const next = watch();
+        await settle();
+        await play(calls[1]);
+        await vi.advanceTimersByTimeAsync(SpeechOutput.AUDIO_START_LIMIT_MS);
+        await endPiece(1);
+        expect(next.said).toBe('played');
+        queue.keepOpen(false);
+      });
     });
   });
 

@@ -41,6 +41,7 @@ export * from './shared/speech-glossary-built-in-entry.interface';
 export * from './shared/speech-glossary-entry-request.interface';
 export * from './shared/speech-glossary-entry.interface';
 export * from './shared/speech-glossary.interface';
+export * from './shared/speech-heard.type';
 export * from './shared/speech-input.constants';
 export * from './shared/speech-missing-model.interface';
 export * from './shared/speech-missing-model.type';
