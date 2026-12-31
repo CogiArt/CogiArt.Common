@@ -83,7 +83,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, options: Kc
         : { provide: LocationStrategy, useClass: OwnPrefix },
       { provide: KC_FRAME_OUTSIDE, useValue: outside },
       { provide: KC_OPENED_API_BASE, useValue: start.apiBase },
-      { provide: KC_FOLLOWS_PAGE, useValue: start.quiet !== true },
+      { provide: KC_FOLLOWS_PAGE, useValue: start.followsPage ?? start.quiet !== true },
       // The library's own words go to the frame's toasts, which stay clear of the input bar.
       ...(start.toast ? [KcToastNotifier, { provide: KC_NOTIFIER, useExisting: KcToastNotifier }] : []),
       { provide: EventManager, useClass: KcFrontEventManager },

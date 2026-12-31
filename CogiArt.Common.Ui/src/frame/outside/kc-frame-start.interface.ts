@@ -16,6 +16,8 @@ export interface KcFrameStart {
   readonly quiet?: boolean;
   /** With quiet: the page the app starts on, since there is no address it could read it from. */
   readonly path?: string;
+  /** Whether the app follows the theme and language of the page. Left out: an app with quiet owns them, every other app follows them. */
+  readonly followsPage?: boolean;
   readonly apiBase: string;
   readonly assetBase: string;
   readonly nonce: string;

@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (an app that is shown inside another app's page and follows it)
+
+- **Ui:** the frame's start of an app takes an optional `followsPage`. A quiet app mounted with it follows the theme and language of the page.
+  Left out, everything stays as it was: a quiet app owns them, every other app follows them. The app needs this version too.
+
 ## Unreleased (the events that matter in a list of their own)
 
 - **Api:** `POST api/session/events` also answers `important`, the newest 50 succeeded events that matter (see the README).

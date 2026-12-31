@@ -73,4 +73,23 @@ describe('KcAppLoaderService', () => {
     expect(first).toEqual([]);
     expect(second).toEqual([{ callName: 'Mira' }]);
   });
+
+  it('hands an app what the frame says about following the page, and nothing where it says nothing', async () => {
+    const given: (boolean | undefined)[] = [];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(INDEX)));
+    const run = async (): Promise<void> => {
+      (window as unknown as { kcFrameHost: KcFrameHost }).kcFrameHost.register(async (_element, start) => {
+        given.push(start.followsPage);
+        return { navigate: () => undefined, setVisible: () => undefined, act: () => undefined, unsaved: () => false, destroy: () => undefined };
+      });
+    };
+    TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_IMPORT, useValue: run }] });
+    const loader = TestBed.inject(KcAppLoaderService);
+    const frame = { nonce: 'n', report: () => undefined, othersUnsaved: () => false };
+
+    await loader.load(source('notes'), document.body, { ...frame, quiet: true, followsPage: true });
+    await loader.load(source('notes'), document.body, { ...frame, quiet: true });
+
+    expect(given).toEqual([true, undefined]);
+  });
 });

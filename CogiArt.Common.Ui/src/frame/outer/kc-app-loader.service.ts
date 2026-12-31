@@ -14,7 +14,7 @@ import { KcFrameAppSource } from './kc-frame-app-source.interface';
 import { KcLoadedApp } from './kc-loaded-app.interface';
 
 /** What the frame gives an app it mounts, and what it takes from it. */
-type KcFrameOffer = Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'bar' | 'chat' | 'confirm' | 'toast' | 'ownAddress' | 'quiet' | 'path'> &
+type KcFrameOffer = Pick<KcFrameStart, 'nonce' | 'report' | 'othersUnsaved' | 'bar' | 'chat' | 'confirm' | 'toast' | 'ownAddress' | 'quiet' | 'path' | 'followsPage'> &
   Pick<KcFrameHost, 'suggestAboutMe'>;
 
 const POLYFILLS = /(^|\/)polyfills[^/]*\.js$/;
