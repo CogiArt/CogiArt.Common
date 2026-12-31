@@ -7,7 +7,8 @@
   [label]="label()"
   [attr.aria-expanded]="open()"
   [attr.aria-controls]="menuId()"
-  [disabled]="allDisabled()"
+  [disabled]="allDisabled() && !waiting()"
+  [attr.aria-disabled]="waiting() || null"
   (click)="toggle()"
   (keydown)="onTriggerKey($event)"
 >

@@ -22,6 +22,7 @@
  * @param credentials - The open credentials form (connection and mode); null when none
  * @param lastCheck - The connection and answer of the last test or refresh; null when none
  * @param busy - A write is running or its question is open
+ * @param checking - That write is a test or refresh: its command only says that it is unavailable, so it keeps the focus
  * @param errorKey - i18n key of a refusal; null when there is none
  * A switch that needs a fresh proof shows the step before a sensitive change and is sent again once it is given.
  */
@@ -71,6 +72,7 @@ import { McpClientCheckAnswer } from './mcp-client-check-answer.interface';
 import { MCP_CLIENT_CONNECTION_ACTIONS } from './mcp-client-connection-actions.constants';
 import { McpClientCredentialEdit } from './mcp-client-credential-edit.interface';
 import { MCP_CLIENT_ICONS } from './mcp-client-icons.constants';
+import { keepCommandPlace } from './keep-command-place.helper';
 import { McpClientPageService } from './mcp-client-page.service';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 
@@ -132,6 +134,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly credentials = signal<McpClientCredentialEdit | null>(null);
   protected readonly lastCheck = signal<{ readonly connectionId: string; readonly check: McpClientCheckResult } | null>(null);
   protected readonly busy = signal(false);
+  protected readonly checking = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly kept = new KcKeptCall();
   protected readonly justAddedId = signal<string | null>(null);
@@ -269,7 +272,8 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
     this.notifier.success?.(COMMON_SAVED_KEY);
   }
 
-  protected toggleTools(connection: McpClientConnection): void {
+  protected toggleTools(connection: McpClientConnection, event: Event): void {
+    keepCommandPlace(event.currentTarget as HTMLElement, this.injector);
     this.justAddedId.set(null);
     this.page.openTools(this.page.toolsFor() === connection.id ? null : connection.id);
   }
@@ -357,10 +361,14 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
 
   private check(connection: McpClientConnection, call: Observable<McpClientCheckAnswer>): void {
     this.busy.set(true);
+    this.checking.set(true);
     this.errorKey.set(null);
     call
       .pipe(
-        finalize(() => this.busy.set(false)),
+        finalize(() => {
+          this.busy.set(false);
+          this.checking.set(false);
+        }),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ check, result }) => {

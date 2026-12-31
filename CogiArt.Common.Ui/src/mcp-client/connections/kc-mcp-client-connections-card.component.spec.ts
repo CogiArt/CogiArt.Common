@@ -1084,6 +1084,34 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(textOf(field('kc-mcp-client-tools-error'))).not.toBe('');
     });
 
+    it('keeps the pressed command where it is when the list above it closes', async () => {
+      await create([CONNECTION, { ...CONNECTION, id: 'other', key: 'notes', name: 'Notes' }]);
+      const area = document.createElement('div');
+      area.style.overflowY = 'auto';
+      Object.defineProperty(area, 'scrollHeight', { value: 2000 });
+      Object.defineProperty(area, 'clientHeight', { value: 500 });
+      host.replaceWith(area);
+      area.append(host);
+      const [first, second] = Array.from(host.querySelectorAll<HTMLElement>('.connection-tools'));
+      const listHeight = 400;
+      second.getBoundingClientRect = () => ({ top: 700 + (host.querySelector(`[data-connection="${ID}"] .tools`) ? listHeight : 0) - area.scrollTop }) as DOMRect;
+      await click(first);
+      http.expectOne(TOOLS_URL).flush([TOOL]);
+      await settle(fixture);
+      area.scrollTop = 900;
+      const before = second.getBoundingClientRect().top;
+
+      await click(second);
+      http.expectOne(`${CONNECTIONS_URL}/other/tools`).flush([]);
+
+      const after = second.getBoundingClientRect().top;
+      area.replaceWith(host);
+
+      expect(after).toBe(before);
+      expect(area.scrollTop).toBe(900 - listHeight);
+      expect(area.style.getPropertyValue('overflow-anchor')).toBe('');
+    });
+
     it('refreshes the tools of the open connection', async () => {
       await openTools();
 
@@ -1133,6 +1161,40 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       await click(inRow('.credentials-cancel'));
 
       expect(document.activeElement).toBe(trigger());
+    });
+  });
+
+  describe('focus during a check', () => {
+    const isCheck = (request: { method: string; url: string }): boolean => request.method === 'POST' && request.url.startsWith(`${CONNECTION_URL}/`);
+    const start: [string, () => HTMLButtonElement, () => Promise<void>][] = [
+      ['test command', () => inRow('.connection-test'), () => click(inRow('.connection-test'))],
+      ['menu that read the tools again', trigger, () => choose('.connection-refresh')],
+    ];
+
+    it.each(start)('stays on the %s, which only says that it is unavailable and starts no second check', async (_name, command, check) => {
+      await create();
+      command().focus();
+
+      await check();
+      await click(command());
+      const during = { locked: command().disabled, unavailable: command().getAttribute('aria-disabled'), focused: document.activeElement === command(), menu: menu() };
+      http.expectOne(isCheck).flush('boom', { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+
+      expect(during).toEqual({ locked: false, unavailable: 'true', focused: true, menu: null });
+      expect(command().getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(command());
+    });
+
+    it('leaves the commands locked while something else is written', async () => {
+      await create();
+
+      await choose('.connection-toggle');
+      const locked = [inRow<HTMLButtonElement>('.connection-test').disabled, trigger().disabled];
+      http.expectOne((request) => request.method === 'PUT').flush(null);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+
+      expect(locked).toEqual([true, true]);
     });
   });
 

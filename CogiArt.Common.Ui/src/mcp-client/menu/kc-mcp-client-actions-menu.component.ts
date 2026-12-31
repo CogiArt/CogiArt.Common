@@ -5,12 +5,13 @@
  * button. Enter, Space and ArrowDown open it on the first item, ArrowUp on the last; in the list the arrows move (wrapping, skipping
  * disabled items), Home and End jump, Escape closes and gives the focus back to the button, Tab closes and lets the focus move on, a
  * click outside closes it. Choosing an item closes the menu, gives the focus back and emits the item's action. When no item can be
- * chosen the button is disabled. The open list stays inside its card and the viewport: it grows to the left from the button, flips to
- * grow to the right (and above the button) when there is no room, and caps its width when it fits on neither side; after a cap the
- * list is taller, so its height is measured again.
+ * chosen the button is disabled; while a check runs it only says that it is unavailable, so it keeps the focus. The open list stays
+ * inside its card and the viewport: it grows to the left from the button, flips to grow to the right (and above the button) when there
+ * is no room, and caps its width when it fits on neither side; after a cap the list is taller, so its height is measured again.
  * @param menuId - Unique id of the list, referenced by aria-controls
  * @param label - Translated accessible name and tooltip of the button
  * @param items - The entries of the menu
+ * @param waiting - A check runs: no item can be chosen for now
  * @param chosen - Emits the action of the chosen entry
  */
 import {
@@ -62,6 +63,7 @@ export class KcMcpClientActionsMenuComponent {
   readonly menuId = input.required<string>();
   readonly label = input.required<string>();
   readonly items = input.required<readonly McpClientMenuItem[]>();
+  readonly waiting = input(false);
   readonly chosen = output<string>();
 
   protected readonly icons = MCP_CLIENT_ICONS;
