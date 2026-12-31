@@ -3,8 +3,8 @@
 /**
  * Confirms the owner again before a sensitive change (the API answered "fresh sign-in required"): the password and, when the owner has
  * an authenticator, its current code; a success renews the sign-in time of this session (output confirmed). The form keeps the typed
- * values only in its signals and clears them after every answer. Where the owner signs in at the house, the app has no password to
- * ask for: it shows the proof at the house in its place.
+ * values only in its signals and clears them after every answer and when the session ends. Where the
+ * owner signs in at the house, the app has no password to ask for: it shows the proof at the house in its place.
  * @param needsCode - The owner has an authenticator, so the form asks for its code
  */
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal, ElementRef, Injector } from '@angular/core';
@@ -18,6 +18,7 @@ import { authFailure } from '../shared/auth-failure.helper';
 import { AuthErrorText } from '../shared/auth-error-text.interface';
 import { authErrorText, inputValue } from '../shared/auth-form.helper';
 import { DataAuthService } from '../shared/data-auth.service';
+import { kcForgetOnSessionEnd } from '../shared/kc-forget-on-session-end.helper';
 import { SessionStateService } from '../shared/session-state.service';
 
 @Component({
@@ -42,6 +43,10 @@ export class KcStepUpFormComponent {
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
+    kcForgetOnSessionEnd(() => this.password() !== '' || this.code() !== '', () => {
+      this.password.set('');
+      this.code.set('');
+    });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input, a');
   }
 

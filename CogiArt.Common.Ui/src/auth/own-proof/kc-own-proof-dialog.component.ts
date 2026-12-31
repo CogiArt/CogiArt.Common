@@ -2,8 +2,8 @@
 
 /**
  * Modal body of the own proof: password and authenticator code for exactly the request that waits; it closes with both and keeps
- * neither. The code field goes once it is known that no authenticator is set up; until that is known nothing is confirmed. With a
- * passkey offered there are no fields, only confirm (closes with 'passkey') and cancel; outside a small window a way to password
+ * neither, also when the session ends. The code field goes once it is known that no authenticator is set up; until that is
+ * known nothing is confirmed. With a passkey offered there are no fields, only confirm (closes with 'passkey') and cancel; outside a small window a way to password
  * and code stays (closes with 'password'). Passkeys that belong to another address are not offered: the address is named; nor while that address is
  * not known. In a small window, where the passkey does not work, a button leads to the whole page of the same address
  * (KC_OWN_PROOF_WHOLE_PAGE) and the window ends. The other
@@ -21,6 +21,7 @@ import { DataPasskeyService } from '../passkey/data-passkey.service';
 import { KcPasskeyBrowser } from '../passkey/kc-passkey-browser.service';
 import { inputValue } from '../shared/auth-form.helper';
 import { DataAuthService } from '../shared/data-auth.service';
+import { kcForgetOnSessionEnd } from '../shared/kc-forget-on-session-end.helper';
 import { KcOwnProofQuestion } from './kc-own-proof-question.interface';
 import { KC_OWN_PROOF_SMALL_WINDOW } from './kc-own-proof-small-window.token';
 import { KC_OWN_PROOF_WHOLE_PAGE } from './kc-own-proof-whole-page.token';
@@ -63,6 +64,13 @@ export class KcOwnProofDialogComponent {
   protected readonly authenticatorKnown = signal(false);
   protected readonly passkeysStay = signal(false);
   protected readonly inputValue = inputValue;
+
+  constructor() {
+    kcForgetOnSessionEnd(() => this.password() !== '' || this.code() !== '', () => {
+      this.password.set('');
+      this.code.set('');
+    });
+  }
 
   configure(question: KcOwnProofQuestion): void {
     this.question.set(question);

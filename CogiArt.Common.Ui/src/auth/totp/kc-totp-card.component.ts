@@ -8,6 +8,7 @@
  * the card shows the step-up form and the owner repeats the action. Secrets, codes and recovery codes live only in the signals of the
  * card, never in a storage or a log. After a set-up is confirmed the session state is read again only once the codes are dismissed,
  * so an app that switches its view by that state cannot take them away.
+ * When the session ends, an unconfirmed secret and a typed code go at once; new recovery codes stay, they are valid already.
  * No notice pops up at the confirmation: it could cover codes that are shown only once; a quiet line below them says that the API ended
  * every other session. A 409 closes a started set-up, which the API has dropped by then.
  */
@@ -29,6 +30,7 @@ import { authFailure } from '../shared/auth-failure.helper';
 import { AuthErrorText } from '../shared/auth-error-text.interface';
 import { authErrorText, inputValue } from '../shared/auth-form.helper';
 import { DataAuthService } from '../shared/data-auth.service';
+import { kcForgetOnSessionEnd } from '../shared/kc-forget-on-session-end.helper';
 import { SecondFactorStatus } from '../shared/second-factor-status.interface';
 import { SessionStateService } from '../shared/session-state.service';
 import { TotpEnrolment } from '../shared/totp-enrolment.interface';
@@ -72,6 +74,10 @@ export class KcTotpCardComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.code() !== '', once: () => this.enrolment() !== null || this.renewing() });
+    kcForgetOnSessionEnd(() => this.enrolment() !== null || this.code() !== '', () => {
+      this.enrolment.set(null);
+      this.code.set('');
+    });
   }
 
   ngOnInit(): void {

@@ -47,6 +47,7 @@ export * from './linked-sign-in/kc-sign-in-phase.type';
 export * from './linked-sign-in/kc-signed-out-notice.component';
 export * from './owner-notices/kc-owner-notices.component';
 export * from './owner-notices/kc-owner-notices-window-step.constants';
+export * from './shared/kc-forget-on-session-end.helper';
 export * from './shared/kc-owner-notice-place.interface';
 export * from './shared/kc-owner-notice-places.interface';
 export * from './shared/kc-owner-notice-places.token';
