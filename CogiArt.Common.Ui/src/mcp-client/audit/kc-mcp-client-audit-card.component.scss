@@ -70,6 +70,11 @@
   overflow-wrap: anywhere;
 }
 
+// Some outcomes are whole sentences, longer than a narrow card.
+.audit-outcome {
+  white-space: normal;
+}
+
 .audit-summary {
   font-size: var(--fontSizeLabel);
   color: var(--colorLabel);
