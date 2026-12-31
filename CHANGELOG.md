@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (words can be added to what is being read aloud)
+
+- **Ui:** `SpeechOutputController.append(text)` says words after the text that is read, instead of replacing it, also while
+  `readAutomatically` still waits for the audio. It returns false and adds nothing when nothing speaks; the app then reads as before.
+  Whatever ends the speech drops the added words too. An app that does not call it changes in nothing.
+
 ## Unreleased (a long outcome in the list of tool calls wraps)
 
 - **Ui:** in the card of tool calls and changes, an outcome longer than the card wraps instead of running over its edge.

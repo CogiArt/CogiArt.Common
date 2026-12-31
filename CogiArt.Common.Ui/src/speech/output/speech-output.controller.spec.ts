@@ -795,6 +795,135 @@ describe('SpeechOutputController', () => {
     });
   });
 
+  describe('append', () => {
+    const FIRST = 'Guten Morgen, schön dass du da bist.';
+    const SECOND = 'Drei neue Notizen warten auf dich.';
+    const spokenTexts = (): string[] => calls.map((call) => call.text);
+    const playToTheEnd = async (): Promise<void> => {
+      for (let piece = 0; piece < calls.length; piece++) {
+        await play(calls[piece]);
+        context().sources[piece].onended?.();
+        await vi.advanceTimersByTimeAsync(SpeechOutput.SENTENCE_GAP_MS);
+        await settle();
+      }
+    };
+
+    it('says the added words after the text that is read, in one go, and then releases the audio', async () => {
+      enable();
+      void speech.readAutomatically('greeting', FIRST);
+      await settle();
+
+      expect(speech.append(SECOND)).toBe(true);
+      expect(spokenTexts()).toEqual([FIRST]);
+      await playToTheEnd();
+
+      expect(spokenTexts()).toEqual([FIRST, SECOND]);
+      expect(FakeAudioContext.instances).toHaveLength(1);
+      expect(context().closed).toBe(true);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it('says the added words after an answer that was handed over to its end', async () => {
+      enable();
+      speech.prepare();
+      await say(FIRST);
+      expect(speech.append('Zu früh.')).toBe(false);
+      speech.answer({ kind: 'end' });
+
+      expect(speech.append(SECOND)).toBe(true);
+      await playToTheEnd();
+
+      expect(spokenTexts()).toEqual([FIRST, SECOND]);
+    });
+
+    it('adds also while the audio is still opening, and says both in order once it runs', async () => {
+      enable();
+      const started = speech.readAutomatically('greeting', FIRST);
+      expect(speech.speaking()).toBe(false);
+
+      expect(speech.append(SECOND)).toBe(true);
+      expect(synthesize).not.toHaveBeenCalled();
+      await settle();
+      expect(await started).toBe(true);
+      await playToTheEnd();
+
+      expect(spokenTexts()).toEqual([FIRST, SECOND]);
+    });
+
+    it('drops the added words with the text when the browser refuses the audio', async () => {
+      enable();
+      FakeAudioContext.resumeHangs = true;
+      const started = speech.readAutomatically('greeting', FIRST);
+      expect(speech.append(SECOND)).toBe(true);
+      await vi.advanceTimersByTimeAsync(SpeechOutput.AUDIO_RESUME_WAIT_MS);
+
+      expect(await started).toBe(false);
+      expect(speech.append(SECOND)).toBe(false);
+      FakeAudioContext.resumeHangs = false;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(synthesize).not.toHaveBeenCalled();
+
+      void speech.readAutomatically('greeting', FIRST);
+      await settle();
+      calls[0].answer.next(null);
+      await settle();
+      expect(spokenTexts()).toEqual([FIRST]);
+    });
+
+    const ends: [string, () => void][] = [
+      ['the stop command', () => speech.stop()],
+      ['the next question', () => speech.prepare()],
+      ['another page language', () => language.set('fr')],
+      ['muting', () => void speech.setMuted(true).subscribe()],
+      ['the cancel of an answer', () => speech.answer({ kind: 'cancel' })],
+    ];
+
+    it.each(ends)('says nothing of the added words after %s, while reading', async (_name, end) => {
+      enable();
+      void speech.readAutomatically('greeting', FIRST);
+      await settle();
+      await play(calls[0]);
+      speech.append(SECOND);
+      expect(spokenTexts()).toEqual([FIRST, SECOND]);
+      end();
+      await settle();
+
+      expect(speech.append(SECOND)).toBe(false);
+      await play(calls[1]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(context().sources).toHaveLength(1);
+      expect(context().closed).toBe(true);
+      expect(speech.speaking()).toBe(false);
+    });
+
+    it.each(ends)('says nothing at all after %s, while the audio is still opening', async (_name, end) => {
+      enable();
+      await settle();
+      const started = speech.readAutomatically('greeting', FIRST);
+      speech.append(SECOND);
+      end();
+      TestBed.tick();
+
+      expect(await started).toBe(false);
+      expect(speech.append(SECOND)).toBe(false);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(synthesize).not.toHaveBeenCalled();
+    });
+
+    it('adds nothing when nothing speaks, after the end and during a sample', async () => {
+      enable();
+      expect(speech.append(SECOND)).toBe(false);
+
+      void speech.readAutomatically('greeting', FIRST);
+      await settle();
+      await playToTheEnd();
+      expect(speech.append(SECOND)).toBe(false);
+
+      speech.sample('Ciao, questa è la prova.');
+      expect(speech.append(SECOND)).toBe(false);
+    });
+  });
+
   describe('sample', () => {
     it('speaks one fixed sentence in the page language when the voice is ready, even with the switch off, and releases the audio', async () => {
       enable({ ...READY, spokenReplies: false });

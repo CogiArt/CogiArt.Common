@@ -18,7 +18,10 @@
  * speaks at a time, and it is not an answer. toggleRead stops the text when the same key is read, else reads it (the behaviour of a
  * speaker button). readAutomatically reads a text without a click, for the case that the browser has allowed it: it needs the voice
  * ready and the switch on and then waits until the audio really runs; when the browser keeps the audio closed it gives up at once
- * and the text stays text. When a question is prepared with spoken replies switched on while the speech models are still being
+ * and the text stays text. append adds words behind a text that is read or an answer that was handed over to its end, also while
+ * readAutomatically still waits for the audio; it returns false and adds nothing when nothing speaks, during a sample and while
+ * an answer still streams in. Whatever ends the speech drops the added words with it.
+ * When a question is prepared with spoken replies switched on while the speech models are still being
  * installed (or will be tried again), the answer stays text, the failure text is the calm hint about the models instead, and the
  * state of the voice is asked again, so the next question speaks once the models are there. When a question is prepared with spoken
  * replies switched on while the voice cannot speak for another reason (voice model not installed, service not
@@ -102,6 +105,8 @@ export class SpeechOutputController {
   private readonly reading = signal<string | null>(null);
   private readOptions: SpeechReadOptions | null = null;
   private armed = false;
+  /** What append added while readAutomatically still waits for the audio; null while it does not. */
+  private startingWith: string[] | null = null;
   private generation = 0;
   private ended = false;
   private buffer = '';
@@ -212,6 +217,7 @@ export class SpeechOutputController {
     this.stop();
     this.failure.set(null);
     if (!this.mayRead(AUTOMATIC_READ)) return false;
+    this.startingWith = [];
     const run = this.generation;
     const running = await this.queue.primeRunning();
     if (run !== this.generation) return false;
@@ -219,7 +225,20 @@ export class SpeechOutputController {
       this.stop();
       return false;
     }
-    return this.beginRead(key, text, AUTOMATIC_READ);
+    const added = this.startingWith;
+    this.startingWith = null;
+    return this.beginRead(key, text, AUTOMATIC_READ, added);
+  }
+
+  append(text: string): boolean {
+    if (this.startingWith !== null) {
+      this.startingWith.push(...this.sentencesOf(text));
+      return true;
+    }
+    if (!this.armed || !this.ended || this.sampling() || !this.speaking()) return false;
+    this.waiting.push(...this.sentencesOf(text));
+    this.pump();
+    return true;
   }
 
   prepare(): void {
@@ -290,6 +309,7 @@ export class SpeechOutputController {
     this.buffer = '';
     this.ended = false;
     this.armed = false;
+    this.startingWith = null;
     this.sampling.set(false);
     this.reading.set(null);
     this.readOptions = null;
@@ -316,8 +336,8 @@ export class SpeechOutputController {
     return options.needsSpokenReplies ? this.enabled() : this.statusValue()?.ready === true;
   }
 
-  private beginRead(key: string, text: string, options: SpeechReadOptions): boolean {
-    const sentences = this.sentencesOf(text);
+  private beginRead(key: string, text: string, options: SpeechReadOptions, added: readonly string[] | null = null): boolean {
+    const sentences = [...this.sentencesOf(text), ...(added ?? [])];
     if (sentences.length === 0) {
       this.stop();
       return false;
