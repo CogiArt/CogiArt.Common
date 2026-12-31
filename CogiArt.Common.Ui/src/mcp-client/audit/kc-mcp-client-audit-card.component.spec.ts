@@ -91,7 +91,7 @@ describe('KcMcpClientAuditCardComponent', () => {
     expect(shown[0]).not.toContain('abcdef012');
     expect(shown[0]).toContain('00112233');
     expect(shown[1]).toContain('Test');
-    expect(shown[1]).toContain('Token refused');
+    expect(shown[1]).toContain('Access key refused');
     expect(shown[2]).toContain('Connection added');
     expect(shown[3]).toContain('Other event');
     expect(shown[3]).toContain('Strange');

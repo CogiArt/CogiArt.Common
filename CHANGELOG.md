@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one plain word for the key of a tool)
+
+- **Ui:** the cards and confirmations of access keys say «access key» (en), «clé d’autorisation» (fr) and «chiave di accesso» (it)
+  instead of token, as German already does. Only shown texts changed: keys, fields and routes keep their names.
+- An app whose own texts name such a key or quote one of these buttons (for example «Replace access key») should use the same word.
+
 ## Unreleased (more fields of the «About me» card can be suggested)
 
 - **Ui:** `KcAboutMeSuggestion` takes `occupation`, `hobby`, `interest` and `workPlace`, each an optional text.

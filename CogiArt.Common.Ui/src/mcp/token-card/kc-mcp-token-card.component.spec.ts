@@ -194,7 +194,7 @@ describe('KcMcpTokenCardComponent', () => {
       expect(textOf(field('kc-mcp-confirm-scope-warning'))).toContain('write');
       await click(field('kc-mcp-create-button'));
       http.expectNone((request) => request.method === 'POST');
-      expect(textOf(field('kc-mcp-error'))).toBe('First confirm that you want a token with this scope.');
+      expect(textOf(field('kc-mcp-error'))).toBe('First confirm that you want an access key with this scope.');
 
       await click(field('kc-mcp-confirm-scope-check'));
       await click(field('kc-mcp-create-button'));
@@ -266,7 +266,7 @@ describe('KcMcpTokenCardComponent', () => {
 
       await click(field('kc-mcp-create-button'));
 
-      expect(textOf(field('kc-mcp-label-error'))).toBe('Enter a name for the token.');
+      expect(textOf(field('kc-mcp-label-error'))).toBe('Enter a name for the access key.');
     });
 
     it('shows the too-many text for a 409', async () => {
@@ -277,7 +277,7 @@ describe('KcMcpTokenCardComponent', () => {
       http.expectOne((request) => request.method === 'POST').flush(null, { status: 409, statusText: 'Conflict' });
       await settle(fixture);
 
-      expect(textOf(field('kc-mcp-error'))).toBe('You have reached the maximum number of active tokens. Revoke one first.');
+      expect(textOf(field('kc-mcp-error'))).toBe('You have reached the maximum number of active access keys. Revoke one first.');
       expect(field('kc-mcp-created')).toBeNull();
     });
 
@@ -395,13 +395,13 @@ describe('KcMcpTokenCardComponent', () => {
     it('says that there are no tokens', async () => {
       await create(SETTINGS, []);
 
-      expect(textOf(field('kc-mcp-empty'))).toBe('You have no tokens yet.');
+      expect(textOf(field('kc-mcp-empty'))).toBe('You have no access keys yet.');
     });
 
     it('shows the limit and the lifetime', async () => {
       await create();
 
-      expect(textOf(field('kc-mcp-limits'))).toContain('at most 5 active tokens');
+      expect(textOf(field('kc-mcp-limits'))).toContain('at most 5 active access keys');
       expect(textOf(field('kc-mcp-limits'))).toContain('90 days');
     });
   });

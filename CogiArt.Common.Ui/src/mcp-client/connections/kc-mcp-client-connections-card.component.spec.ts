@@ -245,7 +245,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     expect(notice.classList).toContain('alert-danger');
     expect(notice.textContent).toContain('2020');
     expect(notice.textContent).toContain('"Mail reader" no longer lets this app in');
-    expect(notice.textContent).toContain('Replace token');
+    expect(notice.textContent).toContain('Replace access key');
   });
 
   it('warns when the token is no longer renewed', async () => {
@@ -285,9 +285,9 @@ describe('KcMcpClientConnectionsCardComponent', () => {
   });
 
   it.each([
-    [['work', 'all'], 'Permissions of this token: work, all'],
-    [[], 'Permissions of this token: none reported by the app'],
-    [null, 'Permissions of this token: not reported'],
+    [['work', 'all'], 'Permissions of this access key: work, all'],
+    [[], 'Permissions of this access key: none reported by the app'],
+    [null, 'Permissions of this access key: not reported'],
   ])('shows the token scopes the server reported (%j) as information', async (scopesSeen, text) => {
     await create([{ ...CONNECTION, scopesSeen }]);
     expect(textOf(inRow('.connection-scopes'))).toBe(text);
@@ -703,7 +703,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
         'Read tools again',
         'Switch off',
         'Rename',
-        'Replace token',
+        'Replace access key',
         'Change address',
         'Delete',
       ]);
@@ -813,7 +813,7 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await settle(fixture);
 
     expect(textOf(inRow('.connection-check-result'))).toContain('42');
-    expect(textOf(inRow('.connection-status'))).toBe('Token refused');
+    expect(textOf(inRow('.connection-status'))).toBe('Access key refused');
   });
 
   it('deletes after the question and reloads the list', async () => {
