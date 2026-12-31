@@ -1186,6 +1186,21 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       expect(document.activeElement).toBe(command());
     });
 
+    it.each(start)('is still on the %s once the check is answered and the list is read again', async (_name, command, check) => {
+      await create();
+      command().focus();
+      const pressed = command();
+
+      await check();
+      http.expectOne(isCheck).flush({ status: 'Ok', serverName: 'mail-server', serverVersion: '1.2.0', protocolVersion: null, durationMs: 7, tools: [] });
+      await settle(fixture);
+      http.expectOne(CONNECTIONS_URL).flush([{ ...CONNECTION, lastCheckedUtc: '2026-12-03T10:00:00Z' }]);
+      await settle(fixture);
+
+      expect(command()).toBe(pressed);
+      expect(document.activeElement).toBe(pressed);
+    });
+
     it('leaves the commands locked while something else is written', async () => {
       await create();
 
