@@ -22,7 +22,8 @@
  * sending anything. When the document is hidden (the window of the bar is folded away) a running recording ends and is sent like after
  * the second toggle, so what was said arrives in the field, and a recording that is still starting is dropped. A hidden window also stops the listening for a speech interruption and opens none, so nothing said near a folded window starts a recording. Before a recording starts the voice of the app (SpeechOutputController) stops, so it is never recorded and a
  * synthesis that answers later is dropped; then the app's KC_SPEECH_INPUT_HOOKS beforeRecording runs, if the app gave any. The audio lives in memory only, until it is sent. The icon is offered only while the
- * recognition is ready (refresh asks the status route). When the chosen microphone is not connected, the recording uses the
+ * recognition is ready (refresh asks the status route; while a conversation runs a failed question is asked twice more before the
+ * status counts as unknown). When the chosen microphone is not connected, the recording uses the
  * system default and the message names the missing microphone (by the name kept with the choice, else in general words); a start
  * that was dropped meanwhile (a key let go, cancel) never falls back and never opens the system default. A recording whose
  * microphone is muted, at the start or later, ends at once, sends nothing and says that the microphone delivers no sound and
@@ -60,10 +61,11 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
-import { Subject, Subscription } from 'rxjs';
+import { retry, Subject, Subscription, throwError, timer } from 'rxjs';
 import { SpeechUseService } from '../shared/speech-use.service';
 import { injectErrorHandledByApp, KC_SPEECH_INPUT_HOOKS, KcShellBridgeService, KcShellMessageType, PreferenceStorageService, statusOf, UiLanguage } from '../../core';
 import { LanguageService } from '../../language';
+import { Conversation } from '../conversation/conversation.constants';
 import { SpeechConversationFlagService } from '../conversation/speech-conversation-flag.service';
 import { AudioCaptureService } from '../media/audio-capture.service';
 import { MicrophoneAccessService } from '../media/microphone-access.service';
@@ -219,7 +221,13 @@ export class SpeechInputController {
 
   refresh(): void {
     this.statusRequest?.unsubscribe();
-    this.statusRequest = this.api.status().subscribe({
+    const asked = this.api.status().pipe(
+      retry({
+        count: Conversation.STATUS_RETRIES,
+        delay: (error: unknown) => (this.conversation.active() ? timer(Conversation.STATUS_RETRY_DELAY_MS) : throwError(() => error)),
+      }),
+    );
+    this.statusRequest = asked.subscribe({
       next: (status) => {
         this.statusValue.set(status);
         this.preferences.adopt(status.pauseMs);

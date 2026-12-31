@@ -3,7 +3,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
+import { Conversation } from '../conversation/conversation.constants';
 import { SpeechUseService } from '../shared/speech-use.service';
 import { SpeechStorageKeys } from '../shared/speech-storage-keys.constants';
 import { TalkKey } from '../shared/speech-input.constants';
@@ -375,6 +376,37 @@ describe('SpeechInputController', () => {
     microphone.refresh();
     statusAnswer.next(READY);
     expect(microphone.available()).toBe(true);
+  });
+
+  describe('a status that fails while a conversation runs', () => {
+    const failing = (times: number): { asked: () => number } => {
+      let asked = 0;
+      api.status.mockReturnValue(
+        new Observable<SpeechStatus>((subscriber) => {
+          if (++asked <= times) subscriber.error(new HttpErrorResponse({ status: 500 }));
+          else subscriber.next({ engine: 'LocalStt', ready: true, reason: null, chosenModel: 'Ready', localRecognition: true });
+        }),
+      );
+      return { asked: () => asked };
+    };
+    const askInConversation = async (times: number): Promise<number> => {
+      ready();
+      TestBed.inject(SpeechConversationFlagService).begin(() => undefined);
+      const status = failing(times);
+      microphone.refresh();
+      await vi.advanceTimersByTimeAsync(Conversation.STATUS_RETRIES * Conversation.STATUS_RETRY_DELAY_MS);
+      return status.asked();
+    };
+
+    it('is asked twice more and keeps the status when one of them answers', async () => {
+      expect(await askInConversation(Conversation.STATUS_RETRIES)).toBe(Conversation.STATUS_RETRIES + 1);
+      expect(microphone.status()).not.toBeNull();
+    });
+
+    it('is given up after the second further try', async () => {
+      expect(await askInConversation(Number.MAX_SAFE_INTEGER)).toBe(Conversation.STATUS_RETRIES + 1);
+      expect(microphone.status()).toBeNull();
+    });
   });
 
   it('is not available when the status cannot be read', () => {
