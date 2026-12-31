@@ -40,12 +40,15 @@ describe('SpeechSettingsCardComponent', () => {
   let http: HttpTestingController;
   let notifier: { error: Mock<(textKey: string) => void>; success: Mock<(textKey: string) => void> };
 
+  let held: SpeechSettings;
+
   const create = async (
     settings: SpeechSettings | null = LOCAL,
     status: SpeechStatus = READY,
     appNotifier: KcNotifier | null = null,
     outside?: object,
   ): Promise<void> => {
+    held = settings ?? LOCAL;
     notifier = { error: vi.fn<(textKey: string) => void>(), success: vi.fn<(textKey: string) => void>() };
     TestBed.configureTestingModule({
       imports: [SpeechSettingsCardComponent],
@@ -75,7 +78,15 @@ describe('SpeechSettingsCardComponent', () => {
   const field = <T extends HTMLElement>(id: string): T => host.querySelector(`#${id}`) as T;
   const engine = (): HTMLSelectElement => field<HTMLSelectElement>('kc-speech-engine');
   const errorText = (): string => textOf(field('kc-speech-error'));
-  const put = (): TestRequest => http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
+  // A change that does not choose the engine reads the settings first; unless a test says otherwise they are still as loaded.
+  const answerRead = async (): Promise<void> => {
+    http.match((request) => request.url === SETTINGS_URL && request.method === 'GET').forEach((request) => request.flush(held));
+    await settle(fixture);
+  };
+  const put = (): TestRequest => {
+    http.match((request) => request.url === SETTINGS_URL && request.method === 'GET').forEach((request) => request.flush(held));
+    return http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
+  };
 
   const chooseEngine = async (value: string): Promise<void> => {
     typeInto(engine(), value);
@@ -315,6 +326,69 @@ describe('SpeechSettingsCardComponent', () => {
     });
   });
 
+  describe('a card older than the stored engine', () => {
+    const SWITCHED_OFF: SpeechSettings = { ...LOCAL, engine: 'None' };
+    const read = (): TestRequest => http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'GET');
+    const change = async (id: string, value: string): Promise<void> => {
+      const control = field<HTMLSelectElement | HTMLInputElement>(id);
+      control.value = value;
+      control.dispatchEvent(new Event('change'));
+      await settle(fixture);
+    };
+
+    it.each([
+      ['the model', () => change('kc-speech-model', 'ribbon-1-int8'), { recognitionModel: 'ribbon-1-int8' }],
+      ['the AI correction', async () => field('kc-speech-ai-correction').click(), { aiCorrection: false }],
+      ['the smoothing', async () => field('kc-speech-cleanup').click(), { cleanup: true }],
+      ['the pause', () => change('kc-speech-pause', '1500'), { pauseMs: 1500 }],
+    ])('sends the engine the server holds when only %s is changed', async (_, act, changed) => {
+      await create();
+
+      await act();
+      read().flush(SWITCHED_OFF);
+
+      expect(put().request.body).toEqual({ engine: 'None', ...changed });
+    });
+
+    it('sends a chosen engine without reading first', async () => {
+      await create();
+
+      await chooseEngine('None');
+
+      http.expectNone((request) => request.url === SETTINGS_URL && request.method === 'GET');
+      expect(put().request.body).toEqual({ engine: 'None' });
+    });
+
+    it('saves nothing, puts the control back and says so when the engine cannot be read', async () => {
+      await create();
+
+      field<HTMLInputElement>('kc-speech-ai-correction').click();
+      read().flush(null, { status: 500, statusText: 'x' });
+      await settle(fixture);
+
+      http.expectNone((request) => request.method === 'PUT');
+      expect(field<HTMLInputElement>('kc-speech-ai-correction').checked).toBe(true);
+      expect(errorText()).not.toBe('');
+    });
+
+    it('hands the engine the server holds to the protected window', async () => {
+      const confirm = vi.fn(() => Promise.resolve());
+      await create({ ...LOCAL, cloudModelHosts: [{ model: 'cloud-groq', host: 'api.groq.example.com' }] }, READY, null, { confirm });
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+
+      await change('kc-speech-model', 'cloud-groq');
+      read().flush(SWITCHED_OFF);
+      await settle(fixture);
+      await Promise.resolve();
+      http.match(SETTINGS_URL).forEach((request) => request.flush(SWITCHED_OFF));
+      http.match(STATUS_URL).forEach((request) => request.flush(READY));
+
+      http.expectNone((request) => request.method === 'PUT');
+      expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ ref: expect.stringContaining('model-None-') }));
+    });
+  });
+
   describe('the voice, where the app only holds the settings', () => {
     const HOLDS: SpeechSettings = { ...LOCAL, settingsOnly: true, replyVoice: 'supertonic:M2' };
     const voice = (): HTMLSelectElement => field<HTMLSelectElement>('kc-speech-voice');
@@ -356,6 +430,15 @@ describe('SpeechSettingsCardComponent', () => {
       http.expectOne(STATUS_URL).flush(READY);
       await settle(fixture);
       expect(voice().value).toBe('supertonic:F4');
+    });
+
+    it('keeps speech off that was switched off elsewhere when only the voice is changed', async () => {
+      await create(HOLDS);
+
+      await chooseVoice('supertonic:F4');
+      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'GET').flush({ ...HOLDS, engine: 'None' });
+
+      expect(put().request.body).toEqual({ engine: 'None', replyVoice: 'supertonic:F4' });
     });
 
     it('puts the stored voice back on a refusal', async () => {
@@ -989,6 +1072,7 @@ describe('SpeechSettingsCardComponent', () => {
       await settle(fixture);
 
       expect(globalThis.localStorage.getItem('test.speech-pause-ms')).toBeNull();
+      await answerRead();
       const request = http.expectOne({ method: 'PUT', url: SETTINGS_URL });
       expect(request.request.body).toEqual({ engine: 'LocalStt', pauseMs: 1800 });
       request.flush(null, NO_CONTENT);

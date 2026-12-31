@@ -156,6 +156,7 @@ describe('SpeechVoicePageService', () => {
     it('sends the chosen voice', async () => {
       const result = firstValueFrom(page.saveVoice({ replyVoice: 'supertonic:M3' }));
 
+      http.expectOne({ method: 'GET', url: SETTINGS }).flush(STORED);
       const put = http.expectOne(SETTINGS);
       expect(put.request.body).toEqual({ engine: 'LocalStt', replyVoice: 'supertonic:M3' });
       put.flush(null, NO_CONTENT);
@@ -164,9 +165,27 @@ describe('SpeechVoicePageService', () => {
       http.expectOne(SETTINGS).flush(STORED);
     });
 
+    it('keeps speech off that was switched off elsewhere when only the voice is changed', () => {
+      page.saveVoice({ replyVoice: 'supertonic:M3' }).subscribe();
+
+      http.expectOne({ method: 'GET', url: SETTINGS }).flush({ ...STORED, engine: 'None' });
+
+      expect(http.expectOne({ method: 'PUT', url: SETTINGS }).request.body).toEqual({ engine: 'None', replyVoice: 'supertonic:M3' });
+    });
+
+    it('saves nothing and names the failure when the engine cannot be read', async () => {
+      const result = firstValueFrom(page.saveVoice({ replyVoice: 'supertonic:M3' }));
+
+      http.expectOne({ method: 'GET', url: SETTINGS }).flush(null, { status: 500, statusText: 'x' });
+
+      expect(await result).toEqual({ errorKey: 'errors.generic', sessionEnded: false });
+      http.expectNone({ method: 'PUT' });
+    });
+
     it('names a refused voice and reloads nothing', async () => {
       const result = firstValueFrom(page.saveVoice({ replyVoice: 'supertonic:Z9' }));
 
+      http.expectOne({ method: 'GET', url: SETTINGS }).flush(STORED);
       http.expectOne(SETTINGS).flush({ errors: { ReplyVoice: ['x'] } }, { status: 400, statusText: 'Bad Request' });
 
       expect(await result).toEqual({ errorKey: SpeechSaveErrorKeys.VOICE, sessionEnded: false });

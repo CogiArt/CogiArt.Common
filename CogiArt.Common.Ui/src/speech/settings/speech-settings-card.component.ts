@@ -32,7 +32,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize, Observable } from 'rxjs';
+import { EMPTY, finalize, Observable } from 'rxjs';
 import { UpdateSpeechSettingsRequest } from '../shared/update-speech-settings-request.interface';
 import { SpeechInputPreferencesService } from './speech-input-preferences.service';
 import { SpeechSettingsPageService } from './speech-settings-page.service';
@@ -157,7 +157,7 @@ export class SpeechSettingsCardComponent implements OnInit {
       select.value = stored?.engine ?? SpeechEngine.LOCAL_STT;
       return;
     }
-    this.save({ engine }, this.afterChoice(select, engine), () => (select.value = stored.engine));
+    this.save({ engine }, this.afterChoice(select, engine), () => (select.value = stored.engine), undefined, true);
   }
 
   protected onModel(select: HTMLSelectElement): void {
@@ -245,7 +245,7 @@ export class SpeechSettingsCardComponent implements OnInit {
   protected onUseCloud(recognitionModel: (typeof CLOUD_RECOGNITION_MODELS)[number]['id']): void {
     if (!this.busy()) {
       const name = CLOUD_RECOGNITION_MODELS.find((model) => model.id === recognitionModel)?.name ?? recognitionModel;
-      this.save(this.choice(SpeechEngine.LOCAL_STT, recognitionModel), { key: 'auth.step-up.after.recognition', params: { name } }, () => undefined);
+      this.save(this.choice(SpeechEngine.LOCAL_STT, recognitionModel), { key: 'auth.step-up.after.recognition', params: { name } }, () => undefined, undefined, true);
     }
   }
 
@@ -259,22 +259,27 @@ export class SpeechSettingsCardComponent implements OnInit {
     return { key: 'auth.step-up.after.recognition', params: { name: option?.textContent?.trim() ?? value } };
   }
 
-  private save(request: UpdateSpeechSettingsRequest, after: KcAfterProof, revert: () => void, keep?: () => void): void {
-    const at = this.windowAt();
-    // Inside a frame a cloud service is only chosen in the protected window, with the agreement and the proof.
-    if (at !== null && request.recognitionHost !== undefined) {
-      revert();
-      this.openWindow(at, kcSpeechStepReference(request));
-      return;
-    }
-    this.write(() => this.page.save(request), after, revert, keep, true, kcSpeechStepReference(request));
+  private save(request: UpdateSpeechSettingsRequest, after: KcAfterProof, revert: () => void, keep?: () => void, choosesEngine = false): void {
+    let step = kcSpeechStepReference(request);
+    const send = (current: UpdateSpeechSettingsRequest): Observable<WriteResult> => {
+      step = kcSpeechStepReference(current);
+      const at = this.windowAt();
+      // Inside a frame a cloud service is only chosen in the protected window, with the agreement and the proof.
+      if (at !== null && current.recognitionHost !== undefined) {
+        revert();
+        this.openWindow(at, step);
+        return EMPTY;
+      }
+      return this.page.save(current);
+    };
+    this.write(() => (choosesEngine ? send(request) : this.page.withStoredEngine(request, send)), after, revert, keep, true, () => step);
   }
 
   private openWindow(at: string, reference: string): void {
     this.ask(at, KC_SPEECH_WINDOW_STEP, reference, () => this.page.reload());
   }
 
-  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true, step?: string): void {
+  private write(send: () => Observable<WriteResult>, after: KcAfterProof, revert: () => void, keep?: () => void, confirm = true, step?: () => string): void {
     this.kept.drop();
     this.busy.set(true);
     this.errorKey.set(null);
@@ -296,7 +301,7 @@ export class SpeechSettingsCardComponent implements OnInit {
           const at = this.windowAt();
           if (at !== null && step !== undefined && (result.errorKey === AuthErrorKeys.PROOF_NEEDED || result.errorKey === AuthErrorKeys.OWN_PAGE)) {
             this.errorKey.set(null);
-            this.openWindow(at, step);
+            this.openWindow(at, step());
           } else if (result.errorKey === AuthErrorKeys.FRESH_SIGN_IN) {
             this.errorKey.set(null);
             this.kept.keep(() => this.write(send, after, revert, keep, confirm, step), after);

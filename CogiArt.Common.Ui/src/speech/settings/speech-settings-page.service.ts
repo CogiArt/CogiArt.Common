@@ -7,7 +7,8 @@
  * the i18n key of the refusal (read from the status and the field the API names), or that the session ended (no text then); a
  * save that worked reloads both and tells the voice card (SpeechSettingsRevisionService), a refused one reloads nothing. While the chosen
  * recognition model is not installed yet, or any model is loading, the state is asked again quietly, so the hint goes away by itself.
- * installModels sends the owner's yes to download the named models. Provided by the section component, so everything ends with the section.
+ * installModels sends the owner's yes to download the named models. withStoredEngine reads the settings first and hands the change on
+ * with the engine the server holds, so a card that is older than it does not switch speech back; when the read fails nothing is sent. Provided by the section component, so everything ends with the section.
  * @param settings - The stored settings; null before the first answer
  * @param settingsLoading - True while the settings load
  * @param settingsErrorKey - i18n key of the error text of the last load of the settings; null when it worked
@@ -85,6 +86,14 @@ export class SpeechSettingsPageService {
     return this.written(write, () => this.hostOutdated(CLOUD_HOST_CHANGED_KEY));
   }
 
+  /** For a change that does not choose the engine: the save route wants one, so the one the server holds now is sent along. */
+  withStoredEngine(request: UpdateSpeechSettingsRequest, send: (current: UpdateSpeechSettingsRequest) => Observable<WriteResult>): Observable<WriteResult> {
+    return this.api.settings().pipe(
+      switchMap(({ engine }) => send({ ...request, engine })),
+      catchError((error: unknown) => of(this.failed(error))),
+    );
+  }
+
   /** The owner's yes to download exactly these models. */
   installModels(modelIds: readonly string[]): Observable<WriteResult> {
     return this.written(this.api.installModels(modelIds));
@@ -112,20 +121,22 @@ export class SpeechSettingsPageService {
         this.revision.changed();
       }),
       map((): WriteResult => ({ errorKey: null, sessionEnded: false })),
-      catchError((error: unknown) => {
-        if (this.handledByApp(error)) return of<WriteResult>({ errorKey: null, sessionEnded: false, handledByApp: true });
-        const status = statusOf(error);
-        if (conflict !== undefined && status === HttpStatus.CONFLICT) {
-          return of<WriteResult>({ errorKey: conflict(), sessionEnded: false });
-        }
-        const failure = authFailure(error);
-        if (failure.freshSignInRequired || isRecoveryRestricted(error) || HOUSE_KEYS.includes(failure.errorKey)) return of<WriteResult>({ errorKey: failure.errorKey, sessionEnded: false });
-        return of<WriteResult>({
-          errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
-          sessionEnded: status === HttpStatus.UNAUTHORIZED,
-        });
-      }),
+      catchError((error: unknown) => of(this.failed(error, conflict))),
     );
+  }
+
+  private failed(error: unknown, conflict?: () => string): WriteResult {
+    if (this.handledByApp(error)) return { errorKey: null, sessionEnded: false, handledByApp: true };
+    const status = statusOf(error);
+    if (conflict !== undefined && status === HttpStatus.CONFLICT) {
+      return { errorKey: conflict(), sessionEnded: false };
+    }
+    const failure = authFailure(error);
+    if (failure.freshSignInRequired || isRecoveryRestricted(error) || HOUSE_KEYS.includes(failure.errorKey)) return { errorKey: failure.errorKey, sessionEnded: false };
+    return {
+      errorKey: speechSaveErrorKey(status, error instanceof HttpErrorResponse ? error.error : null),
+      sessionEnded: status === HttpStatus.UNAUTHORIZED,
+    };
   }
 
   private modelPending(status: SpeechStatus | null): boolean {

@@ -1,11 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Data flow of the voice card: the stored settings (the switch for spoken replies, the voice, the engine the save has to repeat)
+ * Data flow of the voice card: the stored settings (the switch for spoken replies, the voice)
  * and the state of the voice from the app's shared SpeechOutputController, so the app's bar and the card always agree. Both load
  * when the card opens and again whenever the speech settings changed (SpeechSettingsRevisionService: the recognition card, the mute
  * of the bar, or this card saved). saveVoice changes only the switch (its own route, so it works also while the settings come
- * from a linked app) or the voice (the engine is repeated, the address and the key stay as stored) and returns whether it worked, or the i18n key of the refusal, or that the session ended (no text then); a save
+ * from a linked app) or the voice (the save route wants the engine, so the one the server holds is read right before, and nothing is sent when that fails; the address and the key stay as stored) and returns whether it worked, or the i18n key of the refusal, or that the session ended (no text then); a save
  * that worked tells the speech cards and the bar, which reloads the settings and the voice state. playSample speaks one fixed
  * sentence through the same route and queue; it must be called inside the click handler. While the speech models are being installed
  * (or will be tried again) the state of the voice is asked again quietly, so the card reaches ready by itself. Provided by the card, so the data ends
@@ -82,11 +82,10 @@ export class SpeechVoicePageService {
   }
 
   saveVoice(update: VoiceSettingsUpdate): Observable<WriteResult> {
-    const stored = this.settings();
-    if (stored === null) return of<WriteResult>({ errorKey: GENERIC_ERROR_KEY, sessionEnded: false });
+    if (this.settings() === null) return of<WriteResult>({ errorKey: GENERIC_ERROR_KEY, sessionEnded: false });
     const save =
       update.spokenReplies === undefined
-        ? this.api.updateSettings({ engine: stored.engine, ...update })
+        ? this.api.settings().pipe(switchMap(({ engine }) => this.api.updateSettings({ ...update, engine })))
         : this.api.setSpokenReplies(update.spokenReplies);
     return save.pipe(
       tap(() => {

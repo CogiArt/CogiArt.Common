@@ -3,7 +3,7 @@
 import { KcLinkedRefreshService } from '../../core/linked/kc-linked-refresh.service';
 import { of } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Mock } from 'vitest';
 import { NEVER } from 'rxjs';
@@ -73,6 +73,12 @@ describe('SpeechVoiceCardComponent', () => {
     http.expectOne(SETTINGS_URL).flush(settings);
     http.expectOne(VOICE_URL).flush(voice);
     await settle(fixture);
+  };
+
+  // A change of the voice reads the stored settings first, for the engine the save has to name.
+  const savedVoice = (): TestRequest => {
+    http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'GET').flush(STORED);
+    return http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
   };
 
   afterEach(() => {
@@ -250,7 +256,7 @@ describe('SpeechVoiceCardComponent', () => {
       typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:F4');
       await settle(fixture);
 
-      const put = http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT');
+      const put = savedVoice();
       expect(put.request.body).toEqual({ engine: 'LocalStt', replyVoice: 'supertonic:F4' });
       put.flush(null, NO_CONTENT);
       await settle(fixture);
@@ -265,7 +271,7 @@ describe('SpeechVoiceCardComponent', () => {
 
       typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:M2');
       await settle(fixture);
-      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
+      savedVoice().flush(APP_HANDLED_BODY, APP_HANDLED_STATUS);
       await settle(fixture);
 
       expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F1');
@@ -278,7 +284,7 @@ describe('SpeechVoiceCardComponent', () => {
 
       typeInto(field<HTMLSelectElement>('kc-voice-select'), 'supertonic:M2');
       await settle(fixture);
-      http.expectOne((request) => request.url === SETTINGS_URL && request.method === 'PUT').flush({ errors: { ReplyVoice: ['x'] } }, { status: 400, statusText: 'Bad Request' });
+      savedVoice().flush({ errors: { ReplyVoice: ['x'] } }, { status: 400, statusText: 'Bad Request' });
       await settle(fixture);
 
       expect(field<HTMLSelectElement>('kc-voice-select').value).toBe('supertonic:F1');
