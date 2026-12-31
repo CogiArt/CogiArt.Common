@@ -104,6 +104,58 @@ describe('KcLinkedSignInComponent', () => {
     expect(textOf(host)).not.toContain('password');
   });
 
+  describe('a click while the sign-in cannot be reached', () => {
+    const UNREACHED = 'Alpha cannot be reached right now.';
+    const neededAtHouse = async (): Promise<void> => {
+      await create(undefined, 'Alpha', true);
+      await answerStart(context.http);
+      await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+      fixture.detectChanges();
+      expect(textOf(host)).not.toContain('cannot be reached');
+    };
+
+    it('says so when the client finds it unavailable, and the button asks again', async () => {
+      await neededAtHouse();
+
+      button()?.click();
+      await answerStart(context.http);
+      await post(context.shell, { type: 'sign-in-result', status: 'failed', reason: 'unavailable' });
+      fixture.detectChanges();
+
+      expect(textOf(host)).toContain(UNREACHED);
+      expect(button()?.disabled).toBe(false);
+      button()?.click();
+      await answerStart(context.http);
+      await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    });
+
+    it('stays as it was for a silent try the client finds unavailable', async () => {
+      await create(undefined, 'Alpha', true);
+      await answerStart(context.http);
+      await post(context.shell, { type: 'sign-in-result', status: 'failed', reason: 'unavailable' });
+      fixture.detectChanges();
+
+      expect(textOf(host)).not.toContain('cannot be reached');
+      expect(button()).not.toBeNull();
+    });
+  });
+
+  it('outside the house offers the own password with the reason after a click that finds the sign-in unavailable', async () => {
+    await create(undefined, 'Alpha');
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'signed-out' });
+    fixture.detectChanges();
+
+    button()?.click();
+    await answerStart(context.http);
+    await post(context.shell, { type: 'sign-in-result', status: 'failed', reason: 'unavailable' });
+    fixture.detectChanges();
+
+    expect(textOf(host)).toContain('Alpha cannot be reached right now.');
+    expect(textOf(host)).toContain('Emergency password');
+    expect(password()).not.toBeNull();
+  });
+
   it('offers the button when the person is needed, and asks visibly on it', async () => {
     await create();
     await answerStart(context.http);

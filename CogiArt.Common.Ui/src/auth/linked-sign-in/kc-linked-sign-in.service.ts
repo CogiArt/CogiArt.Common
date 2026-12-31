@@ -36,6 +36,7 @@ type SignInResult = Extract<KcShellMessage, { type: 'sign-in-result' }>;
 
 const NEEDS_PERSON_REASONS: ReadonlySet<string> = new Set(['not-front', 'busy', 'sign-out-pending']);
 const TIMEOUT_REASON = 'timeout';
+const UNAVAILABLE_REASON = 'unavailable';
 const RETRY_PHASES: ReadonlySet<KcSignInPhaseName> = new Set([KcSignInPhase.NEEDS_PERSON, KcSignInPhase.OWN_SIGN_IN, KcSignInPhase.SOURCE_UNREACHABLE]);
 
 @Injectable({ providedIn: 'root' })
@@ -234,6 +235,7 @@ export class KcLinkedSignInService {
     if (result?.status === KcShellSignInStatus.SIGNED_OUT) return KcSignInPhase.NEEDS_PERSON;
     if (result?.status === KcShellSignInStatus.REFUSED) return KcSignInPhase.OWN_SIGN_IN;
     const reason = result === null ? TIMEOUT_REASON : 'reason' in result ? (result.reason ?? '') : '';
+    if (reason === UNAVAILABLE_REASON && mode === KcShellSignInMode.VISIBLE) return KcSignInPhase.SOURCE_UNREACHABLE;
     const personCanHelp = NEEDS_PERSON_REASONS.has(reason) || (reason === TIMEOUT_REASON && mode === KcShellSignInMode.VISIBLE);
     return personCanHelp ? KcSignInPhase.NEEDS_PERSON : KcSignInPhase.OWN_SIGN_IN;
   }

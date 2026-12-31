@@ -9,6 +9,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   stored; removing the stored row does not bring the same suggestion back. Phone numbers and children are never suggested.
 - A house that passes suggestions on has to let the four new keys through.
 
+## Unreleased (a click on «Sign in» while the sign-in cannot be reached)
+
+- **Ui:** where the client reports the sign-in as unavailable, a click on «Sign in» now ends with the sentence that the sign-in
+  cannot be reached, as when the app's server says so. Silent tries are unchanged.
+  No new texts, nothing to do in an app.
+
 ## Unreleased (an app that is shown inside another app's page and follows it)
 
 - **Ui:** the frame's start of an app takes an optional `followsPage`. A quiet app mounted with it follows the theme and language of the page.
