@@ -6,8 +6,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Ui:** `KcShellSignOutService` waits at most five seconds for the call that ends the session. Without an answer `signOut()` returns
   false, and after a sign-out elsewhere the usual retries run. The call is not cut off, so the server may still end the session.
+- **Ui:** after such a sign-out nothing is asked silently, also not when the window gets the focus, until the person signs in.
+- **Ui:** `SessionStateService.signOut()` waits as long for the sign-out and then for the state. When the state cannot be read after a
+  sign-out, `state()` is null instead of the old one, and the observable emits null and completes.
 - An app that shows a text when `signOut()` returns false should not claim that the person is still signed in: they may be.
-  `SessionStateService.signOut()` has no such limit.
 
 ## Unreleased (an app can ask whether its words were played)
 

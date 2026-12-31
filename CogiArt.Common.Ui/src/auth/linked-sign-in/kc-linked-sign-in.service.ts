@@ -20,7 +20,8 @@
  *   and nothing is asked on load or after a 401 until the next sign-in (used by KcShellSignOutService)
  * @param sessionUses - Grows whenever a session may be opened (sign-in page, attempt, 401, own sign-in)
  * @param signOutEnded - The session was ended or could not be: the button and a quiet retry (focus) work again; the shell and the
- *   server refuse a silent attempt while the sign-out is pending
+ *   server refuse a silent attempt while the sign-out is pending. Without an answer (false) neither knows of it, so nothing is asked
+ *   silently until the person signs in
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
@@ -51,6 +52,7 @@ export class KcLinkedSignInService {
   private readonly aborted = new Subject<void>();
   private muted = false;
   private ending = false;
+  private unanswered = false;
   private pausedUntil = 0;
   private uses = 0;
 
@@ -106,7 +108,7 @@ export class KcLinkedSignInService {
   }
 
   retryQuietly(): Promise<boolean> {
-    if (!this.takesPart() || this.ending) return Promise.resolve(false);
+    if (!this.takesPart() || this.ending || this.unanswered) return Promise.resolve(false);
     if (this.running !== null) return this.running;
     const phase = this.current();
     if (!RETRY_PHASES.has(phase)) return Promise.resolve(false);
@@ -116,6 +118,7 @@ export class KcLinkedSignInService {
   signIn(): Promise<boolean> {
     if (!this.takesPart() || this.ending) return Promise.resolve(false);
     this.muted = false;
+    this.unanswered = false;
     return this.run(KcShellSignInMode.VISIBLE);
   }
 
@@ -135,6 +138,7 @@ export class KcLinkedSignInService {
     this.uses++;
     this.cancel();
     this.muted = false;
+    this.unanswered = false;
     this.pausedUntil = 0;
     this.current.set(KcSignInPhase.SIGNED_IN);
   }
@@ -144,8 +148,9 @@ export class KcLinkedSignInService {
     this.stop();
   }
 
-  signOutEnded(): void {
+  signOutEnded(answered = true): void {
     this.ending = false;
+    this.unanswered = !answered;
   }
 
   private stop(): void {

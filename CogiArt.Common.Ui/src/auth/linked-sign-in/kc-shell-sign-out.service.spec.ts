@@ -263,6 +263,38 @@ describe('KcShellSignOutService', () => {
       context.http.expectNone(START_URL);
     });
 
+    it('asks for nothing silently when the window gets the focus, until the person signs in', async () => {
+      const linked = TestBed.inject(KcLinkedSignInService);
+      void service.signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(await linked.retryQuietly()).toBe(false);
+      expect(await linked.open()).toBe(false);
+      expect(await linked.retryQuietly()).toBe(false);
+      context.http.expectNone(START_URL);
+
+      void linked.signIn();
+      context.http.expectOne(START_URL).flush(null, { status: 503, statusText: 'x' });
+      await waits(0);
+      void linked.retryQuietly();
+      context.http.expectOne(START_URL);
+    });
+
+    it.each<[string, () => Observable<unknown>]>([
+      ['is answered at last', () => of(undefined)],
+      ['clearly fails', () => failure(0)],
+    ])('lets the focus ask again once a further sign-out %s', async (_name, end) => {
+      const linked = TestBed.inject(KcLinkedSignInService);
+      void service.signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      session = end;
+      await service.signOut();
+
+      void linked.open();
+      void linked.retryQuietly();
+      context.http.expectOne(START_URL);
+    });
+
     it('leaves the request on its way, and an answer after that changes nothing', async () => {
       void service.signOut();
       await waits(KC_SIGN_OUT_WAIT_MS);

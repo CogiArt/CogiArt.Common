@@ -9,10 +9,10 @@
  * The app is shown as signed out only a moment after the signal, because a reload or a new document in the same task would
  * swallow the signal and the source would stay signed in. When the own server cannot be reached on signed-out, the session is
  * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
+ * A server that does not answer in time counts as not reached, but its request stays on its way and may still end the session:
+ * the app then neither counts as signed in nor asks for a silent sign-in until the person signs in. An answer after that is not heard.
  * @param start - The app's session: endSession completes when the server ended it (a 401 means there was none), showSignedOut
  *   shows the app as signed out; returns the function that removes it
- * A server that does not answer in time counts as not reached, but its request stays on its way and may still end the session:
- * the app then neither counts as signed in nor asks for a silent sign-in by itself after a 401. An answer after that is not heard.
  * @param signOut - The person signs out here; false when the server could not be reached: the session may or may not be there
  * @param holding - Signed out, but the page still shows unsaved input
  * @param release - The person has seen the notice: show the app as signed out
@@ -142,7 +142,7 @@ export class KcShellSignOutService {
   private async end(host: KcShellSignOutHost): Promise<Ending> {
     this.endings++;
     const ending = await this.ended(host);
-    if (--this.endings === 0) this.linked.signOutEnded();
+    if (--this.endings === 0) this.linked.signOutEnded(ending !== 'unanswered');
     return ending;
   }
 

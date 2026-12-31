@@ -3,12 +3,15 @@
 /**
  * The session state of the app (root): load asks GET session and keeps the answer in the signal state (null before the first answer
  * or when the API did not answer; then errorKey holds the text). The app shows the setup, the sign-in or its pages by it and calls load
- * again after a sign-in, a sign-out or a 401 of its own calls. signOut ends the session and loads the state again.
+ * again after a sign-in, a sign-out or a 401 of its own calls. signOut ends the session and loads the state again; it always comes to an
+ * end: each of the two calls gets a few seconds, the first one stays on its way after that. When the state cannot be read then, it is
+ * null: nobody knows whether the session is still there.
  */
 import { inject, Injectable, signal } from '@angular/core';
-import { catchError, Observable, of, switchMap, tap } from 'rxjs';
+import { AsyncSubject, catchError, defer, Observable, of, switchMap, tap, timeout } from 'rxjs';
 import { errorKeyFor, KcSessionRestrictionService, statusOf } from '../../core';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
+import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
 import { DataAuthService } from './data-auth.service';
 import { kcSessionKindOf } from './session-kind.helper';
 import { SessionState } from './session-state.interface';
@@ -25,7 +28,26 @@ export class SessionStateService {
   readonly errorKey = this.error.asReadonly();
 
   load(): Observable<SessionState | null> {
-    return this.api.state().pipe(
+    return this.take(this.api.state());
+  }
+
+  signOut(): Observable<SessionState | null> {
+    return defer(() => {
+      const ended = new AsyncSubject<void>();
+      this.api.signOut().subscribe(ended);
+      return ended.pipe(
+        timeout(KC_SIGN_OUT_WAIT_MS),
+        catchError(() => of(undefined)),
+        switchMap(() => this.take(this.api.state().pipe(timeout(KC_SIGN_OUT_WAIT_MS)))),
+        tap((state) => {
+          if (state === null) this.current.set(null);
+        }),
+      );
+    });
+  }
+
+  private take(answer: Observable<SessionState>): Observable<SessionState | null> {
+    return answer.pipe(
       tap((state) => {
         this.current.set(state);
         this.error.set(null);
@@ -37,13 +59,6 @@ export class SessionStateService {
         this.error.set(errorKeyFor(statusOf(error), {}));
         return of(null);
       }),
-    );
-  }
-
-  signOut(): Observable<SessionState | null> {
-    return this.api.signOut().pipe(
-      catchError(() => of(undefined)),
-      switchMap(() => this.load()),
     );
   }
 }
