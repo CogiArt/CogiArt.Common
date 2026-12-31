@@ -20,6 +20,12 @@ const HEADER_BACKGROUND = '--backgroundColorHeaderNav';
 const FIELD_BACKGROUND = '--standartTextBackground';
 const GREY_FIELD_BACKGROUND = '--standartTextBackgroundReadOnly';
 const WORKPLACE_BACKGROUND = '--backgroundColorWorkplace';
+/** Small text that stands on a tinted ground, where the pale text colours are not readable. */
+const TINTED_GROUNDS: readonly string[] = ['--backgroundColorSubCards', '--backgroundColorHover'];
+const TEXT_ON_TINTED_GROUND: readonly (readonly [string, string])[] = [
+  [join('overview', 'kc-overview-list.component.scss'), 'row-time'],
+  [join('bar', 'kc-bar.component.scss'), 'kc-bar-chip-note'],
+];
 const GREY_FIELD_THEMES: readonly string[] = [ROOT_THEME, 'klacks'];
 const SOURCE_EXTENSIONS = /\.(scss|css|ts|html)$/;
 const TEXT_TOKENS: readonly string[] = [
@@ -69,6 +75,20 @@ describe('text contrast of the colour themes (shared guard)', () => {
       expect(failures).toEqual([]);
     });
   }
+
+  it.each(TEXT_ON_TINTED_GROUND)('keeps the text on a tinted ground at 4.5:1 in every theme (%s, .%s)', (file, name) => {
+    const rule = new RegExp(`^\\.${name} \\{[^}]*?\\n  color: var\\((--[\\w-]+)\\);`, 'm');
+    const token = rule.exec(readFileSync(join(SRC_ROOT, file), 'utf8').replaceAll('\r\n', '\n'))?.[1] ?? '';
+    const failures = [...blocks].flatMap(([theme, declarations]) =>
+      TINTED_GROUNDS.map((ground) => ({
+        ground,
+        ratio: contrast(resolveColour(token, declarations, root, variables), resolveColour(ground, declarations, root, variables)),
+      }))
+        .filter(({ ratio }) => ratio < AA_TEXT_RATIO)
+        .map(({ ground, ratio }) => `${theme}: ${token} on ${ground} is ${ratio.toFixed(2)}:1, needs ${AA_TEXT_RATIO}:1`),
+    );
+    expect(failures).toEqual([]);
+  });
 
   const headerSearchPlaceholder = (): string =>
     /\.kc-frame-search \{[\s\S]*?input::placeholder \{\s*color: var\((--[\w-]+)\);/.exec(readFileSync(FRAME_STYLESHEET, 'utf8'))?.[1] ?? '';
