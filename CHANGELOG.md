@@ -20,6 +20,16 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   stored; removing the stored row does not bring the same suggestion back. Phone numbers and children are never suggested.
 - A house that passes suggestions on has to let the four new keys through.
 
+## Unreleased (an app that hangs while it loads no longer holds up the next one)
+
+- **Ui:** `KcAppLoaderService` runs only the main modules one after another; the index document before and the mount after no longer
+  wait for the app before. Two apps may therefore start at the same time. A main module whose download never ends still holds up the
+  next app. The global stylesheets keep the order the apps were asked for.
+- **Ui:** an app that has run before is mounted without a turn, also while the main module of another app does not come.
+- **Ui:** an app that fails to load takes its stylesheets out of the page again.
+- **Ui:** `KcAppLoaderService.load` takes an optional `AbortSignal`. Aborted, it takes the stylesheets of that load out of the page and
+  mounts the app no more; a mount that has begun may still end, and the caller then destroys the app. Without a signal nothing changes.
+
 ## Unreleased (a click on «Sign in» while the sign-in cannot be reached)
 
 - **Ui:** where the client reports the sign-in as unavailable, a click on «Sign in» now ends with the sentence that the sign-in
