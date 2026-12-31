@@ -25,6 +25,7 @@ const TINTED_GROUNDS: readonly string[] = ['--backgroundColorSubCards', '--backg
 const TEXT_ON_TINTED_GROUND: readonly (readonly [string, string])[] = [
   [join('overview', 'kc-overview-list.component.scss'), 'row-time'],
   [join('bar', 'kc-bar.component.scss'), 'kc-bar-chip-note'],
+  [join('speech', 'microphone', 'speech-microphone-test-card.component.scss'), 'result.empty'],
 ];
 const GREY_FIELD_THEMES: readonly string[] = [ROOT_THEME, 'klacks'];
 const SOURCE_EXTENSIONS = /\.(scss|css|ts|html)$/;
@@ -77,7 +78,7 @@ describe('text contrast of the colour themes (shared guard)', () => {
   }
 
   it.each(TEXT_ON_TINTED_GROUND)('keeps the text on a tinted ground at 4.5:1 in every theme (%s, .%s)', (file, name) => {
-    const rule = new RegExp(`^\\.${name} \\{[^}]*?\\n  color: var\\((--[\\w-]+)\\);`, 'm');
+    const rule = new RegExp(`^\\.${name.replace('.', String.raw`\.`)} \\{[^}]*?\\n  color: var\\((--[\\w-]+)\\);`, 'm');
     const token = rule.exec(readFileSync(join(SRC_ROOT, file), 'utf8').replaceAll('\r\n', '\n'))?.[1] ?? '';
     const failures = [...blocks].flatMap(([theme, declarations]) =>
       TINTED_GROUNDS.map((ground) => ({
