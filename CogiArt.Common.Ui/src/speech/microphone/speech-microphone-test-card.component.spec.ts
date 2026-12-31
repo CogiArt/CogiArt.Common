@@ -354,7 +354,7 @@ describe('SpeechMicrophoneTestCardComponent', () => {
 
     it.each([
       [{ engine: 'None', ready: false, reason: 'NotConfigured' }, 'Speech recognition is switched off (card «Speech recognition»)'],
-      [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Speech recognition on this computer is not running. Start TestApp with its start script, which starts it too.'],
+      [{ engine: 'LocalStt', ready: false, reason: 'Unreachable' }, 'Speech recognition is not running: the speech service of TestApp does not answer. When started from the source code, the start script starts it too, if it is set up on that computer.'],
       [{ engine: 'LocalStt', ready: false, reason: 'Refused' }, 'The speech service refused the request.'],
     ])('names the speech line for the status %j', async (status, text) => {
       await create(READY);

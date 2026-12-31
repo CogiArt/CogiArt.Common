@@ -178,7 +178,7 @@ describe('SpeechVoiceCardComponent', () => {
         true,
       ],
       [{ ...READY, ready: false, reason: 'NotConfigured' }, 'Speech output is switched off. Switch «Speech» on under speech recognition.', true],
-      [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output on this computer is not running. Start TestApp with its start script, which starts it too.', true],
+      [{ ...READY, ready: false, reason: 'Unreachable' }, 'Speech output is not running: the speech service of TestApp does not answer. When started from the source code, the start script starts it too, if it is set up on that computer.', true],
       [{ ...READY, ready: false, reason: 'Refused' }, 'The speech service refused.', true],
     ])('shows %j as "%s" and the sample icon is off: %s', async (voice, text, off) => {
       await create(STORED, voice);
@@ -194,7 +194,7 @@ describe('SpeechVoiceCardComponent', () => {
       await settle(fixture);
 
       await reload(STORED, { ...READY, ready: false, reason: 'Unreachable' });
-      expect(textOf(field('kc-voice-status'))).toBe('Speech output on this computer is not running. Start TestApp with its start script, which starts it too.');
+      expect(textOf(field('kc-voice-status'))).toBe('Speech output is not running: the speech service of TestApp does not answer. When started from the source code, the start script starts it too, if it is set up on that computer.');
     });
   });
 

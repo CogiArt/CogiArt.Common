@@ -539,7 +539,7 @@ describe('SpeechSettingsCardComponent', () => {
 
       expect(textOf(host.querySelector('h3#kc-speech-title'))).toBe('Speech recognition');
       expect(textOf(field('kc-speech-privacy'))).toBe(
-        'TestApp sends a recording only to Klacks.Stt on this computer, unless you choose a cloud provider under «Model»: then it goes there. The TestApp start script starts Klacks.Stt and tells TestApp where it runs: you never enter an address or a key. Klacks.Stt is not part of TestApp and has to be installed once separately. Changes are saved at once.',
+        "TestApp sends a recording only to its own speech service, unless a cloud model is chosen for speech recognition: then it goes to that model's provider. Changes are saved at once.",
       );
       const options = Array.from(engine().options);
       expect(options.map((option) => [option.value, textOf(option)])).toEqual([
@@ -583,7 +583,7 @@ describe('SpeechSettingsCardComponent', () => {
       [{ engine: 'None', ready: false, reason: 'NotConfigured', chosenModel: 'Ready' }, 'Speech recognition is switched off.'],
       [
         { engine: 'LocalStt', ready: false, reason: 'Unreachable', chosenModel: 'Ready' },
-        'Speech recognition on this computer is not running. Start TestApp with its start script, which starts it too.',
+        'Speech recognition is not running: the speech service of TestApp does not answer. When started from the source code, the start script starts it too, if it is set up on that computer.',
       ],
       [{ engine: 'LocalStt', ready: false, reason: 'Refused', chosenModel: 'Ready' }, 'The speech service refused the request.'],
     ])('shows an icon and the text for the status %j', async (status, text) => {
