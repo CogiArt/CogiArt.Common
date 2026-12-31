@@ -226,6 +226,16 @@ describe('KcConversationController', () => {
     expect(input.refresh).toHaveBeenCalled();
   });
 
+  it('opens the microphone only after the reopen delay when a voice was still speaking at the start', async () => {
+    output.speaking.set(true);
+    await start();
+    expect(capture.start).not.toHaveBeenCalled();
+
+    await settle(Conversation.REOPEN_DELAY_MS);
+
+    expect(capture.start).toHaveBeenCalledTimes(1);
+  });
+
   it('sends a sentence after the pause, without the AI correction and never to a cloud model, as heard and in the chosen language', async () => {
     await start();
     say();

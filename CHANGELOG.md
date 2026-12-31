@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (conversation mode, two small faults)
+
+- **Ui:** while a conversation runs, a failed question for the speech status is asked twice more, one second apart, before the mode
+  ends and says why.
+- **Ui:** a conversation that is started while a voice still speaks opens the microphone after the reopen delay instead of at once.
+
 ## Unreleased (one more question before a call is sent)
 
 - **Api:** right before `tools/call` the MCP client reads connection and tool from the store once more. A connection or tool that is

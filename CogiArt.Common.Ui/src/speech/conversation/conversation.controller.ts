@@ -178,6 +178,7 @@ export class KcConversationController {
     if (refusal !== null) return false;
     this.input.cancel();
     this.flag.begin(this.taken);
+    const voiceWasSpeaking = this.output.speaking();
     this.output.stop();
     this.playback.keepOpen(true);
     this.playback.prime();
@@ -185,7 +186,7 @@ export class KcConversationController {
     this.stateValue.set(ConversationStates.LISTENING);
     this.limitTimer = setTimeout(() => this.finish(ConversationKeys.ENDED_LIMIT), Conversation.MAX_DURATION_MS);
     this.follow();
-    if (this.blocked() === null) void this.open();
+    if (!voiceWasSpeaking && this.blocked() === null) void this.open();
     this.input.refresh();
     return true;
   }
