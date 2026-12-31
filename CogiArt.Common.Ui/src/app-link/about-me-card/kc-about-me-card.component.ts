@@ -7,7 +7,8 @@
  * A kind the server names no app for is left out unless something is stored in it. A box at the top says what a suggestion filled
  * and offers to save it there.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
- * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; it is never saved by itself
+ * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; it is never saved by itself.
+ * For hobby and interest it stands in the open row while no row of the kind is or was stored under this suggestion
  * @param suggestionUsed - The suggestion is spent, after a save or after everything was deleted
  */
 import { HttpErrorResponse } from '@angular/common/http';
@@ -27,7 +28,7 @@ import { DataAboutMeService } from '../shared/data-about-me.service';
 import { AboutMeKind } from '../shared/about-me-kind.interface';
 import { AboutMeEntry } from '../shared/about-me-entry.interface';
 import { AboutMeBlock } from './kc-about-me-block.interface';
-import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS } from './kc-about-me-card.constants';
+import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS } from './kc-about-me-card.constants';
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
 
@@ -74,6 +75,16 @@ export class KcAboutMeCardComponent implements OnInit {
   private readonly unshown = signal<readonly string[]>([]);
   protected readonly maxLabelLength = ABOUT_ME_MAX_LABEL_LENGTH;
   protected readonly language = inject(LanguageService).language;
+
+  /** The kinds that held a row while this suggestion was offered: removing the row does not bring the suggestion back. */
+  private readonly held = linkedSignal<{ offered: KcAboutMeSuggestion | null; kinds: readonly AboutMeKind[] }, ReadonlySet<string>>({
+    source: () => ({ offered: this.offered(), kinds: this.loaded()?.kinds ?? [] }),
+    computation: ({ offered, kinds }, previous) =>
+      new Set([
+        ...(previous?.source.offered === offered ? previous.value : []),
+        ...kinds.filter((kind) => kind.rows.length > 0).map((kind) => kind.key),
+      ]),
+  });
 
   private readonly blocks = computed<readonly AboutMeBlock[]>(() => {
     const kinds = new Map((this.loaded()?.kinds ?? []).map((kind) => [kind.key, kind]));
@@ -274,9 +285,10 @@ export class KcAboutMeCardComponent implements OnInit {
     this.suggestionUsed.emit();
   }
 
-  /** The suggestion for a kind with one value, where it fits the field or its choices; else empty. */
+  /** The suggestion for the empty field of a kind, where it fits the field or its choices; else empty. */
   private suggestedFor(kind: AboutMeKind): string {
-    const value = kind.multiple ? undefined : (this.offered() as Readonly<Record<string, unknown>> | null)?.[kind.key];
+    const closed = kind.multiple && (!ABOUT_ME_SUGGESTED_ROW_KINDS.includes(kind.key) || this.held().has(kind.key));
+    const value = closed ? undefined : (this.offered() as Readonly<Record<string, unknown>> | null)?.[kind.key];
     if (typeof value !== 'string' || value === '' || value.length > kind.maxLength) return '';
     const choices = ABOUT_ME_LOOKS.find((look) => look.key === kind.key)?.choices;
     return choices && !choices.some((choice) => choice.value === value) ? '' : value;

@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (more fields of the «About me» card can be suggested)
+
+- **Ui:** `KcAboutMeSuggestion` takes `occupation`, `hobby`, `interest` and `workPlace`, each an optional text.
+- **Ui:** the card shows a suggested hobby or interest in the empty open row, marked and not saved, only while no row of that kind is
+  stored; removing the stored row does not bring the same suggestion back. Phone numbers and children are never suggested.
+- A house that passes suggestions on has to let the four new keys through.
+
 ## Unreleased (an app that is shown inside another app's page and follows it)
 
 - **Ui:** the frame's start of an app takes an optional `followsPage`. A quiet app mounted with it follows the theme and language of the page.

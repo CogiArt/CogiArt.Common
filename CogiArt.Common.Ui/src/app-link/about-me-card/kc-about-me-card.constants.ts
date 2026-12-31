@@ -5,6 +5,8 @@ import { AboutMeLook } from './kc-about-me-look.interface';
 
 export const ABOUT_ME_MAX_ROWS = 20;
 export const ABOUT_ME_MAX_LABEL_LENGTH = 20;
+/** The kinds with several rows that a suggestion may open a first row of; the others are never suggested. */
+export const ABOUT_ME_SUGGESTED_ROW_KINDS: readonly string[] = ['hobby', 'interest'];
 
 const EARLIEST_YEAR = 1900;
 const PREFIX = 'app-link.about-me.';
