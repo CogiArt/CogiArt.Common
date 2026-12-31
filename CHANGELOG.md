@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a long outcome in the list of tool calls wraps)
+
+- **Ui:** in the card of tool calls and changes, an outcome longer than the card wraps instead of running over its edge.
+  Nothing to do in an app.
+
 ## Unreleased (one plain word for the key of a tool)
 
 - **Ui:** the cards and confirmations of access keys say «access key» (en), «clé d’autorisation» (fr) and «chiave di accesso» (it)
