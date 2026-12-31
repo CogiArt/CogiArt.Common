@@ -2,8 +2,10 @@
 
 /**
  * Loads an app's own build at run time and mounts it: reads its index document past the cache for the hashed file names, adds
- * its stylesheets and runs its main module. An app registers through one global without saying who it is, so apps are loaded
- * strictly one after another. zone.js is the frame's; an app's polyfills are left out.
+ * its stylesheets and runs its main module. An app registers through one global without saying who it is, so the main modules run
+ * strictly one after another; the index before and the mount after need no turn, so an app that hangs there holds up no other. Only
+ * a main module whose download never ends still does: past a time limit a late app would be taken for the next one. The stylesheets
+ * stand in the order the apps were asked for. zone.js is the frame's; an app's polyfills are left out.
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
@@ -29,12 +31,13 @@ export class KcAppLoaderService {
   private readonly takers = new Map<string, NonNullable<KcFrameOffer['suggestAboutMe']>>();
 
   load(source: KcFrameAppSource, element: HTMLElement, frame: KcFrameOffer): Promise<KcLoadedApp> {
-    const loaded = this.queue.then(() => this.start(source, element, frame));
-    this.queue = loaded.catch(() => undefined);
-    return loaded;
+    if (frame.suggestAboutMe) this.takers.set(source.name, frame.suggestAboutMe);
+    else this.takers.delete(source.name);
+    const place = this.document.head.appendChild(this.document.createComment(''));
+    return this.start(source, element, frame, place).finally(() => place.remove());
   }
 
-  private async start(source: KcFrameAppSource, element: HTMLElement, frame: KcFrameOffer): Promise<KcLoadedApp> {
+  private async start(source: KcFrameAppSource, element: HTMLElement, frame: KcFrameOffer, place: Comment): Promise<KcLoadedApp> {
     const origin = this.document.baseURI;
     const root = new URL(source.assetBase, origin);
     const answer = await fetch(new URL('index.html', root), { cache: 'no-store' });
@@ -45,25 +48,33 @@ export class KcAppLoaderService {
       const link = this.document.createElement('link');
       link.rel = 'stylesheet';
       link.href = address(found.getAttribute('href') ?? '');
-      this.document.head.append(link);
+      place.before(link);
       return link;
     });
     const scripts = [...page.querySelectorAll('script[type=module][src]')].map((script) => script.getAttribute('src') ?? '').filter((src) => !POLYFILLS.test(src));
     const { suggestAboutMe, ...given } = frame;
-    if (suggestAboutMe) this.takers.set(source.name, suggestAboutMe);
-    else this.takers.delete(source.name);
-    const mount = this.mounts.get(source.name) ?? (await this.register(source.name, scripts.map(address)));
-    this.mounts.set(source.name, mount);
+    const mount = await this.inTurn(source.name, scripts.map(address), suggestAboutMe !== undefined);
     const handle = await mount(element, { ...source, ...given, version: KC_FRAME_CONTRACT_VERSION });
     return { handle, styles };
   }
 
-  private async register(name: string, urls: readonly string[]): Promise<KcFrameMount> {
+  /** Whether the app is there already is asked in turn too: a module runs only once, so a second load of it at once would not register. */
+  private inTurn(name: string, urls: readonly string[], takesSuggestion: boolean): Promise<KcFrameMount> {
+    const turn = this.queue.then(async () => {
+      const mount = this.mounts.get(name) ?? (await this.register(name, urls, takesSuggestion));
+      this.mounts.set(name, mount);
+      return mount;
+    });
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async register(name: string, urls: readonly string[], takesSuggestion: boolean): Promise<KcFrameMount> {
     const view = this.document.defaultView as unknown as Record<string, unknown>;
     let mount: KcFrameMount | null = null;
     const host: KcFrameHost = {
       register: (found) => (mount = found),
-      ...(this.takers.has(name) ? { suggestAboutMe: (suggestion) => this.takers.get(name)?.(suggestion) ?? false } : {}),
+      ...(takesSuggestion ? { suggestAboutMe: (suggestion) => this.takers.get(name)?.(suggestion) ?? false } : {}),
     };
     view[KC_FRAME_HOST_PROPERTY] = host;
     try {
