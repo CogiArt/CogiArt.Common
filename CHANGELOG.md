@@ -7,6 +7,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Ui:** while a conversation runs, a failed question for the speech status is asked twice more, one second apart, before the mode
   ends and says why.
 - **Ui:** a conversation that is started while a voice still speaks opens the microphone after the reopen delay instead of at once.
+
 ## Unreleased (one readable colour for text links)
 
 - **Ui:** every colour theme declares `--bs-link-color` and `--bs-link-hover-color` (hex and `-rgb`), at least 4.5:1 on the card, the
