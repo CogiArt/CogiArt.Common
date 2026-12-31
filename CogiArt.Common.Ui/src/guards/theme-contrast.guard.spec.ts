@@ -182,3 +182,24 @@ describe('the pill field of the bar stays readable and visible in every theme', 
     });
   }
 });
+
+describe('the red error text stays readable in every theme', () => {
+  const blocks = themeBlocks(readThemes(STYLES));
+  const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
+  const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
+  const accents = readFileSync(join(STYLES, 'standard-bootstrap-accents.scss'), 'utf8');
+
+  it('takes the colour of the theme instead of the fixed red of Bootstrap', () => {
+    expect(accents).toMatch(/^\.text-danger \{\s*color: var\(--alertDangerText\) !important;/m);
+  });
+
+  it.each(THEME_OPTIONS.map((option) => option.value))('keeps it at 4.5:1 on the card, the page and the window in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? new Map<string, string>();
+    const text = resolveColour('--alertDangerText', declarations, root, variables);
+    const failures = [CARD_BACKGROUND, WINDOW_BACKGROUND, '--backgroundColorWorkplace']
+      .map((name) => ({ name, ratio: contrast(text, resolveColour(name, declarations, root, variables)) }))
+      .filter(({ ratio }) => ratio < TEXT_MINIMUM_RATIO)
+      .map(({ name, ratio }) => `${theme}: ${name} is ${ratio.toFixed(2)}:1`);
+    expect(failures).toEqual([]);
+  });
+});

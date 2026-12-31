@@ -40,6 +40,17 @@
   --bs-alert-link-color: var(--alertDangerText);
 }
 
+/* Bootstrap's fixed red cannot be read on a dark card, and Bootstrap marks its own rule as important. */
+.text-danger {
+  color: var(--alertDangerText) !important;
+}
+
+/* A heading or line that takes the focus from the program gets the ring of the controls; any rule of an element's own wins. */
+:where([tabindex="-1"]:focus-visible) {
+  outline: var(--focusRingWidth) solid var(--colorFocus);
+  outline-offset: var(--focusRingOffset);
+}
+
 .alert a:not(.btn) {
   color: var(--bs-alert-link-color);
   text-decoration: underline;
