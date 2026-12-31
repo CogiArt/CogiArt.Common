@@ -2,7 +2,7 @@
 
 /**
  * Shared guard for every app: each text colour token of the themes keeps the WCAG AA contrast (4.5:1) against the workplace, the card and
- * the form field background in every theme; a token may be exempt only through the named, shrink-only exemption list below.
+ * the form field background in every theme, the red of errors also on the sub-cards; a token may be exempt only through the named, shrink-only exemption list below.
  */
 import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
@@ -20,12 +20,14 @@ const HEADER_BACKGROUND = '--backgroundColorHeaderNav';
 const FIELD_BACKGROUND = '--standartTextBackground';
 const GREY_FIELD_BACKGROUND = '--standartTextBackgroundReadOnly';
 const WORKPLACE_BACKGROUND = '--backgroundColorWorkplace';
+const SUB_CARD_BACKGROUND = '--backgroundColorSubCards';
 /** Small text that stands on a tinted ground, where the pale text colours are not readable. */
-const TINTED_GROUNDS: readonly string[] = ['--backgroundColorSubCards', '--backgroundColorHover'];
+const TINTED_GROUNDS: readonly string[] = [SUB_CARD_BACKGROUND, '--backgroundColorHover'];
 const TEXT_ON_TINTED_GROUND: readonly (readonly [string, string])[] = [
   [join('overview', 'kc-overview-list.component.scss'), 'row-time'],
   [join('bar', 'kc-bar.component.scss'), 'kc-bar-chip-note'],
   [join('speech', 'microphone', 'speech-microphone-test-card.component.scss'), 'result.empty'],
+  [join('bar', 'chat', 'kc-chat-line.component.scss'), 'kc-chat-time'],
 ];
 const GREY_FIELD_THEMES: readonly string[] = [ROOT_THEME, 'klacks'];
 const SOURCE_EXTENSIONS = /\.(scss|css|ts|html)$/;
@@ -76,6 +78,13 @@ describe('text contrast of the colour themes (shared guard)', () => {
       expect(failures).toEqual([]);
     });
   }
+
+  // Not on the hover ground: in the dark theme only a red that is nearly white could be read there.
+  it.each([...blocks.keys()])('keeps the red of errors at 4.5:1 on the sub-cards in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? root;
+    const [red, ground] = ['--colorInvalid', SUB_CARD_BACKGROUND].map((name) => resolveColour(name, declarations, root, variables));
+    expect(contrast(red, ground)).toBeGreaterThanOrEqual(AA_TEXT_RATIO);
+  });
 
   it.each(TEXT_ON_TINTED_GROUND)('keeps the text on a tinted ground at 4.5:1 in every theme (%s, .%s)', (file, name) => {
     const rule = new RegExp(`^\\.${name.replace('.', String.raw`\.`)} \\{[^}]*?\\n  color: var\\((--[\\w-]+)\\);`, 'm');

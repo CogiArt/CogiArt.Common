@@ -86,7 +86,7 @@
 .kc-chat-time {
   align-self: flex-end;
   font-size: var(--fontSizeXSmall);
-  color: var(--colorLabel);
+  color: var(--standartTextColor);
 }
 
 :host(.kc-chat-line-own) .kc-chat-bubble .kc-chat-time {
