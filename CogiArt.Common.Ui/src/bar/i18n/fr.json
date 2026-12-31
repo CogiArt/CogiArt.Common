@@ -1,8 +1,7 @@
 {
   "bar.all-conversations": "Toutes les conversations",
   "bar.circle-open": "{{bar}}, rôle {{role}}, ouvrir la barre",
-  "bar.conversation-hide": "Masquer la conversation",
-  "bar.conversation-show": "Afficher la conversation",
+  "bar.conversation-toggle": "Afficher ou masquer la conversation",
   "bar.fold": "Replier la barre",
   "bar.grip": "Déplacer la barre",
   "bar.grip-hint": "Faites glisser pour déplacer la barre. Les flèches la déplacent, Début rétablit sa position",

@@ -449,18 +449,18 @@ describe('KcBarComponent', () => {
   });
 
   describe('conversation toggle', () => {
-    it('reflects conversationShown in aria-expanded and the label, without aria-pressed, and emits conversationToggled', () => {
+    it('reflects conversationShown in aria-expanded, keeps one neutral label, without aria-pressed, and emits conversationToggled', () => {
       const { part, host, fixture } = setup();
       const toggle = part<HTMLButtonElement>('.kc-bar-conversation');
 
       expect(toggle.hasAttribute('aria-pressed')).toBe(false);
       expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(toggle.getAttribute('aria-label')).toBe('Show conversation');
+      expect(toggle.getAttribute('aria-label')).toBe('Show or hide conversation');
       host.shown.set(true);
       fixture.detectChanges();
       expect(toggle.hasAttribute('aria-pressed')).toBe(false);
       expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(toggle.getAttribute('aria-label')).toBe('Hide conversation');
+      expect(toggle.getAttribute('aria-label')).toBe('Show or hide conversation');
       toggle.click();
       expect(host.toggled).toHaveBeenCalledTimes(1);
     });
@@ -1797,6 +1797,16 @@ describe('KcBarComponent unreachable speech service and the client shell', () =>
   afterEach(() => {
     document.body.replaceChildren();
     TestBed.resetTestingModule();
+  });
+
+  it.each([
+    [true, null],
+    [false, 'false'],
+  ])('says whether the conversation is open only where the bar knows it (inside the client: %s)', (hosted, expanded) => {
+    const { part } = setup(hosted);
+
+    expect(part('.kc-bar-conversation')!.getAttribute('aria-expanded')).toBe(expanded);
+    expect(part('.kc-bar-conversation')!.hasAttribute('aria-pressed')).toBe(false);
   });
 
   it('keeps the closed card above the bar in a browser and draws no status line', () => {

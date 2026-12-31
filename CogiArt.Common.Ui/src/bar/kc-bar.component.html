@@ -209,8 +209,8 @@
       class="kc-bar-conversation"
       kcIconCommand
       [tone]="conversationShown() ? 'active' : 'default'"
-      [label]="(conversationShown() ? 'bar.conversation-hide' : 'bar.conversation-show') | translate"
-      [attr.aria-expanded]="conversationShown()"
+      [label]="'bar.conversation-toggle' | translate"
+      [attr.aria-expanded]="hosted() ? null : conversationShown()"
       [attr.aria-controls]="transcriptId()"
       (click)="conversationToggled.emit()"
     >

@@ -1,8 +1,7 @@
 {
   "bar.all-conversations": "Alle Gespräche",
   "bar.circle-open": "{{bar}}, Rolle {{role}}, Leiste öffnen",
-  "bar.conversation-hide": "Gespräch ausblenden",
-  "bar.conversation-show": "Gespräch einblenden",
+  "bar.conversation-toggle": "Gespräch ein- oder ausblenden",
   "bar.fold": "Leiste einklappen",
   "bar.grip": "Leiste verschieben",
   "bar.grip-hint": "Ziehe, um die Leiste zu verschieben. Pfeiltasten verschieben sie, Pos1 setzt die Position zurück",

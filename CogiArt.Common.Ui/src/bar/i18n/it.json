@@ -1,8 +1,7 @@
 {
   "bar.all-conversations": "Tutte le conversazioni",
   "bar.circle-open": "{{bar}}, ruolo {{role}}, apri la barra",
-  "bar.conversation-hide": "Nascondi la conversazione",
-  "bar.conversation-show": "Mostra la conversazione",
+  "bar.conversation-toggle": "Mostra o nascondi la conversazione",
   "bar.fold": "Richiudi la barra",
   "bar.grip": "Sposta la barra",
   "bar.grip-hint": "Trascina per spostare la barra. Le frecce la spostano, Home ripristina la posizione",
