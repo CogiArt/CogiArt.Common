@@ -153,6 +153,57 @@ describe('KcAppLoaderService', () => {
       expect(hosts.map((host) => typeof host.suggestAboutMe)).toEqual(['function']);
     });
 
+    it('mounts an app that has run before while the main module of another never ends', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(INDEX)));
+      const run = (url: string): Promise<void> | undefined =>
+        appOf(url) === 'talk' ? never : void (window as unknown as { kcFrameHost: KcFrameHost }).kcFrameHost.register(async () => HANDLE);
+      TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_IMPORT, useValue: run }] });
+      const loader = TestBed.inject(KcAppLoaderService);
+      await loader.load(source('notes'), document.body, FRAME);
+
+      void loader.load(source('talk'), document.body, FRAME);
+
+      expect((await loader.load(source('notes'), document.body, FRAME)).handle).toBe(HANDLE);
+    });
+
+    it('neither adds a stylesheet nor runs anything for an app given up before its server answers', async () => {
+      const answers: ((answer: Response) => void)[] = [];
+      const { loader, run } = loaderOf(
+        (host) => host.register(async () => HANDLE),
+        () => new Promise((answer) => answers.push(answer)),
+      );
+      const end = new AbortController();
+      const before = document.head.childNodes.length;
+      const load = loader.load(source('notes'), document.body, FRAME, end.signal);
+
+      end.abort();
+      expect(document.head.childNodes.length).toBe(before);
+      answers[0](new Response(INDEX));
+
+      await expect(load).rejects.toThrow();
+      expect(stylesInHead()).toEqual([]);
+      expect(run).toEqual([]);
+    });
+
+    it('takes only the stylesheets of the load that is given up while it mounts, and still hands over what comes late', async () => {
+      const mounts: (() => void)[] = [];
+      const { loader } = loaderOf((host) => host.register(() => new Promise((done) => mounts.push(() => done(HANDLE)))));
+      const end = new AbortController();
+      const first = loader.load(source('notes'), document.body, FRAME, end.signal);
+      await vi.waitFor(() => expect(mounts).toHaveLength(1));
+      const second = loader.load(source('notes'), document.body, FRAME, new AbortController().signal);
+      await vi.waitFor(() => expect(mounts).toHaveLength(2));
+      mounts[1]();
+      const stands = await second;
+
+      end.abort();
+
+      expect([...document.head.querySelectorAll('link[rel=stylesheet]')]).toEqual(stands.styles);
+      mounts[0]();
+      expect((await first).handle).toBe(HANDLE);
+      expect([...document.head.querySelectorAll('link[rel=stylesheet]')]).toEqual(stands.styles);
+    });
+
     it('keeps the stylesheets in the order the apps were asked for, whichever server answers first', async () => {
       const { loader } = loaderOf(
         (host) => host.register(async () => HANDLE),
