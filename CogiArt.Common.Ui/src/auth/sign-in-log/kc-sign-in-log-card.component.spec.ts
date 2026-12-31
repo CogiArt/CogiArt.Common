@@ -10,6 +10,7 @@ import it_ from '../i18n/it.json';
 import { settle, textOf } from '../../testing/dom.testing';
 import { configureAuthTest } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
+import * as KEYS from '../shared/sign-in-event-keys.constants';
 import { SIGN_IN_EVENT_NOTICE_READ_KEYS, SIGN_IN_EVENT_SHORTER_RETENTION_READ_KEY } from '../shared/sign-in-event-keys.constants';
 import { SignInEvent } from '../shared/sign-in-event.interface';
 import { KcSignInLogCardComponent } from './kc-sign-in-log-card.component';
@@ -86,6 +87,30 @@ describe('KcSignInLogCardComponent', () => {
     for (const catalogue of [de, en, fr, it_]) {
       expect(keys.filter((key) => !(catalogue as Record<string, string>)[key])).toEqual([]);
     }
+  });
+
+  it('gives every code of its lists a name of its own', async () => {
+    http = configureAuthTest(KcSignInLogCardComponent).http;
+    fixture = TestBed.createComponent(KcSignInLogCardComponent);
+    host = fixture.nativeElement as HTMLElement;
+    await show();
+    const lists = KEYS as unknown as Record<string, unknown>;
+    const single = Object.keys(KEYS)
+      .filter((name) => name.endsWith('_KIND') && `${name.slice(0, -'_KIND'.length)}_KEY` in lists)
+      .map((name) => lists[name] as number)
+      .filter((code) => code !== KEYS.SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND);
+    const codes = [
+      ...KEYS.SIGN_IN_EVENT_KIND_KEYS.map((_, code) => code),
+      ...single,
+      ...Object.keys(SIGN_IN_EVENT_NOTICE_READ_KEYS).map(Number),
+      KEYS.SIGN_IN_EVENT_SHORTER_RETENTION_READ_KIND + 5,
+    ];
+    read().flush({ items: codes.map((kind) => ({ ...EVENT, kind })), totalCount: codes.length });
+    await settle(fixture);
+
+    const names = Array.from(host.querySelectorAll('.event-row strong')).map((name) => textOf(name));
+    expect(names.length).toBe(codes.length);
+    expect(codes.filter((_, row) => names[row] === en['auth.log.kind.other'])).toEqual([]);
   });
 
   it('lists the rows with kind, outcome, method, device and address, all at once', async () => {

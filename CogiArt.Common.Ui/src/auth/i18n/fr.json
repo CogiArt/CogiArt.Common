@@ -85,6 +85,7 @@
   "auth.log.kind.password-path-locked": "Connexion par mot de passe bloquée",
   "auth.log.kind.read-connected-to-house": "Notification : reliée à la connexion commune",
   "auth.log.kind.read-conversation-retention-shortened": "Notification : conservation plus courte des conversations choisie ({{days}} jours)",
+  "auth.log.kind.read-conversation-retention-shortened-no-days": "Notification : conservation plus courte des conversations choisie",
   "auth.log.kind.read-emergency-link-created": "Notification : lien de secours créé",
   "auth.log.kind.read-emergency-link-used": "Notification : ouverte avec un lien de secours",
   "auth.log.kind.read-house-credentials-changed": "Notification : données d’accès de la connexion commune modifiées ou déconnexion partout",

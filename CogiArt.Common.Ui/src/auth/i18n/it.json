@@ -85,6 +85,7 @@
   "auth.log.kind.password-path-locked": "Accesso con password bloccato",
   "auth.log.kind.read-connected-to-house": "Notifica: collegata all’accesso comune",
   "auth.log.kind.read-conversation-retention-shortened": "Notifica: scelta una conservazione più breve delle conversazioni ({{days}} giorni)",
+  "auth.log.kind.read-conversation-retention-shortened-no-days": "Notifica: scelta una conservazione più breve delle conversazioni",
   "auth.log.kind.read-emergency-link-created": "Notifica: link di emergenza creato",
   "auth.log.kind.read-emergency-link-used": "Notifica: aperta con un link di emergenza",
   "auth.log.kind.read-house-credentials-changed": "Notifica: dati di accesso dell’accesso comune cambiati o uscita ovunque",

@@ -85,6 +85,7 @@
   "auth.log.kind.password-path-locked": "Password sign-in locked",
   "auth.log.kind.read-connected-to-house": "Notice: connected with the shared sign-in",
   "auth.log.kind.read-conversation-retention-shortened": "Notice: shorter time for keeping conversations chosen ({{days}} days)",
+  "auth.log.kind.read-conversation-retention-shortened-no-days": "Notice: shorter time for keeping conversations chosen",
   "auth.log.kind.read-emergency-link-created": "Notice: emergency link created",
   "auth.log.kind.read-emergency-link-used": "Notice: opened with an emergency link",
   "auth.log.kind.read-house-credentials-changed": "Notice: sign-in details at the shared sign-in changed or signed out everywhere",

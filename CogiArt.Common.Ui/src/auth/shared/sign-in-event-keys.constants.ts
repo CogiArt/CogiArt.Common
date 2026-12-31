@@ -51,6 +51,7 @@ export const SIGN_IN_EVENT_NOTICE_READ_KEYS: Readonly<Record<number, string>> = 
   10105: 'auth.log.kind.read-house-reachable-again',
   10106: 'auth.log.kind.read-house-link-ended',
   10107: 'auth.log.kind.read-house-credentials-not-named',
+  10110: 'auth.log.kind.read-conversation-retention-shortened-no-days',
   10114: 'auth.log.kind.read-emergency-link-created',
   10115: 'auth.log.kind.read-emergency-link-used',
 };

@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Globalization;
 using System.Text.RegularExpressions;
 using CogiArt.Common.Api.Auth.SignInLog;
 using CogiArt.Common.Api.Core;
@@ -143,6 +144,47 @@ public class OwnerNoticeReadTraceTests
         {
             File.ReadAllText(Path.Combine(auth, "i18n", language + ".json")).ShouldContain($"\"{key}\"");
         }
+    }
+
+    [Test]
+    public void Every_code_the_library_writes_has_its_name_in_the_four_languages()
+    {
+        SignInEventKind[] markers = [SignInEventKind.FirstAppKind, SignInEventKind.NoticeRead, SignInEventKind.ShorterRetentionRead];
+        var codes = Enum.GetValues<SignInEventKind>().Except(markers).Select(kind => (int)kind)
+            .Concat(AllKinds()
+                .Where(kind => Traces[kind].Happen is null
+                    || kind is OwnerSecurityNoticeKind.EmergencyLinkCreated or OwnerSecurityNoticeKind.EmergencyLinkUsed)
+                .Select(kind => (int)SignInEventKind.NoticeRead + (int)kind))
+            .Concat(KcConversationRetention.Choices.Select(days => (int)SignInEventKind.ShorterRetentionRead + days));
+        var auth = Path.Combine(RepositoryPaths.RepositoryRoot(), "CogiArt.Common.Ui", "src", "auth");
+        var names = NamesByCode(File.ReadAllText(Path.Combine(auth, "shared", "sign-in-event-keys.constants.ts")));
+
+        codes.Where(code => !names.ContainsKey(code)).ShouldBeEmpty("codes without a name of their own");
+        foreach (var language in new[] { "de", "en", "fr", "it" })
+        {
+            var texts = File.ReadAllText(Path.Combine(auth, "i18n", language + ".json"));
+            codes.Select(code => names[code]).Where(key => !texts.Contains($"\"{key}\":", StringComparison.Ordinal))
+                .ShouldBeEmpty(language);
+        }
+    }
+
+    private static Dictionary<int, string> NamesByCode(string constants)
+    {
+        var list = Regex.Match(constants, @"SIGN_IN_EVENT_KIND_KEYS[^=]*= \[([^\]]*)\]").Groups[1].Value;
+        var names = Regex.Matches(list, "'([^']+)'").Select((match, code) => (code, key: match.Groups[1].Value))
+            .ToDictionary(entry => entry.code, entry => entry.key);
+        foreach (Match match in Regex.Matches(constants, @"(?:_KIND = (\d+);\s+export const \w+_KEY = |^\s+(\d+): )'([^']+)'", RegexOptions.Multiline))
+        {
+            names.Add(int.Parse(match.Groups[1].Value + match.Groups[2].Value, CultureInfo.InvariantCulture), match.Groups[3].Value);
+        }
+
+        var shorter = Regex.Match(constants, @"SHORTER_RETENTION_READ_KEY = '([^']+)'").Groups[1].Value;
+        foreach (var days in KcConversationRetention.Choices)
+        {
+            names.Add((int)SignInEventKind.ShorterRetentionRead + days, shorter);
+        }
+
+        return names;
     }
 
     [Test]
