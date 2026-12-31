@@ -5,7 +5,7 @@
  * its stylesheets and runs its main module. An app registers through one global without saying who it is, so the main modules run
  * strictly one after another; the index before and the mount after need no turn, so an app that hangs there holds up no other. Only
  * a main module whose download never ends still does: past a time limit a late app would be taken for the next one. The stylesheets
- * stand in the order the apps were asked for. zone.js is the frame's; an app's polyfills are left out.
+ * stand in the order the apps were asked for and go when the load fails. zone.js is the frame's; an app's polyfills are left out.
  */
 import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
@@ -53,9 +53,14 @@ export class KcAppLoaderService {
     });
     const scripts = [...page.querySelectorAll('script[type=module][src]')].map((script) => script.getAttribute('src') ?? '').filter((src) => !POLYFILLS.test(src));
     const { suggestAboutMe, ...given } = frame;
-    const mount = await this.inTurn(source.name, scripts.map(address), suggestAboutMe !== undefined);
-    const handle = await mount(element, { ...source, ...given, version: KC_FRAME_CONTRACT_VERSION });
-    return { handle, styles };
+    try {
+      const mount = await this.inTurn(source.name, scripts.map(address), suggestAboutMe !== undefined);
+      const handle = await mount(element, { ...source, ...given, version: KC_FRAME_CONTRACT_VERSION });
+      return { handle, styles };
+    } catch (error) {
+      styles.forEach((style) => style.remove());
+      throw error;
+    }
   }
 
   /** Whether the app is there already is asked in turn too: a module runs only once, so a second load of it at once would not register. */

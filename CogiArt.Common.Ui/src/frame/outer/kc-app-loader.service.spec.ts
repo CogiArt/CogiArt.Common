@@ -166,5 +166,16 @@ describe('KcAppLoaderService', () => {
 
       expect(stylesInHead()).toEqual(['/notes/styles.css', '/talk/styles.css']);
     });
+
+    it.each([
+      ['does not register', () => undefined],
+      ['cannot be mounted', (host: KcFrameHost) => host.register(() => Promise.reject(new Error('no mount')))],
+    ])('leaves no stylesheet behind of an app that %s', async (_what, start) => {
+      const { loader } = loaderOf(start);
+
+      await expect(loader.load(source('notes'), document.body, FRAME)).rejects.toThrow();
+
+      expect(stylesInHead()).toEqual([]);
+    });
   });
 });
