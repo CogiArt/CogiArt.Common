@@ -67,7 +67,7 @@ describe('AppearanceCardComponent', () => {
     const themes = optionsOf(host, THEME_SELECT);
 
     expect(themes.map((option) => option.value)).toEqual(['light', 'klacks', 'dark', 'high-contrast', 'blue', 'warm', 'oled', 'dimmed']);
-    expect(themes.map((option) => textOf(option))).toEqual(['Light', 'Klacks', 'Dark', 'High Contrast', 'Blue', 'Warm', 'OLED Dark', 'Dimmed']);
+    expect(themes.map((option) => textOf(option))).toEqual(['Light', 'Teal', 'Dark', 'High Contrast', 'Blue', 'Warm', 'OLED Dark', 'Dimmed']);
     expect(themes.filter((option) => option.selected).map((option) => option.value)).toEqual([TestBed.inject(ThemeService).theme()]);
   });
 

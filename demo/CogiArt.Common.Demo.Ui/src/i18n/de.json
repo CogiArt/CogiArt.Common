@@ -11,7 +11,7 @@
   "ai-settings.provider.privacy-title": "Was an die Anbieter geht",
   "ai-settings.readiness.lead": "Die Demo kann im Moment kein Modell fragen, weil",
   "ai-settings.sync-log.hint": "Eine Zeile je Anbieter und Abgleich, der etwas verändert hat. Hier siehst du die neuesten {{shown}} Zeilen; die Demo behält die neuesten {{kept}}.",
-  "ai-settings.sync.skipped.budget-exhausted": "Tagesbudget aufgebraucht, nicht getestet",
+  "ai-settings.sync.skipped.budget-exhausted": "KI-Tagesbudget aufgebraucht, nicht getestet",
   "demo.session.retry": "Erneut versuchen",
   "demo.session.sign-out": "Abmelden",
   "demo.settings.section.ai": "KI",

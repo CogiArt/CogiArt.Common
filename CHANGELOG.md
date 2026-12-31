@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (plainer German wording)
+
+- **Ui:** German texts say «Zugangsschlüssel» for an access token, «Kennung» for a provider ID, «Server» instead of «Host» and name the
+  authenticator app in full. Keys and stored values are unchanged.
+- **Ui:** the three speech texts no longer name a daily limit (an app without a token budget has none) and say that a paid provider uses up
+  credit; the AI-correction hint no longer claims that names are masked, which the library's own model does not do. de, en, fr, it. An app
+  with a budget or with masking says so in its own texts under the same keys.
+- **Ui:** the theme with the stored value `klacks` is now labelled «Petrol» (en Teal, fr Bleu canard, it Ottanio). Colours unchanged.
+
 ## Unreleased (conversation mode, two small faults)
 
 - **Ui:** while a conversation runs, a failed question for the speech status is asked twice more, one second apart, before the mode
