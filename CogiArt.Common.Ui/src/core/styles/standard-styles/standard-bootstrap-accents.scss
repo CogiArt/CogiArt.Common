@@ -26,6 +26,12 @@
   --bs-dropdown-link-active-bg: var(--kcCheckFill);
 }
 
+/* Bootstrap keeps light backgrounds behind a hovered or focused page number in the dark themes, where the link colour is light. */
+.pagination {
+  --bs-pagination-hover-bg: var(--backgroundColorWorkplace);
+  --bs-pagination-focus-bg: var(--backgroundColorWorkplace);
+}
+
 .alert-warning {
   --bs-alert-bg: var(--alertWarningBackground);
   --bs-alert-color: var(--alertWarningText);

@@ -29,6 +29,8 @@ const TEXT_MINIMUM_RATIO = 4.5;
 const SELECT_ARROW = '--controlArrowColor';
 const SELECT_ARROW_IMAGE = '--selectArrowImage';
 const ROLE_STRIPES: readonly string[] = ['--kcRoleStripeListen', '--kcRoleStripeWrite', '--kcRoleStripeConduct', '--kcRoleStripeResearch'];
+const LINK_COLOURS: readonly string[] = ['--bs-link-color', '--bs-link-hover-color'];
+const LINK_BACKGROUNDS: readonly string[] = [CARD_BACKGROUND, '--backgroundColorWorkplace', '--backgroundColorSubCards'];
 const FIELD_PAIRS: readonly (readonly [string, string])[] = [
   [SELECT_ARROW, FIELD_BACKGROUND],
   [FIELD_BORDER, FIELD_BACKGROUND],
@@ -201,5 +203,46 @@ describe('the red error text stays readable in every theme', () => {
       .filter(({ ratio }) => ratio < TEXT_MINIMUM_RATIO)
       .map(({ name, ratio }) => `${theme}: ${name} is ${ratio.toFixed(2)}:1`);
     expect(failures).toEqual([]);
+  });
+});
+
+describe('the text links stay readable in every theme', () => {
+  const blocks = themeBlocks(readThemes(STYLES));
+  const variables = scssVariables(readFileSync(COLORS_FILE, 'utf8'));
+  const root = blocks.get(ROOT_THEME) ?? new Map<string, string>();
+  const themes = THEME_OPTIONS.map((option) => option.value);
+
+  it.each(themes)('declares the link and hover colour in hex and rgb form in the %s theme block itself', (theme) => {
+    const declarations = blocks.get(theme) ?? new Map<string, string>();
+    const missing = LINK_COLOURS.flatMap((name) => [name, `${name}-rgb`]).filter((name) => !declarations.has(name));
+    expect(missing).toEqual([]);
+    const differing = LINK_COLOURS.filter((name) => {
+      const hex = resolveColour(name, declarations, root, variables).slice(1);
+      const triple = [0, 2, 4].map((start) => parseInt(hex.slice(start, start + 2), 16)).join(', ');
+      return declarations.get(`${name}-rgb`) !== triple;
+    });
+    expect(differing).toEqual([]);
+  });
+
+  it.each(themes)('keeps the link and hover colour at 4.5:1 on the card, the page and the sub-cards in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? new Map<string, string>();
+    const failures = LINK_COLOURS.flatMap((name) =>
+      LINK_BACKGROUNDS.map((background) => ({
+        name,
+        background,
+        ratio: contrast(resolveColour(name, declarations, root, variables), resolveColour(background, declarations, root, variables)),
+      })),
+    )
+      .filter(({ ratio }) => ratio < TEXT_MINIMUM_RATIO)
+      .map(({ name, background, ratio }) => `${theme}: ${name} on ${background} is ${ratio.toFixed(2)}:1, needs ${TEXT_MINIMUM_RATIO}:1`);
+    expect(failures).toEqual([]);
+  });
+
+  // Bootstrap's own backgrounds stay near white in the dark themes, where the link colours are light.
+  it('gives a hovered or focused page number a background on which the link colours are measured', () => {
+    const accents = readFileSync(join(STYLES, 'standard-bootstrap-accents.scss'), 'utf8');
+    for (const state of ['hover', 'focus']) {
+      expect(accents).toMatch(new RegExp(`^\\.pagination \\{[^}]*--bs-pagination-${state}-bg: var\\(--backgroundColorWorkplace\\);`, 'm'));
+    }
   });
 });

@@ -40,6 +40,11 @@ export const themeBlocks = (scss: string): Map<string, Declarations> => {
 export const scssVariables = (scss: string): Map<string, string> =>
   new Map(Array.from(scss.matchAll(/^\$([\w-]+)\s*:\s*([^;]+);/gm), (match) => [match[1], match[2].trim()]));
 
+const hexOfRgb = (value: string): string => {
+  const channels = /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(value);
+  return channels ? `#${channels.slice(1).map((part) => Number(part).toString(16).padStart(2, '0')).join('')}` : value;
+};
+
 export const resolveColour = (
   name: string,
   theme: Declarations,
@@ -60,6 +65,7 @@ export const resolveColour = (
       break;
     }
   }
+  value = value === undefined ? value : hexOfRgb(value);
   if (value === undefined || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value)) {
     throw new Error(`${name} does not resolve to a hex colour (${value ?? 'undefined'})`);
   }
