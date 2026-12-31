@@ -2,6 +2,13 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (signing out no longer waits forever)
+
+- **Ui:** `KcShellSignOutService` waits at most five seconds for the call that ends the session. Without an answer `signOut()` returns
+  false, and after a sign-out elsewhere the usual retries run. The call is not cut off, so the server may still end the session.
+- An app that shows a text when `signOut()` returns false should not claim that the person is still signed in: they may be.
+  `SessionStateService.signOut()` has no such limit.
+
 ## Unreleased (an app can ask whether its words were played)
 
 - **Ui:** `SpeechOutputController.whenHeard()`, asked right after words were handed over, says once how they ended: `played` (every

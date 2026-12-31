@@ -11,19 +11,23 @@
  * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
  * @param start - The app's session: endSession completes when the server ended it (a 401 means there was none), showSignedOut
  *   shows the app as signed out; returns the function that removes it
- * @param signOut - The person signs out here; false when the server could not be reached and nothing changed
+ * A server that does not answer in time counts as not reached, but its request stays on its way and may still end the session:
+ * the app then neither counts as signed in nor asks for a silent sign-in by itself after a 401. An answer after that is not heard.
+ * @param signOut - The person signs out here; false when the server could not be reached: the session may or may not be there
  * @param holding - Signed out, but the page still shows unsaved input
  * @param release - The person has seen the notice: show the app as signed out
  */
 import { inject, Injectable, signal } from '@angular/core';
-import { defaultIfEmpty, firstValueFrom } from 'rxjs';
+import { defaultIfEmpty, firstValueFrom, map } from 'rxjs';
 import { HttpStatus, KcShellBridgeService, KcShellMessageType, KcUnsavedInputService, statusOf } from '../../core';
 import { KC_SHELL_DONE_PARAM, KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { KC_SECTIONS_CONFIG } from '../../frame/app-sections/kc-sections-config.token';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
-import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
+import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGN_OUT_WAIT_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
 import { KcShellSignOutHost } from './kc-shell-sign-out-host.interface';
 import { KcSignInAnswerService } from './kc-sign-in-answer.service';
+
+type Ending = 'ended' | 'failed' | 'unanswered';
 
 @Injectable({ providedIn: 'root' })
 export class KcShellSignOutService {
@@ -64,9 +68,10 @@ export class KcShellSignOutService {
     this.stopRetrying();
     this.abortSignIns();
     this.holdUnsaved();
-    if (!(await this.end(host))) {
+    const ending = await this.end(host);
+    if (ending !== 'ended') {
       this.held.set(false);
-      this.linked.signedIn();
+      if (ending === 'failed') this.linked.signedIn();
       return false;
     }
     if (this.bridge.passesSignIn()) this.bridge.signal(KC_SHELL_SIGNED_OUT_PATH);
@@ -94,7 +99,7 @@ export class KcShellSignOutService {
 
   private async confirm(host: KcShellSignOutHost, ref: string, round: number, uses: number, retries: number): Promise<void> {
     this.holdUnsaved();
-    if (!(await this.end(host))) {
+    if ((await this.end(host)) !== 'ended') {
       this.held.set(false);
       if (round === this.round) this.retryLater(ref, round, uses, retries);
       return;
@@ -134,23 +139,27 @@ export class KcShellSignOutService {
     this.answering.drop();
   }
 
-  private async end(host: KcShellSignOutHost): Promise<boolean> {
+  private async end(host: KcShellSignOutHost): Promise<Ending> {
     this.endings++;
-    const ended = await this.ended(host);
+    const ending = await this.ended(host);
     if (--this.endings === 0) this.linked.signOutEnded();
-    return ended;
+    return ending;
   }
 
   private holdUnsaved(): void {
     if (this.unsaved.state() !== null || this.sections.hasUnsavedInput?.() === true) this.held.set(true);
   }
 
-  private async ended(host: KcShellSignOutHost): Promise<boolean> {
+  private async ended(host: KcShellSignOutHost): Promise<Ending> {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const unanswered = new Promise<Ending>((resolve) => (late = setTimeout(() => resolve('unanswered'), KC_SIGN_OUT_WAIT_MS)));
     try {
-      await firstValueFrom(host.endSession().pipe(defaultIfEmpty(null)));
-      return true;
+      const ended = firstValueFrom(host.endSession().pipe(map((): Ending => 'ended'), defaultIfEmpty<Ending, Ending>('ended')));
+      return await Promise.race([ended, unanswered]);
     } catch (error) {
-      return statusOf(error) === HttpStatus.UNAUTHORIZED;
+      return statusOf(error) === HttpStatus.UNAUTHORIZED ? 'ended' : 'failed';
+    } finally {
+      clearTimeout(late);
     }
   }
 }

@@ -6,7 +6,8 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { KcShellBridgeService, KcUnsavedInputService } from '../../core';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
-import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
+import { KcSignInPhase } from './kc-sign-in-phase.constants';
+import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGN_OUT_WAIT_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
 import { KcSignInAnswerService } from './kc-sign-in-answer.service';
 import { configureLinkedSignIn, LinkedSignInContext, LinkedSignInShell, LISTEN, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
 
@@ -227,6 +228,85 @@ describe('KcShellSignOutService', () => {
       await done;
       expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
       await notBefore();
+    });
+  });
+
+  describe('when the server says nothing', () => {
+    const waits = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+    let logout: Subject<void>;
+    beforeEach(async () => {
+      await create();
+      logout = new Subject<void>();
+      session = () => logout;
+    });
+
+    it('ends its own sign-out after a while, reports nothing and does not claim that the person is signed in', async () => {
+      TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+      let done: boolean | undefined;
+      void service.signOut().then((value) => (done = value));
+      await waits(KC_SIGN_OUT_WAIT_MS - 1);
+      expect(done).toBeUndefined();
+      await waits(1);
+
+      expect(done).toBe(false);
+      expect(service.holding()).toBe(false);
+      expect(shown).toBe(0);
+      expect(signInAddresses(context.shell)).toEqual([]);
+      expect(TestBed.inject(KcLinkedSignInService).phase()).toBe(KcSignInPhase.NEEDS_PERSON);
+    });
+
+    it('signs nobody in again silently when the server ended the session after all', async () => {
+      void service.signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(await TestBed.inject(KcLinkedSignInService).afterUnauthorized()).toBe(false);
+      context.http.expectNone(START_URL);
+    });
+
+    it('leaves the request on its way, and an answer after that changes nothing', async () => {
+      void service.signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      expect(logout.observed).toBe(true);
+
+      logout.next();
+      logout.complete();
+      await waits(60_000);
+
+      expect([ended, shown]).toEqual([1, 0]);
+      expect(signInAddresses(context.shell)).toEqual([]);
+    });
+
+    it('can be asked to sign out again', async () => {
+      void service.signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      session = () => failure(401);
+
+      expect(await service.signOut()).toBe(true);
+      expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
+    });
+
+    it('tries again by itself on signed-out, and confirms once', async () => {
+      session = () => (ended === 1 ? logout : of(undefined));
+
+      await post(context.shell, { type: 'signed-out', ref: '12' });
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      expect(signInAddresses(context.shell)).toEqual([]);
+      await waits(KC_SIGNED_OUT_RETRY_DELAYS_MS[0]);
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+
+      logout.next();
+      logout.complete();
+      await waits(60_000);
+      expect([ended, shown]).toEqual([2, 1]);
+      expect(signInAddresses(context.shell)).toEqual([`${SIGNED_OUT}?done=12`]);
+    });
+
+    it('gives up on signed-out after a few times', async () => {
+      await post(context.shell, { type: 'signed-out', ref: '12' });
+      await waits(120_000);
+
+      expect(ended).toBe(1 + KC_SIGNED_OUT_RETRY_DELAYS_MS.length);
+      expect(signInAddresses(context.shell)).toEqual([]);
     });
   });
 
