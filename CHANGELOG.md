@@ -36,6 +36,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   cannot be reached, as when the app's server says so. Silent tries are unchanged.
   No new texts, nothing to do in an app.
 
+## Unreleased (the connections card keeps focus and place)
+
+- **Ui:** during a test or a refresh of the tools the pressed command says that it is unavailable (`aria-disabled`) instead of being
+  `disabled`, so it keeps the focus. A test that looks for `disabled` during a check has to ask for `aria-disabled`.
+- **Ui:** when opening the tools of one connection closes the list of another above it, the pressed command stays where it is.
+
 ## Unreleased (an app that is shown inside another app's page and follows it)
 
 - **Ui:** the frame's start of an app takes an optional `followsPage`. A quiet app mounted with it follows the theme and language of the page.

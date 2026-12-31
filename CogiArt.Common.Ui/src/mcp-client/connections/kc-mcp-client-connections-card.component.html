@@ -247,7 +247,8 @@
                     type="button"
                     class="connection-test"
                     [label]="'mcp-client.test-label' | translate: { name: connection.name }"
-                    [disabled]="busy() || page.restricted()"
+                    [disabled]="(busy() && !checking()) || page.restricted()"
+                    [attr.aria-disabled]="checking() || null"
                     (click)="test(connection)"
                   >
                     <fa-icon [icon]="icons.test" aria-hidden="true" />
@@ -258,7 +259,7 @@
                     class="connection-tools"
                     [label]="'mcp-client.tools-label' | translate: { name: connection.name }"
                     [tone]="page.toolsFor() === connection.id ? 'active' : 'default'"
-                    (click)="toggleTools(connection)"
+                    (click)="toggleTools(connection, $event)"
                   >
                     <fa-icon [icon]="icons.tools" aria-hidden="true" />
                   </button>
@@ -267,6 +268,7 @@
                     [menuId]="menuIdPrefix + connection.id"
                     [label]="'mcp-client.more-label' | translate: { name: connection.name }"
                     [items]="menuItems(connection)"
+                    [waiting]="checking()"
                     (chosen)="run(connection, $event)"
                   />
                 </div>
