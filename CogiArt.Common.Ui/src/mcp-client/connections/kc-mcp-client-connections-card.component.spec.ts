@@ -7,6 +7,7 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { TranslateService } from '@ngx-translate/core';
 import type { Mock } from 'vitest';
 import { RECOVERY_RESTRICTED, RECOVERY_RESTRICTED_HEADER } from '../../core';
+import { pressEnter } from '../../core/refuse-held-key/press-keys.testing';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { APP_HANDLED_BODY, APP_HANDLED_STATUS, handledByTestApp } from '../../testing/handled-by-app.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
@@ -1199,6 +1200,42 @@ describe('KcMcpClientConnectionsCardComponent', () => {
 
       expect(command()).toBe(pressed);
       expect(document.activeElement).toBe(pressed);
+    });
+
+    it('starts no second check while Enter is still held after the answer, but one when it is pressed again', async () => {
+      await create();
+      const command = inRow<HTMLButtonElement>('.connection-test');
+      command.focus();
+      const answer = async (): Promise<void> => {
+        http.expectOne(isCheck).flush('boom', { status: 500, statusText: 'Server Error' });
+        await settle(fixture);
+      };
+
+      pressEnter(command);
+      await answer();
+      pressEnter(command, true);
+      await settle(fixture);
+      const held = http.match(isCheck);
+      held.forEach((request) => request.flush(null));
+      await settle(fixture);
+      expect(held).toHaveLength(0);
+
+      pressEnter(command);
+      await answer();
+    });
+
+    it.each(['Enter', ' ', 'ArrowDown', 'ArrowUp'])('opens the menu with the key "%s" after a check, and not while it runs', async (key) => {
+      await create();
+      await click(inRow('.connection-test'));
+      await press(trigger(), key);
+      const during = menu();
+      http.expectOne(isCheck).flush('boom', { status: 500, statusText: 'Server Error' });
+      await settle(fixture);
+
+      await press(trigger(), key);
+
+      expect(during).toBeNull();
+      expect(menu()?.contains(document.activeElement)).toBe(true);
     });
 
     it('leaves the commands locked while something else is written', async () => {
