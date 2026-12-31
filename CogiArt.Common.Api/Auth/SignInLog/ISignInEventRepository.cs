@@ -14,7 +14,7 @@ public interface ISignInEventRepository
 
     /// <param name="count">How many rows at most</param>
     /// <param name="cancellationToken">Cancels the work</param>
-    /// <returns>The newest succeeded events that matter (<see cref="SignInEventImportance"/>), however many other rows are newer</returns>
+    /// <returns>The newest succeeded events that matter (<see cref="SignInEventImportance"/>)</returns>
     Task<IReadOnlyList<SignInEvent>> ListImportantAsync(int count, CancellationToken cancellationToken);
 
     /// <param name="successesAfter">From this many succeeded rows newer than the reset on, it no longer counts</param>

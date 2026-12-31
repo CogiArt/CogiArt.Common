@@ -8,8 +8,8 @@ namespace CogiArt.Common.Api.Auth.SignInLog;
 
 /// <summary>
 /// Which rows of the sign-in log are listed apart as the events that matter: succeeded sign-ins (not the ones passed on by a linked
-/// source), changes to the ways in, connections of apps, emergency links, and the notice rows about the house, a shorter keeping time
-/// and emergency links.
+/// source), changes to the ways in, connections of apps, changes and agreements about where data goes, emergency links, and the
+/// notice rows about the house, a shorter keeping time and emergency links.
 /// </summary>
 internal static class SignInEventImportance
 {
@@ -20,7 +20,7 @@ internal static class SignInEventImportance
         SignInEventKind.Setup, SignInEventKind.PasswordChange, SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled,
         SignInEventKind.RecoveryCodesRenewed, SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved, SignInEventKind.SignInReset,
         SignInEventKind.AppConnected, SignInEventKind.EmergencyLinkCreated, SignInEventKind.EmergencyLinkUsed,
-        SignInEventKind.SignInTakenOver,
+        SignInEventKind.SignInTakenOver, SignInEventKind.AiAddressChanged, SignInEventKind.CloudConsentGiven,
         NoticeRow(OwnerSecurityNoticeKind.ConnectedToHouse), NoticeRow(OwnerSecurityNoticeKind.HouseCredentialsChanged),
         NoticeRow(OwnerSecurityNoticeKind.HouseLinkEnded), NoticeRow(OwnerSecurityNoticeKind.ConversationRetentionShortened),
         NoticeRow(OwnerSecurityNoticeKind.EmergencyLinkCreated), NoticeRow(OwnerSecurityNoticeKind.EmergencyLinkUsed),

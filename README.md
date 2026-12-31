@@ -2357,10 +2357,11 @@ app.MapCogiArtCommonMcp(KcAuthOptions.DefaultSchemeName);             // token r
 - **Step-up:** `POST api/session/step-up` (password + code) renews the sign-in time of the session; routes marked "fresh" answer 403 with
   `X-Kc-Fresh-Sign-In: required` when it is older than 15 minutes (`RequireFreshOwnerSignIn()` for an app's own routes).
 - **Sign-in log** `sign_in_event` (kept 180 days), never with passwords, codes, secrets or session ids. `POST api/session/events`
-  answers `items` (the newest 200 rows), `totalCount` and `important`: the newest 50 succeeded events that matter, read on their own,
-  so they stay listed however many other rows are newer. Those are: sign-ins (not the ones passed on by a linked source), setup,
+  answers `items` (the newest 200 rows), `totalCount` and `important`: the newest 50 succeeded events that matter, read on their own.
+  Those are: sign-ins (not the ones passed on by a linked source), setup,
   password change, authenticator on and off, new recovery codes, passkey added and removed, sign-in reset, app connected, emergency
-  link created and used, sign-in taken over, and the notice rows 10101, 10103, 10106, 10110, 10114, 10115 and 11000 to 11999. The card
+  link created and used, sign-in taken over, AI address changed,
+  cloud consent given, and the notice rows 10101, 10103, 10106, 10110, 10114, 10115 and 11000 to 11999. The card
   `kc-sign-in-log-card` shows them above the list; without `important` in the answer it shows the list alone.
   `GET api/session/events/reset` says true from a reset of the sign-in until 20 succeeded rows followed it.
 - **Sweeper** (every 6 h): ended sessions after 30 days, old log rows, finished throttle rows.

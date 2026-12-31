@@ -351,7 +351,8 @@ public class AuthEndpointsTests
             SignInEventKind.PasswordChange, SignInEventKind.TotpEnabled, SignInEventKind.TotpDisabled,
             SignInEventKind.RecoveryCodesRenewed, SignInEventKind.PasskeyAdded, SignInEventKind.PasskeyRemoved,
             SignInEventKind.SignInReset, SignInEventKind.AppConnected, SignInEventKind.EmergencyLinkCreated,
-            SignInEventKind.EmergencyLinkUsed, SignInEventKind.SignInTakenOver, (SignInEventKind)10_101, (SignInEventKind)10_103,
+            SignInEventKind.EmergencyLinkUsed, SignInEventKind.SignInTakenOver, SignInEventKind.AiAddressChanged,
+            SignInEventKind.CloudConsentGiven, (SignInEventKind)10_101, (SignInEventKind)10_103,
             (SignInEventKind)10_106, (SignInEventKind)10_110, (SignInEventKind)10_114, (SignInEventKind)10_115,
             (SignInEventKind)11_030,
         ];
@@ -368,7 +369,7 @@ public class AuthEndpointsTests
             await AddAsync(log, SignInEventKind.SignIn, old);
             await AddAsync(log, SignInEventKind.SignIn, old, method: OwnerAuthMethod.Linked);
             await AddAsync(log, SignInEventKind.PasswordChange, old, SignInEventOutcome.Failed);
-            foreach (var kind in new[] { SignInEventKind.SignOut, SignInEventKind.StepUp, (SignInEventKind)10_104, (SignInEventKind)10_105 })
+            foreach (var kind in new[] { SignInEventKind.SignOut, SignInEventKind.StepUp, SignInEventKind.LocksLifted, SignInEventKind.SignOutEverywhere, (SignInEventKind)10_104, (SignInEventKind)10_105 })
             {
                 await AddAsync(log, kind, old);
             }

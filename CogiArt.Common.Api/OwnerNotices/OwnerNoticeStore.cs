@@ -15,8 +15,7 @@ namespace CogiArt.Common.Api.OwnerNotices;
 /// again. Above <see cref="MaxKept"/> the oldest rows that are no longer open are deleted. Where the app has the sign-in log, marking a
 /// notice as seen writes the row its event did not write itself (<see cref="OwnerNoticeTrace"/>), in the same transaction: one for each
 /// notice this call closed. A notice closed for a newer one gets the same row, in the transaction that closes it, for the kinds about
-/// the house connection, a shorter keeping time and emergency links; the other kinds get none then. These rows are therefore not
-/// bounded by the number of open notices, only by the time the log keeps a row.
+/// the house connection, a shorter keeping time and emergency links; the other kinds get none then.
 /// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="time">Dates the moment a notice was seen</param>
