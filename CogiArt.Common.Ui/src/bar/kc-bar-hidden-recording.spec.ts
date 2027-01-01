@@ -122,7 +122,9 @@ describe('a recording in a bar that is no longer on the screen', () => {
     const zone = TestBed.inject(NgZone);
     const where: string[] = [];
     let place = 'app';
-    const enter = (name: string) => <T>(work: () => T): T => {
+    const outside = zone.runOutsideAngular.bind(zone);
+    const inside = zone.run.bind(zone);
+    const at = <T>(name: string, work: () => T): T => {
       const before = place;
       place = name;
       try {
@@ -131,8 +133,8 @@ describe('a recording in a bar that is no longer on the screen', () => {
         place = before;
       }
     };
-    vi.spyOn(zone, 'runOutsideAngular').mockImplementation(enter('outside'));
-    vi.spyOn(zone, 'run').mockImplementation(enter('inside') as NgZone['run']);
+    vi.spyOn(zone, 'runOutsideAngular').mockImplementation(<T>(work: () => T): T => outside(() => at('outside', work)));
+    vi.spyOn(zone, 'run').mockImplementation((<T>(work: () => T): T => inside(() => at('inside', work))) as NgZone['run']);
     const start = globalThis.setInterval;
     vi.spyOn(globalThis, 'setInterval').mockImplementation(((work: () => void, time?: number) => {
       if (time === KC_BAR_HIDDEN_CHECK_MS) where.push(`looks ${place}`);
