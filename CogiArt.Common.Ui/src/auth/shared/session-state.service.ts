@@ -6,7 +6,9 @@
  * again after a sign-in, a sign-out or a 401 of its own calls. signOut lets secret values leave the page at once, ends the session and loads the state again; it always comes to an
  * end: each of the two calls gets a few seconds, the first one stays on its way after that. When the state cannot be read then, the
  * answer to the sign-out decides: confirmed (or a 401, there was no session) the person counts as signed out, otherwise the state is null,
- * for nobody knows whether the session is still there. A confirmation counts until that point; one that comes later changes nothing. markSignedOut is for an app that had the session ended by another way and knows
+ * for nobody knows whether the session is still there. A confirmation counts until that point; one that comes later changes nothing.
+ * What is newer than the sign-out stays: an answer that was asked for after it (after its confirmation, if there is one), and for an
+ * unclear sign-out also that the person is signed out already. markSignedOut is for an app that had the session ended by another way and knows
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
  * asked for before it is not taken any more. The next answer decides again.
  */
@@ -28,6 +30,8 @@ export class SessionStateService {
   private readonly error = signal<string | null>(null);
   private lastRead: SessionState | null = null;
   private readings = 0;
+  private asked = 0;
+  private answered = 0;
 
   readonly state = this.current.asReadonly();
   readonly errorKey = this.error.asReadonly();
@@ -48,20 +52,27 @@ export class SessionStateService {
       this.sessionEnd.leave();
       const ended = new AsyncSubject<void>();
       let confirmed = false;
+      let since = this.asked;
+      const confirm = (): void => {
+        confirmed = true;
+        since = this.asked;
+      };
       this.api
         .signOut()
-        .pipe(tap({ complete: () => (confirmed = true), error: (error: unknown) => (confirmed = statusOf(error) === HttpStatus.UNAUTHORIZED) }))
+        .pipe(tap({ complete: confirm, error: (error: unknown) => statusOf(error) === HttpStatus.UNAUTHORIZED && confirm() }))
         .subscribe(ended);
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
         catchError(() => of(undefined)),
         switchMap(() => this.take(this.api.state().pipe(timeout(KC_SIGN_OUT_WAIT_MS)))),
-        map((state) => state ?? this.unread(confirmed)),
+        map((state) => state ?? this.unread(confirmed, since)),
       );
     });
   }
 
-  private unread(confirmed: boolean): SessionState | null {
+  private unread(confirmed: boolean, since: number): SessionState | null {
+    const known = this.current();
+    if (this.answered > since || (!confirmed && known?.state === 'SignedOut')) return known;
     if (confirmed && this.lastRead !== null) {
       this.readings++;
       return this.end(this.lastRead);
@@ -79,11 +90,13 @@ export class SessionStateService {
 
   private take(answer: Observable<SessionState>): Observable<SessionState | null> {
     const reading = this.readings;
+    const question = ++this.asked;
     return answer.pipe(
       tap((state) => {
         if (reading !== this.readings) return;
         this.current.set(state);
         this.lastRead = state;
+        this.answered = Math.max(this.answered, question);
         this.error.set(null);
         this.restriction.set(state.recoveryRestricted === true);
         this.restriction.setKind(kcSessionKindOf(state));

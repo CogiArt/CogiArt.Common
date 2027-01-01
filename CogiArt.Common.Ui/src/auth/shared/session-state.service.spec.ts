@@ -126,6 +126,58 @@ describe('SessionStateService', () => {
     expect(service.state()?.state).toBe(name);
   });
 
+  describe('when something newer is known by the time the state turns out to be unreadable', () => {
+    it('keeps a new sign-in that was read after the confirmation', async () => {
+      session = () => NEVER;
+      signOut();
+      session = () => of(state('SignedIn'));
+      service.load().subscribe();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(service.state()?.state).toBe('SignedIn');
+      expect(answers).toEqual([state('SignedIn')]);
+    });
+
+    it('does not take an answer for a new sign-in that was asked for before the confirmation', async () => {
+      const ending = new Subject<void>();
+      const older = new Subject<SessionState>();
+      logout = () => ending;
+      signOut();
+      session = () => older;
+      service.load().subscribe();
+      session = () => NEVER;
+      ending.next();
+      ending.complete();
+      older.next(state('SignedIn'));
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(service.state()?.state).toBe('SignedOut');
+      expect(answers).toEqual([state('SignedOut')]);
+    });
+
+    it('stays signed out when a second click is not answered after a confirmed first one', async () => {
+      session = () => failure(500);
+      signOut();
+      expect(service.state()?.state).toBe('SignedOut');
+      logout = () => NEVER;
+      signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(service.state()?.state).toBe('SignedOut');
+      expect(answers).toEqual([state('SignedOut'), state('SignedOut')]);
+    });
+
+    it('keeps an answer that was asked for after a click that is never answered', async () => {
+      logout = () => NEVER;
+      signOut();
+      service.load().subscribe();
+      session = () => failure(500);
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(service.state()?.state).toBe('SignedIn');
+    });
+  });
+
   describe('a confirmation that comes after the wait', () => {
     let late: Subject<void>;
     let read: Subject<SessionState>;
