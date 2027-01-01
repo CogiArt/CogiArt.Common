@@ -3,6 +3,7 @@
 using CogiArt.Common.Api.Llm.Clients;
 using CogiArt.Common.Api.Llm.Clients.Anthropic;
 using CogiArt.Common.Api.Llm.Clients.Gemini;
+using CogiArt.Common.Api.Llm.Masking;
 using CogiArt.Common.Api.Llm.Settings;
 using CogiArt.Common.Api.Llm.Tasks;
 using CogiArt.Common.Api.Llm.Usage;
@@ -26,6 +27,7 @@ namespace CogiArt.Common.Api.Llm.Providers;
 /// <param name="rest">Says which providers are held back; no client is built for one, and no other model stands in for a task's</param>
 /// <param name="recorder">Counts the calls of every client handed out; null when the app does not count</param>
 /// <param name="time">Gives the calendar date of a counted call in the app's time zone</param>
+/// <param name="maskValues">The app's own values to replace on the way to a model that is not local; null when the app does not mask</param>
 public sealed class LlmProviderFactory(
     IServiceProvider serviceProvider,
     IHttpClientFactory httpClientFactory,
@@ -36,7 +38,8 @@ public sealed class LlmProviderFactory(
     ILogger<LlmProviderFactory> logger,
     ILlmProviderRest rest,
     ILlmCallRecorder? recorder = null,
-    TimeProvider? time = null) : ILlmProviderFactory
+    TimeProvider? time = null,
+    ILlmMaskValueSource? maskValues = null) : ILlmProviderFactory
 {
     public const string UndeclaredTaskMessage = "The task is not declared by the app.";
 
@@ -111,7 +114,16 @@ public sealed class LlmProviderFactory(
         }
 
         var provider = Build(stored!, apiKey, httpClientFactory.CreateClient(LlmHttpClientNames.Llm));
-        return new ConfiguredLlm(Counted(provider), model.ApiModelId, provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null, stored!.ProviderName, stored!.BaseUrl);
+        var localCandidate = provider is GenericOpenAiCompatibleLlmProviderClient ? stored!.BaseUrl : null;
+        var counted = Counted(provider);
+        var masks = maskValues is not null && !LlmLocalModelRule.IsLocal(localCandidate, model.ApiModelId);
+        return new ConfiguredLlm(
+            masks ? new MaskingLlmProvider(counted, maskValues!) : counted,
+            model.ApiModelId,
+            localCandidate,
+            stored!.ProviderName,
+            stored!.BaseUrl,
+            masks);
     }
 
     private ILLMProvider Counted(ILLMProvider provider) =>

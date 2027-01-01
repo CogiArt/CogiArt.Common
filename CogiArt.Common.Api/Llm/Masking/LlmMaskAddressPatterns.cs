@@ -1,0 +1,70 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text.RegularExpressions;
+
+namespace CogiArt.Common.Api.Llm.Masking;
+
+/// <summary>
+/// Finds postal addresses by their shape: a street with its house number, and a postcode where its surroundings say that it is one. A
+/// street counts on its own when its word says so (Hauptstrasse 5, rue de la Gare 12); words that also mean other things (Seeweg,
+/// Via) count only in front of a postcode and a place. A postcode counts after a street, with a country letter (CH-8000 Zürich) or
+/// after a label (PLZ 8000). The place itself stays readable, and so do times and distances behind a street.
+/// </summary>
+internal static partial class LlmMaskAddressPatterns
+{
+    private const string StreetGroup = "street";
+    private const string PostcodeGroup = "postcode";
+
+    private const string Start = @"(?<![\p{L}\p{N}])";
+    private const string NoQuantity = @"(?!\d+(?:[.:,]\d|[ ]?(?:Uhr|h|km|m|Min|Minuten|Meter|Stunden|Prozent|CHF|Fr|EUR|heures|minuti|ore)(?![\p{L}\p{N}])|[ ]?[%€]))";
+    private const string HouseNumber = NoQuantity + @"\d{1,4}(?:[ ]?[a-zA-Z](?![\p{L}\p{N}]))?(?:[\-/]\d{1,4}[a-zA-Z]?)?(?![\p{L}\p{N}])";
+
+    private const string GermanStreet =
+        @"(?:\p{Lu}[\p{L}\-]{0,60}(?i:strasse|straße|gasse|allee|str\.?)|\p{Lu}[\p{L}\-]{1,60}[ ](?:Strasse|Straße|Gasse|Allee))";
+
+    private const string FrenchStreet =
+        @"(?i:rue|ruelle|avenue|chemin|boulevard|impasse)(?:[ ](?:(?:de|du|des|la|le|les|aux|au|sur)[ ]){0,3}(?:[ldLD]['’])?\p{Lu}[\p{L}\-'’]{0,60}){1,4}";
+
+    private const string WeakStreet =
+        @"(?:\p{Lu}[\p{L}\-]{0,60}(?:weg|platz|ring|rain|matte?|hof|feld|halde|berg|acker|graben|steig|ufer|damm|markt|park)"
+        + @"|Postfach|(?i:case[ ]postale|casella[ ]postale|route)(?:[ ](?:(?:de|du|des|la|le|les)[ ]){0,3}\p{Lu}[\p{L}\-'’]{0,60}){0,3}"
+        + @"|(?:Via|Viale|Piazza|Corso|Vicolo)(?:[ ](?:(?:di|dei|del|della|delle|al|alla)[ ]){0,2}\p{Lu}[\p{L}\-'’]{0,60}){1,3})";
+
+    private const string Country = @"(?:(?:CH|FL|LI|DE?|AT|FR?|IT?)-)?";
+    private const string Postcode = @"(?<postcode>\d{4,5})(?=[ ]{1,2}\p{Lu}\p{L})";
+    private const string LineOrComma = @"[ \t]*(?:,[ \t]*(?:\r?\n)?|\r?\n)[ \t]*";
+
+    /// <param name="text">The text to look through</param>
+    internal static IEnumerable<LlmMaskMatch> Find(string text) =>
+        StrongStreet().Matches(text)
+            .Concat(WeakStreetBeforePlace().Matches(text))
+            .Concat(MarkedPostcode().Matches(text))
+            .SelectMany(Values);
+
+    private static IEnumerable<LlmMaskMatch> Values(Match match)
+    {
+        foreach (var name in new[] { StreetGroup, PostcodeGroup })
+        {
+            if (match.Groups[name] is { Success: true } group)
+            {
+                yield return new LlmMaskMatch(LlmMaskKind.Address, group.Index, group.Length);
+            }
+        }
+    }
+
+    [GeneratedRegex(
+        Start + "(?<street>(?:" + GermanStreet + @"[ ]{1,2}|" + FrenchStreet + @",?[ ])" + HouseNumber + @"|\d{1,4}(?:[ ]?(?:bis|ter))?,?[ ]" + FrenchStreet + ")"
+        + "(?:(?:" + LineOrComma + "|[ ])" + Country + Postcode + ")?",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex StrongStreet();
+
+    [GeneratedRegex(
+        Start + "(?<street>" + WeakStreet + @",?[ ]{1,2}" + HouseNumber + ")" + LineOrComma + Country + Postcode, RegexOptions.CultureInvariant)]
+    private static partial Regex WeakStreetBeforePlace();
+
+    [GeneratedRegex(
+        Start + @"(?:(?:CH|FL|LI)-(?<postcode>\d{4})(?=[ ]{1,2}\p{Lu}\p{L})|(?:DE?|FR?|IT?)-(?<postcode>\d{5})(?=[ ]{1,2}\p{Lu}\p{L})"
+        + @"|(?:PLZ|Postleitzahl|NPA)[: ]{1,2}(?<postcode>\d{4,5})(?!\d))",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex MarkedPostcode();
+}

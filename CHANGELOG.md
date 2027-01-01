@@ -2,6 +2,21 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (personal values are replaced on the way to a cloud model)
+
+- **Api:** new switch `AddCogiArtCommonLlmMasking<TSource>()`; without this call nothing changes. With it every model the provider factory
+  resolves gets codes (`XNAME-0001`, `XMAIL-0001` …) in place of names, mail and web addresses, phone, IBAN, AHV and other long numbers, streets
+  and marked postcodes, in all texts of a request and in the description of a tool. The answer and the arguments of a tool call have the values
+  again before the app sees them. Nothing is stored; the codes are made anew for each request.
+- **Api:** `TSource` is an `ILlmMaskValueSource`, one instance for the whole app, read at every call. It gives the app's own values (`LlmMaskValue`)
+  always in the same order, an empty list when values of a fixed shape are enough, and null when it does not know them now: the request
+  is then answered as failed and not sent.
+- **Api:** before an app switches it on: run no tool call with `IsRejectedUnknownPseudonym` (it holds a code nobody gave out, now `[…]`); a masked
+  model does not stream and takes no image. `ConfiguredLlm.IsMasked` tells which models it applies to.
+- **Api:** a model that answers on this machine or in the own network is not masked. Private and tailnet addresses and local names (`.local`, `.lan`,
+  `.home`, `.internal`, `.localdomain`, `.fritz.box`) are the own network here; Auditus has a stricter rule of its own, where a tailnet address and
+  every suffix but `.local` (and the name `host.docker.internal`) counts as cloud. A model whose id ends in "cloud" is never local, and the speech settings name its service.
+
 ## Unreleased (first and last name, one field for hobbies and interests)
 
 - **Api:** new `AboutMeKind.FirstName` and `LastName` (`firstName`, `lastName`, one value each, 60 characters, sections `me-first-name` and

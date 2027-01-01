@@ -30,4 +30,22 @@ public class LlmSpeechCorrectionModelTests
 
         model.CloudService.ShouldBeNull();
     }
+
+    [Test]
+    public void A_model_a_local_service_passes_on_is_a_cloud_service() =>
+        new LlmSpeechCorrectionModel(new ConfiguredLlm(
+            Substitute.For<ILLMProvider>(), "model-a:cloud", "http://localhost:1234/v1/", "Local", "http://localhost:1234/v1/"))
+            .CloudService.ShouldNotBeNull();
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void It_says_that_it_masks_when_its_provider_does_and_then_refuses_a_withheld_code(bool masked)
+    {
+        var model = new LlmSpeechCorrectionModel(new ConfiguredLlm(Substitute.For<ILLMProvider>(), "model-a", IsMasked: masked));
+
+        model.MasksText.ShouldBe(masked);
+        model.HasLeftover("Gruss an […]").ShouldBe(masked);
+        model.HasLeftover("Gruss an Anna").ShouldBeFalse();
+        model.MayCarry("Anna").ShouldBeTrue();
+    }
 }
