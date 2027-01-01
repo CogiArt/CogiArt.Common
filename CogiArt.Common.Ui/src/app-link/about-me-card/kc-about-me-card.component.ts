@@ -7,13 +7,15 @@
  * A kind the server names no app for is left out unless something is stored in it. A box at the top says what a suggestion filled
  * and offers to save it there. What the person has already clicked to save (suggestion.save) is saved at once into the empty fields,
  * after another look at what is stored; the box then names what the server confirmed and can undo exactly that.
+ * The fields stand on three tabs with one save and one undo for all of them; what is typed stays on a change of tab. A tab with
+ * something unsaved, suggested or refused carries a sign, and a save that fails at a field opens its tab and leads there.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; without its save mark it is never saved by itself.
  * For hobby and interest it stands in the open row while no row of the kind is or was stored under this suggestion
  * @param suggestionUsed - The suggestion is spent, after a save or after everything was deleted
  */
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, output, signal, untracked, WritableSignal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, output, signal, untracked, viewChildren, WritableSignal } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
 import { concatMap, finalize, from, switchMap, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
@@ -29,9 +31,11 @@ import { DataAboutMeService } from '../shared/data-about-me.service';
 import { AboutMeKind } from '../shared/about-me-kind.interface';
 import { AboutMeEntry } from '../shared/about-me-entry.interface';
 import { AboutMeBlock } from './kc-about-me-block.interface';
-import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, isAddressPart } from './kc-about-me-card.constants';
+import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TABS, isAddressPart } from './kc-about-me-card.constants';
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
+import { AboutMeTab } from './kc-about-me-tab.type';
+import { AboutMeTabView } from './kc-about-me-tab-view.interface';
 
 const FAMILY_KINDS: readonly string[] = ['birthYear', 'maritalStatus', 'child'];
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
@@ -108,16 +112,31 @@ export class KcAboutMeCardComponent implements OnInit {
     });
   });
 
-  protected readonly groups = computed<readonly AboutMeGroup[]>(() =>
-    this.blocks().reduce<AboutMeGroup[]>((groups, block) => {
+  /** The input whose value the last save could not store; counts only while its error is shown. */
+  private readonly failedSlot = signal<string | null>(null);
+  protected readonly failed = computed(() => (this.errorKey() === null ? null : this.failedSlot()));
+  private readonly chosenTab = signal<AboutMeTab>('person');
+  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
+
+  /** The tabs that have a field to show. */
+  protected readonly tabs = computed<readonly AboutMeTabView[]>(() =>
+    ABOUT_ME_TABS.flatMap((id) => {
+      const blocks = this.blocks().filter((block) => block.tab === id);
+      return blocks.length > 0 ? [{ id, labelKey: 'app-link.about-me.tab.' + id, mark: this.markOf(blocks), groups: this.groupsOf(blocks) }] : [];
+    }),
+  );
+  protected readonly tab = computed(() => this.tabs().find(({ id }) => id === this.chosenTab())?.id ?? this.tabs()[0]?.id);
+
+  private groupsOf(blocks: readonly AboutMeBlock[]): readonly AboutMeGroup[] {
+    return blocks.reduce<AboutMeGroup[]>((groups, block) => {
       const titleKey = block.groupKey ?? null;
       const last = groups.at(-1);
       if (titleKey !== null && last?.titleKey === titleKey) {
         return [...groups.slice(0, -1), { ...last, blocks: [...last.blocks, block] }];
       }
       return [...groups, { id: block.key, titleKey, blocks: [block] }];
-    }, []),
-  );
+    }, []);
+  }
 
   /** The labels of the fields that show a suggestion nobody has stored or typed yet. */
   private readonly takenKeys = computed(() =>
@@ -208,6 +227,21 @@ export class KcAboutMeCardComponent implements OnInit {
     this.details.load();
   }
 
+  protected choose(tab: AboutMeTab): void {
+    this.chosenTab.set(tab);
+  }
+
+  /** Arrow keys go round the tabs, Home and End to the first and the last. */
+  protected moveTab(event: KeyboardEvent, index: number): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    const count = this.tabs().length;
+    const target = { ArrowRight: (index + 1) % count, ArrowLeft: (index - 1 + count) % count, Home: 0, End: count - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    this.choose(this.tabs()[target].id);
+    this.tabButtons()[target].nativeElement.focus();
+  }
+
   /** The names as one list in the language of the page. */
   protected apps(names: readonly string[]): string {
     return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(names);
@@ -237,10 +271,10 @@ export class KcAboutMeCardComponent implements OnInit {
 
   protected save(): void {
     if (this.busy() || !this.changed()) return;
-    this.busy.set(true);
-    this.errorKey.set(null);
+    this.begin();
     const stored: string[] = [];
-    from(this.changes())
+    const changes = this.changes();
+    from(changes)
       .pipe(
         concatMap(({ slot, entry }) => this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }))),
         toArray(),
@@ -255,6 +289,7 @@ export class KcAboutMeCardComponent implements OnInit {
           this.errorKey.set(
             error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
           );
+          this.leadTo(changes[stored.length]?.slot);
           if (stored.length === 0) return;
           this.unshown.set(stored);
           this.details.load();
@@ -265,8 +300,7 @@ export class KcAboutMeCardComponent implements OnInit {
   /** Deletes what was saved at once, as far as it still stands there unchanged, and takes the suggestion away with it. */
   protected undo(): void {
     if (this.busy()) return;
-    this.busy.set(true);
-    this.errorKey.set(null);
+    this.begin();
     focusCardHeading(this.focusRoot);
     this.api
       .read()
@@ -293,8 +327,7 @@ export class KcAboutMeCardComponent implements OnInit {
   /** Deletes one row of a kind with several; what is typed elsewhere stays. */
   protected remove(key: string, line: AboutMeLine): void {
     if (this.busy() || line.id === null) return;
-    this.busy.set(true);
-    this.errorKey.set(null);
+    this.begin();
     focusCardHeading(this.focusRoot);
     this.api
       .save({ key, id: line.id, value: '' })
@@ -310,8 +343,7 @@ export class KcAboutMeCardComponent implements OnInit {
 
   protected deleteAll(): void {
     if (this.busy()) return;
-    this.busy.set(true);
-    this.errorKey.set(null);
+    this.begin();
     const dialog = this.dialogs.open(KcConfirmDialogComponent, {
       injector: this.injector,
       titleId: KC_CONFIRM_DIALOG_TITLE_ID,
@@ -336,10 +368,34 @@ export class KcAboutMeCardComponent implements OnInit {
     );
   }
 
-  private saveAtOnce(suggestion: KcAboutMeSuggestion): void {
+  private begin(): void {
     this.busy.set(true);
     this.errorKey.set(null);
+    this.failedSlot.set(null);
+  }
+
+  /** Opens the tab of the input that could not be stored and puts the focus there. */
+  private leadTo(slot: string | undefined): void {
+    const block = this.blocks().find(({ lines }) => lines.some((line) => line.slot === slot));
+    const line = block?.lines.find((each) => each.slot === slot);
+    if (!block || !line) return;
+    this.failedSlot.set(line.slot);
+    this.chosenTab.set(block.tab);
+    afterNextRender(() => this.focusRoot.querySelector<HTMLElement>('#' + line.domId)?.focus(), { injector: this.injector });
+  }
+
+  private markOf(blocks: readonly AboutMeBlock[]): AboutMeTabView['mark'] {
+    const slots = blocks.flatMap((block) => block.lines.map((line) => line.slot));
+    const own = this.changes().filter((change) => slots.includes(change.slot));
+    if (slots.some((slot) => slot === this.failed())) return 'failed';
+    if (own.some((change) => !change.suggested)) return 'unsaved';
+    return own.length > 0 ? 'suggested' : null;
+  }
+
+  private saveAtOnce(suggestion: KcAboutMeSuggestion): void {
+    this.begin();
     const stored: AboutMeEntry[] = [];
+    let saving: string | undefined;
     const show = (): void => {
       this.savedAtOnce.set(stored);
       this.unshown.set(stored.map((entry) => entry.key));
@@ -349,7 +405,10 @@ export class KcAboutMeCardComponent implements OnInit {
       .read()
       .pipe(
         switchMap(({ kinds }) => from(this.freeToSave(suggestion, kinds))),
-        concatMap((entry) => this.api.save(entry).pipe(tap({ complete: () => stored.push(entry) }))),
+        concatMap((entry) => {
+          saving = entry.key;
+          return this.api.save(entry).pipe(tap({ complete: () => stored.push(entry) }));
+        }),
         toArray(),
         finalize(() => this.busy.set(false)),
       )
@@ -357,6 +416,7 @@ export class KcAboutMeCardComponent implements OnInit {
         next: show,
         error: () => {
           this.errorKey.set(SAVE_UNREACHABLE_KEY);
+          this.leadTo(saving);
           if (stored.length > 0) show();
         },
       });

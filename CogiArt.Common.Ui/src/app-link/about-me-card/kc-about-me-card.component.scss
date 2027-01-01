@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 @use "../../core/styles/page";
+@use "../../core/styles/standard-styles/standard-tabs";
 
 :host {
   display: block;
@@ -77,9 +78,49 @@
   }
 }
 
-.group-title {
-  margin-bottom: var(--spaceSm);
-  font-weight: 600;
+/* On a narrow screen the names wrap inside their tabs, so that the three never need scrolling. */
+.standard-tabs-header {
+  margin-bottom: var(--spaceLg);
+  padding-inline: 0;
+
+  .nav-tabs {
+    min-width: 0;
+
+    .nav-item {
+      display: flex;
+      min-width: 0;
+    }
+
+    .nav-item .nav-link {
+      padding-inline: var(--spaceMd);
+      overflow-wrap: break-word;
+      hyphens: auto;
+    }
+  }
+}
+
+.tab-mark {
+  font-weight: 700;
+
+  &.failed {
+    color: var(--dangerActionColor);
+  }
+}
+
+/* The panels share one cell, so that a change of tab keeps the height; a long resting one counts only up to a limit. */
+.tab-panels {
+  display: grid;
+}
+
+.tab-panel {
+  grid-area: 1 / 1;
+  min-width: 0;
+
+  &.resting {
+    visibility: hidden;
+    max-height: 30rem;
+    overflow: hidden;
+  }
 }
 
 .line {

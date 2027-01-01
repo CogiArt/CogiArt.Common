@@ -284,7 +284,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
       expect(marked('hobby')).toBe(true);
       expect(marked('interest')).toBe(true);
       expect(field('hobby').getAttribute('aria-describedby')).toContain('kc-about-me-hobby-suggested');
-      expect(textOf(notice()!)).toContain(`${TAKEN} Work place (town only), Occupation, Hobbies, Interests.`);
+      expect(textOf(notice()!)).toContain(`${TAKEN} Occupation, Work place (town only), Hobbies, Interests.`);
       expect(TestBed.inject(KcUnsavedInputService).state()).toBeNull();
       http.expectNone(URL);
     });
@@ -315,8 +315,8 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
       const sent = await answerSaves(4, stored);
 
       expect(sent).toEqual([
-        { key: 'workPlace', value: 'Sampleville' },
         { key: 'occupation', value: 'Lamplighter' },
+        { key: 'workPlace', value: 'Sampleville' },
         { key: 'hobby', value: 'Kite flying' },
         { key: 'interest', value: 'Old maps' },
       ]);

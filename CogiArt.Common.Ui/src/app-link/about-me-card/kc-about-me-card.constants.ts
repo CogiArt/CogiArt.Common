@@ -2,6 +2,7 @@
 
 import { AboutMeChoice } from './kc-about-me-choice.interface';
 import { AboutMeLook } from './kc-about-me-look.interface';
+import { AboutMeTab } from './kc-about-me-tab.type';
 
 export const ABOUT_ME_MAX_ROWS = 20;
 export const ABOUT_ME_MAX_LABEL_LENGTH = 20;
@@ -23,8 +24,9 @@ const YEARS: readonly AboutMeChoice[] = Array.from({ length: latestYear - EARLIE
   value: String(latestYear - index),
 }));
 
-const text = (key: string, label: string, groupKey?: string): AboutMeLook => ({
+const text = (tab: AboutMeTab, key: string, label: string, groupKey?: string): AboutMeLook => ({
   key,
+  tab,
   labelKey: PREFIX + 'field.' + label,
   control: 'text',
   groupKey,
@@ -32,6 +34,7 @@ const text = (key: string, label: string, groupKey?: string): AboutMeLook => ({
 
 const choice = (key: string, label: string, choices: readonly AboutMeChoice[]): AboutMeLook => ({
   key,
+  tab: 'person',
   labelKey: PREFIX + 'field.' + label,
   control: 'choice',
   choices,
@@ -40,26 +43,28 @@ const choice = (key: string, label: string, choices: readonly AboutMeChoice[]): 
 /** The parts of one address: a suggestion is saved by itself for all of them or for none. */
 export const isAddressPart = (key: string): boolean => ABOUT_ME_LOOKS.some((look) => look.key === key && look.groupKey === ADDRESS_GROUP);
 
-/** The kinds this card knows, in the order shown; a kind the server names beyond these is left out. */
+export const ABOUT_ME_TABS: readonly AboutMeTab[] = ['person', 'address', 'work'];
+
+/** The kinds this card knows, tab by tab in the order shown; a kind the server names beyond these is left out. */
 export const ABOUT_ME_LOOKS: readonly AboutMeLook[] = [
-  text('callName', 'call-name'),
+  text('person', 'callName', 'call-name'),
   choice('addressForm', 'address-form', options('address', ['informal', 'formal'])),
   choice('gender', 'gender', options('gender', ['female', 'male', 'diverse'])),
   choice('birthYear', 'birth-year', [NONE, ...YEARS]),
-  text('street', 'street', ADDRESS_GROUP),
-  text('postalCode', 'postal-code', ADDRESS_GROUP),
-  text('homeTown', 'home-town', ADDRESS_GROUP),
-  text('country', 'country', ADDRESS_GROUP),
-  text('phone', 'phone'),
-  text('workPlace', 'work-place'),
-  text('occupation', 'occupation'),
   choice(
     'maritalStatus',
     'marital-status',
     options('marital', ['single', 'married', 'partnership', 'separated', 'divorced', 'widowed']),
   ),
   choice('child', 'child', [NONE, { value: 'unknown', labelKey: PREFIX + 'choice.year-unknown' }, ...YEARS]),
-  text('hobby', 'hobby'),
-  text('interest', 'interest'),
-  { key: 'other', labelKey: PREFIX + 'field.other', control: 'area' },
+  text('address', 'street', 'street', ADDRESS_GROUP),
+  text('address', 'postalCode', 'postal-code', ADDRESS_GROUP),
+  text('address', 'homeTown', 'home-town', ADDRESS_GROUP),
+  text('address', 'country', 'country', ADDRESS_GROUP),
+  text('address', 'phone', 'phone'),
+  text('work', 'occupation', 'occupation'),
+  text('work', 'workPlace', 'work-place'),
+  text('work', 'hobby', 'hobby'),
+  text('work', 'interest', 'interest'),
+  { key: 'other', tab: 'work', labelKey: PREFIX + 'field.other', control: 'area' },
 ];
