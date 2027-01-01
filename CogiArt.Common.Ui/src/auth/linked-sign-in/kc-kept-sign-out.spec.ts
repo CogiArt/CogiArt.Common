@@ -115,20 +115,58 @@ describe('a sign-out on the page that later documents remember', () => {
     expect(kept()).toBe(true);
   });
 
-  it('is forgotten when the server refuses the sign-out', () => {
-    logout = () => failure(500);
+  it.each([0, 500, 502, 504])('stays when the sign-out fails with %s, for the server may have ended the session all the same', async (status) => {
+    logout = () => failure(status);
+    read = () => of(state('SignedOut'));
     session.signOut().subscribe();
+    expect(kept()).toBe(true);
+    open();
 
-    expect(kept()).toBe(false);
+    expect(await asks(() => linked.open())).toBe(0);
   });
 
-  it('is forgotten when the refusal comes after the wait', async () => {
+  it('stays when the failure comes after the wait', async () => {
     const late = new Subject<void>();
     logout = () => late;
     session.signOut().subscribe();
     await vi.advanceTimersByTimeAsync(2 * KC_SIGN_OUT_WAIT_MS);
+    late.error(new HttpErrorResponse({ status: 504 }));
+
     expect(kept()).toBe(true);
-    late.error(new HttpErrorResponse({ status: 503 }));
+  });
+
+  it('stays when a first click fails after a second one was confirmed', async () => {
+    const first = new Subject<void>();
+    logout = () => first;
+    session.signOut().subscribe();
+    await vi.advanceTimersByTimeAsync(2 * KC_SIGN_OUT_WAIT_MS);
+    logout = () => of(undefined);
+    read = () => of(state('SignedOut'));
+    session.signOut().subscribe();
+    first.error(new HttpErrorResponse({ status: 0 }));
+
+    expect(kept()).toBe(true);
+  });
+
+  it('is set again with a confirmation in time, in case another window read a sign-in from before the end', () => {
+    const confirmation = new Subject<void>();
+    logout = () => confirmation;
+    session.signOut().subscribe();
+    localStorage.removeItem(KEY);
+    confirmation.next();
+    confirmation.complete();
+
+    expect(kept()).toBe(true);
+  });
+
+  it('is not set again by a confirmation after the wait, for the person may have signed in since', async () => {
+    const confirmation = new Subject<void>();
+    logout = () => confirmation;
+    session.signOut().subscribe();
+    await vi.advanceTimersByTimeAsync(2 * KC_SIGN_OUT_WAIT_MS);
+    localStorage.removeItem(KEY);
+    confirmation.next();
+    confirmation.complete();
 
     expect(kept()).toBe(false);
   });

@@ -14,8 +14,8 @@
  * one that is older than the last one taken changes nothing, and its caller gets what is known now. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
  * A window that was signed out and reads that the person is signed in tells them so too; they read the state again.
- * From the click on signOut asks for no silent sign-in until the person signs in, unless the server refused the sign-out. The browser
- * remembers that for documents loaded later; only a window that was signed out forgets it with a sign-in, for one that still counts as
+ * From the click on signOut asks for no silent sign-in until the person signs in. The browser
+ * remembers that, also for documents loaded later and when the sign-out failed, for the server may have ended the session all the same; only a window that was signed out forgets it with a sign-in, for one that still counts as
  * signed in may read an answer from before the end. It does not
  * tell the client shell: the client keeps a sign-out for every app until that app's bar confirms it, and a bar that loads only after the
  * next sign-in would end the new session.
@@ -82,13 +82,9 @@ export class SessionStateService {
         since = this.asked;
         this.windows.sayEnded();
       };
-      const refuse = (): void => {
-        refused = true;
-        this.kept.forget();
-      };
       this.api
         .signOut()
-        .pipe(tap({ complete: confirm, error: (error: unknown) => (statusOf(error) === HttpStatus.UNAUTHORIZED ? confirm() : refuse()) }))
+        .pipe(tap({ complete: confirm, error: (error: unknown) => (statusOf(error) === HttpStatus.UNAUTHORIZED ? confirm() : (refused = true)) }))
         .subscribe(ended);
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
@@ -96,7 +92,9 @@ export class SessionStateService {
         tap(() => {
           this.linked.signOutEnded(refused);
           if (refused) this.linked.signedIn();
-          if (confirmed) this.settle(since);
+          if (!confirmed) return;
+          this.settle(since);
+          this.kept.keep();
         }),
         switchMap(() => this.readInTime()),
         map((state) => state ?? this.unread(confirmed, since)),

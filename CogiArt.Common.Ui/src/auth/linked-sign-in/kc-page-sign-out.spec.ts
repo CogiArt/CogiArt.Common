@@ -109,7 +109,7 @@ describe('the sign-out button of a page inside the client', () => {
     expect(context.http.match(START_URL).length).toBe(0);
   });
 
-  it.each([500, 0])('tells the client nothing and may ask silently again when the sign-out failed with %s', async (status) => {
+  it.each([500, 0])('tells the client nothing and asks only by the button when the sign-out failed with %s', async (status) => {
     await create();
     logout = () => failure(status);
     after = () => of(state('SignedIn'));
@@ -117,7 +117,8 @@ describe('the sign-out button of a page inside the client', () => {
     await tickShell();
 
     expect(told()).toEqual([]);
-    void linked.afterUnauthorized();
+    expect(await asksSilently()).toBe(false);
+    void linked.signIn();
     await tickShell();
     expect(context.http.match(START_URL).length).toBe(1);
   });

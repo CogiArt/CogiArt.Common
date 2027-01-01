@@ -27,6 +27,10 @@ function authSources(): string[] {
   );
 }
 
+/**
+ * The auth entry remembers one thing in the browser, through KcKeptSignOutService of the core entry: that the person signed out on a page. That
+ * service takes no value, so no password, code or secret can be stored through it.
+ */
 describe('auth secrets', () => {
   it('scans the auth entry', () => {
     expect(authSources().length).toBeGreaterThan(0);
