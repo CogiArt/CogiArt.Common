@@ -10,12 +10,14 @@
  * What is newer than the sign-out stays: an answer that was asked for after it (after its confirmation, if there is one), and for an
  * unclear sign-out also that the person is signed out already. markSignedOut is for an app that had the session ended by another way and knows
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
- * asked for before it is not taken any more. The next answer decides again.
+ * asked for before it is not taken any more. The next answer decides again. signOut also tells the app's other windows, where the app takes
+ * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout } from 'rxjs';
 import { errorKeyFor, HttpStatus, KcSessionRestrictionService, statusOf } from '../../core';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
+import { KcSignOutWindowsService } from '../linked-sign-in/kc-sign-out-windows.service';
 import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
 import { DataAuthService } from './data-auth.service';
 import { kcSessionKindOf } from './session-kind.helper';
@@ -26,6 +28,7 @@ export class SessionStateService {
   private readonly api = inject(DataAuthService);
   private readonly restriction = inject(KcSessionRestrictionService);
   private readonly sessionEnd = inject(KcSessionEndService);
+  private readonly windows = inject(KcSignOutWindowsService);
   private readonly current = signal<SessionState | null>(null);
   private readonly error = signal<string | null>(null);
   private lastRead: SessionState | null = null;
@@ -50,12 +53,14 @@ export class SessionStateService {
   signOut(): Observable<SessionState | null> {
     return defer(() => {
       this.sessionEnd.leave();
+      this.windows.sayLeaving();
       const ended = new AsyncSubject<void>();
       let confirmed = false;
       let since = this.asked;
       const confirm = (): void => {
         confirmed = true;
         since = this.asked;
+        this.windows.sayEnded();
       };
       this.api
         .signOut()

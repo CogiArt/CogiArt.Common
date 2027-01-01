@@ -8,6 +8,7 @@
  * @param sayLeaving - The person signs out here; the server has not answered yet
  * @param sayEnded - The server has confirmed the end of the session
  * @param ended - Another window has said so
+ * @param shownByHost - True while KcShellSignOutService has a host that shows the end in this window
  */
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { Observable, Subject } from 'rxjs';
@@ -23,6 +24,7 @@ export class KcSignOutWindowsService {
   private channel: BroadcastChannel | null = null;
 
   readonly ended: Observable<void> = this.heardEnd.asObservable();
+  shownByHost = false;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.channel?.close());

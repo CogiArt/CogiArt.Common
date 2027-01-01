@@ -1,0 +1,217 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { KcSessionEndService } from '../../core';
+import { DataAuthService } from '../shared/data-auth.service';
+import { SessionState } from '../shared/session-state.interface';
+import { SessionStateService } from '../shared/session-state.service';
+import { kcBarSignIn } from './kc-bar-sign-in.helper';
+import { kcFollowSignOutWindows } from './kc-follow-sign-out-windows.helper';
+import { KcLinkedSignInService } from './kc-linked-sign-in.service';
+import { KC_SIGN_OUT_WAIT_MS } from './kc-shell-sign-out.constants';
+import { configureLinkedSignIn, LinkedSignInContext, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
+
+const LEAVING = 'leaving';
+const ENDED = 'signed-out';
+
+class FakeChannel {
+  static opened: FakeChannel[] = [];
+  readonly sent: unknown[] = [];
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  constructor(readonly name: string) {
+    FakeChannel.opened.push(this);
+  }
+  postMessage(data: unknown): void {
+    this.sent.push(data);
+  }
+  close(): void {
+    this.onmessage = null;
+  }
+}
+
+const state = (name: string): SessionState => ({ state: name }) as SessionState;
+const failure = (status: number): Observable<never> => throwError(() => new HttpErrorResponse({ status }));
+
+describe('the sign-out button of a page and the other windows of the app', () => {
+  let context: LinkedSignInContext;
+  let session: SessionStateService;
+  let logout: () => Observable<void>;
+  let read: () => Observable<SessionState>;
+  let logouts: number;
+  let reads: number;
+  let left: number;
+  let ends: number;
+
+  const create = async (follows = true): Promise<void> => {
+    logout = () => of(undefined);
+    read = () => of(state('SignedIn'));
+    logouts = reads = left = ends = 0;
+    const api = {
+      signOut: () => {
+        logouts++;
+        return logout();
+      },
+      state: () => {
+        reads++;
+        return read();
+      },
+    };
+    context = configureLinkedSignIn({}, [{ provide: DataAuthService, useValue: api }]);
+    session = TestBed.inject(SessionStateService);
+    session.load().subscribe();
+    TestBed.inject(KcSessionEndService).leaving.subscribe(() => left++);
+    TestBed.inject(KcSessionEndService).ended.subscribe(() => ends++);
+    if (follows) TestBed.runInInjectionContext(() => kcFollowSignOutWindows());
+    await tickShell();
+    reads = 0;
+  };
+  const channel = (): FakeChannel => FakeChannel.opened[0];
+  const hears = async (data: unknown): Promise<void> => {
+    channel().onmessage?.({ data });
+    TestBed.tick();
+    await tickShell();
+  };
+  const name = (): string | undefined => session.state()?.state;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeChannel.opened = [];
+    vi.stubGlobal('BroadcastChannel', FakeChannel);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
+  describe('the window with the button', () => {
+    it('says with the click that the person leaves and nothing more while the server is silent', async () => {
+      await create();
+      logout = () => NEVER;
+      session.signOut().subscribe();
+      expect(channel().sent).toEqual([LEAVING]);
+
+      await vi.advanceTimersByTimeAsync(2 * KC_SIGN_OUT_WAIT_MS);
+      expect(channel().sent).toEqual([LEAVING]);
+    });
+
+    it.each([500, 503, 0])('claims no end when the sign-out failed with %s', async (status) => {
+      await create();
+      logout = () => failure(status);
+      session.signOut().subscribe();
+
+      expect(channel().sent).toEqual([LEAVING]);
+    });
+
+    it.each([
+      ['the server confirmed it', () => of(undefined)],
+      ['there was no session any more', () => failure(401)],
+    ])('says the end as soon as %s, without waiting for the state', async (_name, end) => {
+      await create();
+      logout = end;
+      read = () => NEVER;
+      session.signOut().subscribe();
+
+      expect(channel().sent).toEqual([LEAVING, ENDED]);
+    });
+
+    it('says an end that is confirmed after the wait too', async () => {
+      await create();
+      const late = new Subject<void>();
+      logout = () => late;
+      session.signOut().subscribe();
+      await vi.advanceTimersByTimeAsync(2 * KC_SIGN_OUT_WAIT_MS);
+      late.complete();
+
+      expect(channel().sent).toEqual([LEAVING, ENDED]);
+    });
+  });
+
+  describe('another window', () => {
+    it('only lets secret values go at the first word', async () => {
+      await create();
+      await hears(LEAVING);
+
+      expect([left, ends, reads, logouts, name()]).toEqual([1, 0, 0, 0, 'SignedIn']);
+      expect(channel().sent).toEqual([]);
+    });
+
+    it('counts as signed out at once at the second, asks the server and answers nobody', async () => {
+      await create();
+      read = () => NEVER;
+      channel().onmessage?.({ data: ENDED });
+
+      expect([name(), left, ends, reads, logouts]).toEqual(['SignedOut', 1, 1, 1, 0]);
+      expect(channel().sent).toEqual([]);
+    });
+
+    it('stays signed out when the state cannot be read', async () => {
+      await create();
+      read = () => failure(503);
+      await hears(ENDED);
+
+      expect(name()).toBe('SignedOut');
+    });
+
+    it('is signed in again when the word is older than a new sign-in', async () => {
+      await create();
+      await hears(ENDED);
+
+      expect(name()).toBe('SignedIn');
+    });
+
+    it('asks the client for no silent sign-in on the page that follows', async () => {
+      await create();
+      read = () => of(state('SignedOut'));
+      await hears(ENDED);
+      void TestBed.inject(KcLinkedSignInService).open();
+      await tickShell();
+
+      context.http.expectNone(START_URL);
+      expect(signInAddresses(context.shell)).toEqual([]);
+    });
+
+    it('with a bar handles the end once, in the way of the bar', async () => {
+      await create();
+      let shown = 0;
+      TestBed.runInInjectionContext(() =>
+        kcBarSignIn({
+          signedOut: () => name() === 'SignedOut',
+          ownSignIn: () => undefined,
+          signOut: {
+            endSession: () => TestBed.inject(DataAuthService).signOut(),
+            showSignedOut: () => {
+              shown++;
+              session.markSignedOut();
+              session.load().subscribe();
+            },
+          },
+        }),
+      );
+      await tickShell();
+      read = () => of(state('SignedOut'));
+      await hears(ENDED);
+
+      expect([shown, reads, logouts, name()]).toEqual([1, 1, 0, 'SignedOut']);
+      expect(channel().sent).toEqual([]);
+      context.http.expectNone(START_URL);
+      expect(signInAddresses(context.shell)).toEqual([]);
+    });
+  });
+
+  it('uses a name of its own for each app', async () => {
+    await create();
+
+    expect(FakeChannel.opened.map((opened) => opened.name)).toEqual(['test.sign-out']);
+  });
+
+  it('leaves an app that does not take part as it was', async () => {
+    await create(false);
+    session.signOut().subscribe();
+
+    expect(FakeChannel.opened).toEqual([]);
+    expect([logouts, reads, left]).toEqual([1, 1, 1]);
+  });
+});

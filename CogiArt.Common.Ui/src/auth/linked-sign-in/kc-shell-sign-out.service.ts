@@ -65,13 +65,16 @@ export class KcShellSignOutService {
 
   start(host: KcShellSignOutHost): () => void {
     this.host = host;
+    this.windows.shownByHost = true;
     if (host.windows) this.windows.open(host.windows);
     if (this.bridge.passesSignIn()) this.bridge.start();
     const early = this.early;
     this.early = null;
     if (early !== null) void this.follow(early);
     return () => {
-      if (this.host === host) this.host = null;
+      if (this.host !== host) return;
+      this.host = null;
+      this.windows.shownByHost = false;
     };
   }
 
