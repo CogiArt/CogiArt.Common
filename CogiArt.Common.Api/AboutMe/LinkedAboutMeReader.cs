@@ -54,7 +54,7 @@ public sealed class LinkedAboutMeReader(
         {
             if (!fresh && memory.TryGet(source.LinkId, kind, out var held, out var failed))
             {
-                return (Kind: kind, Value: held, Unreachable: failed, NotKnown: false, Answered: false);
+                return (Kind: kind, Value: held, Unreachable: failed, NotKnown: false, Answered: !failed, FromMemory: true);
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -74,14 +74,14 @@ public sealed class LinkedAboutMeReader(
                 logger.LogWarning("The house did not answer in time for a detail");
             }
 
-            return (Kind: kind, Value: value, Unreachable: !answered, NotKnown: notKnown, Answered: answered);
+            return (Kind: kind, Value: value, Unreachable: !answered, NotKnown: notKnown, Answered: answered, FromMemory: false);
         }));
 
-        // A house too old to know a kind is reached all the same, and the kind is just empty. Only an answer to another kind in the same round
-        // tells it from a wrong address or a proxy, which do not know anything either.
+        // A house too old to know a kind is reached all the same, and the kind is just empty. Only an answer to another kind, now or
+        // still in memory, tells it from a wrong address or a proxy, which do not know anything either.
         var reached = asked.Any(entry => entry.Answered);
         var values = asked.Select(entry => entry with { Unreachable = entry.Unreachable && !(entry.NotKnown && reached) }).ToList();
-        foreach (var entry in values.Where(entry => fresh || !memory.TryGet(source.LinkId, entry.Kind, out _, out _)))
+        foreach (var entry in values.Where(entry => !entry.FromMemory))
         {
             memory.Keep(source.LinkId, entry.Kind, entry.Value, entry.Unreachable);
         }

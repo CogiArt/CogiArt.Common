@@ -218,6 +218,52 @@ describe('KcAboutMeCardComponent', () => {
     host.remove();
   });
 
+  const READ_BACK = ALL.map((each) => (each.key === 'hobby' ? kind('hobby', 60, [row('chess', 'h1'), row('rowing', 'h2'), row('read', 'h3')]) : each));
+  const startSave = async (): Promise<void> => {
+    await create();
+    typeInto(control<HTMLInputElement>('hobby'), 'read');
+    await settle(fixture);
+    save().click();
+    http.expectOne({ method: 'PUT', url: URL }).flush(null);
+    await settle(fixture);
+  };
+  const continues = async (): Promise<void> => {
+    const again = http.expectOne({ method: 'PUT', url: URL });
+    expect(again.request.body).toEqual({ key: 'hobby', value: 'reading', id: 'h3' });
+    again.flush(null);
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: ALL, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+  };
+
+  it('keeps the saved text in the open row until it is read back, and a save asked for meanwhile waits for the id', async () => {
+    await startSave();
+    expect(control<HTMLInputElement>('hobby').value).toBe('read');
+    typeInto(control<HTMLInputElement>('hobby'), 'reading');
+    await settle(fixture);
+    save().click();
+    http.expectNone({ method: 'PUT', url: URL });
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: READ_BACK, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+
+    await continues();
+  });
+
+  it('reads the new row again before it saves on, and says so while that does not work', async () => {
+    await startSave();
+    http.expectOne({ method: 'GET', url: URL }).flush(null, { status: 503, statusText: 'no' });
+    typeInto(control<HTMLInputElement>('hobby'), 'reading');
+    await settle(fixture);
+    save().click();
+    http.expectOne({ method: 'GET', url: URL }).flush(null, { status: 503, statusText: 'no' });
+    await settle(fixture);
+    expect(textOf(host.querySelector('.field-error'))).toContain('connection is missing');
+
+    save().click();
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: READ_BACK, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+    await continues();
+  });
+
   it('takes another text in the open row as a new one', async () => {
     await saveWhileTyping('read', 'sailing');
 

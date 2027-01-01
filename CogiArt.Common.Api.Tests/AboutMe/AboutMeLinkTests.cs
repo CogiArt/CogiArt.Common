@@ -405,6 +405,48 @@ public class AboutMeLinkTests
     }
 
     [Test]
+    public async Task A_kind_the_house_does_not_know_yet_leaves_those_in_memory()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        await ReadAsync();
+        await ForgetAsync(AboutMeKind.Phone);
+        _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeKind.CallName).ShouldBe("Sam");
+        details.Unreachable.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task What_comes_from_memory_is_not_remembered_anew_while_another_kind_is_asked()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        await ReadAsync();
+        await SaveAsync(AboutMeKind.CallName, "Mira");
+        await ForgetAsync(AboutMeKind.Phone);
+        _time.Advance(TimeSpan.FromSeconds(59));
+        _way.Instead = _ =>
+        {
+            _time.Advance(TimeSpan.FromSeconds(2));
+            return null;
+        };
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe("Sam");
+        _way.Instead = null;
+
+        (await ReadAsync()).Of(AboutMeKind.CallName).ShouldBe("Mira");
+    }
+
+    private async Task ForgetAsync(AboutMeKind kind)
+    {
+        using var scope = _app.Services.CreateScope();
+        var source = await scope.ServiceProvider.GetRequiredService<IAppLinkLinkedStore>().ReadAsync(CancellationToken.None);
+        scope.ServiceProvider.GetRequiredService<AboutMeMemory>().Forget(source!.LinkId, kind);
+    }
+
+    [Test]
     public async Task A_house_that_cannot_be_reached_leaves_the_app_without_details()
     {
         await ConnectAsync();

@@ -105,6 +105,8 @@ export class KcAboutMeCardComponent implements OnInit {
   private followed: KcAboutMeSuggestion | null = null;
   /** New rows that were stored while the person went on typing in them, until they are read back with their id. */
   private continued: readonly { readonly entry: AboutMeEntry; readonly known: readonly string[] }[] = [];
+  /** A save asked for while new rows are not read back yet: it waits for their ids. */
+  private saveWaits = false;
 
   /** The kinds that held a row while this suggestion was offered: removing the row does not bring the suggestion back. */
   private readonly held = linkedSignal<{ offered: KcAboutMeSuggestion | null; kinds: readonly AboutMeKind[] }, ReadonlySet<string>>({
@@ -228,6 +230,9 @@ export class KcAboutMeCardComponent implements OnInit {
       });
     });
     effect(() => {
+      if (!this.details.loading()) untracked(() => this.saveWaiting());
+    });
+    effect(() => {
       const suggestion = this.offered();
       if (suggestion === null || suggestion === this.followed || this.loaded() === null || this.busy()) return;
       this.followed = suggestion;
@@ -293,6 +298,11 @@ export class KcAboutMeCardComponent implements OnInit {
 
   protected save(): void {
     if (this.busy() || !this.changed()) return;
+    if (this.rowMissing()) {
+      this.saveWaits = true;
+      if (!this.details.loading()) this.details.load();
+      return;
+    }
     this.begin();
     const stored: string[] = [];
     const changes = this.changes();
@@ -307,7 +317,7 @@ export class KcAboutMeCardComponent implements OnInit {
         next: () => {
           this.spendSuggestion();
           this.noteContinued(changes.map(({ entry }) => entry));
-          this.forget(this.untouchedSince(sent, [...Object.keys(sent.typed), ...Object.keys(sent.labels)]));
+          this.unshown.set(this.untouchedSince(sent, [...Object.keys(sent.typed), ...Object.keys(sent.labels)]));
           this.details.load();
         },
         error: (error: unknown) => {
@@ -542,6 +552,18 @@ export class KcAboutMeCardComponent implements OnInit {
     });
   }
 
+  /** Whether a new row has text that goes on from the stored one, while its id is not known yet. */
+  private rowMissing(): boolean {
+    return this.continued.some(({ entry: { key } }) => this.typed()[key] !== undefined && !this.unshown().includes(key));
+  }
+
+  private saveWaiting(): void {
+    if (!this.saveWaits) return;
+    this.saveWaits = false;
+    if (this.rowMissing()) return this.errorKey.set(SAVE_UNREACHABLE_KEY);
+    this.save();
+  }
+
   /** What goes on from a new row that is stored by now belongs to that row, or the next save would store it a second time. Another text stays a new row. */
   private moveContinued(): void {
     const kinds = this.loaded()?.kinds;
@@ -550,8 +572,10 @@ export class KcAboutMeCardComponent implements OnInit {
       const value = entry.value.trim();
       const text = this.typed()[entry.key];
       const label = this.typedLabels()[entry.key];
-      const row = kinds.find(({ key }) => key === entry.key)?.rows.find((each) => !known.includes(each.id) && each.value === value);
-      if (!row || this.unshown().includes(entry.key) || text === undefined || !text.startsWith(value)) continue;
+      const added = kinds.find(({ key }) => key === entry.key)?.rows.filter((each) => !known.includes(each.id)) ?? [];
+      // The server may have cleaned the value, so the only new row counts too.
+      const row = added.find((each) => each.value === value) ?? (added.length === 1 ? added[0] : undefined);
+      if (!row || this.unshown().includes(entry.key) || text === undefined || !text.trimStart().startsWith(value)) continue;
       const slot = `${entry.key}|${row.id}`;
       this.forget([entry.key]);
       this.typed.update((typed) => ({ ...typed, [slot]: text }));

@@ -194,6 +194,18 @@ public class AboutMeEndpointTests
     }
 
     [Test]
+    public async Task A_pastime_that_stands_there_already_is_not_stored_again()
+    {
+        await SaveAsync("hobby", "chess");
+
+        await SaveAsync("hobby", "Chess");
+
+        (await ValuesAsync("hobby")).ShouldBe(["chess"]);
+        using var scope = _source.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>().Set<OwnerAboutMe>().Count(row => row.Kind == "hobby").ShouldBe(1);
+    }
+
+    [Test]
     public async Task A_row_that_is_not_shown_takes_no_room()
     {
         await SaveAsync("hobby", "same");
