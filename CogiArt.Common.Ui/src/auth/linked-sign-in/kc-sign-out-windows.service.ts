@@ -1,13 +1,15 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Lets the windows of one app at one address in one browser tell each other about a sign-out. Two fixed words are all that goes between
- * them: the person signs out (secret values leave the other pages too), and the session has ended. Only an app that names its channel
+ * Lets the windows of one app at one address in one browser tell each other about a sign-out and the next sign-in. Three fixed words are
+ * all that goes between them: the person signs out (secret values leave the other pages too), the session has ended, and a new one is there. Only an app that names its channel
  * takes part. What is heard is never passed on, so the windows cannot answer each other for ever.
  * @param open - Takes part from now on, under the name all windows of the app share; a second call changes nothing
  * @param sayLeaving - The person signs out here; the server has not answered yet
  * @param sayEnded - The server has confirmed the end of the session
  * @param ended - Another window has said so
+ * @param saySignedIn - This window was signed out and has learned of a new session
+ * @param signedIn - Another window has said so; only the server knows whether it is still true
  * @param shownByHost - True while KcShellSignOutService has a host that shows the end in this window
  */
 import { DestroyRef, inject, Injectable } from '@angular/core';
@@ -16,14 +18,17 @@ import { KcSessionEndService } from '../../core';
 
 const LEAVING_WORD = 'leaving';
 const ENDED_WORD = 'signed-out';
+const SIGNED_IN_WORD = 'signed-in';
 
 @Injectable({ providedIn: 'root' })
 export class KcSignOutWindowsService {
   private readonly sessionEnd = inject(KcSessionEndService);
   private readonly heardEnd = new Subject<void>();
+  private readonly heardSignIn = new Subject<void>();
   private channel: BroadcastChannel | null = null;
 
   readonly ended: Observable<void> = this.heardEnd.asObservable();
+  readonly signedIn: Observable<void> = this.heardSignIn.asObservable();
   shownByHost = false;
 
   constructor() {
@@ -36,6 +41,7 @@ export class KcSignOutWindowsService {
     this.channel.onmessage = ({ data }: MessageEvent<unknown>) => {
       if (data === LEAVING_WORD) this.sessionEnd.leave();
       else if (data === ENDED_WORD) this.heardEnd.next();
+      else if (data === SIGNED_IN_WORD) this.heardSignIn.next();
     };
   }
 
@@ -45,5 +51,9 @@ export class KcSignOutWindowsService {
 
   sayEnded(): void {
     this.channel?.postMessage(ENDED_WORD);
+  }
+
+  saySignedIn(): void {
+    this.channel?.postMessage(SIGNED_IN_WORD);
   }
 }

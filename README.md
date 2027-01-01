@@ -3329,8 +3329,10 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   the confirmed end it signals `/__shell/signed-out` once by itself: an app that calls it must not send that signal too.
 - **Other windows of the app.** `SessionStateService.signOut()` tells the app's other windows at the same address once each of them called
   `kcFollowSignOutWindows()` at bootstrap: with the click secret values leave them too, and after the confirmed end they read the
-  state: signed in again, nothing else changes; otherwise, also when it cannot be read, they count as signed out. A window with a `KcShellSignOutService` host shows the end through that host. An app that does
-  not call it is not touched.
+  state: signed in again, nothing else changes; otherwise, also when it cannot be read, they count as signed out. A window with a `KcShellSignOutService` host shows the end through that host. After the
+  next sign-in the window where it happened tells the others, and they read the state again. An app that does not call it is not touched:
+  the house names its channel to `KcShellSignOutService` and deliberately does not listen for the sign-in, for its bar and a sign-in page that
+  answers an app's request have to stay where they are.
 - **Session origin.** `SessionState.signedInVia` (`'Source'` or `'Password'`, optional) is read with `isLinkedSession`; no value counts as
   the own password.
 - The request and release values are never logged, stored or put into an error.

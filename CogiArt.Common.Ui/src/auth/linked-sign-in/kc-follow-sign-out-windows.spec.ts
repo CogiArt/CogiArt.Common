@@ -13,10 +13,12 @@ import { KcBarSignIn } from './kc-bar-sign-in.interface';
 import { kcFollowSignOutWindows } from './kc-follow-sign-out-windows.helper';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KC_SIGN_OUT_WAIT_MS } from './kc-shell-sign-out.constants';
+import { KcShellSignOutService } from './kc-shell-sign-out.service';
 import { configureLinkedSignIn, LinkedSignInContext, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
 
 const LEAVING = 'leaving';
 const ENDED = 'signed-out';
+const SIGNED_IN = 'signed-in';
 
 class FakeChannel {
   static opened: FakeChannel[] = [];
@@ -337,6 +339,80 @@ describe('the sign-out button of a page and the other windows of the app', () =>
       session.load().subscribe();
 
       expect(await asks(() => TestBed.inject(KcLinkedSignInService).afterUnauthorized())).toBe(1);
+    });
+  });
+
+  describe('a sign-in', () => {
+    const signedOutWindow = async (): Promise<void> => {
+      await create();
+      read = () => of(state('SignedOut'));
+      session.load().subscribe();
+      left = ends = reads = 0;
+    };
+
+    it('is told to the other windows once, by the window that was signed out', async () => {
+      await signedOutWindow();
+      read = () => of(state('SignedIn'));
+      session.load().subscribe();
+      session.load().subscribe();
+
+      expect(channel().sent).toEqual([SIGNED_IN]);
+    });
+
+    it('is not told by a window that finds itself signed in', async () => {
+      await create();
+      session.load().subscribe();
+
+      expect(channel().sent).toEqual([]);
+    });
+
+    it('heard of makes a signed-out window read the state', async () => {
+      await signedOutWindow();
+      read = () => of(state('SignedIn'));
+      await hears(SIGNED_IN);
+
+      expect([name(), reads]).toEqual(['SignedIn', 1]);
+    });
+
+    it('comes to rest: windows that hear of it have nothing more to tell', async () => {
+      await signedOutWindow();
+      read = () => of(state('SignedIn'));
+      await hears(SIGNED_IN);
+      await hears(SIGNED_IN);
+
+      expect([channel().sent, reads]).toEqual([[SIGNED_IN], 2]);
+    });
+
+    it('is nothing to a window that only opened the channel, as the house does', async () => {
+      await create(false);
+      read = () => of(state('SignedOut'));
+      session.load().subscribe();
+      TestBed.inject(KcShellSignOutService).start({ windows: 'test.sign-out', endSession: () => NEVER, showSignedOut: () => undefined });
+      await tickShell();
+      reads = 0;
+      await hears(SIGNED_IN);
+
+      expect([name(), reads]).toEqual(['SignedOut', 0]);
+    });
+
+    it('takes nothing from a window that is signed in', async () => {
+      await create();
+      await hears(SIGNED_IN);
+
+      expect([name(), left, ends, reads, logouts]).toEqual(['SignedIn', 0, 0, 1, 0]);
+      expect(channel().sent).toEqual([]);
+    });
+
+    it.each([
+      ['still signed out', () => of(state('SignedOut'))],
+      ['unreadable', () => failure(503)],
+    ])('that the server does not know of leaves a window signed out with the state %s', async (_name, answer) => {
+      await signedOutWindow();
+      read = answer;
+      await hears(SIGNED_IN);
+
+      expect([name(), left]).toEqual(['SignedOut', 0]);
+      expect(channel().sent).toEqual([]);
     });
   });
 

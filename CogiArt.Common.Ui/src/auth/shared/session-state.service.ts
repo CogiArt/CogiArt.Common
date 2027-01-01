@@ -12,6 +12,7 @@
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
  * asked for before it is not taken any more. The next answer decides again. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
+ * A window that was signed out and reads that the person is signed in tells them so too; they read the state again.
  * Inside the client shell signOut follows KcShellSignOutService: no silent sign-in from the click on until the person signs in, unless
  * the server refused the sign-out, and a confirmed end is signalled to the client once, a moment before the page learns of it.
  * endedElsewhere is for a window that hears of an end: it reads the state, and when it cannot be read in time the end it heard of counts.
@@ -135,9 +136,10 @@ export class SessionStateService {
     return answer.pipe(
       tap((state) => {
         if (reading !== this.readings) return;
-        if (this.quiet && state.state === 'SignedIn' && this.current()?.state === 'SignedOut') {
+        if (state.state === 'SignedIn' && this.current()?.state === 'SignedOut') {
+          this.windows.saySignedIn();
+          if (this.quiet) this.linked.signedIn();
           this.quiet = false;
-          this.linked.signedIn();
         }
         this.current.set(state);
         this.lastRead = state;

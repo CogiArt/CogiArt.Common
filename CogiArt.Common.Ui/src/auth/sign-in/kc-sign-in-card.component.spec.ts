@@ -3,7 +3,9 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { KcShellBridgeService, KcShellMessage } from '../../core';
+import { KC_STORAGE_PREFIX } from '../../core/kc-tokens';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcFollowSignOutWindows } from '../linked-sign-in/kc-follow-sign-out-windows.helper';
 import { configureAuthTest, SESSION_URL, SIGNED_OUT } from '../shared/auth-test-setup.testing';
 import { SessionStateService } from '../shared/session-state.service';
 import { KcSignInCardComponent } from './kc-sign-in-card.component';
@@ -83,6 +85,26 @@ describe('KcSignInCardComponent', () => {
     } finally {
       delete (window as unknown as Record<string, unknown>)['__KC_SHELL__'];
     }
+  });
+
+  it.each([
+    ['says that nobody is signed in', () => http.expectOne(SESSION_URL).flush(SIGNED_OUT)],
+    ['cannot be read', () => http.expectOne(SESSION_URL).flush(null, { status: 503, statusText: 'x' })],
+  ])('keeps a half-typed password when another window tells of a sign-in and the server %s', async (_name, answer) => {
+    await create();
+    TestBed.runInInjectionContext(() => kcFollowSignOutWindows());
+    await type('kc-sign-in-password', PASSWORD);
+    const other = new BroadcastChannel(`${TestBed.inject(KC_STORAGE_PREFIX)}sign-out`);
+    const load = vi.spyOn(TestBed.inject(SessionStateService), 'load');
+
+    other.postMessage('signed-in');
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    other.close();
+    answer();
+    await settle(fixture);
+
+    expect(field('kc-sign-in-password').value).toBe(PASSWORD);
+    expect(field('kc-sign-in-password').disabled).toBe(false);
   });
 
   it('aborts a running sign-in when the shell signs out, and reports no success', async () => {
