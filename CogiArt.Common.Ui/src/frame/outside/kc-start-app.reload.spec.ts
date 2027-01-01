@@ -11,10 +11,12 @@ import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KC_PAGE_LOADER } from '../../reload/kc-page-loader.token';
 import { kcReloadOnChunkError } from '../../reload/kc-reload-on-chunk-error.helper';
+import { typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation } from '../../testing/kc-translation.testing';
 import { KcLeaveAnswerService } from '../leave-guard/kc-leave-answer.service';
 import { KcFrameHandle, KcFrameMount } from './kc-frame-contract';
+import { KC_FRAME_OUTSIDE } from './kc-frame-outside.token';
 import { kcStartApp } from './kc-start-app';
 
 const ORIGIN = 'https://frame.example.com';
@@ -33,9 +35,14 @@ class ReadingComponent {
   }
 }
 
-/** Its field is not reported, as that of an app that keeps its text when another page is opened. */
-@Component({ selector: 'kc-writing-stub', template: '<textarea class="other"></textarea>' })
+/**
+ * Its fields are not reported, as those of an app that keeps its text when another page is opened. One holds stored text like a card of
+ * the settings, one is the field of an input bar.
+ */
+@Component({ selector: 'kc-writing-stub', template: '<textarea class="other"></textarea><input class="stored" [value]="stored" /><textarea kcBarField class="bar"></textarea>' })
 class WritingComponent {
+  protected readonly stored = 'stored words';
+
   constructor() {
     inject(KcPageHoldService).hold(() => held);
     injectors.writing = inject(EnvironmentInjector);
@@ -53,8 +60,10 @@ describe('the reload after an update inside a frame', () => {
   let taken: boolean;
 
   const notice = () => document.body.querySelector<HTMLElement>('kc-reload-notice');
+  const field = (selector: string) => document.body.querySelector<HTMLInputElement>(selector)!;
   const type = (selector: string): void => {
-    document.body.querySelector<HTMLInputElement>(selector)!.value = 'invented words';
+    field(selector).focus();
+    typeInto(field(selector), 'invented words');
   };
   /** A request that gets no answer while the test runs. */
   const request = (app: 'reading' | 'writing', sent: HttpRequest<unknown>): void =>
@@ -130,6 +139,47 @@ describe('the reload after an update inside a frame', () => {
 
     expect(assign).not.toHaveBeenCalled();
     expect(notice()).not.toBeNull();
+  });
+
+  it.each(['.other', '.stored'])('asks no more once the text typed into %s is taken back', async (selector) => {
+    const before = field(selector).value;
+    type(selector);
+    typeInto(field(selector), before);
+
+    reading.navigate('/settings');
+    await settled();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(notice()).toBeNull();
+  });
+
+  it('asks first while something is typed over the stored text of another app', async () => {
+    type('.stored');
+
+    reading.navigate('/settings');
+    await settled();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(notice()).not.toBeNull();
+  });
+
+  it('asks first while dictated words stand in the input bar of another app', async () => {
+    field('.bar').value = 'half a sentence';
+
+    reading.navigate('/settings');
+    await settled();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(notice()).not.toBeNull();
+  });
+
+  it('leaves a jump to another app to what the apps report', () => {
+    const outside = injectors.reading!.get(KC_FRAME_OUTSIDE);
+    type('.other');
+    expect(outside.othersUnsaved()).toBe(false);
+
+    held = true;
+    expect(outside.othersUnsaved()).toBe(true);
   });
 
   it('asks first while another app records or holds a conversation', async () => {

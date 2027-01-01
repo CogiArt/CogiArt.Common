@@ -8,13 +8,15 @@
  * then a message stands over the page. Its Reload button is the owner's word: it loads without any of these checks. The owner who
  * already agreed to discard input for this navigation is not asked again, and the browser does not ask either. Without a page on
  * screen yet, staying would leave an empty window, so only Reload is offered.
- * Inside a frame the reload takes the other apps along, so what they hold is asked about too, whatever was agreed for this page.
+ * Inside a frame the reload takes the other apps along, so what they hold or show typed without reporting it is asked about too, whatever
+ * was agreed for this page.
  * @param open - Takes the router address of the failed navigation and the id of that navigation
  * @param openCurrent - The same for the page on screen, e.g. when texts cannot be loaded
  */
 import { LocationStrategy } from '@angular/common';
 import { ApplicationRef, ComponentRef, createComponent, EnvironmentInjector, inject, Injectable } from '@angular/core';
 import { Router } from '@angular/router';
+import { kcPageShowsInputOutside } from '../core/page-update/kc-page-shows-work.helper';
 import { KcKeepPageService, KcPageHoldService, KcUnsavedInputService } from '../core';
 import { KC_SECTIONS_CONFIG } from '../frame/app-sections/kc-sections-config.token';
 import { KcLeaveAnswerService } from '../frame/leave-guard/kc-leave-answer.service';
@@ -50,10 +52,16 @@ export class KcReloadAfterUpdateService {
     this.target = target.href;
     const unsaved = this.unsaved.hasUnsavedInput() || this.sections.hasUnsavedInput?.() === true;
     // The answer was given for the input of this page, never for what is at work or stands in another app.
-    const loses = (unsaved && !this.answer.given(navigationId)) || this.holds.working() || this.outside?.othersUnsaved() === true;
+    const loses = (unsaved && !this.answer.given(navigationId)) || this.holds.working() || this.othersLose();
     if (loses) this.show('unsaved');
     else if (this.loadedJustNow(this.target)) this.show('failed');
     else void this.load();
+  }
+
+  private othersLose(): boolean {
+    if (this.outside === null) return false;
+    const own = this.app.components.map((component) => component.location.nativeElement as Element);
+    return this.outside.othersUnsaved() || kcPageShowsInputOutside(document, own);
   }
 
   private async load(): Promise<void> {

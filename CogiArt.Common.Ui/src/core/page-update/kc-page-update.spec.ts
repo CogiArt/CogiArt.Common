@@ -6,6 +6,7 @@ import { NgZone, provideZoneChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { fakeShell, FakeShell } from '../../testing/fake-shell.testing';
+import { typeInto } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { KcShellBridgeService } from '../shell/kc-shell-bridge.service';
 import { KcUnsavedInputService } from '../unsaved-input/kc-unsaved-input.service';
@@ -129,16 +130,16 @@ describe('KcPageUpdateService', () => {
   });
 
   it.each([
-    ['a typed text', '<input value="">', (root: ParentNode) => (root.querySelector('input')!.value = 'draft')],
-    ['a typed area', '<textarea></textarea>', (root: ParentNode) => (root.querySelector('textarea')!.value = 'draft')],
+    ['a typed text', '<input value="">', (root: ParentNode) => typeInto(root.querySelector('input')!, 'draft')],
+    ['a typed area', '<textarea></textarea>', (root: ParentNode) => typeInto(root.querySelector('textarea')!, 'draft')],
     ['a changed form field', '<input type="checkbox" class="ng-dirty">', () => undefined],
     ['an editable text', '<div contenteditable="true">draft</div>', () => undefined],
     ['an open dialog', '<div role="dialog">Sure?</div>', () => undefined],
     ['blocks in the bar', '<ol kcBarSegments><li>block</li></ol>', () => undefined],
   ])('waits while the page shows %s and loads at the next occasion', async (_name, html, fill) => {
     show(html);
-    fill(added[0]);
     setup();
+    fill(added[0]);
     await focus();
     expect(reload).not.toHaveBeenCalled();
 
@@ -149,7 +150,7 @@ describe('KcPageUpdateService', () => {
   });
 
   it('is not held by a field a form filled, a read-only one or a closed dialog', async () => {
-    show('<input class="ng-pristine" id="bound"><input readonly id="shown"><div hidden><div role="dialog">x</div></div>');
+    show('<input class="ng-pristine" id="bound"><input id="stored"><input readonly id="shown"><div hidden><div role="dialog">x</div></div>');
     added[0].querySelectorAll('input').forEach((input) => (input.value = 'from the server'));
     setup();
     await focus();
