@@ -202,7 +202,7 @@ describe('secret values when the session ends', () => {
         http.expectOne(SESSION_URL).error(new ProgressEvent('error'));
         await settle(fixture);
 
-        expect(own().state()).toBeNull();
+        expect(own().state()?.state).toBe('SignedOut');
         expect(textOf(host)).not.toContain(ENROLMENT.secret);
       });
     });

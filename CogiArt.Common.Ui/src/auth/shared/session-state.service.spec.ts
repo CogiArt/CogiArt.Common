@@ -75,12 +75,91 @@ describe('SessionStateService', () => {
     expect(service.errorKey()).not.toBeNull();
   });
 
-  it('no longer counts the person as signed in when the state cannot be read after the sign-out', () => {
-    session = () => failure(503);
+  describe('when the state cannot be read after the sign-out', () => {
+    beforeEach(() => (session = () => failure(503)));
+
+    it.each([
+      ['the server confirmed it', () => of(undefined)],
+      ['there was no session any more', () => failure(401)],
+    ])('counts the person as signed out once %s', (_name, end) => {
+      const ends = vi.fn();
+      TestBed.inject(KcSessionEndService).ended.subscribe(ends);
+      logout = end;
+      signOut();
+
+      expect([answers.map((answer) => answer?.state), finished]).toEqual([['SignedOut'], true]);
+      expect(service.state()?.state).toBe('SignedOut');
+      expect(ends).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([500, 503, 0])('claims nothing when the sign-out itself failed with %s', (status) => {
+      logout = () => failure(status);
+      signOut();
+
+      expect([answers, finished]).toEqual([[null], true]);
+      expect(service.state()).toBeNull();
+    });
+
+    it('claims nothing when the sign-out was not answered', async () => {
+      logout = () => NEVER;
+      signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect([answers, finished]).toEqual([[null], true]);
+      expect(service.state()).toBeNull();
+    });
+
+    it('believes the confirmation of a second try after an unclear first one', () => {
+      logout = () => failure(503);
+      signOut();
+      logout = () => of(undefined);
+      signOut();
+
+      expect(answers.map((answer) => answer?.state)).toEqual([undefined, 'SignedOut']);
+    });
+  });
+
+  it.each(['SignedIn', 'SetupRequired'])('lets the server decide when it says %s after a confirmed sign-out', (name) => {
+    session = () => of(state(name));
     signOut();
 
-    expect([answers, finished]).toEqual([[null], true]);
-    expect(service.state()).toBeNull();
+    expect(service.state()?.state).toBe(name);
+  });
+
+  describe('a confirmation that comes after the wait', () => {
+    let late: Subject<void>;
+    let read: Subject<SessionState>;
+    const confirm = (): void => {
+      late.next();
+      late.complete();
+    };
+
+    beforeEach(async () => {
+      late = new Subject();
+      read = new Subject();
+      logout = () => late;
+      session = () => read;
+      signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+    });
+
+    it('still counts while the state is being read', () => {
+      confirm();
+      read.error(new HttpErrorResponse({ status: 503 }));
+
+      expect(answers.map((answer) => answer?.state)).toEqual(['SignedOut']);
+    });
+
+    it('changes nothing once the sign-out was reported as unclear, so it cannot end a new sign-in', () => {
+      read.error(new HttpErrorResponse({ status: 503 }));
+      expect(answers).toEqual([null]);
+      session = () => of(state('SignedIn'));
+      service.load().subscribe();
+
+      confirm();
+
+      expect(service.state()?.state).toBe('SignedIn');
+    });
   });
 
   describe('after an end the server has confirmed elsewhere', () => {

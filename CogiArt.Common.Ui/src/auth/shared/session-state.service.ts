@@ -4,14 +4,15 @@
  * The session state of the app (root): load asks GET session and keeps the answer in the signal state (null before the first answer
  * or when the API did not answer; then errorKey holds the text). The app shows the setup, the sign-in or its pages by it and calls load
  * again after a sign-in, a sign-out or a 401 of its own calls. signOut lets secret values leave the page at once, ends the session and loads the state again; it always comes to an
- * end: each of the two calls gets a few seconds, the first one stays on its way after that. When the state cannot be read then, it is
- * null: nobody knows whether the session is still there. markSignedOut is for an app that had the session ended by another way and knows
+ * end: each of the two calls gets a few seconds, the first one stays on its way after that. When the state cannot be read then, the
+ * answer to the sign-out decides: confirmed (or a 401, there was no session) the person counts as signed out, otherwise the state is null,
+ * for nobody knows whether the session is still there. A confirmation counts until that point; one that comes later changes nothing. markSignedOut is for an app that had the session ended by another way and knows
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
  * asked for before it is not taken any more. The next answer decides again.
  */
 import { inject, Injectable, signal } from '@angular/core';
-import { AsyncSubject, catchError, defer, Observable, of, switchMap, tap, timeout } from 'rxjs';
-import { errorKeyFor, KcSessionRestrictionService, statusOf } from '../../core';
+import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout } from 'rxjs';
+import { errorKeyFor, HttpStatus, KcSessionRestrictionService, statusOf } from '../../core';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
 import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
 import { DataAuthService } from './data-auth.service';
@@ -25,6 +26,7 @@ export class SessionStateService {
   private readonly sessionEnd = inject(KcSessionEndService);
   private readonly current = signal<SessionState | null>(null);
   private readonly error = signal<string | null>(null);
+  private lastRead: SessionState | null = null;
   private readings = 0;
 
   readonly state = this.current.asReadonly();
@@ -38,24 +40,41 @@ export class SessionStateService {
     this.readings++;
     const known = this.current();
     if (known === null || known.state === 'SignedOut') return;
-    this.current.set({ ...known, state: 'SignedOut' });
-    this.sessionEnd.end();
+    this.end(known);
   }
 
   signOut(): Observable<SessionState | null> {
     return defer(() => {
       this.sessionEnd.leave();
       const ended = new AsyncSubject<void>();
-      this.api.signOut().subscribe(ended);
+      let confirmed = false;
+      this.api
+        .signOut()
+        .pipe(tap({ complete: () => (confirmed = true), error: (error: unknown) => (confirmed = statusOf(error) === HttpStatus.UNAUTHORIZED) }))
+        .subscribe(ended);
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
         catchError(() => of(undefined)),
         switchMap(() => this.take(this.api.state().pipe(timeout(KC_SIGN_OUT_WAIT_MS)))),
-        tap((state) => {
-          if (state === null) this.current.set(null);
-        }),
+        map((state) => state ?? this.unread(confirmed)),
       );
     });
+  }
+
+  private unread(confirmed: boolean): SessionState | null {
+    if (confirmed && this.lastRead !== null) {
+      this.readings++;
+      return this.end(this.lastRead);
+    }
+    this.current.set(null);
+    return null;
+  }
+
+  private end(known: SessionState): SessionState {
+    const ended: SessionState = { ...known, state: 'SignedOut' };
+    this.current.set(ended);
+    this.sessionEnd.end();
+    return ended;
   }
 
   private take(answer: Observable<SessionState>): Observable<SessionState | null> {
@@ -64,6 +83,7 @@ export class SessionStateService {
       tap((state) => {
         if (reading !== this.readings) return;
         this.current.set(state);
+        this.lastRead = state;
         this.error.set(null);
         this.restriction.set(state.recoveryRestricted === true);
         this.restriction.setKind(kcSessionKindOf(state));
