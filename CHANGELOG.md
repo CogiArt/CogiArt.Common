@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a partner's tool stays accepted when only its description changed)
+
+- **Api:** new `KcMcpClientAppPartner.KeepsOnTextChange` (off). Where it is on, a tool accepted on a connection the setup made stays
+  accepted, with its policy, when a new listing differs only in its description; title, schemas and hints still wait for the owner, and
+  so does every other connection. The new text reaches the model unread. New audit kind `ToolTextKept` (15), no migration.
+
 ## Unreleased (a hidden bar does not listen to the space bar)
 
 - **Ui:** holding the space bar outside a field (`kcBarField`, `kcHoldToTalk`) talks only while that field is on the screen. Before, a

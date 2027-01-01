@@ -298,6 +298,15 @@ public sealed partial class McpClientToolService(
             try
             {
                 Seen(row, tool, connection, now);
+                if (KeepsAcceptance(row, tool, connection))
+                {
+                    await AcceptAsync(row, connection);
+                    repository.AddAudit(new McpClientCall
+                    {
+                        OwnerId = connection.OwnerId, OccurredUtc = now, Kind = McpClientAuditKind.ToolTextKept, ConnectionId = connection.Id,
+                        ConnectionName = connection.Name, ToolName = row.Name, Policy = row.Policy,
+                    });
+                }
             }
             catch (Exception exception) when (exception is ArgumentException or JsonException or InvalidOperationException or FormatException)
             {
@@ -310,6 +319,22 @@ public sealed partial class McpClientToolService(
             gone.GoneUtc = now;
         }
     }
+
+    /// <summary>
+    /// Only the description differs from what was accepted: with the accepted text in its place the listed tool has the accepted
+    /// fingerprint again. Taken only from a connection the setup made to a partner that says so (the secret and the address are still the
+    /// setup's), under the partner's server name, and never for text that held characters that were taken out.
+    /// </summary>
+    private bool KeepsAcceptance(McpClientTool row, Tool tool, McpClientConnection connection) =>
+        McpClientToolStates.Of(row) == McpClientToolState.Changed
+        && row.AcceptedDescription is { } before
+        && !row.HadHiddenCharacters
+        && !McpClientToolStates.ServerChanged(connection)
+        && connection.SetupTokenId is not null
+        && Settings.AppPartners.Any(partner => partner.KeepsOnTextChange
+            && string.Equals(partner.App, connection.Key, StringComparison.Ordinal)
+            && string.Equals(partner.ServerName, connection.ServerName, StringComparison.Ordinal))
+        && string.Equals(McpClientToolFingerprint.Of(tool, before), row.AcceptedFingerprint, StringComparison.Ordinal);
 
     private void Seen(McpClientTool row, Tool tool, McpClientConnection connection, DateTime now)
     {

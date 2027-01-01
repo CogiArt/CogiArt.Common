@@ -15,4 +15,5 @@ export type McpClientAuditKind =
   | 'OutwardSwitchedOff'
   | 'JobPolled'
   | 'TokenRenewed'
-  | 'ConnectionSeparated';
+  | 'ConnectionSeparated'
+  | 'ToolTextKept';

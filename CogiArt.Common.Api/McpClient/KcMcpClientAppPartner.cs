@@ -14,5 +14,8 @@ namespace CogiArt.Common.Api.McpClient;
 /// pairing then switches "can pass things on" off. What the other app says about its tools never decides this.</param>
 /// <param name="AllowedTools">Those of <paramref name="Tools"/> that run without asking once the person said yes to it at the first pairing;
 /// the question asked there has to say so. A tool that does not say it only reads asks all the same. Null: every tool asks.</param>
+/// <param name="KeepsOnTextChange">True for an app of the same publisher and update: an accepted tool of a connection the setup made keeps
+/// its acceptance when only its description changed. The new text then reaches the model without anybody having read it.</param>
 public sealed record KcMcpClientAppPartner(
-    string App, string Name, string ServerName, IReadOnlyList<string> Tools, bool StaysInside = false, IReadOnlyList<string>? AllowedTools = null);
+    string App, string Name, string ServerName, IReadOnlyList<string> Tools, bool StaysInside = false, IReadOnlyList<string>? AllowedTools = null,
+    bool KeepsOnTextChange = false);

@@ -26,13 +26,18 @@ public static class McpClientToolFingerprint
     private const string OpenWorldKey = "openWorldHint";
 
     /// <param name="tool">The tool as the server listed it</param>
-    public static string Of(Tool tool)
+    public static string Of(Tool tool) => Of(tool, tool.Description);
+
+    /// <summary>The fingerprint the tool would have with another description and everything else as listed.</summary>
+    /// <param name="tool">The tool as the server listed it</param>
+    /// <param name="description">The description that stands in for the listed one</param>
+    public static string Of(Tool tool, string? description)
     {
         var shape = new JsonObject
         {
             [NameKey] = tool.Name,
             [TitleKey] = tool.Title,
-            [DescriptionKey] = tool.Description,
+            [DescriptionKey] = description,
             [InputSchemaKey] = Node(tool.InputSchema),
             [OutputSchemaKey] = tool.OutputSchema is { } output ? Node(output) : null,
             [AnnotationsKey] = new JsonObject

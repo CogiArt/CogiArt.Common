@@ -38,6 +38,7 @@
   "mcp-client.audit.kind.other": "Other event",
   "mcp-client.audit.kind.outward-switched-off": "Protection for passing things on switched off",
   "mcp-client.audit.kind.policy-changed": "Tool setting changed",
+  "mcp-client.audit.kind.tool-text-kept": "Tool description changed, still accepted",
   "mcp-client.audit.kind.refresh-tools": "Tools read again",
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Access key renewed automatically",

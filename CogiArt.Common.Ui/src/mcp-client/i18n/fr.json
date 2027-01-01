@@ -38,6 +38,7 @@
   "mcp-client.audit.kind.other": "Autre événement",
   "mcp-client.audit.kind.outward-switched-off": "Protection contre la transmission désactivée",
   "mcp-client.audit.kind.policy-changed": "Réglage de l’outil modifié",
+  "mcp-client.audit.kind.tool-text-kept": "Description de l’outil modifiée, toujours accepté",
   "mcp-client.audit.kind.refresh-tools": "Outils relus",
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Clé d’autorisation renouvelée automatiquement",

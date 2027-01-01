@@ -38,6 +38,7 @@
   "mcp-client.audit.kind.other": "Anderes Ereignis",
   "mcp-client.audit.kind.outward-switched-off": "Schutz vor Weitergabe ausgeschaltet",
   "mcp-client.audit.kind.policy-changed": "Werkzeug-Einstellung geändert",
+  "mcp-client.audit.kind.tool-text-kept": "Werkzeugtext geändert, weiter angenommen",
   "mcp-client.audit.kind.refresh-tools": "Werkzeuge neu gelesen",
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Zugangsschlüssel automatisch erneuert",
