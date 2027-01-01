@@ -63,7 +63,7 @@ $compact-breakpoint: 479px;
   overflow: auto;
 
   .kc-frame-main {
-    height: 100%;
+    height: calc(100% - var(--kcOuterBarHeight, 0px));
     box-sizing: border-box;
   }
 }

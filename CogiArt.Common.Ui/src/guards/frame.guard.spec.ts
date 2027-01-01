@@ -138,6 +138,10 @@ describe('the app frame', () => {
     expect(narrow).toMatch(/\.kc-frame-nav\s*\{[^}]*flex-direction:\s*row/);
   });
 
+  it('makes the page lower by the bar a frame outside draws, so that only the page scrolls', () => {
+    expect(stylesheet).toMatch(/\.kc-frame\.kc-frame-outside\s*\{[^}]*\.kc-frame-main\s*\{\s*height:\s*calc\(100% - var\(--kcOuterBarHeight, 0px\)\);/);
+  });
+
   it('mirrors the way back in a right-to-left language', () => {
     expect(stylesheet).toMatch(/\.kc-frame-nav-back svg:dir\(rtl\)\s*\{[^}]*scaleX\(-1\)/);
   });
