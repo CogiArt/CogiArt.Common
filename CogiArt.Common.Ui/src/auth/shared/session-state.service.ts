@@ -15,7 +15,7 @@
  * Inside the client shell signOut follows KcShellSignOutService: no silent sign-in from the click on until the person signs in, unless
  * the server refused the sign-out, and a confirmed end is signalled to the client once, a moment before the page learns of it.
  * endedElsewhere is for a window that hears of an end: it reads the state, and when it cannot be read in time the end it heard of counts.
- * After that end too, the next answer that the person is signed in allows the silent sign-in again.
+ * After that end and after markSignedOut too, the next answer that the person is signed in allows the silent sign-in again.
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout, timer } from 'rxjs';
@@ -53,6 +53,7 @@ export class SessionStateService {
   }
 
   markSignedOut(): void {
+    this.quiet = true;
     this.readings++;
     const known = this.current();
     if (known === null || known.state === 'SignedOut') return;

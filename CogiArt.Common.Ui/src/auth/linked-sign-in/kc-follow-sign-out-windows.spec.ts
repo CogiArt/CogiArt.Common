@@ -9,10 +9,11 @@ import { DataAuthService } from '../shared/data-auth.service';
 import { SessionState } from '../shared/session-state.interface';
 import { SessionStateService } from '../shared/session-state.service';
 import { kcBarSignIn } from './kc-bar-sign-in.helper';
+import { KcBarSignIn } from './kc-bar-sign-in.interface';
 import { kcFollowSignOutWindows } from './kc-follow-sign-out-windows.helper';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KC_SIGN_OUT_WAIT_MS } from './kc-shell-sign-out.constants';
-import { configureLinkedSignIn, LinkedSignInContext, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
+import { configureLinkedSignIn, LinkedSignInContext, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
 
 const LEAVING = 'leaving';
 const ENDED = 'signed-out';
@@ -215,7 +216,9 @@ describe('the sign-out button of a page and the other windows of the app', () =>
     it('keeps no memory of a word that was older than a new sign-in', async () => {
       await create();
       await hears(ENDED);
-      session.markSignedOut();
+      read = () => of(state('SignedOut'));
+      session.load().subscribe();
+      read = () => of(state('SignedIn'));
       const signedIn = vi.spyOn(TestBed.inject(KcLinkedSignInService), 'signedIn');
       session.load().subscribe();
 
@@ -272,6 +275,68 @@ describe('the sign-out button of a page and the other windows of the app', () =>
       expect(channel().sent).toEqual([]);
       context.http.expectNone(START_URL);
       expect(signInAddresses(context.shell)).toEqual([]);
+    });
+  });
+
+  describe('the silent sign-in of a bar after another window ended the session', () => {
+    const bar = async (): Promise<KcBarSignIn> => {
+      await create();
+      const signIn = TestBed.runInInjectionContext(() =>
+        kcBarSignIn({
+          signedOut: () => name() === 'SignedOut',
+          ownSignIn: () => undefined,
+          signOut: {
+            endSession: () => TestBed.inject(DataAuthService).signOut(),
+            showSignedOut: () => {
+              session.markSignedOut();
+              session.load().subscribe();
+            },
+          },
+        }),
+      );
+      await tickShell();
+      read = () => of(state('SignedOut'));
+      return signIn;
+    };
+    const asks = async (ask: () => unknown): Promise<number> => {
+      void ask();
+      await tickShell();
+      return context.http.match(START_URL).length;
+    };
+
+    it('does not start when the person goes to the bar', async () => {
+      const signIn = await bar();
+      await hears(ENDED);
+
+      expect(await asks(() => signIn.retry())).toBe(0);
+      expect(signInAddresses(context.shell)).toEqual([]);
+    });
+
+    it('starts again once the client has told everyone of the sign-out', async () => {
+      const signIn = await bar();
+      await hears(ENDED);
+      await post(context.shell, { type: 'signed-out', ref: '3' });
+
+      expect(await asks(() => signIn.retry())).toBe(1);
+    });
+
+    it('starts again when the person signs in by the button of the bar', async () => {
+      const signIn = await bar();
+      await hears(ENDED);
+
+      expect(await asks(() => signIn.signIn())).toBe(1);
+    });
+
+    it.each([
+      ['another window told of', () => hears(ENDED)],
+      ['the client told of', () => post(context.shell, { type: 'signed-out', ref: '4' })],
+    ])('renews an expired session again after an end %s and a sign-in on the page', async (_name, end) => {
+      await bar();
+      await end();
+      read = () => of(state('SignedIn'));
+      session.load().subscribe();
+
+      expect(await asks(() => TestBed.inject(KcLinkedSignInService).afterUnauthorized())).toBe(1);
     });
   });
 
