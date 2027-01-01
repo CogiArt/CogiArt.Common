@@ -3331,7 +3331,7 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
 - **Other windows of the app.** `SessionStateService.signOut()` tells the app's other windows at the same address once each of them called
   `kcFollowSignOutWindows()` at bootstrap: with the click secret values leave them too, and after the confirmed end they read the
   state: signed in again, nothing else changes; otherwise, also when it cannot be read, they count as signed out. A window with a `KcShellSignOutService` host shows the end through that host. After the
-  next sign-in the window where it happened tells the others, and they read the state again. An app that does not call it is not touched:
+  next sign-in the window where it happened tells the others, also the page that came back from the house, and they read the state again. An app that does not call it is not touched:
   the house names its channel to `KcShellSignOutService` and deliberately does not listen for the sign-in, for its bar and a sign-in page that
   answers an app's request have to stay where they are.
 - **Session origin.** `SessionState.signedInVia` (`'Source'` or `'Password'`, optional) is read with `isLinkedSession`; no value counts as
@@ -3341,6 +3341,10 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   (also after `release()`): a reload or a new document in the same task would swallow the signal, and the source would stay signed
   in. Inside `showSignedOut` nothing further is needed.
 - **Own server unreachable on signed-out.** The session is ended again after 2, 5 and 15 seconds, then on the shell's next message.
-  A sign-in page, a 401 handled by `afterUnauthorized` or a `signedIn()` ends those retries, so a new session is never ended.
+  A sign-in page, a 401 handled by `afterUnauthorized` or a `signedIn()` ends those retries.
+- **Known limit: an old signed-out can end a newer session.** The client repeats `signed-out` to a role until a page of it confirms. When
+  the person signs in again on a page that does not confirm, and the bar loads only after that, the bar ends the new session. It confirms
+  with that, so the next sign-in stays. This is kept on purpose: ending too much is the safe side. A possible later way: the client
+  sends the age of the sign-out along, and the server leaves a session alone that began after it.
 - **Source unreachable.** A 409 `unreachable` shows the own sign-in with a sentence saying so; `sign-out-pending` does the same
   after a click and only shows the button after a silent attempt.
