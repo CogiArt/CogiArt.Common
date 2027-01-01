@@ -5,13 +5,14 @@
  * and the role colour below a role class (the frame); they stay readable in every theme, and in an app of a role the edge of a
  * checked box, the slider thumb and the active mark stay visible on a card.
  */
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { THEME_OPTIONS } from '../theme';
 import { contrast, declarationsOf, resolveColour, ROOT_THEME, scssVariables, themeBlocks } from './theme-colours.testing';
 
-const STYLES = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'core', 'styles', 'standard-styles');
+const SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const STYLES = join(SRC, 'core', 'styles', 'standard-styles');
 const read = (file: string): string => readFileSync(join(STYLES, file), 'utf8');
 const ROLES: readonly string[] = ['Listen', 'Write', 'Conduct', 'Research'];
 const FILL = '--kcActionFill';
@@ -90,6 +91,9 @@ describe('the filled action of a card', () => {
       ['--kcDangerMark', CARD],
       ['--onAccent', '--kcDangerFill'],
       ['--onAccent', '--kcDangerHover'],
+      ['--kcDangerMark', '--standartTextBackground'],
+      ['--kcDangerMark', '--backgroundColorWorkplace'],
+      ['--alertDangerText', '--alertDangerBackground'],
     ];
     expect(pairs.filter(([foreground, background]) => ratio(foreground, background) < TEXT_RATIO)).toEqual([]);
   });
@@ -100,6 +104,35 @@ describe('the filled action of a card', () => {
 
     expect(rule('.btn-danger')).toMatch(/background-color: var\(--kcDangerFill\);[\s\S]*:hover[\s\S]*background-color: var\(--kcDangerHover\);/);
     expect(rule('.btn-outline-danger')).toMatch(/\n {2}color: var\(--kcDangerMark\);[\s\S]*:hover[\s\S]*background-color: var\(--kcDangerFill\);/);
+  });
+
+  it.each([
+    ['.delete-btn', 'background-color: var(--kcDangerFill);'],
+    ['.cancel-btn', 'color: var(--kcDangerMark);'],
+    ['  &.red-font', 'color: var(--kcDangerMark);'],
+  ])('draws %s of the dialogs from the danger tokens', (selector, declaration) => {
+    const buttons = read('modal-buttons.scss').replaceAll('\r\n', '\n');
+
+    expect(buttons.split(`\n${selector} {\n`)[1]?.split('}')[0]).toContain(declaration);
+  });
+
+  it('leaves the old red to the themes and to what no text or sign is drawn with', () => {
+    const users = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.scss') && !file.endsWith('color-themes.scss'))
+      .filter((file) => /var\(--(?:standartRedColor|dangerActionColor)\b/.test(readFileSync(join(SRC, file), 'utf8')));
+
+    expect(users).toEqual([]);
+  });
+
+  it('brings its own ground where red stands on a hovered or a selected one, which no red is readable on in every theme', () => {
+    const ground = /background-color: var\(--alertDangerBackground\);\s*color: var\(--alertDangerText\);/;
+    const rule = (path: string, start: RegExp): string => readFileSync(join(SRC, path), 'utf8').split(start)[1]?.split('}')[0] ?? '';
+
+    expect(rule('core/styles/standard-styles/standard-icon-command.scss', /&\.tone-danger:hover[^{]*\{/)).toMatch(ground);
+    expect(rule('mcp-client/menu/kc-mcp-client-actions-menu.component.scss', /\.actions-menu-danger:focus \{/)).toMatch(ground);
+    expect(rule('app-link/about-me-card/kc-about-me-card.component.scss', /&\.failed \{/)).toMatch(
+      /background-color: var\(--kcDangerFill\);\s*color: var\(--onAccent\);/,
+    );
   });
 
   it('gives every primary button below a role class the role colour, also outside a card body', () => {

@@ -103,7 +103,10 @@
   font-weight: 700;
 
   &.failed {
-    color: var(--dangerActionColor);
+    padding-inline: var(--spaceSm);
+    border-radius: var(--radiusPill);
+    background-color: var(--kcDangerFill);
+    color: var(--onAccent);
   }
 }
 

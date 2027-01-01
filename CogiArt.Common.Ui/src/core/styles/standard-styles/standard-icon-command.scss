@@ -54,7 +54,8 @@
   }
 
   &.tone-danger:hover:not(:disabled):not([aria-disabled='true']) {
-    color: var(--standartRedColor);
+    background-color: var(--alertDangerBackground);
+    color: var(--alertDangerText);
   }
 }
 

@@ -44,7 +44,16 @@
   color: var(--colorInactive);
 }
 
-.actions-menu-danger,
+.actions-menu-item.actions-menu-danger {
+  color: var(--kcDangerMark);
+}
+
+.actions-menu-item.actions-menu-danger:hover,
+.actions-menu-item.actions-menu-danger:focus {
+  background-color: var(--alertDangerBackground);
+  color: var(--alertDangerText);
+}
+
 .actions-menu-danger .actions-menu-icon {
-  color: var(--standartRedColor);
+  color: inherit;
 }

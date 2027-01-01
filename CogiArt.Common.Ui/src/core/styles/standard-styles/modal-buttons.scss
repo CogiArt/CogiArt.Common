@@ -82,10 +82,10 @@
 }
 
 .delete-btn {
-  background-color: var(--standartRedColor);
+  background-color: var(--kcDangerFill);
 
   &:hover:not(:disabled) {
-    background-color: var(--dangerActionColor);
+    background-color: var(--kcDangerHover);
   }
 }
 
@@ -107,7 +107,7 @@
   padding: 0;
 
   &.red-font {
-    color: var(--standartRedColor);
+    color: var(--kcDangerMark);
   }
 
   &.blue-font {
@@ -123,12 +123,7 @@
   border: none;
   padding: 0;
   padding-inline-end: var(--space2xl);
-  color: var(--standartRedColor);
-  transition: color 0.2s ease;
-
-  &:hover:not(:disabled) {
-    color: var(--dangerActionColor);
-  }
+  color: var(--kcDangerMark);
 
   &:disabled {
     opacity: 0.6;
