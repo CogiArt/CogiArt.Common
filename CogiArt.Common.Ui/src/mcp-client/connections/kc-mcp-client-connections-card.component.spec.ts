@@ -926,6 +926,22 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     const radio = (toolId: string, policy: string): HTMLInputElement =>
       toolRow(toolId).querySelector(`input[type="radio"][value="${policy}"]`) as HTMLInputElement;
 
+    it('opens by itself the tools of the connection the page was led to', async () => {
+      configure();
+      fixture = TestBed.createComponent(KcMcpClientConnectionsCardComponent);
+      fixture.componentRef.setInput('reveal', CONNECTION.id);
+      host = fixture.nativeElement as HTMLElement;
+      await settle(fixture);
+      http.expectOne(SETTINGS_URL).flush(SETTINGS);
+      http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
+      await settle(fixture);
+
+      http.expectOne(TOOLS_URL).flush([TOOL]);
+      await settle(fixture);
+
+      expect(toolRow('t-new')).not.toBeNull();
+    });
+
     it('shows what the owner decides on and folds the title, the further hints and the schema under Details', async () => {
       await openTools();
 

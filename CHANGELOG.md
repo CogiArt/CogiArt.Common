@@ -7,6 +7,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** new `KcMcpClientAppPartner.KeepsOnTextChange` (off). Where it is on, a tool accepted on a connection the setup made stays
   accepted, with its policy, when a new listing differs only in its description; title, schemas and hints still wait for the owner, and
   so does every other connection. The new text reaches the model unread. New audit kind `ToolTextKept` (15), no migration.
+- **Ui:** new optional input `reveal` of `kc-mcp-client-connections-card`: the id of a connection whose tools open by themselves, for a
+  link that leads straight to them. Nothing to do in an app.
 
 ## Unreleased (a hidden bar does not listen to the space bar)
 
