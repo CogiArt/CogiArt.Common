@@ -307,16 +307,17 @@ describe('KcLinkedSignInComponent', () => {
 describe('KcSignedOutNoticeComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('shows nothing until a sign-out holds the page, then the notice with its button', async () => {
+  it('shows nothing until the session has ended and the page is held, then the notice with its button', async () => {
     configureLinkedSignIn();
     const signOut = TestBed.inject(KcShellSignOutService);
     const release = vi.spyOn(signOut, 'release');
-    const holding = vi.spyOn(signOut, 'holding').mockReturnValue(false);
+    vi.spyOn(signOut, 'holding').mockReturnValue(true);
+    const kept = vi.spyOn(signOut, 'keptSignedOut').mockReturnValue(false);
     const empty = TestBed.createComponent(KcSignedOutNoticeComponent);
     empty.detectChanges();
     expect(textOf(empty.nativeElement as HTMLElement)).toBe('');
 
-    holding.mockReturnValue(true);
+    kept.mockReturnValue(true);
     const fixture = TestBed.createComponent(KcSignedOutNoticeComponent);
     fixture.detectChanges();
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('#kc-signed-out-continue')?.click();

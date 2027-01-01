@@ -6,6 +6,8 @@
  * then the session is ended and only then reported. The shell's signed-out (also in the app that signed out, also without a session) ends the session here and
  * confirms it at once, without reporting another sign-out. After either sign-out a page that holds unsaved input is not
  * replaced: holding stays true, the notice says so, and the app's own 401 handling must leave the page alone until release.
+ * Secret values (kcForgetOnSessionEnd) leave the page first, with the click, so they never hold it; once more when the session has ended
+ * or the server stayed silent. On signed-out the retries drop nothing until the session has ended: what was typed since then stays.
  * The app is shown as signed out only a moment after the signal, because a reload or a new document in the same task would
  * swallow the signal and the source would stay signed in. When the own server cannot be reached on signed-out, the session is
  * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
@@ -14,12 +16,13 @@
  * @param start - The app's session: endSession completes when the server ended it (a 401 means there was none), showSignedOut
  *   shows the app as signed out; returns the function that removes it
  * @param signOut - The person signs out here; false when the server could not be reached: the session may or may not be there
- * @param holding - Signed out, but the page still shows unsaved input
+ * @param holding - The page shows unsaved input and must be left alone: from the sign-out on, before the server has answered
+ * @param keptSignedOut - The same, once the session has ended: only then may the person read that they are signed out
  * @param release - The person has seen the notice: show the app as signed out
  */
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { defaultIfEmpty, firstValueFrom, map } from 'rxjs';
-import { HttpStatus, KcShellBridgeService, KcShellMessageType, KcUnsavedInputService, statusOf } from '../../core';
+import { HttpStatus, KcSessionEndService, KcShellBridgeService, KcShellMessageType, KcUnsavedInputService, statusOf } from '../../core';
 import { KC_SHELL_DONE_PARAM, KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { KC_SECTIONS_CONFIG } from '../../frame/app-sections/kc-sections-config.token';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
@@ -36,7 +39,9 @@ export class KcShellSignOutService {
   private readonly answering = inject(KcSignInAnswerService);
   private readonly unsaved = inject(KcUnsavedInputService);
   private readonly sections = inject(KC_SECTIONS_CONFIG);
+  private readonly sessionEnd = inject(KcSessionEndService);
   private readonly held = signal(false);
+  private readonly over = signal(false);
   private host: KcShellSignOutHost | null = null;
   private early: string | null = null;
   private endings = 0;
@@ -44,6 +49,7 @@ export class KcShellSignOutService {
   private retry: ReturnType<typeof setTimeout> | null = null;
 
   readonly holding = this.held.asReadonly();
+  readonly keptSignedOut = computed(() => this.held() && this.over());
 
   constructor() {
     this.bridge.onMessage((message) => {
@@ -67,8 +73,10 @@ export class KcShellSignOutService {
     if (host === null) return false;
     this.stopRetrying();
     this.abortSignIns();
+    this.sessionEnd.leave();
     this.holdUnsaved();
     const ending = await this.end(host);
+    if (ending === 'unanswered') this.sessionEnd.leave();
     if (ending !== 'ended') {
       this.held.set(false);
       if (ending === 'failed') this.linked.signedIn();
@@ -98,6 +106,7 @@ export class KcShellSignOutService {
   }
 
   private async confirm(host: KcShellSignOutHost, ref: string, round: number, uses: number, retries: number): Promise<void> {
+    if (retries === 0) this.sessionEnd.leave();
     this.holdUnsaved();
     if ((await this.end(host)) !== 'ended') {
       this.held.set(false);
@@ -143,11 +152,17 @@ export class KcShellSignOutService {
     this.endings++;
     const ending = await this.ended(host);
     if (--this.endings === 0) this.linked.signOutEnded(ending !== 'unanswered');
+    if (ending === 'ended') {
+      this.sessionEnd.leave();
+      this.over.set(true);
+    }
     return ending;
   }
 
   private holdUnsaved(): void {
-    if (this.unsaved.state() !== null || this.sections.hasUnsavedInput?.() === true) this.held.set(true);
+    if (this.held() || (this.unsaved.state() === null && this.sections.hasUnsavedInput?.() !== true)) return;
+    this.over.set(false);
+    this.held.set(true);
   }
 
   private async ended(host: KcShellSignOutHost): Promise<Ending> {

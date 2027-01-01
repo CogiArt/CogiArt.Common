@@ -4,7 +4,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { Provider, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
-import { KcUnsavedInputService } from '../../core';
+import { KcSessionEndService, KcUnsavedInputService } from '../../core';
 import { settle, textOf, typeInto } from '../../testing/dom.testing';
 import { KcOwnProofDialogComponent } from '../own-proof/kc-own-proof-dialog.component';
 import { KcSetupCardComponent } from '../setup/kc-setup-card.component';
@@ -34,6 +34,7 @@ describe('secret values when the session ends', () => {
   const session = { provide: SessionStateService, useValue: { state, errorKey: signal(null) } };
   const value = (selector: string): string => (host.querySelector(selector) as HTMLInputElement).value;
   const type = (selector: string, text: string): void => typeInto(host.querySelector(selector) as HTMLInputElement, text);
+  const leave = (): void => TestBed.inject(KcSessionEndService).leave();
   const unsaved = () => TestBed.inject(KcUnsavedInputService).state();
 
   beforeEach(() => state.set(SIGNED_IN));
@@ -75,6 +76,36 @@ describe('secret values when the session ends', () => {
       expect(host.querySelector('kc-qr-code')).toBeNull();
       expect(host.querySelector('#kc-totp-confirm-code')).toBeNull();
       expect(unsaved()).toBeNull();
+    });
+
+    it('the secret and the code go every time the person signs out, and nothing is sent', async () => {
+      await started();
+      for (let round = 0; round < 2; round++) {
+        leave();
+        await settle(fixture);
+        expect(textOf(host)).not.toContain(ENROLMENT.secret);
+        expect(unsaved()).toBeNull();
+        http.verify();
+
+        await click('kc-totp-start');
+        http.expectOne(ENROLMENT_URL).flush(ENROLMENT);
+        await settle(fixture);
+        expect(unsaved()).toBe('once');
+      }
+      leave();
+      expect(unsaved()).toBeNull();
+    });
+
+    it('new recovery codes stay when the person signs out', async () => {
+      await started();
+      await click('kc-totp-confirm');
+      http.expectOne('/api/session/totp').flush({ recoveryCodes: ['AAAAA-BBBBB'] });
+      await settle(fixture);
+      leave();
+      await settle(fixture);
+
+      expect(textOf(host.querySelector('#kc-recovery-list'))).toBe('AAAAA-BBBBB');
+      expect(unsaved()).toBe('once');
     });
 
     it('a secret that is answered after the end is not shown', async () => {
@@ -150,6 +181,17 @@ describe('secret values when the session ends', () => {
         expect(own().errorKey()).not.toBeNull();
         expect(textOf(host)).toContain(ENROLMENT.secret);
         expect(value('#kc-totp-confirm-code')).toBe('123456');
+      });
+
+      it('the secret goes with the sign-out itself, before the server answers', async () => {
+        await signedIn();
+
+        own().signOut().subscribe();
+        await settle(fixture);
+
+        http.expectOne((request) => request.method !== 'GET');
+        expect(own().state()?.state).toBe('SignedIn');
+        expect(textOf(host)).not.toContain(ENROLMENT.secret);
       });
 
       it('the secret goes when the state cannot be read after a sign-out', async () => {
@@ -259,6 +301,24 @@ describe('secret values when the session ends', () => {
 
     expect(value('#kc-own-proof-password')).toBe('');
     expect(value('#kc-own-proof-code')).toBe('');
+  });
+
+  it('the password and the code of the step-up form go when the person signs out', async () => {
+    const fixture = await stepUpForm();
+    await typeProof(fixture);
+    leave();
+    await settle(fixture);
+
+    expect([value('input[type="password"]'), value('input[name="one-time-code"]')]).toEqual(['', '']);
+  });
+
+  it('the password and the code of the proof dialog go when the person signs out', async () => {
+    const fixture = await proofDialog();
+    await typeProof(fixture);
+    leave();
+    await settle(fixture);
+
+    expect([value('#kc-own-proof-password'), value('#kc-own-proof-code')]).toEqual(['', '']);
   });
 
   it('what is typed for the first set-up stays, where nobody is signed in', async () => {

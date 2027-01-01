@@ -1,9 +1,10 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, Subject, throwError } from 'rxjs';
-import { KcShellBridgeService, KcUnsavedInputService } from '../../core';
+import { KcSessionEndService, KcShellBridgeService, KcUnsavedInputService } from '../../core';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
 import { KcSignInPhase } from './kc-sign-in-phase.constants';
@@ -74,6 +75,108 @@ describe('KcShellSignOutService', () => {
     expect(signInAddresses(context.shell)).toEqual([SIGNED_OUT]);
     expect(service.holding()).toBe(true);
     expect(shown).toBe(0);
+  });
+
+  describe('secret values on the page', () => {
+    let secret: WritableSignal<string>;
+    let text: WritableSignal<string>;
+
+    const page = async (): Promise<void> => {
+      await create();
+      secret = signal('typed');
+      text = signal('');
+      TestBed.inject(KcSessionEndService).leaving.subscribe(() => secret.set(''));
+      const unsaved = TestBed.inject(KcUnsavedInputService);
+      unsaved.register({ once: () => secret() !== '' });
+      unsaved.register({ input: () => text() !== '' });
+    };
+    const waits = (ms: number): Promise<unknown> => vi.advanceTimersByTimeAsync(ms);
+
+    it('go with the click, while the server still says nothing, and also when they come during the wait', async () => {
+      await page();
+      session = () => new Subject<void>();
+      const done = service.signOut();
+      expect([secret(), service.holding()]).toEqual(['', false]);
+
+      secret.set('answered late');
+      await waits(KC_SIGN_OUT_WAIT_MS);
+
+      expect(await done).toBe(false);
+      expect(secret()).toBe('');
+    });
+
+    it('alone hold no page and need no notice', async () => {
+      await page();
+
+      expect(await service.signOut()).toBe(true);
+      await tickShell();
+
+      expect([service.holding(), service.keptSignedOut(), shown]).toEqual([false, false, 1]);
+    });
+
+    it('go beside other text, which stays; the notice comes only when the session has ended', async () => {
+      await page();
+      text.set('half a letter');
+      const logout = new Subject<void>();
+      session = () => logout;
+      const done = service.signOut();
+      expect([secret(), text(), service.holding(), service.keptSignedOut()]).toEqual(['', 'half a letter', true, false]);
+
+      logout.complete();
+      await done;
+
+      expect([service.holding(), service.keptSignedOut(), shown]).toEqual([true, true, 0]);
+      service.release();
+      expect(service.keptSignedOut()).toBe(false);
+    });
+
+    it.each([0, 500])('typed after the click stay when the server refuses with %s, and no notice comes', async (status) => {
+      await page();
+      text.set('half a letter');
+      const logout = new Subject<void>();
+      session = () => logout;
+      const done = service.signOut();
+      secret.set('typed again');
+      logout.error(new HttpErrorResponse({ status }));
+
+      expect(await done).toBe(false);
+      expect([secret(), text(), service.holding(), service.keptSignedOut()]).toEqual(['typed again', 'half a letter', false, false]);
+    });
+
+    it('go at a sign-out elsewhere at once; what is typed during the retries stays until the session has ended', async () => {
+      await page();
+      session = () => (ended <= 2 ? failure(0) : of(undefined));
+
+      await post(context.shell, { type: 'signed-out', ref: '12' });
+      expect(secret()).toBe('');
+      secret.set('typed again');
+      await waits(KC_SIGNED_OUT_RETRY_DELAYS_MS[0]);
+      expect([ended, secret()]).toEqual([2, 'typed again']);
+
+      await waits(KC_SIGNED_OUT_RETRY_DELAYS_MS[1]);
+      expect([ended, secret()]).toEqual([3, '']);
+    });
+  });
+
+  it('never claims on signed-out that the person is signed out while the server stays silent, also not at the retries', async () => {
+    await create();
+    TestBed.inject(KcUnsavedInputService).register({ input: () => true });
+    session = () => (ended <= 2 ? new Subject<void>() : of(undefined));
+    const claims: boolean[] = [];
+    const until = async (ms: number): Promise<void> => {
+      for (let passed = 0; passed < ms; passed += 100) {
+        claims.push(service.keptSignedOut());
+        await vi.advanceTimersByTimeAsync(100);
+      }
+    };
+
+    await post(context.shell, { type: 'signed-out', ref: '12' });
+    await until(2 * KC_SIGN_OUT_WAIT_MS + KC_SIGNED_OUT_RETRY_DELAYS_MS[0]);
+    expect(ended).toBe(2);
+    expect(claims).not.toContain(true);
+
+    await until(KC_SIGNED_OUT_RETRY_DELAYS_MS[1] + 100);
+    expect([ended, service.keptSignedOut()]).toEqual([3, true]);
   });
 
   it('asks nothing silently after its own sign-out', async () => {

@@ -3,7 +3,7 @@
 /**
  * The session state of the app (root): load asks GET session and keeps the answer in the signal state (null before the first answer
  * or when the API did not answer; then errorKey holds the text). The app shows the setup, the sign-in or its pages by it and calls load
- * again after a sign-in, a sign-out or a 401 of its own calls. signOut ends the session and loads the state again; it always comes to an
+ * again after a sign-in, a sign-out or a 401 of its own calls. signOut lets secret values leave the page at once, ends the session and loads the state again; it always comes to an
  * end: each of the two calls gets a few seconds, the first one stays on its way after that. When the state cannot be read then, it is
  * null: nobody knows whether the session is still there.
  */
@@ -33,6 +33,7 @@ export class SessionStateService {
 
   signOut(): Observable<SessionState | null> {
     return defer(() => {
+      this.sessionEnd.leave();
       const ended = new AsyncSubject<void>();
       this.api.signOut().subscribe(ended);
       return ended.pipe(
