@@ -188,6 +188,44 @@ describe('KcAboutMeCardComponent', () => {
     expect(save().disabled).toBe(true);
   });
 
+  const saveWhileTyping = async (sent: string, later: string): Promise<void> => {
+    await create();
+    document.body.append(host);
+    const open = control<HTMLInputElement>('hobby');
+    open.focus();
+    typeInto(open, sent);
+    await settle(fixture);
+    save().click();
+    typeInto(open, later);
+    http.expectOne({ method: 'PUT', url: URL }).flush(null);
+    const kinds = ALL.map((each) => (each.key === 'hobby' ? kind('hobby', 60, [row('chess', 'h1'), row('rowing', 'h2'), row('read', 'h3')]) : each));
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+  };
+
+  it('keeps one row where the person goes on typing in the open one while it is being saved', async () => {
+    await saveWhileTyping('read', 'reading');
+
+    expect(control<HTMLInputElement>('hobby-2').value).toBe('reading');
+    expect(control<HTMLInputElement>('hobby').value).toBe('');
+    expect(document.activeElement?.id).toBe('kc-about-me-hobby-2');
+    save().click();
+    const again = http.expectOne({ method: 'PUT', url: URL });
+    expect(again.request.body).toEqual({ key: 'hobby', value: 'reading', id: 'h3' });
+    again.flush(null);
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: ALL, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+    host.remove();
+  });
+
+  it('takes another text in the open row as a new one', async () => {
+    await saveWhileTyping('read', 'sailing');
+
+    expect(control<HTMLInputElement>('hobby-2').value).toBe('read');
+    expect(control<HTMLInputElement>('hobby').value).toBe('sailing');
+    host.remove();
+  });
+
   it('keeps what is typed into a stored field while the same save breaks off at a later one', async () => {
     await create();
     typeInto(control<HTMLInputElement>('callName'), 'Mira');

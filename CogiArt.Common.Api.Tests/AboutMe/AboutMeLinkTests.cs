@@ -385,7 +385,8 @@ public class AboutMeLinkTests
         var details = await ReadAsync();
 
         details.Of(AboutMeKind.CallName).ShouldBeNull();
-        details.Unreachable.ShouldBeFalse();
+        details.Unreachable.ShouldBeTrue("a wrong address or a proxy answers every kind like this too");
+        (await ReadAsync()).Unreachable.ShouldBeTrue();
     }
 
     [Test]

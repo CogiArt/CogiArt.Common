@@ -54,7 +54,8 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
                 return true;
             }
 
-            if (await OfKind(kind).CountAsync(cancellationToken) >= AboutMeKinds.MaxRows(kind))
+            // Counted as shown: a twin nobody sees takes no room.
+            if (Once(await OfKind(kind).ToListAsync(cancellationToken)).Count() >= AboutMeKinds.MaxRows(kind))
             {
                 return false;
             }

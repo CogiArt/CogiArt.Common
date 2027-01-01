@@ -5,7 +5,7 @@ namespace CogiArt.Common.Api.AboutMe;
 /// <summary>
 /// What is fixed about each kind: its key, its section on a link, its longest value and whether the owner may have several.
 /// Pastimes and subjects are one field: <see cref="AboutMeKind.Interest"/> only names rows an earlier version wrote, which are read
-/// as <see cref="AboutMeKind.Hobby"/>, and answers an app that still asks for it.
+/// as <see cref="AboutMeKind.Hobby"/>. Its section stays known but gives nothing.
 /// </summary>
 public static class AboutMeKinds
 {

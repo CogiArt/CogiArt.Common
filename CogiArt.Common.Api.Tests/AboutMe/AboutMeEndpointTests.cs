@@ -194,6 +194,19 @@ public class AboutMeEndpointTests
     }
 
     [Test]
+    public async Task A_row_that_is_not_shown_takes_no_room()
+    {
+        await SaveAsync("hobby", "same");
+        await AddSubjectsAsync(["Same", .. Enumerable.Range(2, AboutMeKinds.MaxHobbyRows - 2).Select(row => $"subject {row}")]);
+
+        await SaveAsync("hobby", "the last one");
+
+        (await ValuesAsync("hobby")).Count.ShouldBe(AboutMeKinds.MaxHobbyRows);
+        using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", value = "one more" });
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Test]
     public async Task A_kind_takes_no_more_than_its_limit_of_rows()
     {
         for (var row = 0; row < AboutMeKinds.MaxRowsPerKind; row++)

@@ -103,6 +103,8 @@ export class KcAboutMeCardComponent implements OnInit {
   );
   /** The suggestion already looked at: each is saved by itself at most once. */
   private followed: KcAboutMeSuggestion | null = null;
+  /** New rows that were stored while the person went on typing in them, until they are read back with their id. */
+  private continued: readonly { readonly entry: AboutMeEntry; readonly known: readonly string[] }[] = [];
 
   /** The kinds that held a row while this suggestion was offered: removing the row does not bring the suggestion back. */
   private readonly held = linkedSignal<{ offered: KcAboutMeSuggestion | null; kinds: readonly AboutMeKind[] }, ReadonlySet<string>>({
@@ -220,6 +222,7 @@ export class KcAboutMeCardComponent implements OnInit {
     effect(() => {
       this.loaded();
       untracked(() => {
+        this.moveContinued();
         this.forget(this.unshown());
         this.unshown.set([]);
       });
@@ -303,6 +306,7 @@ export class KcAboutMeCardComponent implements OnInit {
       .subscribe({
         next: () => {
           this.spendSuggestion();
+          this.noteContinued(changes.map(({ entry }) => entry));
           this.forget(this.untouchedSince(sent, [...Object.keys(sent.typed), ...Object.keys(sent.labels)]));
           this.details.load();
         },
@@ -310,6 +314,7 @@ export class KcAboutMeCardComponent implements OnInit {
           this.errorKey.set(this.saveErrorKey(error));
           this.leadTo(changes[stored.length]?.slot);
           if (stored.length === 0) return;
+          this.noteContinued(changes.slice(0, stored.length).map(({ entry }) => entry));
           this.unshown.set(this.untouchedSince(sent, stored));
           this.details.load();
         },
@@ -422,6 +427,7 @@ export class KcAboutMeCardComponent implements OnInit {
       if (this.offered() === suggestion) this.leaveOffered(suggestion, left);
       // What the person typed into such a field meanwhile stays, as not saved.
       const untouched = stored.filter((entry) => this.typed()[entry.key] === undefined);
+      this.noteContinued(stored);
       this.typed.update((typed) => ({ ...typed, ...Object.fromEntries(untouched.map((entry) => [entry.key, entry.value])) }));
       this.unshown.set(untouched.map((entry) => entry.key));
       this.details.load();
@@ -526,6 +532,51 @@ export class KcAboutMeCardComponent implements OnInit {
   /** Those of the inputs whose text and label are still the ones that were sent. */
   private untouchedSince(sent: { typed: Readonly<Record<string, string>>; labels: Readonly<Record<string, string>> }, slots: readonly string[]): readonly string[] {
     return slots.filter((slot) => this.typed()[slot] === sent.typed[slot] && this.typedLabels()[slot] === sent.labels[slot]);
+  }
+
+  private noteContinued(stored: readonly AboutMeEntry[]): void {
+    const kinds = this.loaded()?.kinds ?? [];
+    this.continued = stored.flatMap((entry) => {
+      const kind = kinds.find(({ key, multiple }) => key === entry.key && multiple);
+      return kind && entry.id === undefined ? [{ entry, known: kind.rows.map(({ id }) => id) }] : [];
+    });
+  }
+
+  /** What goes on from a new row that is stored by now belongs to that row, or the next save would store it a second time. Another text stays a new row. */
+  private moveContinued(): void {
+    const kinds = this.loaded()?.kinds;
+    if (!kinds) return;
+    for (const { entry, known } of this.continued) {
+      const value = entry.value.trim();
+      const text = this.typed()[entry.key];
+      const label = this.typedLabels()[entry.key];
+      const row = kinds.find(({ key }) => key === entry.key)?.rows.find((each) => !known.includes(each.id) && each.value === value);
+      if (!row || this.unshown().includes(entry.key) || text === undefined || !text.startsWith(value)) continue;
+      const slot = `${entry.key}|${row.id}`;
+      this.forget([entry.key]);
+      this.typed.update((typed) => ({ ...typed, [slot]: text }));
+      if (label !== undefined) this.typedLabels.update((labels) => ({ ...labels, [slot]: label }));
+      this.moveFocus(entry.key, slot);
+    }
+    this.continued = [];
+  }
+
+  /** The person goes on typing where the text went. */
+  private moveFocus(key: string, slot: string): void {
+    const from = this.focusRoot.ownerDocument.activeElement;
+    const open = 'kc-about-me-' + key;
+    const suffix = from?.id === open + '-label' ? '-label' : '';
+    if (from?.id !== open + suffix) return;
+    const caret = from instanceof HTMLInputElement ? from.selectionStart : null;
+    afterNextRender(
+      () => {
+        const line = this.blocks().flatMap((block) => block.lines).find((each) => each.slot === slot);
+        const input = line && this.focusRoot.querySelector<HTMLElement>('#' + line.domId + suffix);
+        input?.focus();
+        if (input instanceof HTMLInputElement && caret !== null) input.setSelectionRange(caret, caret);
+      },
+      { injector: this.injector },
+    );
   }
 
   private forget(slots: readonly string[]): void {

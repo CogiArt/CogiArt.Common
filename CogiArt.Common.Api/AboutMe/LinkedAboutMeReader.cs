@@ -50,35 +50,42 @@ public sealed class LinkedAboutMeReader(
         }
 
         var client = services.GetRequiredService<AppLinkSourceClient>();
-        var values = await Task.WhenAll(wanted.Kinds.Select(async kind =>
+        var asked = await Task.WhenAll(wanted.Kinds.Select(async kind =>
         {
             if (!fresh && memory.TryGet(source.LinkId, kind, out var held, out var failed))
             {
-                return (Kind: kind, Value: held, Unreachable: failed);
+                return (Kind: kind, Value: held, Unreachable: failed, NotKnown: false, Answered: false);
             }
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(AskTimeout);
             IReadOnlyList<string> value = [];
-            var unreachable = false;
+            var (answered, notKnown) = (false, false);
             try
             {
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
                 value = ValuesOf(kind, fetched.Answer);
-                // A house that is too old to know the kind is reached all the same: the kind is just empty.
-                unreachable = fetched.Answer is null && !fetched.NotKnown;
+                (answered, notKnown) = (fetched.Answer is not null, fetched.NotKnown);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning("The house did not answer in time for a detail");
-                unreachable = true;
             }
 
-            memory.Keep(source.LinkId, kind, value, unreachable);
-            return (Kind: kind, Value: value, Unreachable: unreachable);
+            return (Kind: kind, Value: value, Unreachable: !answered, NotKnown: notKnown, Answered: answered);
         }));
+
+        // A house too old to know a kind is reached all the same, and the kind is just empty. Only an answer to another kind in the same round
+        // tells it from a wrong address or a proxy, which do not know anything either.
+        var reached = asked.Any(entry => entry.Answered);
+        var values = asked.Select(entry => entry with { Unreachable = entry.Unreachable && !(entry.NotKnown && reached) }).ToList();
+        foreach (var entry in values.Where(entry => fresh || !memory.TryGet(source.LinkId, entry.Kind, out _, out _)))
+        {
+            memory.Keep(source.LinkId, entry.Kind, entry.Value, entry.Unreachable);
+        }
+
         return new AboutMeDetails(values.Where(entry => entry.Value.Count > 0)
             .ToDictionary(entry => entry.Kind, entry => entry.Value), values.Any(entry => entry.Unreachable));
     }
