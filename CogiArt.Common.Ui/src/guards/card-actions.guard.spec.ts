@@ -94,6 +94,8 @@ describe('the filled action of a card', () => {
       ['--kcDangerMark', '--standartTextBackground'],
       ['--kcDangerMark', '--backgroundColorWorkplace'],
       ['--alertDangerText', '--alertDangerBackground'],
+      ['--alertSuccessText', CARD],
+      ['--standartTextColor', '--standartHoverBackground'],
     ];
     expect(pairs.filter(([foreground, background]) => ratio(foreground, background) < TEXT_RATIO)).toEqual([]);
   });
@@ -116,6 +118,46 @@ describe('the filled action of a card', () => {
     expect(buttons.split(`\n${selector} {\n`)[1]?.split('}')[0]).toContain(declaration);
   });
 
+  it('colours an entry of every menu under the pointer and the chosen one in one place, readable in every theme and role', () => {
+    const accents = read('standard-bootstrap-accents.scss').replaceAll('\r\n', '\n');
+    const menu = declarationsOf(accents.split('\n.dropdown-menu,\n.selector-dropdown-menu {')[1]?.split('}')[0] ?? '');
+
+    expect(Object.fromEntries(menu)).toEqual({
+      '--bs-dropdown-link-hover-bg': 'var(--standartHoverBackground)',
+      '--bs-dropdown-link-hover-color': 'var(--standartTextColor)',
+      '--bs-dropdown-link-active-bg': 'var(--kcCheckFill)',
+      '--bs-dropdown-link-active-color': 'var(--kcActionText)',
+    });
+    for (const { value: theme } of THEME_OPTIONS) {
+      for (const role of [null, ...ROLES]) {
+        const own = role === null ? new Map<string, string>() : declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase()));
+        const scope = new Map([...(blocks.get(theme) ?? root), ...own]);
+        for (const state of ['hover', 'active']) {
+          const colour = (part: string): string => resolveColour(menu.get(`--bs-dropdown-link-${state}-${part}`)!.slice(4, -1), scope, root, variables);
+          expect(contrast(colour('color'), colour('bg')), `${theme} ${role} ${state}`).toBeGreaterThanOrEqual(TEXT_RATIO);
+        }
+      }
+    }
+    const own = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.scss') && !file.endsWith('color-themes.scss') && !file.endsWith('standard-bootstrap-accents.scss'))
+      .filter((file) => /var\(--standartHoverBackground\)/.test(readFileSync(join(SRC, file), 'utf8')));
+    expect(own).toEqual([]);
+  });
+
+  it('draws the sign of a passed microphone check in the readable green', () => {
+    const card = readFileSync(join(SRC, 'speech/microphone/speech-microphone-test-card.component.scss'), 'utf8');
+
+    expect(card.split(".check[data-state='ok'] .check-icon {")[1]?.split('}')[0]).toContain('color: var(--alertSuccessText);');
+  });
+
+  it('keeps the edge of a red command under the pointer visible in the high-contrast theme, where its ground is the one of the card', () => {
+    const declarations = blocks.get('high-contrast') ?? root;
+    const colour = (name: string): string => resolveColour(name, declarations, root, variables);
+
+    expect(contrast(colour('--alertDangerBorder'), colour('--standartTextBackground'))).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+    expect(contrast(colour('--alertDangerBorder'), colour(CARD))).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
+  });
+
   it('leaves the old red to the themes and to what no text or sign is drawn with', () => {
     const users = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
       .filter((file) => file.endsWith('.scss') && !file.endsWith('color-themes.scss'))
@@ -125,7 +167,8 @@ describe('the filled action of a card', () => {
   });
 
   it('brings its own ground where red stands on a hovered or a selected one, which no red is readable on in every theme', () => {
-    const ground = /background-color: var\(--alertDangerBackground\);\s*color: var\(--alertDangerText\);/;
+    const ground =
+      /background-color: var\(--alertDangerBackground\);\s*box-shadow: inset 0 0 0 var\(--borderWidthThin\) var\(--alertDangerBorder\);\s*color: var\(--alertDangerText\);/;
     const rule = (path: string, start: RegExp): string => readFileSync(join(SRC, path), 'utf8').split(start)[1]?.split('}')[0] ?? '';
 
     expect(rule('core/styles/standard-styles/standard-icon-command.scss', /&\.tone-danger:hover[^{]*\{/)).toMatch(ground);

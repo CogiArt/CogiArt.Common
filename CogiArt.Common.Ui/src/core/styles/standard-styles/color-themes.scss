@@ -210,6 +210,7 @@ body {
   --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #546e7a;
   --backgroundColorHover: #546e7a;
+  --standartHoverBackground: var(--backgroundColorHover);
 
   --standartTextColor: white;
   --standartTextBackground: #1c2833;
@@ -799,6 +800,7 @@ body {
   --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #1a1a1a;
   --backgroundColorHover: #1a1a1a;
+  --standartHoverBackground: var(--backgroundColorHover);
 
   --standartTextColor: #e0e0e0;
   --standartTextBackground: #0a0a0a;
@@ -950,6 +952,7 @@ body {
   --inputBorderColor: var(--colorInactive);
   --backgroundColorFocus: #3a4149;
   --backgroundColorHover: #3a4149;
+  --standartHoverBackground: var(--backgroundColorHover);
 
   --standartTextColor: #dcdde1;
   --standartTextBackground: #2f3640;

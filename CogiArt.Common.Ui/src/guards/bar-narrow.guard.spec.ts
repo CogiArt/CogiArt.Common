@@ -46,6 +46,16 @@ describe('the bar shrinks in a narrow container', () => {
     expect(styles).toMatch(/@container \(max-width: 479px\) \{\s*\.kc-bar-row:has\(> \.kc-bar-speech-line\) \{\s*flex-wrap: wrap;/);
   });
 
+  it('gives the field a line of its own above the commands before it gets narrower than one can write in, but not in the one-row window of the client', () => {
+    expect(styles).toMatch(/\$field-min-width: 160px;/);
+    expect(styles).toMatch(/@for \$count from \$stack-least-commands through \$stack-most-commands/);
+    expect(styles).toMatch(
+      /\.kc-bar-row-free:has\(> :nth-child\(#\{\$count\} of button, \.kc-bar-role-icon, \.kc-bar-microphone-wrap, \[kcBarFieldActions\], \[kcBarTrailing\]\)\) \{\s*flex-wrap: wrap;[\s\S]*?\.kc-bar-field\.kc-bar-field \{\s*order: -1;\s*flex: 1 0 100%;/,
+    );
+    expect(styles).toMatch(/\$stack-narrow: 36px 20px;\s*\$stack-wide: 42px 24px;/);
+    expect(readFileSync(join(SOURCE, 'bar', 'kc-bar.component.html'), 'utf8')).toContain('[class.kc-bar-row-free]="!hosted()"');
+  });
+
   it('narrows the inner padding of the field', () => {
     expect(narrow).toMatch(/textarea\.kc-bar-field\.kc-bar-field\s*\{\s*padding-inline:\s*var\(--spaceMd\);/);
   });

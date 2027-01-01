@@ -22,8 +22,13 @@
   --bs-list-group-active-border-color: var(--kcCheckFill);
 }
 
-.dropdown-menu {
+/* Every menu: Bootstrap's own ground under the pointer stays light in the dark themes. */
+.dropdown-menu,
+.selector-dropdown-menu {
+  --bs-dropdown-link-hover-bg: var(--standartHoverBackground);
+  --bs-dropdown-link-hover-color: var(--standartTextColor);
   --bs-dropdown-link-active-bg: var(--kcCheckFill);
+  --bs-dropdown-link-active-color: var(--kcActionText);
 }
 
 /* Bootstrap keeps light backgrounds behind a hovered or focused page number in the dark themes, where the link colour is light. */

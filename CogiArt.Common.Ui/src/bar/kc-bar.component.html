@@ -6,6 +6,7 @@
   role="group"
   [class]="roleStyle().stripeClass"
   [class.kc-bar-row-multiline]="multiline()"
+  [class.kc-bar-row-free]="!hosted()"
   [attr.aria-label]="'bar.role-label' | translate: { role: roleName(), bar: ('bar.label' | translate) }"
 >
   @if (roleSwitchable()) {

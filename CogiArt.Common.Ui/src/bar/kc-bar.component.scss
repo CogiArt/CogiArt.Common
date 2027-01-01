@@ -1,4 +1,14 @@
+@use "sass:list";
 @use "../core/styles/layout";
+
+// A query of the container takes no tokens: the widths below are those a command with its gap and the edges of the row take, in the
+// narrow row and in the wide one.
+$narrow-width: 479px;
+$field-min-width: 160px;
+$stack-narrow: 36px 20px;
+$stack-wide: 42px 24px;
+$stack-least-commands: 3;
+$stack-most-commands: 12;
 
 /* The frame draws this bar: nothing of the app's own is seen; what it offers comes as content. */
 :host(.kc-bar-remote.kc-bar-remote) {
@@ -459,5 +469,27 @@
   :host ::ng-deep .kc-bar-row > input.kc-bar-field.kc-bar-field,
   :host ::ng-deep .kc-bar-row > textarea.kc-bar-field.kc-bar-field {
     padding-inline: var(--spaceMd);
+  }
+}
+
+// The commands keep their width, so the more of them stand in the row, the earlier the field takes a line of its own above them. The
+// client's bar window is one row high and stays as it is.
+@function stack-width($count, $row) {
+  @return $field-min-width + list.nth($row, 2) + $count * list.nth($row, 1);
+}
+
+@for $count from $stack-least-commands through $stack-most-commands {
+  $wide: stack-width($count, $stack-wide);
+
+  @container (max-width: #{if(sass($wide > $narrow-width): $wide; else: stack-width($count, $stack-narrow))}) {
+    :host ::ng-deep .kc-bar-row.kc-bar-row-free:has(> :nth-child(#{$count} of button, .kc-bar-role-icon, .kc-bar-microphone-wrap, [kcBarFieldActions], [kcBarTrailing])) {
+      flex-wrap: wrap;
+
+      > textarea.kc-bar-field.kc-bar-field,
+      > input.kc-bar-field.kc-bar-field {
+        order: -1;
+        flex: 1 0 100%;
+      }
+    }
   }
 }

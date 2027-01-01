@@ -51,6 +51,7 @@
 .actions-menu-item.actions-menu-danger:hover,
 .actions-menu-item.actions-menu-danger:focus {
   background-color: var(--alertDangerBackground);
+  box-shadow: inset 0 0 0 var(--borderWidthThin) var(--alertDangerBorder);
   color: var(--alertDangerText);
 }
 

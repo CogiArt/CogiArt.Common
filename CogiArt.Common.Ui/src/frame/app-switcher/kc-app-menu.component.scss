@@ -62,13 +62,7 @@ $menu-width: 220px;
   border-inline-start: var(--borderWidthHeavy) solid transparent;
 }
 
-// The shared dropdown's hover colour does not follow the theme.
 .kc-app-menu-list .kc-app-menu-item {
-  &:hover,
-  &:focus {
-    background-color: var(--backgroundColorHover);
-  }
-
   &:focus-visible {
     outline: var(--focusRingWidth) solid var(--colorFocus);
     outline-offset: calc(-1 * var(--focusRingWidth));

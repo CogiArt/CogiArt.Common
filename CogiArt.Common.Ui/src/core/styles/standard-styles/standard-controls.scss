@@ -266,14 +266,8 @@ span[type="button"] {
     color: var(--standartTextColor);
     padding: var(--spaceMd) var(--spaceXl);
 
-    &:hover,
-    &:focus {
-      background-color: var(--standartHoverBackground);
-    }
-
     &.active {
-      background-color: var(--standartActiveBackground);
-      color: var(--standartActiveColor);
+      color: var(--bs-dropdown-link-active-color);
     }
   }
 }

@@ -69,7 +69,7 @@
 }
 
 .check[data-state='ok'] .check-icon {
-  color: var(--standartGreenColor, var(--accentColor));
+  color: var(--alertSuccessText);
 }
 
 .check[data-state='failed'] .check-icon {

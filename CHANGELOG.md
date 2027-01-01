@@ -9,6 +9,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   link colour, and the red buttons take the new `--kcDangerFill`, `--kcDangerHover` and `--kcDangerMark`: their words keep 4.5:1 in every theme. Nothing
   in the library draws with `--standartRedColor` or `--dangerActionColor` any more; a red command under the pointer brings its own ground. An
   app with themes of its own has to define `--colorInvalid` and sets the two blues itself.
+- **Ui:** in a narrow window the field of the bar takes a line of its own above the commands before it gets narrower than 160px; `--kcOuterBarHeight` grows with it.
+  Not in the one-row bar window of the client.
+- **Ui:** in the dark themes an entry of any menu stays readable under the pointer (`--standartHoverBackground`, one rule for `.dropdown-menu` and `.selector-dropdown-menu`), and the sign of a passed
+  microphone check is a readable green. An app with themes of its own sets `--standartHoverBackground` in its dark ones.
 - **Ui:** `<kc-about-me-card>` also leaves a suggested address out without `save` where other details of an address stand, and saves a pastime on the
   click that was deleted elsewhere while the card stood open. A suggested address is read again before it is saved (one more `GET`).
 
