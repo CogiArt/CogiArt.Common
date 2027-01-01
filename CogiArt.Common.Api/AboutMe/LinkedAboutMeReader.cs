@@ -67,7 +67,8 @@ public sealed class LinkedAboutMeReader(
                     source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
                 value = ValuesOf(kind, fetched.Answer);
-                unreachable = fetched.Answer is null;
+                // A house that is too old to know the kind is reached all the same: the kind is just empty.
+                unreachable = fetched.Answer is null && !fetched.NotKnown;
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -88,7 +89,7 @@ public sealed class LinkedAboutMeReader(
                 .Select(line => Checked(kind, line))
                 .OfType<string>()
                 .Where(value => value.Length > 0)
-                .Take(AboutMeKinds.Multiple(kind) ? AboutMeKinds.MaxRowsPerKind : 1)
+                .Take(AboutMeKinds.Multiple(kind) ? AboutMeKinds.MaxRows(kind) : 1)
                 .ToList()
             : [];
 

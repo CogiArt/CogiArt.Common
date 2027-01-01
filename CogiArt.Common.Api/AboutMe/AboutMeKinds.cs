@@ -4,10 +4,15 @@ namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>
 /// What is fixed about each kind: its key, its section on a link, its longest value and whether the owner may have several.
+/// Pastimes and subjects are one field: <see cref="AboutMeKind.Interest"/> only names rows an earlier version wrote, which are read
+/// as <see cref="AboutMeKind.Hobby"/>, and answers an app that still asks for it.
 /// </summary>
 public static class AboutMeKinds
 {
     public const int MaxRowsPerKind = 20;
+
+    /// <summary>Room for the rows of both earlier fields.</summary>
+    public const int MaxHobbyRows = 2 * MaxRowsPerKind;
 
     public const int MaxLabelLength = 20;
 
@@ -35,9 +40,14 @@ public static class AboutMeKinds
             [AboutMeKind.Country] = ("country", "country", 60, false),
             [AboutMeKind.Phone] = ("phone", "phone", 40, true),
             [AboutMeKind.WorkPlace] = ("workPlace", "work-place", 60, false),
+            [AboutMeKind.FirstName] = ("firstName", "first-name", 60, false),
+            [AboutMeKind.LastName] = ("lastName", "last-name", 60, false),
         };
 
     public static IReadOnlyList<AboutMeKind> All { get; } = Enum.GetValues<AboutMeKind>();
+
+    /// <summary>The kinds the owner sees and writes.</summary>
+    public static IReadOnlyList<AboutMeKind> Shown { get; } = All.Where(kind => kind != AboutMeKind.Interest).ToList();
 
     public static string Key(AboutMeKind kind) => Known[kind].Key;
 
@@ -46,6 +56,8 @@ public static class AboutMeKinds
     public static int MaxLength(AboutMeKind kind) => Known[kind].MaxLength;
 
     public static bool Multiple(AboutMeKind kind) => Known[kind].Multiple;
+
+    public static int MaxRows(AboutMeKind kind) => kind == AboutMeKind.Hobby ? MaxHobbyRows : MaxRowsPerKind;
 
     /// <returns>Whether a row of the kind carries a short label of the owner's choice</returns>
     public static bool Labelled(AboutMeKind kind) => kind == AboutMeKind.Phone;

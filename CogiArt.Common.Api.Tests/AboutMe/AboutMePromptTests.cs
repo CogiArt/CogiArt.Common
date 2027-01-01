@@ -61,7 +61,7 @@ public class AboutMePromptTests
     {
         var text = AboutMePrompt.Write(Details((AboutMeKind.Hobby, "chess"), (AboutMeKind.Hobby, "rowing")));
 
-        text.ShouldContain("Hobbies: chess, rowing\n");
+        text.ShouldContain("Hobbies and interests: chess, rowing\n");
     }
 
     [Test]

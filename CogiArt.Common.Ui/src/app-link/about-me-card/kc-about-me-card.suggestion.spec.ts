@@ -265,13 +265,12 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
 
   describe('for work and for kinds with several rows', () => {
     const several = (key: string, maxLength: number, rows: unknown[] = []) => ({ ...kind(key, maxLength, rows), multiple: true });
-    const rowKinds = (hobbies: unknown[] = [], interests: unknown[] = []) => [
+    const rowKinds = (hobbies: unknown[] = []) => [
       kind('workPlace', 60),
       kind('occupation', 120),
       several('hobby', 60, hobbies),
-      several('interest', 60, interests),
     ];
-    const WISH: KcAboutMeSuggestion = { workPlace: 'Sampleville', occupation: 'Lamplighter', hobby: 'Kite flying', interest: 'Old maps' };
+    const WISH: KcAboutMeSuggestion = { workPlace: 'Sampleville', occupation: 'Lamplighter', hobby: 'Kite flying' };
     const removeFirst = (key: string): void => (host.querySelector('#kc-about-me-' + key + '-0-remove') as HTMLButtonElement).click();
 
     it('fills work fields and the empty open row of a kind with nothing stored, marked and not saved', async () => {
@@ -280,11 +279,9 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
       expect(field('workPlace').value).toBe('Sampleville');
       expect(field('occupation').value).toBe('Lamplighter');
       expect(field('hobby').value).toBe('Kite flying');
-      expect(field('interest').value).toBe('Old maps');
       expect(marked('hobby')).toBe(true);
-      expect(marked('interest')).toBe(true);
       expect(field('hobby').getAttribute('aria-describedby')).toContain('kc-about-me-hobby-suggested');
-      expect(textOf(notice()!)).toContain(`${TAKEN} Occupation, Work place (town only), Hobbies, Interests.`);
+      expect(textOf(notice()!)).toContain(`${TAKEN} Occupation, Work place (town only), Hobbies and interests.`);
       expect(TestBed.inject(KcUnsavedInputService).state()).toBeNull();
       http.expectNone(URL);
     });
@@ -295,7 +292,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
       expect(field('hobby-0').value).toBe('Chess');
       expect(field('hobby').value).toBe('');
       expect(marked('hobby-0')).toBe(false);
-      expect(field('interest').value).toBe('Old maps');
+      expect(field('occupation').value).toBe('Lamplighter');
     });
 
     it('never offers a phone or a child', async () => {
@@ -311,53 +308,45 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
       await create(rowKinds(), WISH);
 
       save().click();
-      const stored = rowKinds([row('Kite flying', 'h1')], [row('Old maps', 'i1')]);
-      const sent = await answerSaves(4, stored);
+      const stored = rowKinds([row('Kite flying', 'h1')]);
+      const sent = await answerSaves(3, stored);
 
       expect(sent).toEqual([
         { key: 'occupation', value: 'Lamplighter' },
         { key: 'workPlace', value: 'Sampleville' },
         { key: 'hobby', value: 'Kite flying' },
-        { key: 'interest', value: 'Old maps' },
       ]);
       fixture.componentRef.setInput('suggestion', null);
       await settle(fixture);
       fixture.componentRef.setInput('suggestion', { ...WISH });
       await settle(fixture);
       expect(field('hobby').value).toBe('');
-      expect(field('interest').value).toBe('');
     });
 
-    const stopAfterHobby = async (): Promise<void> => {
-      await create(rowKinds(), { hobby: 'Kite flying', interest: 'Old maps' });
+    it('offers only what is still missing after a save that stopped midway', async () => {
+      await create(rowKinds(), { workPlace: 'Sampleville', hobby: 'Kite flying' });
       save().click();
       http.expectOne(URL).flush(null);
       http.expectOne(URL).flush(null, { status: 500, statusText: 'Server Error' });
-      http.expectOne(URL).flush({ kinds: rowKinds([row('Kite flying', 'h1')]), changedUtc: null, unlinked: [] });
+      http.expectOne(URL).flush({ kinds: [kind('workPlace', 60, [row('Sampleville', 'workPlace')]), ...rowKinds().slice(1)], changedUtc: null, unlinked: [] });
       await settle(fixture);
-    };
 
-    it('offers only what is still missing after a save that stopped midway', async () => {
-      await stopAfterHobby();
-
-      expect(field('hobby').value).toBe('');
-      expect(field('interest').value).toBe('Old maps');
-      expect(marked('interest')).toBe(true);
+      expect(field('hobby').value).toBe('Kite flying');
+      expect(marked('hobby')).toBe(true);
+      expect(marked('workPlace')).toBe(false);
       save().click();
-      expect(await answerSaves(1, rowKinds([row('Kite flying', 'h1')], [row('Old maps', 'i1')]))).toEqual([
-        { key: 'interest', value: 'Old maps' },
-      ]);
+      expect(await answerSaves(1, rowKinds([row('Kite flying', 'h1')]))).toEqual([{ key: 'hobby', value: 'Kite flying' }]);
     });
 
     it('does not bring a stored row back as a suggestion once the person removes it', async () => {
-      await stopAfterHobby();
+      await create(rowKinds([row('Chess', 'h1')]), WISH);
 
       removeFirst('hobby');
       await answerSaves(1, rowKinds());
 
       expect(field('hobby').value).toBe('');
       expect(marked('hobby')).toBe(false);
-      expect(marked('interest')).toBe(true);
+      expect(marked('occupation')).toBe(true);
     });
   });
 });

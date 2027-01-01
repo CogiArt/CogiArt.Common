@@ -267,6 +267,8 @@ export class KcAppFrameComponent {
     return count > KC_FRAME_BADGE_LIMIT ? `${KC_FRAME_BADGE_LIMIT}+` : String(count);
   });
   protected readonly badgeLimit = KC_FRAME_BADGE_LIMIT;
+  /** As addresses, so that a page's path may carry a query. */
+  protected readonly pageLinks = computed(() => new Map(this.pages().map(({ id, path }) => [id, this.router.parseUrl(path)])));
   private readonly reportedPages = computed<readonly KcFrameShellItem[]>(
     () =>
       this.pages().map(({ id, label, path, symbol, count }) => {

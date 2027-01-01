@@ -16,6 +16,8 @@ const NOT_SAVED = 'Not saved yet';
 const OPTIONAL = 'Empty fields are optional.';
 const SURE_ONLY = 'Only what was understood for certain in the conversation is entered.';
 const KINDS: readonly (readonly [string, number, boolean])[] = [
+  ['firstName', 60, false],
+  ['lastName', 60, false],
   ['callName', 40, false],
   ['addressForm', 8, false],
   ['street', 120, false],
@@ -24,6 +26,8 @@ const KINDS: readonly (readonly [string, number, boolean])[] = [
   ['country', 60, false],
   ['hobby', 60, true],
 ];
+const STREET_UNCLEAR = 'I did not understand the street';
+const ADDRESS_HELD = 'The address from the conversation is not saved';
 const ADDRESS = { street: 'Musterweg 7', postalCode: '1234', homeTown: 'Exampleton', country: 'Nowhereland' };
 
 type Stored = Readonly<Record<string, string>>;
@@ -90,7 +94,7 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }, { key: 'hobby', value: 'Kite flying' }]);
     await reads({ callName: 'Mira', hobby: 'Kite flying' });
 
-    expect(box()).toContain(`${SAVED} Call me, Hobbies.`);
+    expect(box()).toContain(`${SAVED} Call me, Hobbies and interests.`);
     expect(textOf(host)).not.toContain(NOT_SAVED);
     expect(textOf(host)).not.toContain('not saved yet');
     expect(field('callName').value).toBe('Mira');
@@ -187,6 +191,71 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(field(key).value).toBe(stored[key]);
     expect(box()).toContain(`${SAVED} Call me.`);
     expect(box()).toContain(NOT_SAVED);
+  });
+
+  it('asks for a street that was not understood, beside a town or postal code alone', async () => {
+    await create({ save: true, homeTown: 'Exampleton', streetUnclear: true });
+    await reads();
+    expect(saves()).toEqual([{ key: 'homeTown', value: 'Exampleton' }]);
+    await reads({ homeTown: 'Exampleton' });
+    expect(box()).toContain(STREET_UNCLEAR);
+
+    typeInto(field('street'), 'Musterweg 7');
+    await settle(fixture);
+    expect(box()).not.toContain(STREET_UNCLEAR);
+  });
+
+  it.each([
+    [{ save: true, homeTown: 'Exampleton' }, {}],
+    [{ save: true, callName: 'Mira', streetUnclear: true }, {}],
+    [{ save: true, homeTown: 'Exampleton', streetUnclear: true }, { street: 'Old Lane 1', homeTown: 'Exampleton' }],
+  ])('does not ask for a street nobody named, without a place or where one stands', async (suggestion, stored) => {
+    await create(suggestion, stored);
+    await reads(stored);
+    saves();
+    await reads(stored);
+
+    expect(box()).not.toContain(STREET_UNCLEAR);
+  });
+
+  it('saves and undoes first and last name like the other fields', async () => {
+    await create({ save: true, firstName: 'Mira', lastName: 'Muster' });
+    await reads();
+    expect(saves()).toEqual([{ key: 'firstName', value: 'Mira' }, { key: 'lastName', value: 'Muster' }]);
+    await reads({ firstName: 'Mira', lastName: 'Muster' });
+    expect(box()).toContain(`${SAVED} First name, Last name.`);
+
+    undo()!.click();
+    await reads({ firstName: 'Mira', lastName: 'Muster' });
+    expect(saves()).toEqual([{ key: 'firstName', value: '' }, { key: 'lastName', value: '' }]);
+    await reads();
+    expect(field('lastName').value).toBe('');
+  });
+
+  it('says that the address was left out where another town is stored, also when only the town came along', async () => {
+    const stored = { homeTown: 'Otherville' };
+    await create({ save: true, callName: 'Mira', homeTown: 'Exampleton' }, stored);
+    await reads(stored);
+    expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }]);
+    await reads({ ...stored, callName: 'Mira' });
+
+    expect(box()).toContain(`${SAVED} Call me.`);
+    expect(box()).toContain(ADDRESS_HELD);
+    undo()!.click();
+    await reads({ ...stored, callName: 'Mira' });
+    saves();
+    await reads(stored);
+    expect(box()).not.toContain(ADDRESS_HELD);
+  });
+
+  it('says nothing of an address the conversation does not name or that stands here already', async () => {
+    await create({ save: true, callName: 'Mira', homeTown: 'exampleton' }, { street: 'Old Lane 1', homeTown: 'Exampleton' });
+    await reads({ street: 'Old Lane 1', homeTown: 'Exampleton' });
+    saves();
+    await reads({ street: 'Old Lane 1', homeTown: 'Exampleton', callName: 'Mira' });
+
+    expect(box()).toContain(`${SAVED} Call me.`);
+    expect(box()).not.toContain(ADDRESS_HELD);
   });
 
   it('saves the rest of an address whose stored part is the same', async () => {

@@ -1892,11 +1892,11 @@ the app's own address, never inside the frame. The app registers one `IKcConfirm
 
 | Request | Answer |
 |---|---|
-| `GET api/common/confirm/{ref}` | `{"title","text","tag"}`, plain text in the owner's language; 404 unknown, settled or no longer open |
+| `GET api/common/confirm/{ref}` | `{"title","text","tag","details","detailsOpen"}`, plain text in the owner's language; `details` (or null) is what is technical, shown in a field of its own, closed unless `detailsOpen`; 404 unknown, settled or no longer open |
 | `POST api/common/confirm/{ref}` with `{"tag"}` | from the app's own page alone, also without `FrameOrigins`, closed to a restricted session: 204 done, 409 another content by now, 404 no longer open |
 
 `ref` has 1 to 128 characters of `A-Z a-z 0-9 - _`; an app with several sorts of things tells them apart in it (`draft-…`). The tag stands
-for the title, the text and `KcConfirmation.Version`, so a yes holds for exactly what was shown. `Version` stands for the whole content the
+for the title, the text, the details and `KcConfirmation.Version`, so a yes holds for exactly what was shown. `Version` stands for the whole content the
 yes sets off, also for what the text shortens: for a tool call the tool and all its arguments, for a draft the SHA-256 of the draft with its
 recipients, for a search its words. `ConfirmAsync` compares it once more in the transaction of its change. Cancelling calls nothing. With a
 source registered every other path under `/modal/` is an empty 404, and all of them carry `frame-ancestors 'none'`, `X-Frame-Options: DENY`

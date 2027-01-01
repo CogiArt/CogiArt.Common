@@ -8,7 +8,8 @@ namespace CogiArt.Common.Api.Tests.AppLink;
 /// </summary>
 internal sealed class SwitchableSourceHandler(HttpMessageHandler source) : DelegatingHandler(source)
 {
-    internal Func<HttpRequestMessage, HttpResponseMessage>? Instead { get; set; }
+    /// <summary>The answer in the source's place; null lets the source answer that request.</summary>
+    internal Func<HttpRequestMessage, HttpResponseMessage?>? Instead { get; set; }
 
     /// <summary>Runs while a request is on its way, before the source sees it.</summary>
     internal Func<HttpRequestMessage, Task>? Before { get; set; }
@@ -20,7 +21,7 @@ internal sealed class SwitchableSourceHandler(HttpMessageHandler source) : Deleg
             await Before(request);
         }
 
-        return Instead is null ? await ToTestServer(request, cancellationToken) : Instead(request);
+        return Instead?.Invoke(request) ?? await ToTestServer(request, cancellationToken);
     }
 
     private Task<HttpResponseMessage> ToTestServer(HttpRequestMessage request, CancellationToken cancellationToken)

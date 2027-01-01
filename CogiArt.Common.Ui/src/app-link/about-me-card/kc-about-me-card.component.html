@@ -10,6 +10,12 @@
           @if (savedLabelKeys().length > 0) {
             <p class="suggestion-text">{{ 'app-link.about-me.suggestion-saved' | translate: { fields: names(savedLabelKeys()) } }}</p>
           }
+          @if (addressHeld()) {
+            <p class="suggestion-text">{{ 'app-link.about-me.suggestion-address-held' | translate }}</p>
+          }
+          @if (streetMissing()) {
+            <p class="suggestion-text">{{ 'app-link.about-me.suggestion-street-unclear' | translate }}</p>
+          }
           @if (undone()) {
             <p class="suggestion-text">{{ 'app-link.about-me.suggestion-undone' | translate }}</p>
           }

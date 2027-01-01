@@ -2,7 +2,8 @@
 
 /**
  * The owner's own details for all apps, on the profile page of the house: every entry optional, each changeable and deletable on its
- * own, and everything at once after a question. Only changed entries are sent; after a save that broke off, what was stored is not
+ * own, and everything at once after a question. Only changed entries are sent, and what is typed while they are on their way stays as
+ * not saved; after a save that broke off, what was stored is not
  * sent again and the rest stays typed. Shows nothing where the server knows no details.
  * A kind the server names no app for is left out unless something is stored in it. A box at the top says what a suggestion filled
  * and offers to save it there. What the person has already clicked to save (suggestion.save) is saved at once into the empty fields,
@@ -11,7 +12,7 @@
  * something unsaved, suggested or refused carries a sign, and a save that fails at a field opens its tab and leads there.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
  * @param suggestion - Fills only fields that are empty in the store and untouched, marked as not saved; without its save mark it is never saved by itself.
- * For hobby and interest it stands in the open row while no row of the kind is or was stored under this suggestion
+ * For hobbies and interests it stands in the open row while no row of the kind is or was stored under this suggestion
  * @param suggestionUsed - The suggestion is spent, after a save or after everything was deleted
  */
 import { HttpErrorResponse } from '@angular/common/http';
@@ -31,7 +32,7 @@ import { DataAboutMeService } from '../shared/data-about-me.service';
 import { AboutMeKind } from '../shared/about-me-kind.interface';
 import { AboutMeEntry } from '../shared/about-me-entry.interface';
 import { AboutMeBlock } from './kc-about-me-block.interface';
-import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TAB_SIGNS, ABOUT_ME_TABS, isAddressPart } from './kc-about-me-card.constants';
+import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_HOBBY_ROWS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TAB_SIGNS, ABOUT_ME_TABS, HOBBY_KIND, isAddressPart } from './kc-about-me-card.constants';
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
 import { AboutMeTab } from './kc-about-me-tab.type';
@@ -41,6 +42,7 @@ const FAMILY_KINDS: readonly string[] = ['birthYear', 'maritalStatus', 'child'];
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
 const SAVE_UNREACHABLE_KEY = 'app-link.about-me.save-unreachable';
 const REFUSED_VALUE_STATUS = 400;
+const STREET_KIND = 'street';
 const COUNTRY_KIND = 'country';
 /** The suggestions whose click was followed, for every card: another card that gets the same one saves nothing. */
 const FOLLOWED_CLICKS = new WeakSet<KcAboutMeSuggestion>();
@@ -92,6 +94,13 @@ export class KcAboutMeCardComponent implements OnInit {
     return ABOUT_ME_LOOKS.filter((look) => keys.includes(look.key)).map((look) => look.labelKey);
   });
   protected readonly undone = signal(false);
+  /** The click left the address of the conversation out, because other details of an address stand here. */
+  protected readonly addressHeld = signal(false);
+  /** The conversation names a street the app could not read for sure, and the rest of the address came along. */
+  private readonly streetUnclear = signal(false);
+  protected readonly streetMissing = computed(
+    () => this.streetUnclear() && !this.addressHeld() && this.blocks().some((block) => block.key === STREET_KIND && block.lines[0].value === ''),
+  );
   /** The suggestion already looked at: each is saved by itself at most once. */
   private followed: KcAboutMeSuggestion | null = null;
 
@@ -221,7 +230,11 @@ export class KcAboutMeCardComponent implements OnInit {
       this.followed = suggestion;
       untracked(() => {
         this.undone.set(false);
-        if (suggestion.save !== true) return this.savedAtOnce.set([]);
+        this.streetUnclear.set(suggestion.streetUnclear === true && !!(suggestion.postalCode || suggestion.homeTown));
+        if (suggestion.save !== true) {
+          this.addressHeld.set(false);
+          return this.savedAtOnce.set([]);
+        }
         if (FOLLOWED_CLICKS.has(suggestion)) return this.offered.set(null);
         FOLLOWED_CLICKS.add(suggestion);
         this.saveAtOnce(suggestion);
@@ -280,6 +293,7 @@ export class KcAboutMeCardComponent implements OnInit {
     this.begin();
     const stored: string[] = [];
     const changes = this.changes();
+    const sent = { typed: this.typed(), labels: this.typedLabels() };
     from(changes)
       .pipe(
         concatMap(({ slot, entry }) => this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }))),
@@ -289,13 +303,14 @@ export class KcAboutMeCardComponent implements OnInit {
       .subscribe({
         next: () => {
           this.spendSuggestion();
-          this.reload();
+          this.forget(this.untouchedSince(sent, [...Object.keys(sent.typed), ...Object.keys(sent.labels)]));
+          this.details.load();
         },
         error: (error: unknown) => {
           this.errorKey.set(this.saveErrorKey(error));
           this.leadTo(changes[stored.length]?.slot);
           if (stored.length === 0) return;
-          this.unshown.set(stored);
+          this.unshown.set(this.untouchedSince(sent, stored));
           this.details.load();
         },
       });
@@ -417,6 +432,7 @@ export class KcAboutMeCardComponent implements OnInit {
         switchMap(({ kinds }) => {
           open = this.openTo(kinds);
           const addressWaits = this.addressWaits(suggestion, kinds);
+          this.addressHeld.set(addressWaits && this.leavesAddressOut(suggestion, kinds));
           return from(open.filter((entry) => !addressWaits || !isAddressPart(entry.key)));
         }),
         concatMap((entry) => {
@@ -468,6 +484,15 @@ export class KcAboutMeCardComponent implements OnInit {
     });
   }
 
+  /** Whether the conversation names a part of an address that does not stand here, beside another part that does. */
+  private leavesAddressOut(suggestion: KcAboutMeSuggestion, kinds: readonly AboutMeKind[]): boolean {
+    const parts = kinds.filter((kind) => isAddressPart(kind.key)).map((kind) => ({
+      said: String((suggestion as Readonly<Record<string, unknown>>)[kind.key] ?? '').trim().toLowerCase(),
+      held: (this.typed()[kind.key] ?? kind.rows[0]?.value ?? '').trim().toLowerCase(),
+    }));
+    return parts.some(({ said, held }) => said !== '' && said !== held) && parts.some(({ said, held }) => held !== '' && held !== said);
+  }
+
   private saveErrorKey(error: unknown): string {
     return error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY;
   }
@@ -482,6 +507,8 @@ export class KcAboutMeCardComponent implements OnInit {
   }
 
   private spendSuggestion(): void {
+    this.addressHeld.set(false);
+    this.streetUnclear.set(false);
     if (this.suggestion() === null) return;
     this.offered.set(null);
     this.suggestionUsed.emit();
@@ -494,6 +521,11 @@ export class KcAboutMeCardComponent implements OnInit {
     if (typeof value !== 'string' || value === '' || value.length > kind.maxLength) return '';
     const choices = ABOUT_ME_LOOKS.find((look) => look.key === kind.key)?.choices;
     return choices && !choices.some((choice) => choice.value === value) ? '' : value;
+  }
+
+  /** Those of the inputs whose text and label are still the ones that were sent. */
+  private untouchedSince(sent: { typed: Readonly<Record<string, string>>; labels: Readonly<Record<string, string>> }, slots: readonly string[]): readonly string[] {
+    return slots.filter((slot) => this.typed()[slot] === sent.typed[slot] && this.typedLabels()[slot] === sent.labels[slot]);
   }
 
   private forget(slots: readonly string[]): void {
@@ -528,7 +560,7 @@ export class KcAboutMeCardComponent implements OnInit {
       return [line(kind.key, domId, null, kind.rows[0]?.value ?? '', kind.rows[0]?.label ?? '')];
     }
     const kept = kind.rows.map((row, index) => line(`${kind.key}|${row.id}`, `${domId}-${index}`, row.id, row.value, row.label));
-    return kept.length < ABOUT_ME_MAX_ROWS ? [...kept, line(kind.key, domId, null, '', '')] : kept;
+    return kept.length < (kind.key === HOBBY_KIND ? ABOUT_ME_MAX_HOBBY_ROWS : ABOUT_ME_MAX_ROWS) ? [...kept, line(kind.key, domId, null, '', '')] : kept;
   }
 
   private reload(): void {

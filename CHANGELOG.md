@@ -2,6 +2,21 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (first and last name, one field for hobbies and interests)
+
+- **Api:** new `AboutMeKind.FirstName` and `LastName` (`firstName`, `lastName`, one value each, 60 characters, sections `me-first-name` and
+  `me-last-name`). They never stand in the text for a model (`AboutMePrompt`). A house has to name its recipients for both.
+- **Api:** hobbies and interests are one field. `GET` of the details gives stored interests as `hobby`, without doubles, up to 40 rows; changing,
+  deleting or deleting all reaches the old row too. `interest` is no longer saved (400) and only answers an older app that still asks for
+  it. No migration, the stored rows keep their kind.
+- **Api:** a section the house does not know (404) counts as empty and no longer makes all details unreachable. Raise the house first all the same.
+- **Ui:** `KcAboutMeSuggestion` has `firstName`, `lastName` and `streetUnclear`, and no `interest` any more. With `streetUnclear: true` the card says
+  that it did not understand the street for sure; hand on only that yes, never the words. A frame that rebuilds the suggestion has to let the
+  three through.
+- **Api/Ui:** `KcConfirmation` takes optional `Details` (technical, plain text, in a field of its own, part of the tag) and `DetailsOpen`.
+- **Ui:** the path of a page of `kc-app-frame` may carry a query.
+- **Ui:** the card says when a suggested address was left out because another town is stored, and keeps what is typed while it saves.
+
 ## Unreleased (one click saves the details of a conversation)
 
 - **Ui:** `KcAboutMeSuggestion` has `save` and `street`. With `save: true` `<kc-about-me-card>` saves the values at once into the fields that

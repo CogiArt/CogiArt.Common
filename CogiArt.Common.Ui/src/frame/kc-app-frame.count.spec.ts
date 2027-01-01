@@ -67,6 +67,13 @@ describe('the count of a page in the rail', () => {
     expect(names).toEqual([one, several, more]);
   });
 
+  it('keeps the query in the path of a page', async () => {
+    const { fixture, host } = await create();
+    fixture.componentRef.setInput('pages', [{ ...page(), path: '/drafts?open=a%26b' }]);
+    await settle(fixture);
+    expect(link(host).getAttribute('href')).toBe('/drafts?open=a%26b');
+  });
+
   it('keeps the link and its focus when the count changes', async () => {
     const { fixture, host } = await create(3);
     const before = link(host);

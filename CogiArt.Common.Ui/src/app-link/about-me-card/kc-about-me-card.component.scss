@@ -137,5 +137,10 @@
 
   > .line-label {
     flex: 0 1 15rem;
+
+    &::placeholder {
+      color: var(--colorPlaceholder);
+      opacity: 1;
+    }
   }
 }

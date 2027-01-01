@@ -21,4 +21,6 @@ public enum AboutMeKind
     Country,
     Phone,
     WorkPlace,
+    FirstName,
+    LastName,
 }

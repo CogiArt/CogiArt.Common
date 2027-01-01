@@ -6,9 +6,12 @@ import { AboutMeTabMark } from './kc-about-me-tab-mark.type';
 import { AboutMeTab } from './kc-about-me-tab.type';
 
 export const ABOUT_ME_MAX_ROWS = 20;
+/** Hobbies and interests were two fields once: theirs has room for the rows of both. */
+export const ABOUT_ME_MAX_HOBBY_ROWS = 40;
 export const ABOUT_ME_MAX_LABEL_LENGTH = 20;
+export const HOBBY_KIND = 'hobby';
 /** The kinds with several rows that a suggestion may open a first row of; the others are never suggested. */
-export const ABOUT_ME_SUGGESTED_ROW_KINDS: readonly string[] = ['hobby', 'interest'];
+export const ABOUT_ME_SUGGESTED_ROW_KINDS: readonly string[] = [HOBBY_KIND];
 
 const EARLIEST_YEAR = 1900;
 const PREFIX = 'app-link.about-me.';
@@ -51,6 +54,8 @@ export const ABOUT_ME_TABS: readonly AboutMeTab[] = ['person', 'address', 'work'
 
 /** The kinds this card knows, tab by tab in the order shown; a kind the server names beyond these is left out. */
 export const ABOUT_ME_LOOKS: readonly AboutMeLook[] = [
+  text('person', 'firstName', 'first-name'),
+  text('person', 'lastName', 'last-name'),
   text('person', 'callName', 'call-name'),
   choice('addressForm', 'address-form', options('address', ['informal', 'formal'])),
   choice('gender', 'gender', options('gender', ['female', 'male', 'diverse'])),
@@ -68,7 +73,6 @@ export const ABOUT_ME_LOOKS: readonly AboutMeLook[] = [
   text('address', 'phone', 'phone'),
   text('work', 'occupation', 'occupation'),
   text('work', 'workPlace', 'work-place'),
-  text('work', 'hobby', 'hobby'),
-  text('work', 'interest', 'interest'),
+  text('work', HOBBY_KIND, 'hobby'),
   { key: 'other', tab: 'work', labelKey: PREFIX + 'field.other', control: 'area' },
 ];

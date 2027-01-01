@@ -96,6 +96,20 @@ public class KcConfirmEndpointsTests
         _source.Confirmed.ShouldBeEmpty();
     }
 
+    [Test]
+    public async Task The_details_are_shown_apart_and_other_details_are_not_confirmed()
+    {
+        await StartAsync();
+        _source.Open = _source.Open! with { Details = "Tool: send", DetailsOpen = true };
+        var shown = await ShownAsync();
+        (shown.Details, shown.DetailsOpen).ShouldBe(("Tool: send", true));
+        _source.Open = _source.Open with { Details = "Tool: delete" };
+
+        (await ConfirmAsync(shown.Tag, Own)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
+
+        _source.Confirmed.ShouldBeEmpty();
+    }
+
     [TestCase(KcConfirmResult.Changed, HttpStatusCode.Conflict)]
     [TestCase(KcConfirmResult.Gone, HttpStatusCode.NotFound)]
     public async Task The_last_word_has_the_app(KcConfirmResult result, HttpStatusCode expected)

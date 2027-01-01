@@ -3,6 +3,7 @@
   "confirm.changed": "Le contenu a changé. Relisez-le avant d’accepter.",
   "confirm.close": "Fermer",
   "confirm.closed": "Vous pouvez fermer cette fenêtre.",
+  "confirm.details": "Détails",
   "confirm.done": "Confirmé. Vous pouvez fermer cette fenêtre.",
   "confirm.failed": "Le contenu n’a pas pu être chargé. Réessayez plus tard.",
   "confirm.gone": "Il n’y a plus rien à confirmer ici.",

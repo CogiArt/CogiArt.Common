@@ -11,8 +11,8 @@ import { KcAboutMeCardComponent } from './kc-about-me-card.component';
 
 const URL = '/api/about-me';
 const ALL = [
-  'callName', 'addressForm', 'gender', 'birthYear', 'maritalStatus', 'child', 'street', 'postalCode', 'homeTown', 'country', 'phone',
-  'occupation', 'workPlace', 'hobby', 'interest', 'other',
+  'firstName', 'lastName', 'callName', 'addressForm', 'gender', 'birthYear', 'maritalStatus', 'child', 'street', 'postalCode', 'homeTown', 'country', 'phone',
+  'occupation', 'workPlace', 'hobby', 'other',
 ];
 
 describe('the tabs of KcAboutMeCardComponent', () => {
@@ -70,9 +70,9 @@ describe('the tabs of KcAboutMeCardComponent', () => {
 
     expect(tabs().map(textOf)).toEqual(['Person', 'Address', 'Work and leisure']);
     expect(open()).toEqual(['kc-about-me-tab-person']);
-    expect(fieldsOf('person')).toEqual(['callName', 'addressForm', 'gender', 'birthYear', 'maritalStatus', 'child']);
+    expect(fieldsOf('person')).toEqual(['firstName', 'lastName', 'callName', 'addressForm', 'gender', 'birthYear', 'maritalStatus', 'child']);
     expect(fieldsOf('address')).toEqual(['street', 'postalCode', 'homeTown', 'country', 'phone']);
-    expect(fieldsOf('work')).toEqual(['occupation', 'workPlace', 'hobby', 'interest', 'other']);
+    expect(fieldsOf('work')).toEqual(['occupation', 'workPlace', 'hobby', 'other']);
   });
 
   it('follows the usual pattern: one tab in the Tab order, names both ways, arrow keys, Home and End', async () => {

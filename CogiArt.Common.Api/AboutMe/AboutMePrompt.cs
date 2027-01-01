@@ -6,8 +6,8 @@ namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>
 /// The one text block for the instructions of an AI call. The form of address picks a fixed sentence; everything the owner typed
-/// stands between fixed marks with the angle brackets replaced, so it stays data and cannot close the frame. Street, postal code
-/// and phone numbers are never part of it: an app that needs one puts it into its text itself.
+/// stands between fixed marks with the angle brackets replaced, so it stays data and cannot close the frame. First and last name, street,
+/// postal code and phone numbers are never part of it: an app that needs one puts it into its text itself.
 /// </summary>
 public static class AboutMePrompt
 {
@@ -38,8 +38,7 @@ public static class AboutMePrompt
         (AboutMeKind.Occupation, "Occupation"),
         (AboutMeKind.MaritalStatus, "Marital status"),
         (AboutMeKind.Child, "Children, by year of birth"),
-        (AboutMeKind.Hobby, "Hobbies"),
-        (AboutMeKind.Interest, "Interests"),
+        (AboutMeKind.Hobby, "Hobbies and interests"),
         (AboutMeKind.Other, "Other"),
     ];
 

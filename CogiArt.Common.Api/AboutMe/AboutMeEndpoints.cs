@@ -42,7 +42,7 @@ public static class AboutMeEndpoints
                 {
                     Unlinked = recipients.Where(recipient => !linked.Contains(recipient.AppKind)).Select(recipient => recipient.Name).ToList(),
                     ChangedUtc = await store.ReadChangedUtcAsync(cancellationToken),
-                    Kinds = AboutMeKinds.All.Select(kind => new AboutMeKindView
+                    Kinds = AboutMeKinds.Shown.Select(kind => new AboutMeKindView
                     {
                         Key = AboutMeKinds.Key(kind),
                         Multiple = AboutMeKinds.Multiple(kind),
@@ -89,7 +89,7 @@ public static class AboutMeEndpoints
             return refusal!;
         }
 
-        if (AboutMeKinds.Parse(input.Key) is not { } kind)
+        if (AboutMeKinds.Parse(input.Key) is not { } kind || !AboutMeKinds.Shown.Contains(kind))
         {
             return JsonRequestBody.Refused(AboutMeRoutes.FieldKey, AboutMeRoutes.UnknownField);
         }

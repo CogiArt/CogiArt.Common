@@ -385,6 +385,22 @@ public class AboutMeLinkTests
         var details = await ReadAsync();
 
         details.Of(AboutMeKind.CallName).ShouldBeNull();
+        details.Unreachable.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_kind_the_house_does_not_know_yet_leaves_the_others()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        _way.Instead = request => request.RequestUri!.AbsolutePath.EndsWith(AboutMeKinds.Section(AboutMeKind.Phone), StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : null;
+
+        var details = await ReadAsync();
+
+        details.Of(AboutMeKind.CallName).ShouldBe("Sam");
+        details.Unreachable.ShouldBeFalse();
     }
 
     [Test]
@@ -476,8 +492,9 @@ public class AboutMeLinkTests
         (AboutMeKind.CallName, "Word"), (AboutMeKind.AddressForm, AboutMeRules.Formal), (AboutMeKind.Gender, "diverse"),
         (AboutMeKind.BirthYear, "1970"), (AboutMeKind.HomeTown, "Word"), (AboutMeKind.Occupation, "Word"),
         (AboutMeKind.MaritalStatus, "single"), (AboutMeKind.Child, "unknown"), (AboutMeKind.Hobby, "Word"),
-        (AboutMeKind.Interest, "Word"), (AboutMeKind.Other, "Word"), (AboutMeKind.Street, "Word 1"), (AboutMeKind.PostalCode, "1000"),
+        (AboutMeKind.Other, "Word"), (AboutMeKind.Street, "Word 1"), (AboutMeKind.PostalCode, "1000"),
         (AboutMeKind.Country, "Word"), (AboutMeKind.Phone, "+00 123"), (AboutMeKind.WorkPlace, "Word"),
+        (AboutMeKind.FirstName, "Word"), (AboutMeKind.LastName, "Word"),
     ];
 
     private static HttpClient Signed(WebApplication app)

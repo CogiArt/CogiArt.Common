@@ -129,7 +129,7 @@
         <a
           class="kc-frame-nav-link"
           [id]="'kc-frame-nav-' + page.id"
-          [routerLink]="page.path"
+          [routerLink]="pageLinks().get(page.id)"
           [routerLinkActive]="signedOut() ? '' : 'kc-frame-nav-active'"
           [routerLinkActiveOptions]="{ exact: page.path === rootPath }"
           #active="routerLinkActive"

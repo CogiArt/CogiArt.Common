@@ -63,7 +63,7 @@ public class AboutMeEndpointTests
 
         var kinds = await KindsAsync();
 
-        kinds.Count.ShouldBe(AboutMeKinds.All.Count);
+        kinds.Count.ShouldBe(AboutMeKinds.Shown.Count);
         var name = kinds.Single(kind => kind.GetProperty("key").GetString() == "callName");
         name.GetProperty("multiple").GetBoolean().ShouldBeFalse();
         name.GetProperty("maxLength").GetInt32().ShouldBe(40);
@@ -115,16 +115,82 @@ public class AboutMeEndpointTests
     public async Task A_row_of_another_kind_or_no_row_is_refused()
     {
         await SaveAsync("callName", "Sam");
-        await SaveAsync("interest", "stars");
-        var interest = await IdAsync("interest", "stars");
+        await SaveAsync("child", "unknown");
+        var child = await IdAsync("child", "unknown");
 
-        using var foreign = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", id = interest, value = "x" });
+        using var foreign = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", id = child, value = "x" });
         using var missing = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", id = "callName", value = "" });
 
         foreign.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await ValuesAsync("callName")).ShouldBe(["Sam"]);
-        (await ValuesAsync("interest")).ShouldBe(["stars"]);
+        (await ValuesAsync("child")).ShouldBe(["unknown"]);
+    }
+
+    [Test]
+    public async Task Subjects_of_an_earlier_version_stand_among_the_pastimes_once()
+    {
+        await SaveAsync("hobby", "chess");
+        await AddSubjectsAsync("stars", "Chess");
+
+        (await ValuesAsync("hobby")).ShouldBe(["chess", "stars"], ignoreOrder: true);
+        (await KindsAsync()).ShouldAllBe(kind => kind.GetProperty("key").GetString() != "interest");
+        using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "interest", value = "maps" });
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var scope = _source.Services.CreateScope();
+        var reader = scope.ServiceProvider.GetRequiredService<IOwnerAboutMeReader>();
+        (await reader.ReadAsync(AboutMeKind.Hobby, CancellationToken.None)).ShouldBe(["chess", "stars"], ignoreOrder: true);
+        (await reader.ReadAsync(AboutMeKind.Interest, CancellationToken.None)).ShouldBeEmpty();
+    }
+
+    [TestCase("")]
+    [TestCase("maps")]
+    public async Task A_subject_of_an_earlier_version_does_not_come_back_once_changed_or_deleted(string value)
+    {
+        await AddSubjectsAsync("stars");
+
+        await SaveAsync("hobby", value, await IdAsync("hobby", "stars"));
+
+        (await ValuesAsync("hobby")).ShouldBe(value.Length == 0 ? [] : [value]);
+    }
+
+    [TestCase("")]
+    [TestCase("go")]
+    public async Task What_stood_in_both_earlier_fields_goes_with_the_one_shown(string value)
+    {
+        await SaveAsync("hobby", "chess");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await AddSubjectsAsync("Chess");
+
+        await SaveAsync("hobby", value, await IdAsync("hobby", "chess"));
+
+        (await ValuesAsync("hobby")).ShouldBe(value.Length == 0 ? [] : [value]);
+    }
+
+    [Test]
+    public async Task Delete_all_takes_the_subjects_of_an_earlier_version_too()
+    {
+        await AddSubjectsAsync("stars");
+
+        using var deleted = await _owner.DeleteAsync(AboutMeRoutes.AboutMe);
+
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await ValuesAsync("hobby")).ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_common_field_has_room_for_the_rows_of_both()
+    {
+        await AddSubjectsAsync([.. Enumerable.Range(0, AboutMeKinds.MaxRowsPerKind).Select(row => $"subject {row}")]);
+        for (var row = 0; row < AboutMeKinds.MaxRowsPerKind; row++)
+        {
+            await SaveAsync("hobby", $"pastime {row}");
+        }
+
+        using var refused = await _owner.PutAsJsonAsync(AboutMeRoutes.AboutMe, new { key = "hobby", value = "one more" });
+
+        refused.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ValuesAsync("hobby")).Count.ShouldBe(AboutMeKinds.MaxHobbyRows);
     }
 
     [Test]
@@ -156,7 +222,7 @@ public class AboutMeEndpointTests
 
         var kinds = await KindsAsync();
 
-        kinds.Count.ShouldBe(AboutMeKinds.All.Count);
+        kinds.Count.ShouldBe(AboutMeKinds.Shown.Count);
         kinds.ShouldAllBe(kind => kind.GetProperty("rows").GetArrayLength() == 0);
     }
 
@@ -236,6 +302,19 @@ public class AboutMeEndpointTests
         using var deleted = await _owner.DeleteAsync(AboutMeRoutes.AboutMe);
 
         (await ChangedAsync()).ShouldBeNull();
+    }
+
+    // Straight into the table, as an earlier version wrote them.
+    private async Task AddSubjectsAsync(params string[] values)
+    {
+        using var scope = _source.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>();
+        context.AddRange(values.Select(value => new OwnerAboutMe
+        {
+            Id = Guid.NewGuid().ToString("N"), Kind = "interest", Value = value, Origin = AboutMeOrigins.Owner,
+            ChangedUtc = _time.GetUtcNow().UtcDateTime,
+        }));
+        await context.SaveChangesAsync();
     }
 
     private async Task<DateTime?> ChangedAsync()

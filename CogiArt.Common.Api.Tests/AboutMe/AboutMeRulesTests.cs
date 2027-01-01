@@ -57,6 +57,8 @@ public class AboutMeRulesTests
     [TestCase(AboutMeKind.HomeTown, 60)]
     [TestCase(AboutMeKind.Hobby, 60)]
     [TestCase(AboutMeKind.Interest, 60)]
+    [TestCase(AboutMeKind.FirstName, 60)]
+    [TestCase(AboutMeKind.LastName, 60)]
     [TestCase(AboutMeKind.Other, 200)]
     [TestCase(AboutMeKind.Street, 120)]
     public void Holds_the_length_of_the_kind_and_no_more(AboutMeKind kind, int length)

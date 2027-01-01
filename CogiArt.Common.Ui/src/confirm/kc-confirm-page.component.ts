@@ -4,7 +4,7 @@
  * The page of one confirmation, in a window of its own on the app's address: title and text come from the app's server and are shown
  * as plain text, with yes and cancel. A yes needs no password; it counts only after the page has been in front for a moment
  * (KcConfirmFrontService) and stands for exactly the content shown. The owner's stored theme and language are shown first, only shown
- * and never written, and the server is told the language of the page. Cancelling only closes the window. Unknown or settled: a fixed
+ * and never written, and the server is told the language of the page. What is technical stands in a field of its own under «Details», apart from the text. Cancelling only closes the window. Unknown or settled: a fixed
  * text. Signed out: the page goes to the app's sign-in (KC_CONFIRM_SIGN_IN_PAGE), which leads back to the same confirmation in the
  * same kind of window; nobody is signed in without the person's own act there, and the yes stays a separate one. Without a sign-in
  * page, or when still signed out on the way back, a fixed text. A client window is asked for room for the sign-in first. The app puts
@@ -64,6 +64,12 @@ const FIXED_TEXTS: Readonly<Record<number, string>> = { 401: SIGNED_OUT_KEY, 403
           <h1>{{ shown.title }}</h1>
         }
         <p class="text">{{ shown.text }}</p>
+        @if (shown.details) {
+          <details class="details" [open]="shown.detailsOpen === true">
+            <summary>{{ 'confirm.details' | translate }}</summary>
+            <p class="text">{{ shown.details }}</p>
+          </details>
+        }
       }
       <div role="status">
         @if (notice(); as key) {

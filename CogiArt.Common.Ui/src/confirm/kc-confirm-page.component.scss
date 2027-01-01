@@ -16,6 +16,17 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+.details {
+  margin-bottom: var(--spaceMd);
+  padding: var(--spaceMd);
+  border: var(--borderWidthThin) solid var(--cardBorderColor);
+  border-radius: var(--radiusMd);
+}
+
+summary {
+  cursor: pointer;
+}
+
 .head {
   display: flex;
   align-items: flex-start;

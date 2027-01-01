@@ -56,7 +56,7 @@ public static partial class KcConfirmEndpoints
         language.Take(http.Request.Headers[KcConfirmRoutes.LanguageHeader]);
         http.Response.Headers.CacheControl = AuthEndpointTexts.NoStore;
         return await FindAsync(source, reference, cancellationToken) is { } shown
-            ? Results.Ok(new KcConfirmSummary(shown.Title, shown.Text, TagOf(reference, shown)))
+            ? Results.Ok(new KcConfirmSummary(shown.Title, shown.Text, TagOf(reference, shown), shown.Details, shown.DetailsOpen))
             : Results.NotFound();
     }
 
@@ -102,7 +102,7 @@ public static partial class KcConfirmEndpoints
         ReferenceRegex().IsMatch(reference) ? await source.FindAsync(reference, cancellationToken) : null;
 
     private static string TagOf(string reference, KcConfirmation shown) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { reference, shown.Title, shown.Text, shown.Version })));
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { reference, shown.Title, shown.Text, shown.Version, shown.Details })));
 
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{1,128}\z")]
     private static partial Regex ReferenceRegex();

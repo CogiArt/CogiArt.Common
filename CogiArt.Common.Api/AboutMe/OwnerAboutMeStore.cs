@@ -4,7 +4,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CogiArt.Common.Api.AboutMe;
 
-/// <summary>Stores the facts in the app's database and reads them for the about-me sections of a source.</summary>
+/// <summary>
+/// Stores the facts in the app's database and reads them for the about-me sections of a source. Rows an earlier version wrote as
+/// subjects are read, changed and deleted as pastimes; they keep their kind in the table, so that version still finds them.
+/// </summary>
 /// <param name="context">The app's database context of the current scope</param>
 /// <param name="time">Dates a change</param>
 public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider time) : IOwnerAboutMeStore
@@ -13,8 +16,11 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
     // A row of its own without a kind, so a deletion is dated too. It is no fact and is never read as one.
     private const string ChangeStamp = "changed";
 
+    private static readonly string PastimeKey = AboutMeKinds.Key(AboutMeKind.Hobby);
+    private static readonly string SubjectKey = AboutMeKinds.Key(AboutMeKind.Interest);
+
     public async Task<IReadOnlyList<string>> ReadAsync(AboutMeKind kind, CancellationToken cancellationToken) =>
-        (await OfKind(kind).OrderBy(row => row.ChangedUtc).ThenBy(row => row.Id).ToListAsync(cancellationToken))
+        Once(await OfKind(kind).OrderBy(row => row.ChangedUtc).ThenBy(row => row.Id).ToListAsync(cancellationToken))
             .Select(row => row.Label.Length == 0 ? row.Value : row.Label + AboutMeKinds.LabelSeparator + row.Value)
             .ToList();
 
@@ -22,7 +28,12 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
     {
         var rows = await context.Set<OwnerAboutMe>().AsNoTracking().OrderBy(row => row.ChangedUtc).ThenBy(row => row.Id)
             .ToListAsync(cancellationToken);
-        return rows.Where(row => AboutMeKinds.Parse(row.Kind) is not null).ToList();
+        foreach (var row in rows.Where(row => row.Kind == SubjectKey))
+        {
+            row.Kind = PastimeKey;
+        }
+
+        return Once(rows.Where(row => AboutMeKinds.Parse(row.Kind) is not null)).ToList();
     }
 
     public async Task<DateTime?> ReadChangedUtcAsync(CancellationToken cancellationToken)
@@ -43,7 +54,7 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
                 return true;
             }
 
-            if (await OfKind(kind).CountAsync(cancellationToken) >= AboutMeKinds.MaxRowsPerKind)
+            if (await OfKind(kind).CountAsync(cancellationToken) >= AboutMeKinds.MaxRows(kind))
             {
                 return false;
             }
@@ -53,6 +64,11 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
         else if (multiple && !await OfKind(kind).AnyAsync(row => row.Id == rowId, cancellationToken))
         {
             return false;
+        }
+
+        if (kind == AboutMeKind.Hobby && id is not null)
+        {
+            await DeleteTwinsAsync(rowId!, cancellationToken);
         }
 
         if (value.Length > 0)
@@ -81,8 +97,26 @@ public sealed class OwnerAboutMeStore<TContext>(TContext context, TimeProvider t
 
     private IQueryable<OwnerAboutMe> OfKind(AboutMeKind kind)
     {
-        var key = AboutMeKinds.Key(kind);
-        return context.Set<OwnerAboutMe>().AsNoTracking().Where(row => row.Kind == key);
+        string[] keys = kind switch
+        {
+            AboutMeKind.Hobby => [PastimeKey, SubjectKey],
+            AboutMeKind.Interest => [],
+            _ => [AboutMeKinds.Key(kind)],
+        };
+        return context.Set<OwnerAboutMe>().AsNoTracking().Where(row => keys.Contains(row.Kind));
+    }
+
+    // The same pastime in both earlier fields is shown once.
+    private static IEnumerable<OwnerAboutMe> Once(IEnumerable<OwnerAboutMe> rows) =>
+        rows.DistinctBy(row => row.Kind == PastimeKey || row.Kind == SubjectKey ? row.Value.ToUpperInvariant() : row.Id);
+
+    // Else the one that was not shown would come back once the shown one is changed or gone.
+    private async Task DeleteTwinsAsync(string id, CancellationToken cancellationToken)
+    {
+        var rows = await OfKind(AboutMeKind.Hobby).ToListAsync(cancellationToken);
+        var value = rows.Single(row => row.Id == id).Value;
+        var twins = rows.Where(row => row.Id != id && string.Equals(row.Value, value, StringComparison.OrdinalIgnoreCase)).Select(row => row.Id).ToList();
+        await context.Set<OwnerAboutMe>().Where(row => twins.Contains(row.Id)).ExecuteDeleteAsync(cancellationToken);
     }
 
     private Task<int> StampAsync(CancellationToken cancellationToken) => WriteAsync(ChangeStamp, string.Empty, string.Empty, string.Empty, cancellationToken);

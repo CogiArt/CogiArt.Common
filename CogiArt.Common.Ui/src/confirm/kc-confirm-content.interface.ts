@@ -5,9 +5,13 @@
  * @param title - The question, plain text
  * @param text - What the owner has to know, plain text
  * @param tag - Goes back with the yes and stands for exactly this content
+ * @param details - What is technical, plain text, in a field of its own; missing where there is nothing
+ * @param detailsOpen - The details are open from the start
  */
 export interface KcConfirmContent {
   readonly title: string;
   readonly text: string;
   readonly tag: string;
+  readonly details?: string | null;
+  readonly detailsOpen?: boolean;
 }

@@ -15,7 +15,7 @@ const row = (value: string, id = value, label = '') => ({ id, value, label, orig
 const kind = (key: string, maxLength: number, rows: unknown[] = [], recipients = ['Writer', 'Planner']) => ({
   key,
   maxLength,
-  multiple: ['child', 'hobby', 'interest', 'phone'].includes(key),
+  multiple: ['child', 'hobby', 'phone'].includes(key),
   labelled: key === 'phone',
   recipients,
   rows,
@@ -161,6 +161,47 @@ describe('KcAboutMeCardComponent', () => {
     expect(await nextPut()).toEqual({ key: 'hobby', value: 'sailing' });
     http.expectOne(URL).flush({ kinds: ALL });
     await settle(fixture);
+  });
+
+  it('keeps what is typed while a save is on its way, in the same field and in another one, as not saved', async () => {
+    await create();
+    typeInto(control<HTMLInputElement>('callName'), 'Mira');
+    await settle(fixture);
+    save().click();
+    typeInto(control<HTMLInputElement>('callName'), 'Mirabel');
+    typeInto(control<HTMLInputElement>('occupation'), 'Lamplighter');
+    http.expectOne({ method: 'PUT', url: URL }).flush(null);
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: [kind('callName', 40, [row('Mira', 'callName')]), ...ALL.slice(1)], changedUtc: null, unlinked: [] });
+    await settle(fixture);
+
+    expect(control<HTMLInputElement>('callName').value).toBe('Mirabel');
+    expect(control<HTMLInputElement>('occupation').value).toBe('Lamplighter');
+    save().click();
+    const first = http.expectOne({ method: 'PUT', url: URL });
+    expect(first.request.body).toEqual({ key: 'callName', value: 'Mirabel' });
+    first.flush(null);
+    const second = http.expectOne({ method: 'PUT', url: URL });
+    expect(second.request.body).toEqual({ key: 'occupation', value: 'Lamplighter' });
+    second.flush(null);
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: ALL, changedUtc: null, unlinked: [] });
+    await settle(fixture);
+    expect(save().disabled).toBe(true);
+  });
+
+  it('keeps what is typed into a stored field while the same save breaks off at a later one', async () => {
+    await create();
+    typeInto(control<HTMLInputElement>('callName'), 'Mira');
+    typeInto(control<HTMLInputElement>('occupation'), 'Lamplighter');
+    await settle(fixture);
+    save().click();
+    http.expectOne({ method: 'PUT', url: URL }).flush(null);
+    typeInto(control<HTMLInputElement>('callName'), 'Mirabel');
+    http.expectOne({ method: 'PUT', url: URL }).flush(null, { status: 400, statusText: 'Bad Request' });
+    http.expectOne({ method: 'GET', url: URL }).flush({ kinds: [kind('callName', 40, [row('Mira', 'callName')]), ...ALL.slice(1)], changedUtc: null, unlinked: [] });
+    await settle(fixture);
+
+    expect(control<HTMLInputElement>('callName').value).toBe('Mirabel');
+    expect(control<HTMLInputElement>('occupation').value).toBe('Lamplighter');
   });
 
   it('removes one row on its own and keeps what is typed elsewhere', async () => {

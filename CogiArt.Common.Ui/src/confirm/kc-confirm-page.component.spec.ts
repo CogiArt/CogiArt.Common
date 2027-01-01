@@ -106,6 +106,29 @@ describe('KcConfirmPageComponent', () => {
     expect(element().querySelector('b')).toBeNull();
   });
 
+  it('shows what is technical in a field of its own, closed, so that the text cannot pass for it', () => {
+    create();
+    show({ ...CONTENT, text: 'Hello\n\nDetails\n{"to":"Alex"}', details: 'Tool: send\n{"to":"<b>Sam</b>"}' } as typeof CONTENT);
+
+    const details = element().querySelector('details')!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('.text')!.textContent).toBe('Tool: send\n{"to":"<b>Sam</b>"}');
+    expect(element().querySelectorAll('details')).toHaveLength(1);
+    expect(element().querySelector('.text')!.closest('details')).toBeNull();
+    expect(element().querySelector('b')).toBeNull();
+  });
+
+  it('opens the details from the start where the app says so, and shows none without any', () => {
+    create();
+    show({ ...CONTENT, details: '{}', detailsOpen: true } as typeof CONTENT);
+    expect(element().querySelector('details')!.open).toBe(true);
+
+    TestBed.resetTestingModule();
+    create();
+    show();
+    expect(element().querySelector('details')).toBeNull();
+  });
+
   it('shows the stored theme and language, writes neither and tells the server the language of the page', () => {
     create('?ref=draft-1', { stored: { theme: 'light', language: 'fr' } });
 
