@@ -34,7 +34,7 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
   let http: HttpTestingController;
   let used: number;
 
-  const view = (stored: Stored = {}, recipients = ['Planner']) => ({
+  const view = (stored: Stored = {}, recipients = ['Planner'], labels: Stored = {}) => ({
     changedUtc: null,
     unlinked: [],
     kinds: KINDS.map(([key, maxLength, multiple]) => ({
@@ -43,18 +43,18 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
       multiple,
       labelled: false,
       recipients,
-      rows: key in stored ? [{ id: multiple ? 'row-1' : key, value: stored[key], label: '', origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' }] : [],
+      rows: key in stored ? [{ id: multiple ? 'row-1' : key, value: stored[key], label: labels[key] ?? '', origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' }] : [],
     })),
   });
   const reads = async (stored: Stored = {}): Promise<void> => {
     http.expectOne({ url: URL, method: 'GET' }).flush(view(stored));
     await settle(fixture);
   };
-  const saves = (failAt = Infinity): unknown[] => {
+  const saves = (failAt = Infinity, status = 500): unknown[] => {
     const sent: unknown[] = [];
     for (let [request] = http.match({ url: URL, method: 'PUT' }); request; [request] = http.match({ url: URL, method: 'PUT' })) {
       if (sent.length === failAt) {
-        request.flush(null, { status: 500, statusText: 'Server Error' });
+        request.flush(null, { status, statusText: 'No' });
         break;
       }
       sent.push(request.request.body);
@@ -201,6 +201,94 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     await reads({ ...ADDRESS, homeTown: 'exampleton' });
   });
 
+  it('saves no part of an address beside a stored street the conversation does not name', async () => {
+    const said = { postalCode: '1234', homeTown: 'Exampleton' };
+    await create({ save: true, ...said }, { street: 'Old Lane 1' });
+    await reads({ street: 'Old Lane 1' });
+
+    expect(saves()).toEqual([]);
+    await reads({ street: 'Old Lane 1' });
+    expect(field('homeTown').value).toBe('Exampleton');
+    expect(box()).toContain(NOT_SAVED);
+  });
+
+  it('holds the whole address back for a part that is too long', async () => {
+    await create({ save: true, ...ADDRESS, postalCode: '1234567890123' });
+    await reads();
+
+    expect(saves()).toEqual([]);
+    await reads();
+  });
+
+  it('lets neither a stored country nor a street nobody named hold an address back', async () => {
+    await create({ save: true, postalCode: '1234', homeTown: 'Exampleton' }, { country: 'Nowhereland' });
+    await reads({ country: 'Nowhereland' });
+
+    expect(saves()).toEqual([{ key: 'postalCode', value: '1234' }, { key: 'homeTown', value: 'Exampleton' }]);
+    await reads({ country: 'Nowhereland', postalCode: '1234', homeTown: 'Exampleton' });
+  });
+
+  it('follows a click once: neither this card nor another one saves it again, also after the value was removed', async () => {
+    const suggestion = { save: true, callName: 'Mira' };
+    await create(suggestion);
+    await reads();
+    saves();
+    await reads({ callName: 'Mira' });
+    typeInto(field('callName'), '');
+    await settle(fixture);
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    expect(saves()).toEqual([{ key: 'callName', value: '' }]);
+    await reads();
+    expect(field('callName').value).toBe('');
+
+    fixture.destroy();
+    fixture = TestBed.createComponent(KcAboutMeCardComponent);
+    fixture.componentRef.setInput('suggestion', suggestion);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await reads();
+    http.expectNone(URL);
+    expect(field('callName').value).toBe('');
+  });
+
+  it('keeps what is typed into a field while that field is being saved', async () => {
+    await create({ save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await reads();
+    typeInto(field('callName'), 'Sam');
+    expect(saves()).toHaveLength(2);
+    await reads({ callName: 'Mira', homeTown: 'Exampleton' });
+
+    expect(field('callName').value).toBe('Sam');
+    expect(field('homeTown').value).toBe('Exampleton');
+    expect((host.querySelector('#kc-about-me-save') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('keeps the report and the undo of the first click when a second one brings nothing new', async () => {
+    await create({ save: true, callName: 'Mira' });
+    await reads();
+    saves();
+    await reads({ callName: 'Mira' });
+    fixture.componentRef.setInput('suggestion', { save: true, callName: 'Mira' });
+    await settle(fixture);
+    await reads({ callName: 'Mira' });
+    expect(saves()).toEqual([]);
+    await reads({ callName: 'Mira' });
+
+    expect(box()).toBe(`${SAVED} Call me. Undo`);
+  });
+
+  it('calls a refused value refused, not unreachable', async () => {
+    await create({ save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await reads();
+    saves(1, 400);
+    await settle(fixture);
+    await reads({ callName: 'Mira' });
+
+    expect(box()).toContain(`${SAVED} Call me.`);
+    expect(box()).toContain('Check the values');
+    expect(box()).not.toContain('the connection is missing');
+  });
+
   it('saves no detail the card does not show', async () => {
     await create({ save: true, callName: 'Mira' });
     http.expectOne({ url: URL, method: 'GET' }).flush(view({}, []));
@@ -231,6 +319,15 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
       expect(field('homeTown').value).toBe('');
       expect(field('hobby').value).toBe('');
       expect(used).toBe(1);
+    });
+
+    it('leaves a row whose label was changed since', async () => {
+      await saved();
+      http.expectOne({ url: URL, method: 'GET' }).flush(view({ homeTown: 'Exampleton', hobby: 'Kite flying' }, ['Planner'], { hobby: 'Summer' }));
+      await settle(fixture);
+
+      expect(saves()).toEqual([{ key: 'homeTown', value: '' }]);
+      await reads({ hobby: 'Kite flying' });
     });
 
     it('stays possible when it did not work', async () => {

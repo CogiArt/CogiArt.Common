@@ -6,8 +6,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Ui:** `KcAboutMeSuggestion` has `save` and `street`. With `save: true` `<kc-about-me-card>` saves the values at once into the fields that
   are empty in the store, names what the server confirmed and offers to undo exactly that. Set it only after the person clicked a button that
-  says it saves, never because an address was opened. Another value already stored stays, and the parts of an address are saved together
-  or, where one of them differs, left as a suggestion. Without `save` nothing changes. A frame that rebuilds the suggestion has to let both
+  says it saves, never because an address was opened, and hand a new object over for each click: one object is saved once, in whichever
+  card. Another value already stored stays, and an address is saved only where no other part of one is there. Without `save` nothing changes. A frame that rebuilds the suggestion has to let both
   fields through.
 - **Ui:** the fields of `<kc-about-me-card>` stand on three tabs (person, address, work and leisure) with one save and one undo for all.
   A tab with something unsaved, suggested or refused carries a sign and a word; a save that fails at a field opens its tab and puts the

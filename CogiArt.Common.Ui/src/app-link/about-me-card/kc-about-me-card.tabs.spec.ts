@@ -105,6 +105,7 @@ describe('the tabs of KcAboutMeCardComponent', () => {
     expect(host.querySelector('.tab-panel #kc-about-me-save')).toBeNull();
     expect(field('callName').value).toBe('Mira');
     expect(tabs().map(textOf)[0]).toContain('not saved');
+    expect(tabs()[0].querySelector('.tab-mark')?.textContent).toBe('●');
 
     typeInto(field('country'), 'Nowhereland');
     await settle(fixture);
@@ -120,7 +121,7 @@ describe('the tabs of KcAboutMeCardComponent', () => {
   it('marks a tab with a suggestion by a word and a sign', async () => {
     await create({ hobby: 'Kite flying' }, ALL);
 
-    expect(tabs().map((tab) => tab.querySelector('.tab-mark')?.textContent ?? '')).toEqual(['', '', '●']);
+    expect(tabs().map((tab) => tab.querySelector('.tab-mark')?.textContent ?? '')).toEqual(['', '', '?']);
     expect(textOf(tabs()[2])).toContain('(suggestion)');
   });
 

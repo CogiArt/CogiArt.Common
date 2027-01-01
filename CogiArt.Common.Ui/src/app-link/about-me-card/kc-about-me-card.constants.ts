@@ -2,6 +2,7 @@
 
 import { AboutMeChoice } from './kc-about-me-choice.interface';
 import { AboutMeLook } from './kc-about-me-look.interface';
+import { AboutMeTabMark } from './kc-about-me-tab-mark.type';
 import { AboutMeTab } from './kc-about-me-tab.type';
 
 export const ABOUT_ME_MAX_ROWS = 20;
@@ -42,6 +43,9 @@ const choice = (key: string, label: string, choices: readonly AboutMeChoice[]): 
 
 /** The parts of one address: a suggestion is saved by itself for all of them or for none. */
 export const isAddressPart = (key: string): boolean => ABOUT_ME_LOOKS.some((look) => look.key === key && look.groupKey === ADDRESS_GROUP);
+
+/** A sign of its own for each, so that they differ without colour. */
+export const ABOUT_ME_TAB_SIGNS: Readonly<Record<AboutMeTabMark, string>> = { failed: '!', unsaved: '●', suggested: '?' };
 
 export const ABOUT_ME_TABS: readonly AboutMeTab[] = ['person', 'address', 'work'];
 

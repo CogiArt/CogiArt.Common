@@ -75,7 +75,7 @@
                     [attr.tabindex]="view.id === tab() ? 0 : -1" (click)="choose(view.id)" (keydown)="moveTab($event, index)">
                     {{ view.labelKey | translate }}
                     @if (view.mark; as mark) {
-                      <span class="tab-mark" [class]="mark" aria-hidden="true">{{ mark === 'failed' ? '!' : '●' }}</span>
+                      <span class="tab-mark" [class]="mark" aria-hidden="true">{{ tabSigns[mark] }}</span>
                       <span class="visually-hidden">({{ 'app-link.about-me.tab-mark.' + mark | translate }})</span>
                     }
                   </button>

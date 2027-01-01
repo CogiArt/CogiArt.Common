@@ -31,7 +31,7 @@ import { DataAboutMeService } from '../shared/data-about-me.service';
 import { AboutMeKind } from '../shared/about-me-kind.interface';
 import { AboutMeEntry } from '../shared/about-me-entry.interface';
 import { AboutMeBlock } from './kc-about-me-block.interface';
-import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TABS, isAddressPart } from './kc-about-me-card.constants';
+import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TAB_SIGNS, ABOUT_ME_TABS, isAddressPart } from './kc-about-me-card.constants';
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
 import { AboutMeTab } from './kc-about-me-tab.type';
@@ -41,6 +41,9 @@ const FAMILY_KINDS: readonly string[] = ['birthYear', 'maritalStatus', 'child'];
 const SAVE_FAILED_KEY = 'app-link.about-me.save-failed';
 const SAVE_UNREACHABLE_KEY = 'app-link.about-me.save-unreachable';
 const REFUSED_VALUE_STATUS = 400;
+const COUNTRY_KIND = 'country';
+/** The suggestions whose click was followed, for every card: another card that gets the same one saves nothing. */
+const FOLLOWED_CLICKS = new WeakSet<KcAboutMeSuggestion>();
 const DELETE_FAILED_KEY = 'app-link.about-me.delete-failed';
 const DELETE_DIALOG = {
   titleKey: 'app-link.about-me.delete-all-title',
@@ -78,6 +81,7 @@ export class KcAboutMeCardComponent implements OnInit {
   private readonly typedLabels = signal<Readonly<Record<string, string>>>({});
   /** Inputs that are stored but not yet read back: they stay on screen and are not sent again. */
   private readonly unshown = signal<readonly string[]>([]);
+  protected readonly tabSigns = ABOUT_ME_TAB_SIGNS;
   protected readonly maxLabelLength = ABOUT_ME_MAX_LABEL_LENGTH;
   protected readonly language = inject(LanguageService).language;
 
@@ -88,7 +92,7 @@ export class KcAboutMeCardComponent implements OnInit {
     return ABOUT_ME_LOOKS.filter((look) => keys.includes(look.key)).map((look) => look.labelKey);
   });
   protected readonly undone = signal(false);
-  /** The suggestion whose click was followed: each is saved by itself once. */
+  /** The suggestion already looked at: each is saved by itself at most once. */
   private followed: KcAboutMeSuggestion | null = null;
 
   /** The kinds that held a row while this suggestion was offered: removing the row does not bring the suggestion back. */
@@ -154,7 +158,7 @@ export class KcAboutMeCardComponent implements OnInit {
   protected readonly notice = computed<{ readonly textKey: string; readonly labelKeys: readonly string[] } | null>(() => {
     if (this.offered() === null || this.gone()) return null;
     const labelKeys = this.takenKeys();
-    const filled = this.filled();
+    const filled = this.filled() || this.savedAtOnce().length > 0;
     if (labelKeys.length > 0) return { textKey: 'app-link.about-me.suggestion-taken', labelKeys };
     return filled ? null : { textKey: 'app-link.about-me.suggestion-nothing', labelKeys };
   });
@@ -216,9 +220,11 @@ export class KcAboutMeCardComponent implements OnInit {
       if (suggestion === null || suggestion === this.followed || this.loaded() === null || this.busy()) return;
       this.followed = suggestion;
       untracked(() => {
-        this.savedAtOnce.set([]);
         this.undone.set(false);
-        if (suggestion.save === true) this.saveAtOnce(suggestion);
+        if (suggestion.save !== true) return this.savedAtOnce.set([]);
+        if (FOLLOWED_CLICKS.has(suggestion)) return this.offered.set(null);
+        FOLLOWED_CLICKS.add(suggestion);
+        this.saveAtOnce(suggestion);
       });
     });
   }
@@ -286,9 +292,7 @@ export class KcAboutMeCardComponent implements OnInit {
           this.reload();
         },
         error: (error: unknown) => {
-          this.errorKey.set(
-            error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY,
-          );
+          this.errorKey.set(this.saveErrorKey(error));
           this.leadTo(changes[stored.length]?.slot);
           if (stored.length === 0) return;
           this.unshown.set(stored);
@@ -395,16 +399,26 @@ export class KcAboutMeCardComponent implements OnInit {
   private saveAtOnce(suggestion: KcAboutMeSuggestion): void {
     this.begin();
     const stored: AboutMeEntry[] = [];
+    let open: readonly AboutMeEntry[] = [];
     let saving: string | undefined;
     const show = (): void => {
-      this.savedAtOnce.set(stored);
-      this.unshown.set(stored.map((entry) => entry.key));
+      const left = open.filter((entry) => !stored.includes(entry));
+      if (stored.length > 0) this.savedAtOnce.set(stored);
+      if (this.offered() === suggestion) this.leaveOffered(suggestion, left);
+      // What the person typed into such a field meanwhile stays, as not saved.
+      const untouched = stored.filter((entry) => this.typed()[entry.key] === undefined);
+      this.typed.update((typed) => ({ ...typed, ...Object.fromEntries(untouched.map((entry) => [entry.key, entry.value])) }));
+      this.unshown.set(untouched.map((entry) => entry.key));
       this.details.load();
     };
     this.api
       .read()
       .pipe(
-        switchMap(({ kinds }) => from(this.freeToSave(suggestion, kinds))),
+        switchMap(({ kinds }) => {
+          open = this.openTo(kinds);
+          const addressWaits = this.addressWaits(suggestion, kinds);
+          return from(open.filter((entry) => !addressWaits || !isAddressPart(entry.key)));
+        }),
         concatMap((entry) => {
           saving = entry.key;
           return this.api.save(entry).pipe(tap({ complete: () => stored.push(entry) }));
@@ -414,41 +428,61 @@ export class KcAboutMeCardComponent implements OnInit {
       )
       .subscribe({
         next: show,
-        error: () => {
-          this.errorKey.set(SAVE_UNREACHABLE_KEY);
+        error: (error: unknown) => {
+          this.errorKey.set(this.saveErrorKey(error));
           this.leadTo(saving);
           if (stored.length > 0) show();
         },
       });
   }
 
-  /** What may be saved without another look: fields the card shows, empty in the store and untouched, and no part of an address beside another one. */
-  private freeToSave(suggestion: KcAboutMeSuggestion, kinds: readonly AboutMeKind[]): readonly AboutMeEntry[] {
-    const suggested = suggestion as Readonly<Record<string, unknown>>;
-    const otherAddress = kinds.some((kind) => {
-      const held = this.typed()[kind.key] ?? kind.rows[0]?.value ?? '';
-      const said = suggested[kind.key];
-      return isAddressPart(kind.key) && held !== '' && typeof said === 'string' && held.trim().toLowerCase() !== said.trim().toLowerCase();
-    });
+  /** What the click did not save stays as an ordinary suggestion; nothing of it is left once all is saved. */
+  private leaveOffered(suggestion: KcAboutMeSuggestion, left: readonly AboutMeEntry[]): void {
+    const rest: KcAboutMeSuggestion | null = left.length > 0 ? Object.fromEntries(left.map(({ key, value }) => [key, value])) : null;
+    this.followed = rest ?? (this.savedAtOnce().length > 0 ? null : suggestion);
+    this.offered.set(this.followed);
+  }
+
+  /** The suggested values for the fields the card shows that are empty in the store and untouched. */
+  private openTo(kinds: readonly AboutMeKind[]): readonly AboutMeEntry[] {
     return ABOUT_ME_LOOKS.flatMap(({ key }) => {
       const kind = kinds.find((each) => each.key === key);
       if (!kind || kind.recipients.length === 0 || kind.rows.length > 0 || this.typed()[key] !== undefined) return [];
-      if (otherAddress && isAddressPart(key)) return [];
       const value = this.suggestedFor(kind);
       return value === '' ? [] : [{ key, value }];
     });
   }
 
+  /**
+   * Whether the suggested address needs another look: beside a part that is there and not the suggested one, or with a part too long for its
+   * field, it would be stored as a mixture. A country alone fits every address that names none.
+   */
+  private addressWaits(suggestion: KcAboutMeSuggestion, kinds: readonly AboutMeKind[]): boolean {
+    return kinds.some((kind) => {
+      if (!isAddressPart(kind.key)) return false;
+      const said = String((suggestion as Readonly<Record<string, unknown>>)[kind.key] ?? '').trim();
+      if (kind.recipients.length > 0 && said.length > kind.maxLength) return true;
+      const held = (this.typed()[kind.key] ?? kind.rows[0]?.value ?? '').trim();
+      if (held === '' || (said === '' && kind.key === COUNTRY_KIND)) return false;
+      return held.toLowerCase() !== said.toLowerCase();
+    });
+  }
+
+  private saveErrorKey(error: unknown): string {
+    return error instanceof HttpErrorResponse && error.status === REFUSED_VALUE_STATUS ? SAVE_FAILED_KEY : SAVE_UNREACHABLE_KEY;
+  }
+
+  /** A row that got a label since is no longer the one that was saved. */
   private stillStanding(kinds: readonly AboutMeKind[]): readonly AboutMeEntry[] {
-    return this.savedAtOnce().flatMap(({ key, value }) => {
+    return this.savedAtOnce().flatMap(({ key, value, label = '' }) => {
       const kind = kinds.find((each) => each.key === key);
-      const row = kind?.rows.find((each) => each.value === value);
+      const row = kind?.rows.find((each) => each.value === value && each.label === label);
       return kind && row ? [{ key, value: '', ...(kind.multiple ? { id: row.id } : {}) }] : [];
     });
   }
 
   private spendSuggestion(): void {
-    if (this.offered() === null) return;
+    if (this.suggestion() === null) return;
     this.offered.set(null);
     this.suggestionUsed.emit();
   }
