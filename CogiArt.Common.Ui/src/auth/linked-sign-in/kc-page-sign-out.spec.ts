@@ -7,7 +7,7 @@ import { DataAuthService } from '../shared/data-auth.service';
 import { SessionState } from '../shared/session-state.interface';
 import { SessionStateService } from '../shared/session-state.service';
 import { KcLinkedSignInService } from './kc-linked-sign-in.service';
-import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGN_OUT_WAIT_MS } from './kc-shell-sign-out.constants';
+import { KC_SIGN_OUT_WAIT_MS } from './kc-shell-sign-out.constants';
 import { KcShellSignOutService } from './kc-shell-sign-out.service';
 import { configureLinkedSignIn, LinkedSignInContext, LinkedSignInShell, post, signInAddresses, START_URL, tickShell } from './linked-sign-in.testing';
 
@@ -89,18 +89,24 @@ describe('the sign-out button of a page inside the client', () => {
   it.each([
     ['ended the session', () => of(undefined)],
     ['had none any more', () => failure(401)],
-  ])('tells the client once when the server %s, a moment before the page changes', async (_name, end) => {
+  ])('tells the client nothing when the server %s, for the client would pass it on to a bar that loads after the next sign-in', async (_name, end) => {
     await create();
     logout = end;
     signOut();
-    expect(told()).toEqual([SIGNED_OUT_ADDRESS]);
-    await vi.advanceTimersByTimeAsync(KC_SHOW_SIGNED_OUT_DELAY_MS - 1);
-    expect([session.state()?.state, names]).toEqual(['SignedIn', []]);
-    await vi.advanceTimersByTimeAsync(1);
-
     expect([session.state()?.state, names]).toEqual(['SignedOut', ['SignedOut']]);
     await tickShell();
-    expect(told()).toEqual([SIGNED_OUT_ADDRESS]);
+
+    expect(told()).toEqual([]);
+  });
+
+  it('asks for no silent sign-in on focus either, for the client does not know of the sign-out', async () => {
+    await create();
+    signOut();
+    await tickShell();
+    void linked.retryQuietly();
+    await tickShell();
+
+    expect(context.http.match(START_URL).length).toBe(0);
   });
 
   it.each([500, 0])('tells the client nothing and may ask silently again when the sign-out failed with %s', async (status) => {
@@ -131,7 +137,7 @@ describe('the sign-out button of a page inside the client', () => {
     expect(await asksSilently()).toBe(false);
   });
 
-  it('neither signals nor waits outside the client', async () => {
+  it('works the same outside the client', async () => {
     await create({ webview: false });
     signOut();
 
@@ -139,7 +145,7 @@ describe('the sign-out button of a page inside the client', () => {
     expect(context.shell.navigations).toEqual([]);
   });
 
-  it('adds nothing to the signal when the client tells the bar of the same window', async () => {
+  it('only confirms when the client tells the bar of the same window of a sign-out', async () => {
     await create();
     TestBed.inject(KcShellSignOutService).start({ endSession: () => failure(401), showSignedOut: () => undefined });
     await tickShell();
@@ -147,6 +153,6 @@ describe('the sign-out button of a page inside the client', () => {
     await tickShell();
     await post(context.shell, { type: 'signed-out', ref: '7' });
 
-    expect(told()).toEqual([SIGNED_OUT_ADDRESS, `${SIGNED_OUT_ADDRESS}?done=7`]);
+    expect(told()).toEqual([`${SIGNED_OUT_ADDRESS}?done=7`]);
   });
 });
