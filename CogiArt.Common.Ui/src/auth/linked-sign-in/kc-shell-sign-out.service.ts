@@ -10,6 +10,7 @@
  * or the server stayed silent. On signed-out the retries drop nothing until the session has ended: what was typed since then stays.
  * Other windows of an app that names a channel (KcSignOutWindowsService) hear of both moments. A window that only hears of the end ends,
  * reports and passes on nothing: it shows the app as signed out, or holds its unsaved input like after a sign-out of its own.
+ * It asks for no silent sign-in either, for the client may not have taken the sign-out: until the client's signed-out or a sign-in.
  * The app is shown as signed out only a moment after the signal, because a reload or a new document in the same task would
  * swallow the signal and the source would stay signed in. When the own server cannot be reached on signed-out, the session is
  * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
@@ -183,7 +184,7 @@ export class KcShellSignOutService {
     // The own sign-out that is still on its way shows the page itself, after its signal.
     if (this.host === null || this.endings > 0) return;
     this.abortSignIns();
-    this.linked.signOutEnded();
+    this.linked.signOutEnded(false);
     this.holdUnsaved();
     this.over.set(true);
     this.elsewhere = true;

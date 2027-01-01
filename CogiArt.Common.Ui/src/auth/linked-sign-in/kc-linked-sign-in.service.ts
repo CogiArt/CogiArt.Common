@@ -20,8 +20,8 @@
  *   and nothing is asked on load or after a 401 until the next sign-in (used by KcShellSignOutService)
  * @param sessionUses - Grows whenever a session may be opened (sign-in page, attempt, 401, own sign-in)
  * @param signOutEnded - The session was ended or could not be: the button and a quiet retry (focus) work again; the shell and the
- *   server refuse a silent attempt while the sign-out is pending. Without an answer (false) neither knows of it, so nothing is asked
- *   silently until the person signs in
+ *   server refuse a silent attempt while the sign-out is pending. Without an answer, or for an end only heard of from
+ *   another window (false), neither may know of it, so nothing is asked silently until the person signs in
  */
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
