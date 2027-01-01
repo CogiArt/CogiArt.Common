@@ -1,6 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { Component, signal } from '@angular/core';
+import { Component, NgZone, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { KC_FRAME_OUTSIDE, KcFrameOutside } from '../frame/outside/kc-frame-outside.token';
 import { kcRemoteSpeech } from '../frame/outer/kc-remote-speech';
@@ -54,7 +54,10 @@ describe('a recording in a bar that is no longer on the screen', () => {
     say('idle');
   });
 
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
   it.each(['starting', 'recording'] as const)('ends it once, after two looks, while %s', async (phase) => {
     create();
@@ -112,6 +115,36 @@ describe('a recording in a bar that is no longer on the screen', () => {
     await pass(1);
 
     expect(told).toContain('barShown');
+  });
+
+  it('looks outside the Angular zone, so that an app with zone.js gets stable while it records, and ends inside it', async () => {
+    create();
+    const zone = TestBed.inject(NgZone);
+    const where: string[] = [];
+    let place = 'app';
+    const enter = (name: string) => <T>(work: () => T): T => {
+      const before = place;
+      place = name;
+      try {
+        return work();
+      } finally {
+        place = before;
+      }
+    };
+    vi.spyOn(zone, 'runOutsideAngular').mockImplementation(enter('outside'));
+    vi.spyOn(zone, 'run').mockImplementation(enter('inside') as NgZone['run']);
+    const start = globalThis.setInterval;
+    vi.spyOn(globalThis, 'setInterval').mockImplementation(((work: () => void, time?: number) => {
+      if (time === KC_BAR_HIDDEN_CHECK_MS) where.push(`looks ${place}`);
+      return start(work, time);
+    }) as typeof setInterval);
+    vi.spyOn(told, 'push').mockImplementation((command) => where.push(`${command} ${place}`));
+    say('recording');
+    shown = false;
+
+    await pass(2);
+
+    expect(where).toEqual(['looks outside', 'barHidden inside']);
   });
 
   it('leaves it alone while the bar is on the screen', async () => {
