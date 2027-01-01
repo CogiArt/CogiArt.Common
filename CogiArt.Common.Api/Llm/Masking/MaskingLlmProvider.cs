@@ -80,7 +80,7 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
         {
             Name = tool.Name,
             Description = mask.Mask(tool.Description),
-            Parameters = tool.Parameters,
+            Parameters = tool.Parameters.ToDictionary(parameter => parameter.Key, parameter => LlmMaskSchema.Masked(parameter.Value, mask.Mask)),
             RequiredParameters = tool.RequiredParameters,
         }).ToList();
         masked.SystemPrompt = mask.Mask(request.SystemPrompt);

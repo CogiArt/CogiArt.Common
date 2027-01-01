@@ -6,8 +6,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Api:** new switch `AddCogiArtCommonLlmMasking<TSource>()`; without this call nothing changes. With it every model the provider factory
   resolves gets codes (`XNAME-0001`, `XMAIL-0001` …) in place of names, mail and web addresses, phone, IBAN, AHV and other long numbers, streets
-  and marked postcodes, in all texts of a request and in the description of a tool. The answer and the arguments of a tool call have the values
-  again before the app sees them. Nothing is stored; the codes are made anew for each request.
+  and marked postcodes, in all texts of a request, in the description of a tool and in the texts of its parameter schema. The answer and the
+  arguments of a tool call have the values again before the app sees them. Nothing is stored; the codes are made anew for each request.
 - **Api:** `TSource` is an `ILlmMaskValueSource`, one instance for the whole app, read at every call. It gives the app's own values (`LlmMaskValue`)
   always in the same order, an empty list when values of a fixed shape are enough, and null when it does not know them now: the request
   is then answered as failed and not sent.

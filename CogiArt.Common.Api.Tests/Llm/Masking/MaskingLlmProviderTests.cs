@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CogiArt.Common.Api.Llm.Masking;
 using CogiArt.Common.Api.Llm.Providers;
 using NSubstitute;
@@ -83,6 +84,69 @@ public class MaskingLlmProviderTests
         tool.RequiredParameters.ShouldBe(["to"]);
         _sent.ConversationHistory[0].Role.ShouldBe("user");
         _sent.ConversationHistory[0].Timestamp.ShouldBe(DateTime.UnixEpoch);
+    }
+
+    [Test]
+    public async Task The_texts_of_a_parameter_schema_are_masked_and_its_structure_and_the_schema_of_the_caller_stay()
+    {
+        const string Schema =
+            """
+            {"type":"object","title":"Anna","description":"For Anna","format":"Anna","pattern":"Anna","required":["Anna"],
+             "default":{"Anna":"Anna"},"examples":["Anna",5],
+             "properties":{"Anna":{"type":"string","enum":["Anna","other"]},"title":{"type":"string","const":"Anna"}},
+             "items":{"anyOf":[{"description":"Anna","minLength":2}]}}
+            """;
+        const string Expected =
+            """
+            {"type":"object","title":"XNAME-0001","description":"For XNAME-0001","format":"Anna","pattern":"Anna","required":["Anna"],
+             "default":{"Anna":"XNAME-0001"},"examples":["XNAME-0001",5],
+             "properties":{"Anna":{"type":"string","enum":["XNAME-0001","other"]},"title":{"type":"string","const":"XNAME-0001"}},
+             "items":{"anyOf":[{"description":"XNAME-0001","minLength":2}]}}
+            """;
+        var request = Request();
+        var untouched = JsonSerializer.Deserialize<JsonElement>("""{"type":"string"}""");
+        request.AvailableFunctions[0].Parameters = new()
+        {
+            ["Anna"] = JsonSerializer.Deserialize<JsonElement>(Schema),
+            ["built"] = new Dictionary<string, object> { ["type"] = "string", ["enum"] = new List<string> { "Anna" } },
+            ["plain"] = untouched,
+        };
+        var before = JsonSerializer.Serialize(request);
+
+        await Masking().ProcessAsync(request);
+
+        JsonSerializer.Serialize(request).ShouldBe(before);
+        var sent = _sent!.AvailableFunctions[0].Parameters;
+        sent.Keys.ShouldBe(["Anna", "built", "plain"]);
+        JsonNode.DeepEquals(JsonSerializer.SerializeToNode(sent["Anna"]), JsonNode.Parse(Expected)).ShouldBeTrue(JsonSerializer.Serialize(sent["Anna"]));
+        JsonSerializer.Serialize(sent["built"]).ShouldBe("""{"type":"string","enum":["XNAME-0001"]}""");
+        sent["plain"].ShouldBe(untouched);
+    }
+
+    [TestCase("Anna")]
+    [TestCase("ANNA – privat")]
+    [TestCase("Termine \"Anna\" \\ 2026")]
+    [TestCase("anna.muster@example.net")]
+    [TestCase("XNAME-0001")]
+    public async Task A_masked_choice_comes_back_in_the_arguments_exactly_as_the_tool_offered_it(string choice)
+    {
+        var request = Request();
+        request.AvailableFunctions[0].Parameters = new()
+        {
+            ["calendar"] = JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["type"] = "string", ["enum"] = new[] { choice } }),
+        };
+        _inner.ProcessAsync(Arg.Any<LLMProviderRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var offered = ((JsonElement)call.Arg<LLMProviderRequest>().AvailableFunctions[0].Parameters["calendar"]).GetProperty("enum")[0];
+            offered.GetString().ShouldNotBe(choice);
+            return new LLMProviderResponse { FunctionCalls = [new LLMFunctionCall { Parameters = new() { ["calendar"] = offered.Clone() } }] };
+        });
+
+        var response = await Masking().ProcessAsync(request);
+
+        var answered = response.FunctionCalls.ShouldHaveSingleItem();
+        ((JsonElement)answered.Parameters["calendar"]).GetString().ShouldBe(choice);
+        answered.IsRejectedUnknownPseudonym.ShouldBeFalse();
     }
 
     [Test]
