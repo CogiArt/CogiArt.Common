@@ -69,6 +69,28 @@ public class McpClientTextChangeTests
         (await context.Set<McpClientCall>().CountAsync(call => call.Kind == McpClientAuditKind.ToolTextKept)).ShouldBe(1);
     }
 
+    [TestCase(McpClientToolPolicy.Off)]
+    [TestCase(McpClientToolPolicy.Confirm)]
+    public async Task The_owners_choice_stays_through_two_new_texts(McpClientToolPolicy policy)
+    {
+        await using var services = Services(keeps: true);
+        await PairAsync(services);
+        var tool = await ToolAsync();
+        await using (var scope = services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<McpClientToolService>().SetPolicyAsync(tool.Id, policy, tool.SeenFingerprint);
+        }
+
+        foreach (var text in new[] { NewText, NewText + " Again." })
+        {
+            _peer.Tools = [McpPeerHost.ReadTool(text)];
+            await CatalogAsync(services);
+        }
+
+        (await ToolAsync()).Policy.ShouldBe(policy);
+        (await CatalogAsync(services)).Tools.Count.ShouldBe(policy == McpClientToolPolicy.Off ? 0 : 1);
+    }
+
     [TestCase("title")]
     [TestCase("input")]
     [TestCase("output")]
