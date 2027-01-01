@@ -3324,6 +3324,9 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
 - **Unsaved input.** After any sign-out (here or elsewhere) the session ends at once, but a page with input reported to `KcUnsavedInputService`
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
+- **The sign-out button of an app's page** (main window, no bar or text window) uses `SessionStateService.signOut()`. Inside the client
+  it blocks every silent sign-in on a page from the click on, until the person signs in or the server has refused the sign-out, and after
+  the confirmed end it signals `/__shell/signed-out` once by itself: an app that calls it must not send that signal too.
 - **Other windows of the app.** `SessionStateService.signOut()` tells the app's other windows at the same address once each of them called
   `kcFollowSignOutWindows()` at bootstrap: with the click secret values leave them too, and after the confirmed end they read the
   state: signed in again, nothing else changes; otherwise, also when it cannot be read, they count as signed out. A window with a `KcShellSignOutService` host shows the end through that host. An app that does

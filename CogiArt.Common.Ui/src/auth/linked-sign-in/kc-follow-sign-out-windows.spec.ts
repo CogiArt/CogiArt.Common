@@ -255,6 +255,7 @@ describe('the sign-out button of a page and the other windows of the app', () =>
   it('leaves an app that does not take part as it was', async () => {
     await create(false);
     session.signOut().subscribe();
+    await tickShell();
 
     expect(FakeChannel.opened).toEqual([]);
     expect([logouts, reads, left]).toEqual([1, 1, 1]);
