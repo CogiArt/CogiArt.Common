@@ -13,19 +13,19 @@
  * asked for before it is not taken any more. The next answer decides again. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
  * A window that was signed out and reads that the person is signed in tells them so too; they read the state again.
- * Inside the client shell signOut follows KcShellSignOutService: no silent sign-in from the click on until the person signs in, unless
- * the server refused the sign-out, and a confirmed end is signalled to the client once, a moment before the page learns of it.
+ * From the click on signOut asks for no silent sign-in until the person signs in, unless the server refused the sign-out. It does not
+ * tell the client shell: the client keeps a sign-out for every app until that app's bar confirms it, and a bar that loads only after the
+ * next sign-in would end the new session.
  * endedElsewhere is for a window that hears of an end: it reads the state, and when it cannot be read in time the end it heard of counts.
  * After that end and after markSignedOut too, the next answer that the person is signed in allows the silent sign-in again.
  */
 import { inject, Injectable, signal } from '@angular/core';
-import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout, timer } from 'rxjs';
-import { errorKeyFor, HttpStatus, KcSessionRestrictionService, KcShellBridgeService, statusOf } from '../../core';
+import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout } from 'rxjs';
+import { errorKeyFor, HttpStatus, KcSessionRestrictionService, statusOf } from '../../core';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
-import { KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { KcLinkedSignInService } from '../linked-sign-in/kc-linked-sign-in.service';
 import { KcSignOutWindowsService } from '../linked-sign-in/kc-sign-out-windows.service';
-import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
+import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
 import { DataAuthService } from './data-auth.service';
 import { kcSessionKindOf } from './session-kind.helper';
 import { SessionState } from './session-state.interface';
@@ -37,7 +37,6 @@ export class SessionStateService {
   private readonly sessionEnd = inject(KcSessionEndService);
   private readonly windows = inject(KcSignOutWindowsService);
   private readonly linked = inject(KcLinkedSignInService);
-  private readonly bridge = inject(KcShellBridgeService);
   private readonly current = signal<SessionState | null>(null);
   private readonly error = signal<string | null>(null);
   private lastRead: SessionState | null = null;
@@ -83,7 +82,10 @@ export class SessionStateService {
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
         catchError(() => of(undefined)),
-        switchMap(() => this.tellClient(confirmed, refused)),
+        tap(() => {
+          this.linked.signOutEnded(refused);
+          if (refused) this.linked.signedIn();
+        }),
         switchMap(() => this.readInTime()),
         map((state) => state ?? this.unread(confirmed, since)),
       );
@@ -98,14 +100,6 @@ export class SessionStateService {
         tap((state) => (this.quiet = state?.state !== 'SignedIn')),
       );
     });
-  }
-
-  private tellClient(confirmed: boolean, refused: boolean): Observable<unknown> {
-    this.linked.signOutEnded(confirmed || refused);
-    if (refused) this.linked.signedIn();
-    if (!confirmed || !this.bridge.passesSignIn()) return of(undefined);
-    this.bridge.signal(KC_SHELL_SIGNED_OUT_PATH);
-    return timer(KC_SHOW_SIGNED_OUT_DELAY_MS);
   }
 
   private readInTime(): Observable<SessionState | null> {
