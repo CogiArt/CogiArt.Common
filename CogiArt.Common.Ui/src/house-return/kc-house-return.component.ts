@@ -2,7 +2,7 @@
 
 /**
  * The page /from-house of every app. It reads its fragment and removes it from address and router before anything else. After a
- * sign-in it finishes at the app's server, loads the session state and goes to the page the owner wanted; after a proof it tells
+ * sign-in it finishes at the app's server, loads the session state, tells the app's other windows and goes to the page the owner wanted; after a proof it tells
  * the waiting dialog and closes. Opened by the link of a proof dialog, it asks who waits for its value, and goes on by itself with a
  * yes within three seconds, else by a click. Inside the client shell it starts no proof. The app puts no guard and no resolver on this route that moves the page before that. The
  * release is held only here and never stored or logged. An emergency link is only used after a click, because programs that show
@@ -15,8 +15,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, OnInit, signal 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { TranslateModule } from '@ngx-translate/core';
-import { filter, Observable, switchMap } from 'rxjs';
+import { filter, Observable, switchMap, tap } from 'rxjs';
 import { kcHouseTextKey } from '../auth/shared/house-text-key.helper';
+import { KcSignOutWindowsService } from '../auth/linked-sign-in/kc-sign-out-windows.service';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { HttpStatus, KcShellHostService, statusOf } from '../core';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
@@ -74,6 +75,7 @@ export class KcHouseReturnComponent implements OnInit {
   protected readonly textKey = kcHouseTextKey;
   private readonly data = inject(DataHouseReturnService);
   private readonly session = inject(SessionStateService);
+  private readonly windows = inject(KcSignOutWindowsService);
   private readonly router = inject(Router);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly openChannel = inject(KC_HOUSE_CHANNEL);
@@ -252,10 +254,14 @@ export class KcHouseReturnComponent implements OnInit {
     this.view?.close();
   }
 
+  /** This document knew no state before, so the session state tells no other window of the new session: this page does. */
   private goOn(): void {
     this.session
       .load()
       .pipe(
+        tap((state) => {
+          if (state?.state === 'SignedIn') this.windows.saySignedIn();
+        }),
         switchMap(() => this.router.navigateByUrl(takeKcHouseWanted(), { replaceUrl: true })),
         takeUntilDestroyed(this.destroyRef),
       )

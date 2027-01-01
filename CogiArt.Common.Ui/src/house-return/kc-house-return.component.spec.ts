@@ -3,6 +3,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { settle, textOf } from '../testing/dom.testing';
+import { KcSignOutWindowsService } from '../auth/linked-sign-in/kc-sign-out-windows.service';
 import { configureHouseReturn, HOUSE_PAGE, HouseReturnContext } from './house-return.testing';
 import { KcHouseReturnComponent } from './kc-house-return.component';
 
@@ -57,6 +58,22 @@ describe('KcHouseReturnComponent', () => {
 
     expect(go).toHaveBeenCalledWith('/notes?open=1', { replaceUrl: true });
     expect(globalThis.sessionStorage.length).toBe(0);
+  });
+
+  it.each([
+    ['tells the other windows of the app of the new session', { state: 'SignedIn' }, 200, 1],
+    ['tells them nothing when the server knows of none', { state: 'SignedOut' }, 200, 0],
+    ['tells them nothing when the state cannot be read', null, 503, 0],
+  ])('%s', async (_name, body, status, told) => {
+    await create(`#kc1=${ATTEMPT}.${RELEASE}`);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const say = vi.spyOn(TestBed.inject(KcSignOutWindowsService), 'saySignedIn');
+
+    await finish(null);
+    context.http.expectOne(SESSION).flush(body, { status, statusText: 'x' });
+    await settle(fixture);
+
+    expect(say).toHaveBeenCalledTimes(told);
   });
 
   it.each(['//other.example', '/\\other', '\\\\other.example', 'https://other.example', 'javascript:alert(1)', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
