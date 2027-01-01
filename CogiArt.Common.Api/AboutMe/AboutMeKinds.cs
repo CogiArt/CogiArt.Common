@@ -32,7 +32,7 @@ public static class AboutMeKinds
             [AboutMeKind.Occupation] = ("occupation", "occupation", 120, false),
             [AboutMeKind.MaritalStatus] = ("maritalStatus", "marital-status", 11, false),
             [AboutMeKind.Child] = ("child", "child", 7, true),
-            [AboutMeKind.Hobby] = ("hobby", "hobby", 60, true),
+            [AboutMeKind.Hobby] = ("hobby", "hobby", 120, true),
             [AboutMeKind.Interest] = ("interest", "interest", 60, true),
             [AboutMeKind.Other] = ("other", "other", 200, false),
             [AboutMeKind.Street] = ("street", "street", 120, false),

@@ -55,7 +55,7 @@ public class AboutMeRulesTests
     [TestCase(AboutMeKind.CallName, 40)]
     [TestCase(AboutMeKind.Occupation, 120)]
     [TestCase(AboutMeKind.HomeTown, 60)]
-    [TestCase(AboutMeKind.Hobby, 60)]
+    [TestCase(AboutMeKind.Hobby, 120)]
     [TestCase(AboutMeKind.Interest, 60)]
     [TestCase(AboutMeKind.FirstName, 60)]
     [TestCase(AboutMeKind.LastName, 60)]

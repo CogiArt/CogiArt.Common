@@ -6,7 +6,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Api:** new `AboutMeKind.FirstName` and `LastName` (`firstName`, `lastName`, one value each, 60 characters, sections `me-first-name` and
   `me-last-name`). They never stand in the text for a model (`AboutMePrompt`). A house has to name its recipients for both.
-- **Api:** hobbies and interests are one field. `GET` of the details gives stored interests as `hobby`, without doubles, up to 40 rows; changing,
+- **Api:** hobbies and interests are one field. `GET` of the details gives stored interests as `hobby`, without doubles, up to 40 rows of 120 characters (60 before); changing,
   deleting or deleting all reaches the old row too. `interest` is no longer saved (400) and only answers an older app that still asks for
   it. No migration, the stored rows keep their kind.
 - **Api:** a section the house does not know (404) counts as empty and no longer makes all details unreachable. Raise the house first all the same.
