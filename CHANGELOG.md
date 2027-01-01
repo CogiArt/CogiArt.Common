@@ -8,7 +8,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   bar a page had hidden, for example the one of an app on the house settings, still started a recording nobody could see. A press
   there keeps its normal effect, such as scrolling. Nothing to do in an app; an app that hides the field on purpose and wants the key
   to talk all the same has to keep it rendered and visible.
-- **Ui:** a recording that already runs when the bar disappears is not changed by this.
+- **Ui:** a recording that starts or runs in a bar that is no longer on the screen ends within about a second, as in a folded bar: what
+  was said is recognised and stays unsent in the field. `SpeechInputController.endForHiddenBar()` is public now; an object an app puts
+  in the place of that controller in `kc-bar` needs it too. A bar a frame draws looks for itself and tells the app with the new
+  command `barHidden`.
+- **Ui:** where a frame draws the bar (today only the house behind the switch `home.one-bar`), the field of the frame and the unseen
+  one of the app both listen. Both fixes work only when the house AND the app have this version.
 
 ## Unreleased (secrets leave the page when the session ends)
 

@@ -1,6 +1,9 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export const KC_BAR_GRIP_STEP = 10;
+/** While a bar records, how often it looks whether it is still on the screen, and after how many looks in a row without it it is gone. */
+export const KC_BAR_HIDDEN_CHECK_MS = 500;
+export const KC_BAR_HIDDEN_CHECKS = 2;
 export const KC_BAR_PRIMARY_BUTTON = 0;
 export const KC_BAR_GRIP_HINT_ID_PREFIX = 'kc-bar-grip-hint-';
 export const KC_BAR_SPEECH_HINT_ID_PREFIX = 'kc-bar-speech-hint-';

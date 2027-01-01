@@ -1102,6 +1102,19 @@ describe('SpeechInputController', () => {
       expect(api.transcribe).toHaveBeenCalledTimes(1);
     });
 
+    it('sends once what was said when the bar disappears while the key is held, and letting go changes nothing', async () => {
+      preferences.talkMode.set(true);
+      await talk();
+      blocks(LOUD, 10);
+      await vi.advanceTimersByTimeAsync(TalkKey.MIN_RECORDING_MS);
+
+      microphone.endForHiddenBar();
+      microphone.endTalk();
+
+      expect(microphone.phase()).toBe('sending');
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+    });
+
     it('drops the recording when the key is let go before the microphone is open', async () => {
       preferences.talkMode.set(true);
       microphone.talk();

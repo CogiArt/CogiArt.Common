@@ -68,6 +68,7 @@ import { SpeechInputController } from '../speech/input/speech-input.controller';
 import { KcSpeechLocalUnreachableHintComponent } from '../speech/input/kc-speech-local-unreachable-hint.component';
 import { SpeechLimits } from '../speech/shared/speech.constants';
 import { kcBarRemote } from './remote/kc-bar-remote';
+import { kcEndHiddenRecording } from './kc-end-hidden-recording.helper';
 import { KcBarCommand, KcBarContent } from './content/kc-bar-content.interface';
 import { KcBarFieldHintWriter } from './content/kc-bar-field-hint-writer';
 import { kcBarSymbol } from './content/kc-bar-symbol.helper';
@@ -246,6 +247,7 @@ export class KcBarComponent {
     if (dock !== null) inject(DestroyRef).onDestroy(dock.attach(this));
     this.docked = dock !== null;
     this.remoteActive = kcBarRemote({ bar: this, field: () => this.fieldDirective(), microphonePressed: () => this.onMicrophoneClick(), send: () => this.send() });
+    kcEndHiddenRecording(this.host, () => this.speech(), () => this.remoteActive());
     afterRenderEffect(() => {
       const hints = this.content().field;
       const field = this.fieldDirective();

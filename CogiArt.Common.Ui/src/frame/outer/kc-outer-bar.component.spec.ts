@@ -16,6 +16,8 @@ import { KcFrameBarState } from '../../bar/remote/kc-frame-bar.interface';
 import { KcFrameAction } from '../outside/kc-frame-contract';
 import { KC_FRAME_OUTSIDE, KcFrameOutside } from '../outside/kc-frame-outside.token';
 import { KcOuterBarComponent } from './kc-outer-bar.component';
+import { kcRemoteSpeech } from './kc-remote-speech';
+import type { SpeechInputController } from '../../speech/input/speech-input.controller';
 
 /** The other side of one app: what it was told last, and how the frame speaks to it. */
 class FakeFrame {
@@ -39,7 +41,7 @@ const words = (runs: readonly KcBarRun[]) => runs.map((run) => [run.origin, run.
   providers: [{ provide: KC_FRAME_OUTSIDE, useFactory: () => next.side.outside }],
   imports: [KcBarDockComponent, KcBarDockContentDirective, KcBarComponent, KcBarFieldDirective],
   template: `@if (built()) { <kc-bar-dock role="conduct" roleName="r">
-    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)" (remoteFiles)="dropped.push($event)">
+    <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [speech]="speech()" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)" (remoteFiles)="dropped.push($event)">
       <label for="f-{{ name }}">Ask {{ name }}</label>
       <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" [disabled]="busy()" [kcBarTalk]="talks()" (talkStart)="ownTalks = ownTalks + 1" (remoteInput)="typedThere = typedThere + 1" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
     </kc-bar>
@@ -56,6 +58,7 @@ class AppComponent {
   typedThere = 0;
   readonly talks = signal(false);
   ownTalks = 0;
+  readonly speech = signal<SpeechInputController | null>(null);
   readonly blocks = signal<readonly string[]>([]);
   readonly sent: KcBarSubmission[] = [];
 
@@ -235,6 +238,16 @@ describe('a bar the frame draws for the app in front', () => {
       expect(asked).toEqual([]);
       expect(app().ownTalks).toBe(0);
     });
+  });
+
+  it('hands the app a bar that disappeared while it recorded', () => {
+    const speech = { ...kcRemoteSpeech(signal(null), () => undefined), endForHiddenBar: vi.fn() };
+    app().speech.set(speech as unknown as SpeechInputController);
+    apps[0].fixture.detectChanges();
+
+    apps[0].side.act({ type: 'bar', command: { type: 'barHidden' } });
+
+    expect(speech.endForHiddenBar).toHaveBeenCalledOnce();
   });
 
   /** One key, without giving the app or the frame time to answer. */

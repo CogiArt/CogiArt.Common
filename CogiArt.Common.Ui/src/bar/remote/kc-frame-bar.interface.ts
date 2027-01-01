@@ -45,4 +45,4 @@ export type KcFrameBarCommand =
   | { readonly type: 'submit'; readonly seq: number; readonly runs: readonly KcBarRun[] }
   | { readonly type: 'stop' | 'roleIcon' | 'escape' }
   | { readonly type: 'content'; readonly command: KcBarCommand }
-  | { readonly type: 'microphone' | 'talk' | 'endTalk' | 'cancelTalk' };
+  | { readonly type: 'microphone' | 'talk' | 'endTalk' | 'cancelTalk' | 'barHidden' };

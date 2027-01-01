@@ -1,0 +1,124 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { KC_FRAME_OUTSIDE, KcFrameOutside } from '../frame/outside/kc-frame-outside.token';
+import { kcRemoteSpeech } from '../frame/outer/kc-remote-speech';
+import { kcTestConfig } from '../testing/kc-test-config.testing';
+import { kcTestTranslation } from '../testing/kc-translation.testing';
+import { KC_BAR_HIDDEN_CHECK_MS } from './kc-bar.constants';
+import { KcBarComponent } from './kc-bar.component';
+import { KcBarFieldDirective } from './field/kc-bar-field.directive';
+import { KcFrameBarState } from './remote/kc-frame-bar.interface';
+
+type Phase = 'idle' | 'starting' | 'recording' | 'sending';
+
+const told: string[] = [];
+const state = signal<KcFrameBarState | null>(null);
+const say = (phase: Phase): void => state.set({ speech: { phase, available: true, talkMode: true } } as KcFrameBarState);
+
+@Component({
+  imports: [KcBarComponent, KcBarFieldDirective],
+  template: `<kc-bar role="conduct" roleName="r" [speech]="speech" [remote]="remote"><textarea kcBarField=""></textarea></kc-bar>`,
+})
+class HostComponent {
+  remote = false;
+  readonly speech = kcRemoteSpeech(state, (command) => told.push(command));
+}
+
+describe('a recording in a bar that is no longer on the screen', () => {
+  let fixture: ComponentFixture<HostComponent>;
+  let shown: boolean;
+
+  const pass = async (checks: number): Promise<void> => {
+    fixture.detectChanges();
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(KC_BAR_HIDDEN_CHECK_MS * checks);
+  };
+  const create = (outside?: Partial<KcFrameOutside>): void => {
+    TestBed.configureTestingModule({
+      providers: [kcTestConfig(), kcTestTranslation(), ...(outside ? [{ provide: KC_FRAME_OUTSIDE, useValue: outside }] : [])],
+    });
+    fixture = TestBed.createComponent(HostComponent);
+    fixture.componentInstance.remote = outside !== undefined;
+    fixture.detectChanges();
+    const bar = (fixture.nativeElement as HTMLElement).querySelector('kc-bar')!;
+    Object.defineProperty(bar, 'checkVisibility', { value: () => shown });
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    told.length = 0;
+    shown = true;
+    say('idle');
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it.each(['starting', 'recording'] as const)('ends it once, after two looks, while %s', async (phase) => {
+    create();
+    say(phase);
+    shown = false;
+
+    await pass(1);
+    expect(told).toEqual([]);
+    await pass(1);
+    expect(told).toEqual(['barHidden']);
+    await pass(5);
+    expect(told).toEqual(['barHidden']);
+  });
+
+  it('leaves it alone while the bar is on the screen', async () => {
+    create();
+    say('recording');
+
+    await pass(10);
+
+    expect(told).toEqual([]);
+  });
+
+  it('leaves it alone when the bar is gone for one look only, as while it is drawn anew', async () => {
+    create();
+    say('recording');
+    shown = false;
+    await pass(1);
+    shown = true;
+    await pass(1);
+    shown = false;
+    await pass(1);
+
+    expect(told).toEqual([]);
+  });
+
+  it.each(['idle', 'sending'] as const)('has nothing to end while %s', async (phase) => {
+    create();
+    say(phase);
+    shown = false;
+
+    await pass(5);
+
+    expect(told).toEqual([]);
+  });
+
+  it('does not end a second time what folding the bar has ended already', async () => {
+    create();
+    say('recording');
+    shown = false;
+    await pass(1);
+    say('sending');
+
+    await pass(5);
+
+    expect(told).toEqual([]);
+  });
+
+  it('leaves the look to the bar a frame draws when it is drawn elsewhere', async () => {
+    create({ bar: () => undefined, onAction: () => () => undefined });
+    say('recording');
+    shown = false;
+
+    await pass(5);
+
+    expect(told).toEqual([]);
+  });
+});

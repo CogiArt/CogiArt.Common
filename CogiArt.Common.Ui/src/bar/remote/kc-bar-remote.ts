@@ -131,6 +131,9 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
       case 'endTalk':
         bar.speech()?.endTalk();
         break;
+      case 'barHidden':
+        bar.speech()?.endForHiddenBar();
+        break;
       case 'cancelTalk':
         bar.speech()?.cancel();
         break;
