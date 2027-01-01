@@ -131,6 +131,7 @@ public class AboutMeEndpointTests
     public async Task Subjects_of_an_earlier_version_stand_among_the_pastimes_once()
     {
         await SaveAsync("hobby", "chess");
+        _time.Advance(TimeSpan.FromMinutes(1));
         await AddSubjectsAsync("stars", "Chess");
 
         (await ValuesAsync("hobby")).ShouldBe(["chess", "stars"], ignoreOrder: true);
