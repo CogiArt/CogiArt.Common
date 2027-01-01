@@ -208,6 +208,29 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(host.querySelector('#kc-about-me-suggestion-save')).toBeNull();
   });
 
+  it('saves a pastime again that was deleted elsewhere while the card stood open', async () => {
+    await create({ save: true, hobby: 'Kite flying' }, { hobby: 'Kite flying' });
+    await reads();
+
+    expect(saves()).toEqual([{ key: 'hobby', value: 'Kite flying' }]);
+    await reads({ hobby: 'Kite flying' });
+    expect(box()).toContain(`${SAVED} Hobbies and interests.`);
+  });
+
+  it('suggests no part of an address beside another stored one without the click either', async () => {
+    await create({ callName: 'Mira', street: 'Mustergasse 12', homeTown: 'Beispielwil' }, { postalCode: '9999' });
+
+    expect([field('callName').value, field('street').value, field('postalCode').value, field('homeTown').value]).toEqual(['Mira', '', '9999', '']);
+    expect(box()).toContain(ADDRESS_HELD);
+  });
+
+  it('suggests the rest of the same address without the click', async () => {
+    await create({ ...ADDRESS }, { homeTown: 'exampleton' });
+
+    expect([field('street').value, field('postalCode').value]).toEqual(['Musterweg 7', '1234']);
+    expect(box()).not.toContain(ADDRESS_HELD);
+  });
+
   it('asks for a street that was not understood, beside a town or postal code alone', async () => {
     await create({ save: true, homeTown: 'Exampleton', streetUnclear: true });
     await reads();

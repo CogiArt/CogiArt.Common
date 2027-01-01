@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (small points after the one click)
+
+- **Ui:** in a frame outside that draws the input bar the page is lower by that bar, so no page shows a second scrollbar any more.
+- **Ui:** the blue of a command without a role (`--primaryActionColor`, `--primaryActionHoverColor`) is darker, its edge and its outline form take the
+  link colour, and the red buttons take the new `--kcDangerFill`, `--kcDangerHover` and `--kcDangerMark`: their words keep 4.5:1 in every theme. An
+  app with themes of its own has to define `--colorInvalid` and sets the two blues itself.
+- **Ui:** `<kc-about-me-card>` also leaves a suggested address out without `save` where other details of an address stand, and saves a pastime on the
+  click that was deleted elsewhere while the card stood open.
+
 ## Unreleased (first and last name, one field for hobbies and interests)
 
 - **Api:** new `AboutMeKind.FirstName` and `LastName` (`firstName`, `lastName`, one value each, 60 characters, sections `me-first-name` and

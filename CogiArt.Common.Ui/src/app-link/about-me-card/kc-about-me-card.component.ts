@@ -94,7 +94,7 @@ export class KcAboutMeCardComponent implements OnInit {
     return ABOUT_ME_LOOKS.filter((look) => keys.includes(look.key)).map((look) => look.labelKey);
   });
   protected readonly undone = signal(false);
-  /** The click left the address of the conversation out, because other details of an address stand here: no part of it reaches a field. */
+  /** The address of the conversation is left out, because other details of an address stand here: no part of it reaches a field. */
   protected readonly addressHeld = signal(false);
   /** The conversation names a street the app could not read for sure, and the rest of the address came along. */
   private readonly streetUnclear = signal(false);
@@ -240,7 +240,8 @@ export class KcAboutMeCardComponent implements OnInit {
         this.undone.set(false);
         this.streetUnclear.set(suggestion.streetUnclear === true && !!(suggestion.postalCode || suggestion.homeTown));
         if (suggestion.save !== true) {
-          this.addressHeld.set(false);
+          const kinds = this.loaded()?.kinds ?? [];
+          this.addressHeld.set(this.addressWaits(suggestion, kinds) && this.leavesAddressOut(suggestion, kinds));
           return this.savedAtOnce.set([]);
         }
         if (FOLLOWED_CLICKS.has(suggestion)) return this.offered.set(null);
@@ -448,6 +449,8 @@ export class KcAboutMeCardComponent implements OnInit {
         switchMap(({ kinds }) => {
           const addressWaits = this.addressWaits(suggestion, kinds);
           this.addressHeld.set(addressWaits && this.leavesAddressOut(suggestion, kinds));
+          // A row that was deleted elsewhere since the card was opened no longer stands in the way.
+          this.held.set(new Set(kinds.filter((kind) => kind.rows.length > 0).map((kind) => kind.key)));
           open = this.openTo(kinds);
           return from(open.filter((entry) => !addressWaits || !isAddressPart(entry.key)));
         }),
