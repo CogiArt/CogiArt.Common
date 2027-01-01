@@ -1,10 +1,11 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpRequest } from '@angular/common/http';
-import { ApplicationConfig, Component, EnvironmentInjector, inject, runInInjectionContext } from '@angular/core';
+import { ApplicationConfig, ApplicationRef, Component, EnvironmentInjector, inject, runInInjectionContext, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, ROUTER_CONFIGURATION, withNavigationErrorHandler } from '@angular/router';
 import { NEVER } from 'rxjs';
+import { KcBarFieldDirective } from '../../bar/field/kc-bar-field.directive';
 import { kcBackgroundContext } from '../../core/background/kc-background-context.helper';
 import { kcPageHoldInterceptor } from '../../core/page-update/kc-page-hold.interceptor';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
@@ -25,6 +26,7 @@ const failing = () =>
 
 let ownUnsaved = false;
 let held = false;
+const draft = signal('');
 const injectors: Record<'reading' | 'writing', EnvironmentInjector | null> = { reading: null, writing: null };
 
 @Component({ selector: 'kc-reading-stub', template: '<input class="own" />' })
@@ -39,9 +41,14 @@ class ReadingComponent {
  * Its fields are not reported, as those of an app that keeps its text when another page is opened. One holds stored text like a card of
  * the settings, one is the field of an input bar.
  */
-@Component({ selector: 'kc-writing-stub', template: '<textarea class="other"></textarea><input class="stored" [value]="stored" /><textarea kcBarField class="bar"></textarea>' })
+@Component({
+  selector: 'kc-writing-stub',
+  imports: [KcBarFieldDirective],
+  template: '<textarea class="other"></textarea><input class="stored" [value]="stored" /><textarea [value]="draft()" [kcBarField]="draft()"></textarea>',
+})
 class WritingComponent {
   protected readonly stored = 'stored words';
+  protected readonly draft = draft;
 
   constructor() {
     inject(KcPageHoldService).hold(() => held);
@@ -100,6 +107,7 @@ describe('the reload after an update inside a frame', () => {
   beforeEach(async () => {
     ownUnsaved = false;
     held = false;
+    draft.set('');
     hosts = [];
     taken = false;
     assign.mockReset();
@@ -164,7 +172,8 @@ describe('the reload after an update inside a frame', () => {
   });
 
   it('asks first while dictated words stand in the input bar of another app', async () => {
-    field('.bar').value = 'half a sentence';
+    draft.set('half a sentence');
+    injectors.writing!.get(ApplicationRef).tick();
 
     reading.navigate('/settings');
     await settled();

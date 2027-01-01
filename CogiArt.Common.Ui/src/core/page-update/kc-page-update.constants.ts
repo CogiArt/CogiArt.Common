@@ -13,7 +13,7 @@ export const KC_PAGE_READING_METHODS: ReadonlySet<string> = new Set(['GET', 'HEA
 export const KC_MAIN_SCRIPT_PATTERN = /\/main(-[A-Za-z0-9_-]+)?\.js$/;
 export const KC_SCRIPT_SELECTOR = 'script[src]';
 export const KC_PAGE_FIELD_SELECTOR = 'input, textarea, select';
-export const KC_PAGE_BAR_FIELD_SELECTOR = '[kcbarfield]';
+export const KC_PAGE_BAR_FIELD_SELECTOR = '.kc-bar-field';
 export const KC_PAGE_UNTYPED_INPUT_TYPES: ReadonlySet<string> = new Set(['hidden', 'checkbox', 'radio', 'button', 'submit', 'reset', 'image', 'range', 'color']);
 export const KC_PAGE_EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 export const KC_PAGE_DIALOG_SELECTOR = 'dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"], .modal.show';
