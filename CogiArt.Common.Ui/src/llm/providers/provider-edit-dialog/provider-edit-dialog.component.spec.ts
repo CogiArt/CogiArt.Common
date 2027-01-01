@@ -13,7 +13,7 @@ import { expectPasswordManagerOptOut, expectUsernameHint } from '../username-hin
 import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderEditDialogComponent } from './provider-edit-dialog.component';
-import { KcUnsavedInputService } from '../../../core';
+import { KcSessionEndService, KcUnsavedInputService } from '../../../core';
 import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../../auth/shared/auth-routes.constants';
 import { SessionStateService } from '../../../auth/shared/session-state.service';
 
@@ -917,6 +917,25 @@ describe('KcLlmProviderEditDialogComponent', () => {
       await settle(fixture);
       flushReloads();
       expect(activeModal.close).toHaveBeenCalled();
+    });
+
+    it('lets the key and the step go when the person signs out; a changed name stays and is still unsaved', async () => {
+      await open();
+      typeInto(nameField(), 'Other name');
+      typeInto(keyField(), SECRET_KEY);
+      await settle(fixture);
+      await submit();
+      updateRequest().flush({}, { status: 403, statusText: 'Forbidden', headers: { [FRESH_SIGN_IN_HEADER]: FRESH_SIGN_IN_REQUIRED } });
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      expect(keyField().value).toBe(SECRET_KEY);
+
+      TestBed.inject(KcSessionEndService).leave();
+      await settle(fixture);
+
+      expect([keyField().value, nameField().value]).toEqual(['', 'Other name']);
+      expect(field('kc-step-up-password')).toBeNull();
+      expect(TestBed.inject(KcUnsavedInputService).hasUnsavedInput()).toBe(true);
     });
 
     it('explains to a session of the shared sign-in that the own password is needed', async () => {

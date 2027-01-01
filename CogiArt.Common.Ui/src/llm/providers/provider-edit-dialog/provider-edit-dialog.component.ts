@@ -56,6 +56,7 @@ import { KcPasswordInputComponent, KcUsernameHintComponent } from '../../../core
 import { kcReportUnsavedInput } from '../../../core/unsaved-input/kc-report-unsaved-input.helper';
 
 import { AuthErrorKeys } from '../../../auth/shared/auth-error-keys.constants';
+import { kcForgetOnSessionEnd } from '../../../auth/shared/kc-forget-on-session-end.helper';
 import { KcStepUpFormComponent } from '../../../auth/step-up/kc-step-up-form.component';
 import { ProviderStepUpService } from '../step-up/provider-step-up.service';
 
@@ -121,6 +122,10 @@ export class KcLlmProviderEditDialogComponent {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.dirty() });
+    kcForgetOnSessionEnd(() => this.apiKey() !== '', () => {
+      this.apiKey.set('');
+      this.stepUp.close();
+    });
     this.destroyRef.onDestroy(() => this.apiKey.set(''));
   }
 

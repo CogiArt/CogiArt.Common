@@ -36,6 +36,7 @@ import { McpClientWriteResult } from '../shared/mcp-client-write-result.interfac
 import { McpClientCredentialEdit } from '../connections/mcp-client-credential-edit.interface';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KcAfterProof } from '../../auth/step-up/kc-after-proof.interface';
+import { kcForgetOnSessionEnd } from '../../auth/shared/kc-forget-on-session-end.helper';
 import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
@@ -67,6 +68,12 @@ export class KcMcpClientCredentialsFormComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.busy() || this.entryFilled() || this.changedAddress() });
+    kcForgetOnSessionEnd(() => this.entryFilled() || this.kept.after() !== null, () => {
+      const field = this.secretInput()?.nativeElement;
+      if (field !== undefined) field.value = '';
+      this.entryFilled.set(false);
+      this.kept.drop();
+    });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }
 

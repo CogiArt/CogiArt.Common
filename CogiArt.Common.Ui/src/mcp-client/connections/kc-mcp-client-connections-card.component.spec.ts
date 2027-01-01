@@ -17,7 +17,7 @@ import { McpClientConnection } from '../shared/mcp-client-connection.interface';
 import { McpClientSettings } from '../shared/mcp-client-settings.interface';
 import { McpClientTool } from '../shared/mcp-client-tool.interface';
 import { KcMcpClientConnectionsCardComponent } from './kc-mcp-client-connections-card.component';
-import { KcUnsavedInputService } from '../../core';
+import { KcSessionEndService, KcUnsavedInputService } from '../../core';
 
 const SETTINGS_URL = '/api/mcp-client/settings';
 const CONNECTIONS_URL = '/api/mcp-client/connections';
@@ -374,6 +374,36 @@ describe('KcMcpClientConnectionsCardComponent', () => {
       repeated.flush(null);
       http.expectOne(CONNECTIONS_URL).flush([CONNECTION]);
       await settle(fixture);
+    });
+
+    it('lets the typed token go when the person signs out; name and address stay and are still unsaved', async () => {
+      await create();
+      const secretInput = await open();
+      await fill(secretInput);
+      typeInto(secretInput, SECRET);
+      TestBed.inject(KcSessionEndService).leave();
+      await settle(fixture);
+
+      expect(secretInput.value).toBe('');
+      expect(field<HTMLInputElement>('kc-mcp-client-add-name').value).toBe('Mail Reader 2');
+      expect(field<HTMLInputElement>('kc-mcp-client-add-address').value).toBe('http://127.0.0.1:5200');
+      expect(TestBed.inject(KcUnsavedInputService).hasUnsavedInput()).toBe(true);
+    });
+
+    it('lets the token kept for the proof go when the person signs out', async () => {
+      await create();
+      await fill(await open());
+      await click(field('kc-mcp-client-add-submit'));
+      http.expectOne((request) => request.method === 'POST').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+      await settle(fixture);
+      http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+      await settle(fixture);
+      expect(field('kc-step-up')).not.toBeNull();
+
+      TestBed.inject(KcSessionEndService).leave();
+      await settle(fixture);
+
+      expect(field('kc-step-up')).toBeNull();
     });
 
     it('drops the kept token after five minutes without a proof and says that nothing happened', async () => {
@@ -779,6 +809,28 @@ describe('KcMcpClientConnectionsCardComponent', () => {
     await settle(fixture);
 
     expect(inRow('.credentials-form')).toBeNull();
+  });
+
+  it('lets the new token go when the person signs out, typed or kept for the proof', async () => {
+    await create();
+    const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
+    await choose('.connection-replace-secret');
+    const secretInput = inRow<HTMLInputElement>('.credentials-secret');
+    typeInto(secretInput, SECRET);
+    expect(unsaved()).toBe(true);
+    TestBed.inject(KcSessionEndService).leave();
+    expect([secretInput.value, unsaved()]).toEqual(['', false]);
+
+    typeInto(secretInput, SECRET);
+    await click(inRow('.credentials-save'));
+    http.expectOne((request) => request.method === 'PUT').flush(null, { status: 403, statusText: 'no', headers: { 'X-Kc-Fresh-Sign-In': 'required' } });
+    await settle(fixture);
+    http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
+    await settle(fixture);
+    expect(field('kc-step-up')).not.toBeNull();
+    TestBed.inject(KcSessionEndService).leave();
+    await settle(fixture);
+    expect(field('kc-step-up')).toBeNull();
   });
 
   it('changes the address only together with a new token and warns that accepted tools are forgotten', async () => {

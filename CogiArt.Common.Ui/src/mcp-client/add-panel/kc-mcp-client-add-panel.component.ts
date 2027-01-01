@@ -31,6 +31,7 @@ import { McpClientLimits } from '../shared/mcp-client-limits.constants';
 import { McpClientWriteResult } from '../shared/mcp-client-write-result.interface';
 import { suggestConnectionKey } from '../shared/suggest-connection-key.helper';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
+import { kcForgetOnSessionEnd } from '../../auth/shared/kc-forget-on-session-end.helper';
 import { KcKeptCall } from '../../auth/step-up/kc-kept-call';
 import { KcStepUpAgainComponent } from '../../auth/step-up/kc-step-up-again.component';
 import { McpClientErrorKeys } from '../shared/mcp-client-error-keys.constants';
@@ -70,6 +71,12 @@ export class KcMcpClientAddPanelComponent {
   constructor() {
     kcReportUnsavedInput({
       input: () => this.busy() || this.entryFilled() || this.name() !== '' || this.key() !== '' || this.address() !== '' || !this.reachesOutside(),
+    });
+    kcForgetOnSessionEnd(() => this.entryFilled() || this.kept.after() !== null, () => {
+      const field = this.secretInput()?.nativeElement;
+      if (field !== undefined) field.value = '';
+      this.entryFilled.set(false);
+      this.kept.drop();
     });
     focusAfterRender(inject(Injector), inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, 'input');
   }

@@ -32,6 +32,7 @@ import { TranslateModule } from '@ngx-translate/core';
 import { finalize, Observable } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KcTimestampPipe, statusOf } from '../../core';
 import { kcHouseTextKey } from '../../auth/shared/house-text-key.helper';
+import { kcForgetOnSessionEnd } from '../../auth/shared/kc-forget-on-session-end.helper';
 import { SessionStateService } from '../../auth/shared/session-state.service';
 import { kcSourceCardTitleKey } from '../../core/linked/kc-source-card-title.helper';
 import { setKcShownSourceCardTitleKey } from '../../core/linked/kc-source-card.state';
@@ -170,6 +171,11 @@ export class KcAppLinkSourceCardComponent implements OnInit {
 
   constructor() {
     kcReportUnsavedInput({ input: () => this.heldCode() !== null || (this.codeTyped() && this.asksForCode()) });
+    kcForgetOnSessionEnd(() => this.heldCode() !== null || this.codeTyped(), () => {
+      if (this.heldCode() !== null) this.stepUp.close();
+      this.dropCode();
+      this.forgetTypedCode();
+    });
     effect(() => setKcShownSourceCardTitleKey(this.titleKey()));
   }
 

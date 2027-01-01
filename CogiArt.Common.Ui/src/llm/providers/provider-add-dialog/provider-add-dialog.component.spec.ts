@@ -12,7 +12,7 @@ import { Mock } from 'vitest';
 import { kcTestConfig } from '../../../testing/kc-test-config.testing';
 import { KcLlmProviderAddDialogComponent } from './provider-add-dialog.component';
 import { FRESH_SIGN_IN_HEADER, FRESH_SIGN_IN_REQUIRED } from '../../../auth/shared/auth-routes.constants';
-import { KcUnsavedInputService } from '../../../core';
+import { KcSessionEndService, KcUnsavedInputService } from '../../../core';
 
 const SECRET_KEY = 'sk-secret-value-12345';
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
@@ -799,6 +799,17 @@ describe('KcLlmProviderAddDialogComponent', () => {
     );
   });
 
+  it('is not unsaved any more when only the key was typed and the person signs out', async () => {
+    await open();
+    typeInto(keyField(), SECRET_KEY);
+    await settle(fixture);
+
+    TestBed.inject(KcSessionEndService).leave();
+    expect(TestBed.inject(KcUnsavedInputService).hasUnsavedInput()).toBe(false);
+    await settle(fixture);
+    expect(keyField().value).toBe('');
+  });
+
   describe('a save that needs a fresh sign-in', () => {
     const refuse = async (): Promise<void> => {
       await fillRequired();
@@ -809,6 +820,18 @@ describe('KcLlmProviderAddDialogComponent', () => {
       http.expectOne('/api/session/second-factor').flush({ totpEnabled: false });
       await settle(fixture);
     };
+
+    it('lets the key and the step go when the person signs out, so nothing is saved without it; the other entries stay', async () => {
+      await open();
+      await refuse();
+
+      TestBed.inject(KcSessionEndService).leave();
+      await settle(fixture);
+
+      expect([keyField().value, idField().value, nameField().value]).toEqual(['', 'my-ai', 'My AI']);
+      expect(field('kc-step-up-password')).toBeNull();
+      expect(TestBed.inject(KcUnsavedInputService).hasUnsavedInput()).toBe(true);
+    });
 
     it('keeps the inputs, asks for the confirmation and saves again with the same key', async () => {
       await open();

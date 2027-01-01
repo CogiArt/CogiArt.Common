@@ -21,7 +21,7 @@ import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.to
 import { kcShownSourceCardTitleKey } from '../../core/linked/kc-source-card.state';
 import { KC_BACKGROUND_REQUEST } from '../../core/background/kc-background-request.token';
 import { KcAppLinkSourceCardComponent } from './kc-app-link-source-card.component';
-import { KcUnsavedInputService } from '../../core';
+import { KcSessionEndService, KcUnsavedInputService } from '../../core';
 import { SessionStateService } from '../../auth/shared/session-state.service';
 
 const SOURCE_URL = '/api/app-link/source';
@@ -607,6 +607,19 @@ describe('KcAppLinkSourceCardComponent', () => {
     };
     const repeated = (): TestRequest => http.expectOne({ method: 'POST', url: SOURCE_URL });
 
+    it('lets the held code and the step go when the person signs out', async () => {
+      await create();
+      await askForStepUp(await connect(CODE));
+      expect(heldCode()).toBe(CODE);
+
+      TestBed.inject(KcSessionEndService).leave();
+      await settle(fixture);
+
+      expect(heldCode()).toBeNull();
+      expect(byId('kc-step-up-password')).toBeNull();
+      expect(TestBed.inject(KcUnsavedInputService).hasUnsavedInput()).toBe(false);
+    });
+
     it('connects with the same code once the owner is confirmed, without pasting it again', async () => {
       await create();
       await askForStepUp(await connect(CODE));
@@ -868,6 +881,16 @@ describe('KcAppLinkSourceCardComponent', () => {
   describe('unsaved input', () => {
     const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
     const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();
+
+    it('lets a typed code go when the person signs out', async () => {
+      await create();
+      typeInto(byId<HTMLInputElement>('kc-app-link-code-input'), 'abc-123');
+
+      TestBed.inject(KcSessionEndService).leave();
+
+      expect(unsaved()).toBe(false);
+      expect(byId<HTMLInputElement>('kc-app-link-code-input').value).toBe('');
+    });
 
     it('reports a typed code and the code held while it is sent', async () => {
       await create();
