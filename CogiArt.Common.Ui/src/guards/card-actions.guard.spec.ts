@@ -19,8 +19,7 @@ const TEXT = '--kcActionText';
 const EDGE = '--kcActionEdge';
 const CARD = '--backgroundColorCard';
 const NON_TEXT_RATIO = 3;
-const ROLE_TEXT_RATIO = 4.5;
-const DEFAULT_TEXT_RATIO = 3;
+const TEXT_RATIO = 4.5;
 
 const tokens = read('kc-action-tokens.scss');
 const ruleBody = (selector: string): string => new RegExp('^' + selector + '\\s*\\{([^}]*)\\}', 'm').exec(tokens)?.[1] ?? '';
@@ -33,11 +32,11 @@ describe('the filled action of a card', () => {
   const variables = scssVariables(read('colors.scss'));
   const root = new Map([...rootTokens, ...(blocks.get(ROOT_THEME) ?? [])]);
 
-  it('is the primary action colour outside a role', () => {
+  it('is the primary action colour outside a role, with the edge of the mark', () => {
     expect([rootTokens.get(FILL), rootTokens.get(TEXT), rootTokens.get(EDGE)]).toEqual([
       'var(--primaryActionColor)',
       'var(--onAccent)',
-      'var(--primaryActionColor)',
+      'var(--kcActionMark)',
     ]);
   });
 
@@ -59,8 +58,8 @@ describe('the filled action of a card', () => {
         resolveColour(background, new Map([...declarations, ...scope]), root, variables),
       );
     const scopes: readonly (readonly [string, ReadonlyMap<string, string>, number])[] = [
-      ['default', new Map(), DEFAULT_TEXT_RATIO],
-      ...ROLES.map((role) => [role, declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase())), ROLE_TEXT_RATIO] as const),
+      ['default', new Map(), TEXT_RATIO],
+      ...ROLES.map((role) => [role, declarationsOf(ruleBody('\\.kc-bar-role-' + role.toLowerCase())), TEXT_RATIO] as const),
     ];
     for (const [name, scope, textRatio] of scopes) {
       expect(ratio(TEXT, FILL, scope), name + ' text').toBeGreaterThanOrEqual(textRatio);
@@ -79,6 +78,28 @@ describe('the filled action of a card', () => {
         ).toBeGreaterThanOrEqual(NON_TEXT_RATIO);
       }
     }
+  });
+
+  it.each(THEME_OPTIONS.map((option) => option.value))('keeps the buttons that confirm or remove readable outside a role in the %s theme', (theme) => {
+    const declarations = blocks.get(theme) ?? root;
+    const ratio = (foreground: string, background: string): number =>
+      contrast(resolveColour(foreground, declarations, root, variables), resolveColour(background, declarations, root, variables));
+    const pairs: readonly (readonly [string, string])[] = [
+      ['--onAccent', '--primaryActionHoverColor'],
+      ['--kcActionMark', CARD],
+      ['--kcDangerMark', CARD],
+      ['--onAccent', '--kcDangerFill'],
+      ['--onAccent', '--kcDangerHover'],
+    ];
+    expect(pairs.filter(([foreground, background]) => ratio(foreground, background) < TEXT_RATIO)).toEqual([]);
+  });
+
+  it('draws the removing buttons from the danger tokens', () => {
+    const buttons = read('standard-button.scss');
+    const rule = (selector: string): string => buttons.slice(buttons.indexOf(`\n${selector},`)).split('\n}')[0];
+
+    expect(rule('.btn-danger')).toMatch(/background-color: var\(--kcDangerFill\);[\s\S]*:hover[\s\S]*background-color: var\(--kcDangerHover\);/);
+    expect(rule('.btn-outline-danger')).toMatch(/\n {2}color: var\(--kcDangerMark\);[\s\S]*:hover[\s\S]*background-color: var\(--kcDangerFill\);/);
   });
 
   it('gives every primary button below a role class the role colour, also outside a card body', () => {

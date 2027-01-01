@@ -6,15 +6,18 @@
   --kcShade: #000000;
   --kcActionFill: var(--primaryActionColor);
   --kcActionText: var(--onAccent);
-  --kcActionEdge: var(--primaryActionColor);
+  --kcActionEdge: var(--kcActionMark);
   --kcActionHover: var(--primaryActionHoverColor);
-  --kcActionMark: var(--primaryActionColor);
+  --kcActionMark: var(--bs-link-color);
   --kcAddFill: var(--accentColor);
   --kcAddText: var(--onAccent);
   --kcAddHover: var(--accentHoverColor);
   --kcAddMark: var(--accentColor);
   --kcCheckFill: var(--bootstrapPrimaryColor);
   --kcCheckEdge: var(--bootstrapPrimaryColor);
+  --kcDangerFill: #c42232;
+  --kcDangerHover: #a61c2a;
+  --kcDangerMark: var(--colorInvalid);
 }
 
 body:has(.kc-frame.kc-bar-role-listen),
