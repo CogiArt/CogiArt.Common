@@ -33,6 +33,7 @@ describe('a sign-out in another window of the app', () => {
   let session: () => Observable<unknown>;
   let ended: number;
   let shown: number;
+  let heard: (boolean | undefined)[];
   let left: number;
 
   const create = async (windows: string | undefined = NAME): Promise<void> => {
@@ -40,6 +41,7 @@ describe('a sign-out in another window of the app', () => {
     service = TestBed.inject(KcShellSignOutService);
     session = () => of(undefined);
     ended = shown = left = 0;
+    heard = [];
     TestBed.inject(KcSessionEndService).leaving.subscribe(() => left++);
     service.start({
       windows,
@@ -47,7 +49,10 @@ describe('a sign-out in another window of the app', () => {
         ended++;
         return session();
       },
-      showSignedOut: () => shown++,
+      showSignedOut: (elsewhere?: boolean) => {
+        shown++;
+        heard.push(elsewhere);
+      },
     });
     await tickShell();
   };
@@ -118,6 +123,26 @@ describe('a sign-out in another window of the app', () => {
     expect([left, ended, shown]).toEqual([1, 0, 1]);
     expect(sent()).toEqual([]);
     expect(signInAddresses(context.shell)).toEqual([]);
+  });
+
+  it('tells the app whether the session was ended here or only heard of', async () => {
+    await create();
+    await hears(ENDED);
+    await service.signOut();
+    await tickShell();
+
+    expect(heard).toEqual([true, false]);
+  });
+
+  it('still tells it after the person has answered the notice', async () => {
+    await create();
+    const release = holdText();
+    await hears(ENDED);
+    release();
+    service.release();
+    await tickShell();
+
+    expect(heard).toEqual([true]);
   });
 
   it('keeps other unsaved text at the second word and says so', async () => {

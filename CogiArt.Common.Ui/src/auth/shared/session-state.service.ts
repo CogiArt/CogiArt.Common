@@ -12,6 +12,7 @@
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
  * asked for before it is not taken any more. The next answer decides again. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
+ * endedElsewhere is for a window that hears of an end: it reads the state, and when it cannot be read in time the end it heard of counts.
  */
 import { inject, Injectable, signal } from '@angular/core';
 import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout } from 'rxjs';
@@ -69,10 +70,21 @@ export class SessionStateService {
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
         catchError(() => of(undefined)),
-        switchMap(() => this.take(this.api.state().pipe(timeout(KC_SIGN_OUT_WAIT_MS)))),
+        switchMap(() => this.readInTime()),
         map((state) => state ?? this.unread(confirmed, since)),
       );
     });
+  }
+
+  endedElsewhere(): Observable<SessionState | null> {
+    return defer(() => {
+      const since = this.asked;
+      return this.readInTime().pipe(map((state) => (state === null ? this.unread(true, since) : this.current())));
+    });
+  }
+
+  private readInTime(): Observable<SessionState | null> {
+    return this.take(this.api.state().pipe(timeout(KC_SIGN_OUT_WAIT_MS)));
   }
 
   private unread(confirmed: boolean, since: number): SessionState | null {

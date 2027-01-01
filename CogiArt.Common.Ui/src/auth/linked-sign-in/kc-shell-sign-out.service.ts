@@ -49,6 +49,7 @@ export class KcShellSignOutService {
   private readonly over = signal(false);
   private host: KcShellSignOutHost | null = null;
   private early: string | null = null;
+  private elsewhere = false;
   private endings = 0;
   private round = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -149,8 +150,9 @@ export class KcShellSignOutService {
   }
 
   private show(host: KcShellSignOutHost): void {
-    if (this.bridge.passesSignIn()) setTimeout(() => host.showSignedOut(), KC_SHOW_SIGNED_OUT_DELAY_MS);
-    else host.showSignedOut();
+    const elsewhere = this.elsewhere;
+    if (this.bridge.passesSignIn()) setTimeout(() => host.showSignedOut(elsewhere), KC_SHOW_SIGNED_OUT_DELAY_MS);
+    else host.showSignedOut(elsewhere);
   }
 
   private abortSignIns(): void {
@@ -165,6 +167,7 @@ export class KcShellSignOutService {
     if (ending === 'ended') {
       this.sessionEnd.leave();
       this.over.set(true);
+      this.elsewhere = false;
       this.windows.sayEnded();
     }
     return ending;
@@ -183,6 +186,7 @@ export class KcShellSignOutService {
     this.linked.signOutEnded();
     this.holdUnsaved();
     this.over.set(true);
+    this.elsewhere = true;
     if (!this.held()) this.show(this.host);
   }
 

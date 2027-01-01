@@ -2,9 +2,12 @@
 
 import { Observable } from 'rxjs';
 
-/** windows: the name under which the windows of this app tell each other about a sign-out; without it they do not. */
+/**
+ * windows: the name under which the windows of this app tell each other about a sign-out; without it they do not.
+ * showSignedOut gets true when another window ended the session: that window has told the others, so nothing is passed on.
+ */
 export interface KcShellSignOutHost {
   readonly windows?: string;
   endSession(): Observable<unknown>;
-  showSignedOut(): void;
+  showSignedOut(elsewhere?: boolean): void;
 }

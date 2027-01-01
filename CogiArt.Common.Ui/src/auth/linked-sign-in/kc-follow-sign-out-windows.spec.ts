@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { KcSessionEndService } from '../../core';
@@ -138,28 +139,72 @@ describe('the sign-out button of a page and the other windows of the app', () =>
       expect(channel().sent).toEqual([]);
     });
 
-    it('counts as signed out at once at the second, asks the server and answers nobody', async () => {
+    it('lets secret values go at once at the second, asks the server and answers nobody', async () => {
       await create();
-      read = () => NEVER;
-      channel().onmessage?.({ data: ENDED });
+      const answer = new Subject<SessionState>();
+      read = () => answer;
+      await hears(ENDED);
+      expect([name(), left, ends, reads, logouts]).toEqual(['SignedIn', 1, 0, 1, 0]);
 
+      answer.next(state('SignedOut'));
       expect([name(), left, ends, reads, logouts]).toEqual(['SignedOut', 1, 1, 1, 0]);
       expect(channel().sent).toEqual([]);
     });
 
-    it('stays signed out when the state cannot be read', async () => {
+    it('believes the word when the state cannot be read', async () => {
       await create();
       read = () => failure(503);
       await hears(ENDED);
 
-      expect(name()).toBe('SignedOut');
+      expect([name(), ends]).toEqual(['SignedOut', 1]);
     });
 
-    it('is signed in again when the word is older than a new sign-in', async () => {
+    it('believes the word when the server does not answer in time', async () => {
       await create();
+      read = () => NEVER;
+      channel().onmessage?.({ data: ENDED });
+      await vi.advanceTimersByTimeAsync(KC_SIGN_OUT_WAIT_MS - 1);
+      expect(name()).toBe('SignedIn');
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect([name(), ends]).toEqual(['SignedOut', 1]);
+    });
+
+    it('keeps everything but the secret values when the word is older than a new sign-in', async () => {
+      await create();
+      const names: (string | undefined)[] = [];
+      TestBed.runInInjectionContext(() => effect(() => void names.push(name())));
       await hears(ENDED);
 
-      expect(name()).toBe('SignedIn');
+      expect([new Set(names), left, ends]).toEqual([new Set(['SignedIn']), 1, 0]);
+      void TestBed.inject(KcLinkedSignInService).afterUnauthorized();
+      await tickShell();
+      context.http.expectOne(START_URL);
+    });
+
+    it('keeps a sign-in it learned of while its own question got no answer', async () => {
+      await create();
+      read = () => NEVER;
+      channel().onmessage?.({ data: ENDED });
+      read = () => of(state('SignedIn'));
+      session.load().subscribe();
+      await vi.advanceTimersByTimeAsync(KC_SIGN_OUT_WAIT_MS);
+
+      expect([name(), ends]).toEqual(['SignedIn', 0]);
+    });
+
+    it('asks the client for no silent sign-in while it reads', async () => {
+      await create();
+      read = () => NEVER;
+      channel().onmessage?.({ data: ENDED });
+      const linked = TestBed.inject(KcLinkedSignInService);
+      void linked.open();
+      void linked.afterUnauthorized();
+      void linked.retryQuietly();
+      await tickShell();
+
+      context.http.expectNone(START_URL);
+      expect(signInAddresses(context.shell)).toEqual([]);
     });
 
     it('asks the client for no silent sign-in on the page that follows', async () => {

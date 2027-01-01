@@ -3325,8 +3325,8 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
 - **Other windows of the app.** `SessionStateService.signOut()` tells the app's other windows at the same address once each of them called
-  `kcFollowSignOutWindows()` at bootstrap: with the click secret values leave them too, and after the confirmed end they count as
-  signed out and read the state again. A window with a `KcShellSignOutService` host shows the end through that host. An app that does
+  `kcFollowSignOutWindows()` at bootstrap: with the click secret values leave them too, and after the confirmed end they read the
+  state: signed in again, nothing else changes; otherwise, also when it cannot be read, they count as signed out. A window with a `KcShellSignOutService` host shows the end through that host. An app that does
   not call it is not touched.
 - **Session origin.** `SessionState.signedInVia` (`'Source'` or `'Password'`, optional) is read with `isLinkedSession`; no value counts as
   the own password.
