@@ -7,6 +7,7 @@
  * then a message stands over the page. Its Reload button is the owner's word: it loads without any of these checks. The owner who
  * already agreed to discard input for this navigation is not asked again, and the browser does not ask either. Without a page on
  * screen yet, staying would leave an empty window, so only Reload is offered.
+ * Inside a frame the reload takes the other apps along, so what they hold is asked about too, whatever was agreed for this page.
  * @param open - Takes the router address of the failed navigation and the id of that navigation
  * @param openCurrent - The same for the page on screen, e.g. when texts cannot be loaded
  */
@@ -16,6 +17,7 @@ import { Router } from '@angular/router';
 import { KcKeepPageService, KcUnsavedInputService } from '../core';
 import { KC_SECTIONS_CONFIG } from '../frame/app-sections/kc-sections-config.token';
 import { KcLeaveAnswerService } from '../frame/leave-guard/kc-leave-answer.service';
+import { KC_FRAME_OUTSIDE } from '../frame/outside/kc-frame-outside.token';
 import { KC_PAGE_LOADER } from './kc-page-loader.token';
 import { KcReloadNoticeComponent } from './kc-reload-notice.component';
 import { KcReloadReason } from './kc-reload-reason.type';
@@ -32,6 +34,7 @@ export class KcReloadAfterUpdateService {
   private readonly router = inject(Router);
   private readonly keptPage = inject(KcKeepPageService);
   private readonly answer = inject(KcLeaveAnswerService);
+  private readonly outside = inject(KC_FRAME_OUTSIDE, { optional: true });
   private notice: ComponentRef<KcReloadNoticeComponent> | null = null;
   private target = '';
 
@@ -44,7 +47,9 @@ export class KcReloadAfterUpdateService {
     if (target.origin !== this.loader.origin) return;
     this.target = target.href;
     const unsaved = this.unsaved.hasUnsavedInput() || this.sections.hasUnsavedInput?.() === true;
-    if (unsaved && !this.answer.given(navigationId)) this.show('unsaved');
+    // The answer was given for the page of this app, never for what stands in another one.
+    const loses = (unsaved && !this.answer.given(navigationId)) || this.outside?.othersUnsaved() === true;
+    if (loses) this.show('unsaved');
     else if (this.loadedJustNow(this.target)) this.show('failed');
     else void this.load();
   }

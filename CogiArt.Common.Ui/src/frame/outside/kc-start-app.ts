@@ -10,6 +10,7 @@ import { KC_NOTIFIER, KC_OPENED_API_BASE } from '../../core/kc-tokens';
 import { KC_FOLLOWS_PAGE } from '../../core/page-appearance/kc-follows-page.token';
 import { KcToastNotifier } from '../toast/kc-toast-notifier.service';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
+import { kcPageShowsInputOutside } from '../../core/page-update/kc-page-shows-work.helper';
 import { KcUnsavedInputService } from '../../core/unsaved-input/kc-unsaved-input.service';
 import { KC_FRAME_CONTRACT_VERSION, KC_FRAME_HOST_PROPERTY, KcFrameAction, KcFrameHandle, KcFrameHost, KcFrameStart } from './kc-frame-contract';
 import { KC_FRAME_OUTSIDE, KcFrameOutside } from './kc-frame-outside.token';
@@ -50,7 +51,8 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, options: Kc
       actions.add(handler);
       return () => actions.delete(handler);
     },
-    othersUnsaved: () => start.othersUnsaved(),
+    // An app may keep its text to itself as long as only its own page is left: a reload of the document takes that too.
+    othersUnsaved: () => start.othersUnsaved() || kcPageShowsInputOutside(document, element),
     ownAddress: start.ownAddress,
     ...(start.bar ? { bar: start.bar } : {}),
     ...(start.chat ? { chat: options.panelOutside ? start.chat : { ...start.chat, panel: undefined } } : {}),

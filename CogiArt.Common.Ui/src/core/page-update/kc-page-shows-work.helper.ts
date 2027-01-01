@@ -27,6 +27,16 @@ function changed(field: Field): boolean {
   return field.value !== field.defaultValue;
 }
 
+function holdsInput(source: Document, counts: (element: Element) => boolean): boolean {
+  const some = <T extends Element>(selector: string, holds: (element: T) => boolean): boolean =>
+    Array.from(source.querySelectorAll<T>(selector)).some((element) => counts(element) && holds(element));
+  return (
+    some<Field>(KC_PAGE_FIELD_SELECTOR, changed) ||
+    some(KC_PAGE_EDITABLE_SELECTOR, (area) => (area.textContent ?? '').trim() !== '') ||
+    some(KC_PAGE_SEGMENT_SELECTOR, () => true)
+  );
+}
+
 function shown(element: Element): boolean {
   if (element.closest(KC_PAGE_CLOSED_SELECTOR) !== null) return false;
   return element.checkVisibility?.({ visibilityProperty: true }) ?? true;
@@ -34,10 +44,17 @@ function shown(element: Element): boolean {
 
 export function kcPageShowsWork(source: Document): boolean {
   return (
-    Array.from(source.querySelectorAll<Field>(KC_PAGE_FIELD_SELECTOR)).some(changed) ||
-    Array.from(source.querySelectorAll(KC_PAGE_EDITABLE_SELECTOR)).some((area) => (area.textContent ?? '').trim() !== '') ||
+    holdsInput(source, () => true) ||
     Array.from(source.querySelectorAll(KC_PAGE_DIALOG_SELECTOR)).some(shown) ||
-    source.querySelector(KC_PAGE_SEGMENT_SELECTOR) !== null ||
     source.querySelector(KC_PAGE_AWAITING_SELECTOR) !== null
   );
+}
+
+/**
+ * The same for what is entered outside one element, such as in the other apps of a frame. Dialogs do not count by themselves: that of
+ * the app in the element stands outside it too, and may just be closing.
+ * @param own - The element whose content is left out
+ */
+export function kcPageShowsInputOutside(source: Document, own: Element): boolean {
+  return holdsInput(source, (element) => !own.contains(element));
 }
