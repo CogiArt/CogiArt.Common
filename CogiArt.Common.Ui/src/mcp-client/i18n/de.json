@@ -42,6 +42,7 @@
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Zugangsschlüssel automatisch erneuert",
   "mcp-client.audit.kind.token-replaced": "Zugangsschlüssel ersetzt",
+  "mcp-client.audit.kind.tool-text-kept": "Werkzeugtext geändert, weiter angenommen",
   "mcp-client.audit.newer": "Neuere",
   "mcp-client.audit.older": "Ältere",
   "mcp-client.audit.outcome.address-refused": "Adresse abgelehnt",

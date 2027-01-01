@@ -31,4 +31,7 @@ public enum McpClientAuditKind : short
 
     /// <summary>A command took the secret of a connection the setup made, after a restore.</summary>
     ConnectionSeparated = 14,
+
+    /// <summary>A tool of a partner app kept its acceptance although its description changed.</summary>
+    ToolTextKept = 15,
 }

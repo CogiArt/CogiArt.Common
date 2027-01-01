@@ -42,6 +42,7 @@
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Chiave di accesso rinnovata automaticamente",
   "mcp-client.audit.kind.token-replaced": "Chiave di accesso sostituita",
+  "mcp-client.audit.kind.tool-text-kept": "Descrizione dello strumento modificata, ancora accettato",
   "mcp-client.audit.newer": "Più recenti",
   "mcp-client.audit.older": "Meno recenti",
   "mcp-client.audit.outcome.address-refused": "Indirizzo rifiutato",

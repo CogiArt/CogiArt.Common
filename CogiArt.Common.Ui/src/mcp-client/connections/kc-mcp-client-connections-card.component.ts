@@ -26,18 +26,7 @@
  * @param errorKey - i18n key of a refusal; null when there is none
  * A switch that needs a fresh proof shows the step before a sensitive change and is sent again once it is given.
  */
-import {
-  afterNextRender,
-  ChangeDetectionStrategy,
-  Component,
-  DestroyRef,
-  ElementRef,
-  inject,
-  Injector,
-  OnInit,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, DestroyRef, ElementRef, inject, Injector, OnInit, signal, viewChild, effect, input, untracked } from '@angular/core';
 import { focusAfterRender } from '../../core/focus/kc-focus-after-render.helper';
 import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper';
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
@@ -116,6 +105,9 @@ const MENU_LABEL_KEYS = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class KcMcpClientConnectionsCardComponent implements OnInit {
+  /** A connection whose tools open by themselves once the list is read, for a way that leads straight to them; null opens none. */
+  readonly reveal = input<string | null>(null);
+  private revealed: string | null = null;
   private readonly focusRoot = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly page = inject(McpClientPageService);
   protected readonly language = inject(LanguageService).language;
@@ -140,6 +132,7 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected readonly justAddedId = signal<string | null>(null);
 
   constructor() {
+    effect(() => this.revealWanted());
     kcReportUnsavedInput({ input: () => this.renameChanged() });
   }
 
@@ -270,6 +263,14 @@ export class KcMcpClientConnectionsCardComponent implements OnInit {
   protected onCredentialsSaved(): void {
     this.closeCredentials();
     this.notifier.success?.(COMMON_SAVED_KEY);
+  }
+
+  private revealWanted(): void {
+    const wanted = this.reveal();
+    if (wanted === null || wanted === this.revealed || !this.page.connections().some((connection) => connection.id === wanted)) return;
+    this.revealed = wanted;
+    untracked(() => this.page.openTools(wanted));
+    afterNextRender(() => this.focusRoot.querySelector(`[data-connection="${wanted}"]`)?.scrollIntoView?.(), { injector: this.injector });
   }
 
   protected toggleTools(connection: McpClientConnection, event: Event): void {

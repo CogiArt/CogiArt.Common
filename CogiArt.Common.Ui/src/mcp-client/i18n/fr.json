@@ -42,6 +42,7 @@
   "mcp-client.audit.kind.test": "Test",
   "mcp-client.audit.kind.token-renewed": "Clé d’autorisation renouvelée automatiquement",
   "mcp-client.audit.kind.token-replaced": "Clé d’autorisation remplacée",
+  "mcp-client.audit.kind.tool-text-kept": "Description de l’outil modifiée, toujours accepté",
   "mcp-client.audit.newer": "Plus récents",
   "mcp-client.audit.older": "Plus anciens",
   "mcp-client.audit.outcome.address-refused": "Adresse refusée",
