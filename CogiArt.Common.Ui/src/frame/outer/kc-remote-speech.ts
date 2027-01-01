@@ -26,6 +26,7 @@ export function kcRemoteSpeech(state: Signal<KcFrameBarState | null>, tell: (com
     uncorrected: read('uncorrected', false),
     messageKey: read('messageKey', null),
     messageParams: read('messageParams', {}),
+    conversationRuns: computed(() => state()?.speech?.conversation === true),
     get talkModeOffered() {
       return state()?.speech?.talkModeOffered === true;
     },

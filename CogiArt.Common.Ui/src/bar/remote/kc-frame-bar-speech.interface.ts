@@ -14,4 +14,5 @@ export interface KcFrameBarSpeech {
   readonly uncorrected: boolean;
   readonly messageKey: string | null;
   readonly messageParams: Readonly<Record<string, unknown>>;
+  readonly conversation?: boolean;
 }

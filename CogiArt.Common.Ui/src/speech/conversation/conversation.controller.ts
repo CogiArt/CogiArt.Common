@@ -14,7 +14,7 @@
  * stopAnswer (the stop button; Esc does it by itself) ends voice and answer at once and drops what was not sent yet; the mode
  * listens on. end is the mode's own switch: it ends voice, answer and mode. The mode ends by itself, always with a messageKey,
  * after two minutes without recognised words, after 30 minutes, when one turn is longer than two minutes, and when the app is
- * no longer in front, the bar is folded, the page is hidden or left, the person signs out, the language changes, the
+ * no longer in front, the bar is folded or no longer on the screen, the page is hidden or left, the person signs out, the language changes, the
  * recognition or the sending fails, or the microphone is taken, muted or lost. Whatever was recorded and not yet sent is then dropped, never
  * sent. Nothing about the mode is stored.
  * @param state - off, listening, understanding, thinking, speaking or awaiting-click
@@ -90,6 +90,8 @@ export class KcConversationController {
   });
   private readonly taken = (): void => this.finish(ConversationKeys.ENDED_TAKEN);
 
+  private readonly away = (): void => this.finish(ConversationKeys.ENDED_AWAY);
+
   private run = 0;
   private hearing = false;
   private attempt = 0;
@@ -114,7 +116,7 @@ export class KcConversationController {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    const leave = (): void => this.finish(ConversationKeys.ENDED_AWAY);
+    const leave = this.away;
     destroyRef.onDestroy(leave);
     const onVisibilityChange = (): void => {
       if (this.document.visibilityState === HIDDEN_STATE) leave();
@@ -177,7 +179,7 @@ export class KcConversationController {
     this.message.set(refusal);
     if (refusal !== null) return false;
     this.input.cancel();
-    this.flag.begin(this.taken);
+    this.flag.begin(this.taken, this.away);
     const voiceWasSpeaking = this.output.speaking();
     this.output.stop();
     this.playback.keepOpen(true);

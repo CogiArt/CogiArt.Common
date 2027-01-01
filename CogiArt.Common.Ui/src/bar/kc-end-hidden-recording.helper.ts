@@ -1,7 +1,8 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Ends a recording nobody can see: while the microphone of a bar starts or records, the bar looks whether it is still on the screen,
+ * Ends a recording nobody can see: while the microphone of a bar starts or records, or a conversation mode runs (also while it waits
+ * for the answer or reads it, as it opens the microphone again afterwards), the bar looks whether it is still on the screen,
  * for example a page may have hidden it by its styles. Gone for a few looks in a row, so not while it is only drawn anew, its speech
  * is told once to end as for a folded bar. A bar a frame draws elsewhere is never on the screen and does not look; the drawn one does
  * and tells the app. A browser without checkVisibility never looks away. Call it in an injection context of the bar.
@@ -15,8 +16,9 @@ import { KC_BAR_HIDDEN_CHECK_MS, KC_BAR_HIDDEN_CHECKS } from './kc-bar.constants
 
 export function kcEndHiddenRecording(bar: HTMLElement, speech: () => SpeechInputController | null, drawnElsewhere: () => boolean): void {
   const hearing = computed(() => {
-    const phase = speech()?.phase();
-    return phase === 'starting' || phase === 'recording';
+    const microphone = speech();
+    const phase = microphone?.phase();
+    return phase === 'starting' || phase === 'recording' || microphone?.conversationRuns?.() === true;
   });
   effect((onCleanup) => {
     if (!hearing()) return;

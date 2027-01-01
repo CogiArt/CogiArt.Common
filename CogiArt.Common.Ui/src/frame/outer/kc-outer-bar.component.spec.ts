@@ -250,6 +250,14 @@ describe('a bar the frame draws for the app in front', () => {
     expect(speech.endForHiddenBar).toHaveBeenCalledOnce();
   });
 
+  it('is told by the app that a conversation runs, so that it looks for itself then too', async () => {
+    const speech = { ...kcRemoteSpeech(signal(null), () => undefined), conversationRuns: signal(true) };
+    app().speech.set(speech as unknown as SpeechInputController);
+    await settle();
+
+    expect(apps[0].side.state()?.speech?.conversation).toBe(true);
+  });
+
   /** One key, without giving the app or the frame time to answer. */
   const key = (text: string): void => {
     field().dispatchEvent(beforeInput('insertText', text));

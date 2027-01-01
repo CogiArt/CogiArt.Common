@@ -1115,6 +1115,18 @@ describe('SpeechInputController', () => {
       expect(api.transcribe).toHaveBeenCalledTimes(1);
     });
 
+    it('tells a running conversation that its bar is gone', () => {
+      const flag = TestBed.inject(SpeechConversationFlagService);
+      const leave = vi.fn();
+      expect(microphone.conversationRuns()).toBe(false);
+      flag.begin(vi.fn(), leave);
+      expect(microphone.conversationRuns()).toBe(true);
+
+      microphone.endForHiddenBar();
+
+      expect(leave).toHaveBeenCalledOnce();
+    });
+
     it('drops the recording when the key is let go before the microphone is open', async () => {
       preferences.talkMode.set(true);
       microphone.talk();

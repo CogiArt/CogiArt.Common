@@ -68,6 +68,7 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
               uncorrected: speech.uncorrected(),
               messageKey: speech.messageKey(),
               messageParams: speech.messageParams(),
+              conversation: speech.conversationRuns?.() === true,
             },
     };
   };

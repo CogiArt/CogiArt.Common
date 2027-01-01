@@ -216,6 +216,76 @@ describe('KcConversationController', () => {
     vi.restoreAllMocks();
   });
 
+  describe('when the bar of the app is no longer on the screen', () => {
+    const ended = (): void => {
+      expect(conversation.state()).toBe('off');
+      expect(conversation.messageKey()).toBe(ConversationKeys.ENDED_AWAY);
+      expect(flag().active()).toBe(false);
+      expect(capture.session()).toBeNull();
+    };
+    const staysOff = async (): Promise<void> => {
+      const opened = capture.start.mock.calls.length;
+      busy.set(false);
+      output.speaking.set(false);
+      await settle(Conversation.MAX_DURATION_MS);
+      expect(capture.start).toHaveBeenCalledTimes(opened);
+      ended();
+    };
+
+    it('ends once, closes the microphone and drops a sentence half said', async () => {
+      await start();
+      blocks(LOUD, 1000);
+
+      flag().leave();
+      flag().leave();
+      await settle();
+
+      ended();
+      expect(playback.keepOpen.mock.calls.filter(([keep]) => keep === false)).toHaveLength(1);
+      expect(api.transcribe).not.toHaveBeenCalled();
+      expect(sent).toEqual([]);
+      await staysOff();
+    });
+
+    it('sends nothing of a sentence that is just being recognised', async () => {
+      await start();
+      say();
+      expect(api.transcribe).toHaveBeenCalledTimes(1);
+
+      flag().leave();
+      recognised('Wie wird das Wetter?');
+      await settle();
+
+      expect(sent).toEqual([]);
+      await staysOff();
+    });
+
+    it('ends while the app works on an answer, without stopping that work', async () => {
+      await start();
+      say();
+      recognised('Wie wird das Wetter?');
+      await settle();
+      expect(conversation.state()).toBe('thinking');
+
+      flag().leave();
+
+      expect(stopRun).not.toHaveBeenCalled();
+      await staysOff();
+    });
+
+    it('ends while an answer is read aloud, and the voice ends with it', async () => {
+      await start();
+      output.speaking.set(true);
+      await settle();
+      output.stop.mockClear();
+
+      flag().leave();
+
+      expect(output.stop).toHaveBeenCalled();
+      await staysOff();
+    });
+  });
+
   it('opens the audio in the click and listens', async () => {
     await start();
 

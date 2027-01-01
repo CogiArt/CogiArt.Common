@@ -15,7 +15,7 @@ type Phase = 'idle' | 'starting' | 'recording' | 'sending';
 
 const told: string[] = [];
 const state = signal<KcFrameBarState | null>(null);
-const say = (phase: Phase): void => state.set({ speech: { phase, available: true, talkMode: true } } as KcFrameBarState);
+const say = (phase: Phase, conversation = false): void => state.set({ speech: { phase, available: true, talkMode: true, conversation } } as KcFrameBarState);
 
 @Component({
   imports: [KcBarComponent, KcBarFieldDirective],
@@ -66,6 +66,28 @@ describe('a recording in a bar that is no longer on the screen', () => {
     expect(told).toEqual(['barHidden']);
     await pass(5);
     expect(told).toEqual(['barHidden']);
+  });
+
+  it('ends a conversation once, also while no microphone is open, as while the answer comes or is read', async () => {
+    create();
+    say('idle', true);
+    shown = false;
+
+    await pass(5);
+
+    expect(told).toEqual(['barHidden']);
+  });
+
+  it('lets a conversation go on while the bar is shown, and when it is gone for one look only', async () => {
+    create();
+    say('idle', true);
+    await pass(10);
+    shown = false;
+    await pass(1);
+    shown = true;
+    await pass(10);
+
+    expect(told).toEqual([]);
   });
 
   it('leaves it alone while the bar is on the screen', async () => {
