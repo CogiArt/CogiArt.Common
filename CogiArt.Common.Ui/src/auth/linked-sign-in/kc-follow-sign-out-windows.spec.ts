@@ -395,6 +395,39 @@ describe('the sign-out button of a page and the other windows of the app', () =>
       expect([name(), reads]).toEqual(['SignedOut', 0]);
     });
 
+    it('read too late is neither believed nor told after a sign-out', async () => {
+      await signedOutWindow();
+      const old = new Subject<SessionState>();
+      read = () => old;
+      await hears(SIGNED_IN);
+      read = () => of(state('SignedOut'));
+      session.signOut().subscribe();
+      old.next(state('SignedIn'));
+      void TestBed.inject(KcLinkedSignInService).afterUnauthorized();
+      await tickShell();
+
+      expect([name(), channel().sent]).toEqual(['SignedOut', [LEAVING, ENDED]]);
+      context.http.expectNone(START_URL);
+    });
+
+    it('read before a newer end was heard of is not believed while that end is being read, and allows no silent sign-in', async () => {
+      await signedOutWindow();
+      const old = new Subject<SessionState>();
+      const newer = new Subject<SessionState>();
+      session.markSignedOut();
+      read = () => old;
+      session.load().subscribe();
+      read = () => newer;
+      await hears(ENDED);
+      old.next(state('SignedIn'));
+      expect([name(), channel().sent]).toEqual(['SignedOut', []]);
+
+      newer.next(state('SignedOut'));
+      void TestBed.inject(KcLinkedSignInService).afterUnauthorized();
+      await tickShell();
+      context.http.expectNone(START_URL);
+    });
+
     it('takes nothing from a window that is signed in', async () => {
       await create();
       await hears(SIGNED_IN);

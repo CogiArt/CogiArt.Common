@@ -253,6 +253,76 @@ describe('SessionStateService', () => {
     });
   });
 
+  describe('answers that arrive in another order than they were asked for', () => {
+    const asks = (): { answer: Subject<SessionState>; got: (SessionState | null)[] } => {
+      const answer = new Subject<SessionState>();
+      const got: (SessionState | null)[] = [];
+      session = () => answer;
+      service.load().subscribe((value) => got.push(value));
+      return { answer, got };
+    };
+
+    it('does not sign the person in again by an answer that is older than the sign-out, and gives its caller what is known now', () => {
+      const old = asks();
+      session = () => of(state('SignedOut'));
+      signOut();
+      old.answer.next(state('SignedIn'));
+
+      expect(service.state()?.state).toBe('SignedOut');
+      expect(old.got).toEqual([state('SignedOut')]);
+    });
+
+    it('keeps a newer sign-in when the answer to the sign-out comes after it, and says so to the caller', () => {
+      const late = new Subject<SessionState>();
+      session = () => late;
+      signOut();
+      session = () => of(state('SignedIn'));
+      service.load().subscribe();
+      late.next(state('SignedOut'));
+      late.complete();
+
+      expect(service.state()?.state).toBe('SignedIn');
+      expect(answers).toEqual([state('SignedIn')]);
+    });
+
+    it('takes a sign-in that was asked for after the sign-out although the question of the sign-out got no answer', async () => {
+      session = () => NEVER;
+      signOut();
+      const newer = asks();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      expect(service.state()?.state).toBe('SignedOut');
+
+      newer.answer.next(state('SignedIn'));
+      expect(service.state()?.state).toBe('SignedIn');
+      expect(newer.got).toEqual([state('SignedIn')]);
+    });
+
+    it('does not believe an answer from before a confirmed end when no other question was answered', async () => {
+      const old = asks();
+      session = () => NEVER;
+      signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      old.answer.next(state('SignedIn'));
+
+      expect(service.state()?.state).toBe('SignedOut');
+      expect(old.got).toEqual([state('SignedOut')]);
+    });
+
+    it('takes a new sign-in that is being read when an unclear sign-out is confirmed after all', async () => {
+      const confirmation = new Subject<void>();
+      logout = () => confirmation;
+      session = () => failure(503);
+      signOut();
+      await waits(KC_SIGN_OUT_WAIT_MS);
+      expect(service.state()).toBeNull();
+      const newer = asks();
+      confirmation.complete();
+      newer.answer.next(state('SignedIn'));
+
+      expect(service.state()?.state).toBe('SignedIn');
+    });
+  });
+
   it('keeps what it knew when another look at the state fails, and waits for that one as long as it takes', async () => {
     session = () => failure(503);
     service.load().subscribe();

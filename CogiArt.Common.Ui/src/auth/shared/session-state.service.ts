@@ -10,7 +10,8 @@
  * What is newer than the sign-out stays: an answer that was asked for after it (after its confirmation, if there is one), and for an
  * unclear sign-out also that the person is signed out already. markSignedOut is for an app that had the session ended by another way and knows
  * that the server confirmed it: the person counts as signed out even when the state cannot be read after it, and an answer that was
- * asked for before it is not taken any more. The next answer decides again. signOut also tells the app's other windows, where the app takes
+ * asked for before it is not taken any more. The next answer decides again. Answers may arrive in another order than they were asked for:
+ * one that is older than the last one taken changes nothing, and its caller gets what is known now. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
  * A window that was signed out and reads that the person is signed in tells them so too; they read the state again.
  * From the click on signOut asks for no silent sign-in until the person signs in, unless the server refused the sign-out. It does not
@@ -41,9 +42,9 @@ export class SessionStateService {
   private readonly error = signal<string | null>(null);
   private lastRead: SessionState | null = null;
   private quiet = false;
-  private readings = 0;
   private asked = 0;
   private answered = 0;
+  private settled = 0;
 
   readonly state = this.current.asReadonly();
   readonly errorKey = this.error.asReadonly();
@@ -54,7 +55,7 @@ export class SessionStateService {
 
   markSignedOut(): void {
     this.quiet = true;
-    this.readings++;
+    this.settle(this.asked);
     const known = this.current();
     if (known === null || known.state === 'SignedOut') return;
     this.end(known);
@@ -85,6 +86,7 @@ export class SessionStateService {
         tap(() => {
           this.linked.signOutEnded(refused);
           if (refused) this.linked.signedIn();
+          if (confirmed) this.settle(since);
         }),
         switchMap(() => this.readInTime()),
         map((state) => state ?? this.unread(confirmed, since)),
@@ -95,6 +97,7 @@ export class SessionStateService {
   endedElsewhere(): Observable<SessionState | null> {
     return defer(() => {
       const since = this.asked;
+      this.settle(since);
       return this.readInTime().pipe(
         map((state) => (state === null ? this.unread(true, since) : this.current())),
         tap((state) => (this.quiet = state?.state !== 'SignedIn')),
@@ -110,11 +113,20 @@ export class SessionStateService {
     const known = this.current();
     if (this.answered > since || (!confirmed && known?.state === 'SignedOut')) return known;
     if (confirmed && this.lastRead !== null) {
-      this.readings++;
+      this.settle(since);
       return this.end(this.lastRead);
     }
     this.current.set(null);
     return null;
+  }
+
+  /** An end counts: what was asked for up to this question can no longer make the person signed in. */
+  private settle(question: number): void {
+    this.settled = Math.max(this.settled, question);
+  }
+
+  private overtaken(question: number): boolean {
+    return question < this.answered || (question <= this.settled && this.current()?.state !== 'SignedIn');
   }
 
   private end(known: SessionState): SessionState {
@@ -125,11 +137,10 @@ export class SessionStateService {
   }
 
   private take(answer: Observable<SessionState>): Observable<SessionState | null> {
-    const reading = this.readings;
     const question = ++this.asked;
     return answer.pipe(
-      tap((state) => {
-        if (reading !== this.readings) return;
+      map((state) => {
+        if (this.overtaken(question)) return this.current();
         if (state.state === 'SignedIn' && this.current()?.state === 'SignedOut') {
           this.windows.saySignedIn();
           if (this.quiet) this.linked.signedIn();
@@ -137,11 +148,12 @@ export class SessionStateService {
         }
         this.current.set(state);
         this.lastRead = state;
-        this.answered = Math.max(this.answered, question);
+        this.answered = question;
         this.error.set(null);
         this.restriction.set(state.recoveryRestricted === true);
         this.restriction.setKind(kcSessionKindOf(state));
         if (state.state === 'SignedOut') this.sessionEnd.end();
+        return state;
       }),
       catchError((error: unknown) => {
         this.error.set(errorKeyFor(statusOf(error), {}));
