@@ -4,6 +4,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constants';
+import { KcSessionEndService } from '../../core';
 import { DataAuthService } from './data-auth.service';
 import { SessionState } from './session-state.interface';
 import { SessionStateService } from './session-state.service';
@@ -80,6 +81,45 @@ describe('SessionStateService', () => {
 
     expect([answers, finished]).toEqual([[null], true]);
     expect(service.state()).toBeNull();
+  });
+
+  describe('after an end the server has confirmed elsewhere', () => {
+    it('counts the person as signed out although the state cannot be read, and keeps the rest of what it knew', () => {
+      session = () => of({ ...state('SignedIn'), passwordMinLength: 12 });
+      service.load().subscribe();
+      const ends = vi.fn();
+      TestBed.inject(KcSessionEndService).ended.subscribe(ends);
+
+      service.markSignedOut();
+      session = () => failure(500);
+      service.load().subscribe();
+
+      expect(service.state()).toMatchObject({ state: 'SignedOut', passwordMinLength: 12 });
+      expect(ends).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not believe an answer that was asked for before it, but the next one', () => {
+      const before = new Subject<SessionState>();
+      session = () => before;
+      service.load().subscribe();
+      service.markSignedOut();
+      before.next(state('SignedIn'));
+      expect(service.state()?.state).toBe('SignedOut');
+
+      session = () => of(state('SignedIn'));
+      service.load().subscribe();
+      expect(service.state()?.state).toBe('SignedIn');
+    });
+
+    it('still knows nothing when it knew nothing', () => {
+      logout = () => NEVER;
+      session = () => failure(503);
+      service.signOut().subscribe();
+      vi.advanceTimersByTime(KC_SIGN_OUT_WAIT_MS);
+      service.markSignedOut();
+
+      expect(service.state()).toBeNull();
+    });
   });
 
   it('keeps what it knew when another look at the state fails, and waits for that one as long as it takes', async () => {
