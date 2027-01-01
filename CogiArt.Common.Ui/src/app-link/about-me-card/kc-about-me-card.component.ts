@@ -94,7 +94,7 @@ export class KcAboutMeCardComponent implements OnInit {
     return ABOUT_ME_LOOKS.filter((look) => keys.includes(look.key)).map((look) => look.labelKey);
   });
   protected readonly undone = signal(false);
-  /** The click left the address of the conversation out, because other details of an address stand here. */
+  /** The click left the address of the conversation out, because other details of an address stand here: no part of it reaches a field. */
   protected readonly addressHeld = signal(false);
   /** The conversation names a street the app could not read for sure, and the rest of the address came along. */
   private readonly streetUnclear = signal(false);
@@ -173,11 +173,11 @@ export class KcAboutMeCardComponent implements OnInit {
     const labelKeys = this.takenKeys();
     const filled = this.filled() || this.savedAtOnce().length > 0;
     if (labelKeys.length > 0) return { textKey: 'app-link.about-me.suggestion-taken', labelKeys };
-    return filled ? null : { textKey: 'app-link.about-me.suggestion-nothing', labelKeys };
+    return filled || this.addressHeld() ? null : { textKey: 'app-link.about-me.suggestion-nothing', labelKeys };
   });
 
   protected readonly boxClass = computed(() => {
-    if (this.notice()) return 'alert alert-warning suggestion-box';
+    if (this.notice() || this.addressHeld()) return 'alert alert-warning suggestion-box';
     return this.savedLabelKeys().length > 0 || this.undone() ? 'alert alert-success suggestion-box' : '';
   });
 
@@ -446,9 +446,9 @@ export class KcAboutMeCardComponent implements OnInit {
       .read()
       .pipe(
         switchMap(({ kinds }) => {
-          open = this.openTo(kinds);
           const addressWaits = this.addressWaits(suggestion, kinds);
           this.addressHeld.set(addressWaits && this.leavesAddressOut(suggestion, kinds));
+          open = this.openTo(kinds);
           return from(open.filter((entry) => !addressWaits || !isAddressPart(entry.key)));
         }),
         concatMap((entry) => {
@@ -532,6 +532,7 @@ export class KcAboutMeCardComponent implements OnInit {
 
   /** The suggestion for the empty field of a kind, where it fits the field or its choices; else empty. */
   private suggestedFor(kind: AboutMeKind): string {
+    if (this.addressHeld() && isAddressPart(kind.key)) return '';
     const closed = kind.multiple && (!ABOUT_ME_SUGGESTED_ROW_KINDS.includes(kind.key) || this.held().has(kind.key));
     const value = closed ? undefined : (this.offered() as Readonly<Record<string, unknown>> | null)?.[kind.key];
     if (typeof value !== 'string' || value === '' || value.length > kind.maxLength) return '';

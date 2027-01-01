@@ -11,6 +11,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   gives nothing: an older app that still asks gets "not granted" from a house that names no recipient for it, and else an empty answer. No migration, the stored rows keep their kind.
 - **Api:** a section the house does not know (404) counts as empty and no longer makes all details unreachable, as long as the
   house answered another one in the same round. Raise the house first all the same.
+- **Ui:** an address that is not saved on the click, because other details of an address stand there, no longer fills the fields either.
 - **Ui:** `KcAboutMeSuggestion` has `firstName`, `lastName` and `streetUnclear`, and no `interest` any more. With `streetUnclear: true` the card says
   that it did not understand the street for sure; hand on only that yes, never the words. A frame that rebuilds the suggestion has to let the
   three through.

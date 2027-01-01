@@ -188,9 +188,24 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
 
     expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }]);
     await reads({ ...stored, callName: 'Mira' });
-    expect(field(key).value).toBe(stored[key]);
+    expect(['street', 'postalCode', 'homeTown', 'country'].map((part) => field(part).value).filter((value) => value !== '')).toEqual([stored[key]]);
     expect(box()).toContain(`${SAVED} Call me.`);
-    expect(box()).toContain(NOT_SAVED);
+    expect(box()).toContain(ADDRESS_HELD);
+    expect(box()).not.toContain(NOT_SAVED);
+  });
+
+  it('brings no part of a held address into a field and says only that', async () => {
+    const stored = { postalCode: '9999' };
+    await create({ save: true, street: 'Mustergasse 12', homeTown: 'Beispielwil' }, stored);
+    await reads(stored);
+
+    expect(saves()).toEqual([]);
+    await reads(stored);
+    expect([field('street').value, field('postalCode').value, field('homeTown').value]).toEqual(['', '9999', '']);
+    expect(textOf(host.querySelector('.suggestion-box [role="status"]'))).toBe(
+      'The address from the conversation is not saved, because other address details are already here.',
+    );
+    expect(host.querySelector('#kc-about-me-suggestion-save')).toBeNull();
   });
 
   it('asks for a street that was not understood, beside a town or postal code alone', async () => {
@@ -277,8 +292,9 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
 
     expect(saves()).toEqual([]);
     await reads({ street: 'Old Lane 1' });
-    expect(field('homeTown').value).toBe('Exampleton');
-    expect(box()).toContain(NOT_SAVED);
+    expect(field('homeTown').value).toBe('');
+    expect(box()).toContain(ADDRESS_HELD);
+    expect(box()).not.toContain(NOT_SAVED);
   });
 
   it('holds the whole address back for a part that is too long', async () => {
