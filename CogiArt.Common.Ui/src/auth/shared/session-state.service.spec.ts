@@ -308,6 +308,30 @@ describe('SessionStateService', () => {
       expect(old.got).toEqual([state('SignedOut')]);
     });
 
+    it('lets a question that fails after a newer answer leave no error, and gives its caller what is known now', () => {
+      const old = asks();
+      session = () => of(state('SignedIn'));
+      service.load().subscribe();
+      old.answer.error(new HttpErrorResponse({ status: 503 }));
+
+      expect(service.errorKey()).toBeNull();
+      expect(old.got).toEqual([state('SignedIn')]);
+    });
+
+    it.each(['SignedOut', 'SetupRequired'])('takes %s also from a question that was asked before an end', (name) => {
+      logout = () => NEVER;
+      session = () => NEVER;
+      signOut();
+      vi.advanceTimersByTime(2 * KC_SIGN_OUT_WAIT_MS);
+      expect(service.state()).toBeNull();
+      const old = asks();
+      service.markSignedOut();
+      old.answer.next(state(name));
+
+      expect(service.state()?.state).toBe(name);
+      expect(old.got).toEqual([state(name)]);
+    });
+
     it('takes a new sign-in that is being read when an unclear sign-out is confirmed after all', async () => {
       const confirmation = new Subject<void>();
       logout = () => confirmation;

@@ -30,6 +30,7 @@ import { KC_SIGN_OUT_WAIT_MS } from '../linked-sign-in/kc-shell-sign-out.constan
 import { DataAuthService } from './data-auth.service';
 import { kcSessionKindOf } from './session-kind.helper';
 import { SessionState } from './session-state.interface';
+import { SessionStateName } from './session-state-name.type';
 
 @Injectable({ providedIn: 'root' })
 export class SessionStateService {
@@ -125,8 +126,8 @@ export class SessionStateService {
     this.settled = Math.max(this.settled, question);
   }
 
-  private overtaken(question: number): boolean {
-    return question < this.answered || (question <= this.settled && this.current()?.state !== 'SignedIn');
+  private overtaken(question: number, name: SessionStateName): boolean {
+    return question < this.answered || (question <= this.settled && name === 'SignedIn' && this.current()?.state !== 'SignedIn');
   }
 
   private end(known: SessionState): SessionState {
@@ -140,7 +141,7 @@ export class SessionStateService {
     const question = ++this.asked;
     return answer.pipe(
       map((state) => {
-        if (this.overtaken(question)) return this.current();
+        if (this.overtaken(question, state.state)) return this.current();
         if (state.state === 'SignedIn' && this.current()?.state === 'SignedOut') {
           this.windows.saySignedIn();
           if (this.quiet) this.linked.signedIn();
@@ -156,6 +157,7 @@ export class SessionStateService {
         return state;
       }),
       catchError((error: unknown) => {
+        if (question < this.answered) return of(this.current());
         this.error.set(errorKeyFor(statusOf(error), {}));
         return of(null);
       }),
