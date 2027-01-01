@@ -143,6 +143,7 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(box()).toContain('Taken from the conversation: Home town. Not saved yet.');
     expect(box()).toContain('the connection is missing');
     (host.querySelector('#kc-about-me-suggestion-save') as HTMLButtonElement).click();
+    await reads({ callName: 'Mira' });
     expect(saves()).toEqual([{ key: 'homeTown', value: 'Exampleton' }]);
     await reads({ callName: 'Mira', homeTown: 'Exampleton' });
   });
@@ -215,6 +216,55 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(saves()).toEqual([{ key: 'hobby', value: 'Kite flying' }]);
     await reads({ hobby: 'Kite flying' });
     expect(box()).toContain(`${SAVED} Hobbies and interests.`);
+  });
+
+  it('keeps a pastime that was deleted elsewhere as a suggestion when only its save fails', async () => {
+    await create({ save: true, callName: 'Mira', hobby: 'Kite flying' }, { hobby: 'Kite flying' });
+    await reads();
+    expect(saves(1)).toEqual([{ key: 'callName', value: 'Mira' }]);
+    await reads({ callName: 'Mira' });
+
+    expect(field('hobby').value).toBe('Kite flying');
+    expect(textOf(host)).toContain(NOT_SAVED);
+  });
+
+  it('looks again before it saves a suggested address, and leaves it out where another part came along elsewhere', async () => {
+    await create({ callName: 'Mira', postalCode: '1234', homeTown: 'Exampleton' });
+    expect(field('homeTown').value).toBe('Exampleton');
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    await reads({ street: 'Old Lane 1' });
+
+    expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }]);
+    await reads({ street: 'Old Lane 1', callName: 'Mira' });
+    expect([field('street').value, field('postalCode').value, field('homeTown').value]).toEqual(['Old Lane 1', '', '']);
+    expect(box()).toContain(ADDRESS_HELD);
+  });
+
+  it('saves the suggested rest beside a part the person typed', async () => {
+    await create({ ...ADDRESS });
+    typeInto(field('street'), 'Musterweg 9');
+    await settle(fixture);
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    await reads();
+
+    expect(saves()).toEqual([
+      { key: 'street', value: 'Musterweg 9' },
+      { key: 'postalCode', value: '1234' },
+      { key: 'homeTown', value: 'Exampleton' },
+      { key: 'country', value: 'Nowhereland' },
+    ]);
+    await reads({ ...ADDRESS, street: 'Musterweg 9' });
+    expect(box()).not.toContain(ADDRESS_HELD);
+  });
+
+  it('saves what the person typed into the address without another look', async () => {
+    await create({ ...ADDRESS }, { street: 'Old Lane 1' });
+    typeInto(field('homeTown'), 'Elsewhere');
+    await settle(fixture);
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+
+    expect(saves()).toEqual([{ key: 'homeTown', value: 'Elsewhere' }]);
+    await reads({ street: 'Old Lane 1', homeTown: 'Elsewhere' });
   });
 
   it('suggests no part of an address beside another stored one without the click either', async () => {

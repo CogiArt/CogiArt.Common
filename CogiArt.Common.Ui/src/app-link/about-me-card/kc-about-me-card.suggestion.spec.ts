@@ -58,6 +58,8 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
   const marked = (key: string): boolean => textOf(field(key).closest('.field') as HTMLElement).includes(NOT_SAVED);
   const notice = (): HTMLElement | null => host.querySelector('.suggestion-box');
   const noticeSave = (): HTMLButtonElement | null => host.querySelector('#kc-about-me-suggestion-save');
+  /** The stored details are read again before a suggested address is saved. */
+  const looksAgain = (): void => http.expectOne({ url: URL, method: 'GET' }).flush({ kinds: EMPTY, changedUtc: null, unlinked: [] });
   const answerSaves = async (count: number, kinds: unknown[]): Promise<unknown[]> => {
     const sent: unknown[] = [];
     for (let index = 0; index < count; index++) {
@@ -129,6 +131,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
     await create();
 
     save().click();
+    looksAgain();
     const sent: unknown[] = [];
     for (let index = 0; index < 4; index++) {
       const request = http.expectOne(URL);
@@ -194,6 +197,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
     document.body.appendChild(host);
 
     noticeSave()!.click();
+    looksAgain();
     const sent = await answerSaves(4, EMPTY);
 
     expect(sent).toEqual([
@@ -211,6 +215,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
   it('shows the box again when the same suggestion comes once more', async () => {
     await create();
     save().click();
+    looksAgain();
     await answerSaves(4, EMPTY);
     expect(notice()).toBeNull();
 

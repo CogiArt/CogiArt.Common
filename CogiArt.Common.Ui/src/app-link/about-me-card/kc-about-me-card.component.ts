@@ -18,7 +18,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, OnInit, output, signal, untracked, viewChildren, WritableSignal } from '@angular/core';
 import { TranslateModule, TranslateService } from '@ngx-translate/core';
-import { concatMap, finalize, from, switchMap, tap, toArray } from 'rxjs';
+import { concatMap, finalize, from, map, Observable, of, switchMap, tap, toArray } from 'rxjs';
 import { KcTimestampPipe, LoadedResource } from '../../core';
 import type { KcAboutMeSuggestion } from '../../frame/outside/kc-about-me-suggestion.interface';
 import { KcExplanationComponent } from '../../core/explanation/kc-explanation.component';
@@ -32,6 +32,7 @@ import { DataAboutMeService } from '../shared/data-about-me.service';
 import { AboutMeKind } from '../shared/about-me-kind.interface';
 import { AboutMeEntry } from '../shared/about-me-entry.interface';
 import { AboutMeBlock } from './kc-about-me-block.interface';
+import { AboutMeChange } from './kc-about-me-change.interface';
 import { ABOUT_ME_LOOKS, ABOUT_ME_MAX_HOBBY_ROWS, ABOUT_ME_MAX_LABEL_LENGTH, ABOUT_ME_MAX_ROWS, ABOUT_ME_SUGGESTED_ROW_KINDS, ABOUT_ME_TAB_SIGNS, ABOUT_ME_TABS, HOBBY_KIND, isAddressPart } from './kc-about-me-card.constants';
 import { AboutMeGroup } from './kc-about-me-group.interface';
 import { AboutMeLine } from './kc-about-me-line.interface';
@@ -194,7 +195,7 @@ export class KcAboutMeCardComponent implements OnInit {
 
   protected readonly postalCodeShown = computed(() => this.blocks().some((block) => block.key === 'postalCode'));
 
-  private readonly changes = computed(() =>
+  private readonly changes = computed<readonly AboutMeChange[]>(() =>
     this.blocks().flatMap((block) =>
       block.lines.flatMap((line) => {
         if (this.unshown().includes(line.slot)) return [];
@@ -306,10 +307,17 @@ export class KcAboutMeCardComponent implements OnInit {
     }
     this.begin();
     const stored: string[] = [];
-    const changes = this.changes();
+    let changes = this.changes();
+    let leftOut = false;
     const sent = { typed: this.typed(), labels: this.typedLabels() };
-    from(changes)
+    this.withoutMixedAddress(changes)
       .pipe(
+        switchMap((left) => {
+          leftOut = left.length < changes.length;
+          if (leftOut) this.addressHeld.set(true);
+          changes = left;
+          return from(left);
+        }),
         concatMap(({ slot, entry }) => this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }))),
         toArray(),
         finalize(() => this.busy.set(false)),
@@ -317,6 +325,7 @@ export class KcAboutMeCardComponent implements OnInit {
       .subscribe({
         next: () => {
           this.spendSuggestion();
+          this.addressHeld.set(leftOut);
           this.noteContinued(changes.map(({ entry }) => entry));
           this.unshown.set(this.untouchedSince(sent, [...Object.keys(sent.typed), ...Object.keys(sent.labels)]));
           this.details.load();
@@ -427,15 +436,36 @@ export class KcAboutMeCardComponent implements OnInit {
     return own.length > 0 ? 'suggested' : null;
   }
 
+  /** A suggested address is looked at again before it is saved: beside a part that was stored elsewhere since, it would become a mixture. */
+  private withoutMixedAddress(changes: readonly AboutMeChange[]): Observable<readonly AboutMeChange[]> {
+    const suggestedPart = ({ suggested, entry }: AboutMeChange): boolean => suggested && isAddressPart(entry.key);
+    if (!changes.some(suggestedPart)) return of(changes);
+    const typed = this.typed();
+    const offered = this.offered() as Readonly<Record<string, unknown>> | null;
+    return this.api.read().pipe(
+      map(({ kinds }) => {
+        const mixed = kinds.some((kind) => {
+          if (!isAddressPart(kind.key) || typed[kind.key] !== undefined) return false;
+          return this.standsAgainst(kind.key, kind.rows[0]?.value ?? '', String(offered?.[kind.key] ?? ''));
+        });
+        return mixed ? changes.filter((change) => !suggestedPart(change)) : changes;
+      }),
+    );
+  }
+
   private saveAtOnce(suggestion: KcAboutMeSuggestion): void {
     this.begin();
     const stored: AboutMeEntry[] = [];
     let open: readonly AboutMeEntry[] = [];
     let saving: string | undefined;
+    let standing: ReadonlySet<string> = new Set();
     const show = (): void => {
       const left = open.filter((entry) => !stored.includes(entry));
       if (stored.length > 0) this.savedAtOnce.set(stored);
-      if (this.offered() === suggestion) this.leaveOffered(suggestion, left);
+      if (this.offered() === suggestion) {
+        this.leaveOffered(suggestion, left);
+        this.held.set(standing);
+      }
       // What the person typed into such a field meanwhile stays, as not saved.
       const untouched = stored.filter((entry) => this.typed()[entry.key] === undefined);
       this.noteContinued(stored);
@@ -450,7 +480,8 @@ export class KcAboutMeCardComponent implements OnInit {
           const addressWaits = this.addressWaits(suggestion, kinds);
           this.addressHeld.set(addressWaits && this.leavesAddressOut(suggestion, kinds));
           // A row that was deleted elsewhere since the card was opened no longer stands in the way.
-          this.held.set(new Set(kinds.filter((kind) => kind.rows.length > 0).map((kind) => kind.key)));
+          standing = new Set(kinds.filter((kind) => kind.rows.length > 0).map((kind) => kind.key));
+          this.held.set(standing);
           open = this.openTo(kinds);
           return from(open.filter((entry) => !addressWaits || !isAddressPart(entry.key)));
         }),
@@ -497,10 +528,15 @@ export class KcAboutMeCardComponent implements OnInit {
       if (!isAddressPart(kind.key)) return false;
       const said = String((suggestion as Readonly<Record<string, unknown>>)[kind.key] ?? '').trim();
       if (kind.recipients.length > 0 && said.length > kind.maxLength) return true;
-      const held = (this.typed()[kind.key] ?? kind.rows[0]?.value ?? '').trim();
-      if (held === '' || (said === '' && kind.key === COUNTRY_KIND)) return false;
-      return held.toLowerCase() !== said.toLowerCase();
+      return this.standsAgainst(kind.key, this.typed()[kind.key] ?? kind.rows[0]?.value ?? '', said);
     });
+  }
+
+  /** Whether a part that is there is not the suggested one. */
+  private standsAgainst(key: string, there: string, suggested: string): boolean {
+    const held = there.trim().toLowerCase();
+    const said = suggested.trim().toLowerCase();
+    return held !== '' && held !== said && !(said === '' && key === COUNTRY_KIND);
   }
 
   /** Whether the conversation names a part of an address that does not stand here, beside another part that does. */
