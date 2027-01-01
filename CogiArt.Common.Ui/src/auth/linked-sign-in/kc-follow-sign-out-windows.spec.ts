@@ -193,6 +193,35 @@ describe('the sign-out button of a page and the other windows of the app', () =>
       expect([name(), ends]).toEqual(['SignedIn', 0]);
     });
 
+    it.each([
+      ['the server confirmed the end', () => of(state('SignedOut'))],
+      ['the state could not be read', () => failure(503)],
+    ])('may ask silently again once the person has signed in with the own password after %s', async (_name, answer) => {
+      await create();
+      read = answer;
+      await hears(ENDED);
+      const linked = TestBed.inject(KcLinkedSignInService);
+      void linked.afterUnauthorized();
+      await tickShell();
+      context.http.expectNone(START_URL);
+
+      read = () => of(state('SignedIn'));
+      session.load().subscribe();
+      void linked.afterUnauthorized();
+      await tickShell();
+      context.http.expectOne(START_URL);
+    });
+
+    it('keeps no memory of a word that was older than a new sign-in', async () => {
+      await create();
+      await hears(ENDED);
+      session.markSignedOut();
+      const signedIn = vi.spyOn(TestBed.inject(KcLinkedSignInService), 'signedIn');
+      session.load().subscribe();
+
+      expect(signedIn).not.toHaveBeenCalled();
+    });
+
     it('asks the client for no silent sign-in while it reads', async () => {
       await create();
       read = () => NEVER;
