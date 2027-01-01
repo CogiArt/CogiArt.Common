@@ -2,6 +2,14 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (a hidden bar does not listen to the space bar)
+
+- **Ui:** holding the space bar outside a field (`kcBarField`, `kcHoldToTalk`) talks only while that field is on the screen. Before, a
+  bar a page had hidden, for example the one of an app on the house settings, still started a recording nobody could see. A press
+  there keeps its normal effect, such as scrolling. Nothing to do in an app; an app that hides the field on purpose and wants the key
+  to talk all the same has to keep it rendered and visible.
+- **Ui:** a recording that already runs when the bar disappears is not changed by this.
+
 ## Unreleased (secrets leave the page when the session ends)
 
 - **Ui:** when the session ends, `kc-totp-card` drops an unconfirmed secret with its QR code and the typed code at once, `kc-step-up-form`

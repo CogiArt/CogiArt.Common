@@ -52,6 +52,30 @@ describe('HoldToTalkController', () => {
     vi.useRealTimers();
   });
 
+  /** jsdom has no checkVisibility; a browser answers false for a field that is not rendered or is visibility: hidden. */
+  const onScreen = (element: Element, shown: boolean): ReturnType<typeof vi.fn> => {
+    const check = vi.fn(() => shown);
+    Object.defineProperty(element, 'checkVisibility', { value: check });
+    return check;
+  };
+
+  it('does not talk for a press on the page while the field is not on the screen, and leaves the key to the page', () => {
+    onScreen(field, false);
+
+    expect(key('keydown', page).defaultPrevented).toBe(false);
+    expect(key('keydown', page, { repeat: true }).defaultPrevented).toBe(false);
+    key('keyup', page);
+    expect(log).toEqual([]);
+  });
+
+  it('talks for a press on the page while the field is on the screen, also asking about visibility', () => {
+    const check = onScreen(field, true);
+
+    expect(key('keydown', page).defaultPrevented).toBe(true);
+    expect(check).toHaveBeenCalledWith({ visibilityProperty: true });
+    expect(log).toEqual(['start']);
+  });
+
   it('talks at once in the empty field, without typing, and ends when the key is let go', () => {
     expect(key('keydown').defaultPrevented).toBe(true);
     expect(controller.active()).toBe(true);

@@ -4,7 +4,8 @@
  * Plain-class logic of holding the space bar to talk on a text field (one-line input or textarea), shared by the kcHoldToTalk
  * directive and the bar field directive. While enabled, pressing the key in the empty field or anywhere on the page where no other
  * element uses the key starts at once; in a field with text the first press types its space as always and only holding it for a moment
- * takes exactly that space back (a replaced selection comes back, selected) and starts. Letting the key go or leaving the window ends,
+ * takes exactly that space back (a replaced selection comes back, selected) and starts. A press anywhere else on the page talks only
+ * while the field is on the screen; a field that is not rendered or is hidden leaves the key to the page. Letting the key go or leaving the window ends,
  * Esc while talking cancels, another key meanwhile means typing, repeats never type, and a key during an IME composition is ignored.
  * @param field - The text field the key is held on
  * @param callbacks - start (talking began), end (key let go), cancel (Esc), restored (text without the taken-back space) and the
@@ -47,7 +48,7 @@ export class HoldToTalkController {
     }
     if (!this.enabled() || event.repeat || event.defaultPrevented || event.isComposing || this.hasModifier(event)) return;
     if (event.target !== this.field) {
-      if (this.usesKeyItself(event.target)) return;
+      if (!this.onScreen() || this.usesKeyItself(event.target)) return;
       event.preventDefault();
       this.start();
     } else if (this.field.value === '') {
@@ -99,6 +100,11 @@ export class HoldToTalkController {
 
   private hasModifier(event: KeyboardEvent): boolean {
     return event.ctrlKey || event.altKey || event.metaKey || event.shiftKey;
+  }
+
+  /** A browser without checkVisibility keeps the old behaviour. */
+  private onScreen(): boolean {
+    return this.field.checkVisibility?.({ visibilityProperty: true }) ?? true;
   }
 
   private usesKeyItself(target: EventTarget | null): boolean {

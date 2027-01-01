@@ -41,7 +41,7 @@ const words = (runs: readonly KcBarRun[]) => runs.map((run) => [run.origin, run.
   template: `@if (built()) { <kc-bar-dock role="conduct" roleName="r">
     <kc-bar *kcBarDockContent role="conduct" roleName="r" [remote]="true" [canSend]="canSend()" [content]="content()" [multiline]="true" (contentCommand)="removed.push($event.key)" (submitted)="send($event)" (remoteFiles)="dropped.push($event)">
       <label for="f-{{ name }}">Ask {{ name }}</label>
-      <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" [disabled]="busy()" (remoteInput)="typedThere = typedThere + 1" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
+      <textarea id="f-{{ name }}" [value]="draft()" [kcBarField]="draft()" kcBarForeign="divert" [disabled]="busy()" [kcBarTalk]="talks()" (talkStart)="ownTalks = ownTalks + 1" (remoteInput)="typedThere = typedThere + 1" (textChange)="draft.set($event.text)" (foreignDiverted)="take($event)"></textarea>
     </kc-bar>
   </kc-bar-dock> }`,
 })
@@ -54,6 +54,8 @@ class AppComponent {
   readonly built = signal(true);
   readonly dropped: (readonly File[])[] = [];
   typedThere = 0;
+  readonly talks = signal(false);
+  ownTalks = 0;
   readonly blocks = signal<readonly string[]>([]);
   readonly sent: KcBarSubmission[] = [];
 
@@ -195,6 +197,44 @@ describe('a bar the frame draws for the app in front', () => {
     frame.detectChanges();
 
     expect((frame.nativeElement as HTMLElement).querySelector('kc-bar')).toBeNull();
+  });
+
+  describe('holding the space bar on the page', () => {
+    const speaking = { phase: 'idle', level: 0, available: true, localUnreachable: false, consentNeeded: false, choiceNeeded: false, talkMode: true, talkModeOffered: true, listening: false, uncorrected: false, messageKey: null, messageParams: {} };
+    const asked: string[] = [];
+    const onScreen = (element: Element, shown: boolean): void => void Object.defineProperty(element, 'checkVisibility', { value: () => shown, configurable: true });
+    const hold = (type: 'keydown' | 'keyup'): void => void document.body.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true, cancelable: true }));
+
+    beforeEach(() => {
+      asked.length = 0;
+      document.body.append(apps[0].fixture.nativeElement as HTMLElement, frame.nativeElement as HTMLElement);
+      // The app's own bar is kept unseen; its field would talk as well.
+      onScreen((apps[0].fixture.nativeElement as HTMLElement).querySelector('textarea')!, false);
+      app().talks.set(true);
+      apps[0].fixture.detectChanges();
+      show_({ ...apps[0].side.state()!, speech: speaking } as KcFrameBarState);
+      frame.componentInstance.asked.subscribe((command) => asked.push(command.type));
+    });
+
+    it('goes the way over the bar the frame draws', () => {
+      onScreen(field(), true);
+
+      hold('keydown');
+      hold('keyup');
+
+      expect(asked).toEqual(['draft', 'talk', 'endTalk']);
+      expect(app().ownTalks).toBe(0);
+    });
+
+    it('talks to nobody while the frame hides the bar it draws', () => {
+      onScreen(field(), false);
+
+      hold('keydown');
+      hold('keyup');
+
+      expect(asked).toEqual([]);
+      expect(app().ownTalks).toBe(0);
+    });
   });
 
   /** One key, without giving the app or the frame time to answer. */
