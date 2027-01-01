@@ -89,6 +89,33 @@ describe('secret values when the session ends', () => {
       expect(unsaved()).toBeNull();
     });
 
+    it('a secret that is answered once the state is unknown is shown: the session still lives', async () => {
+      await create();
+      await click('kc-totp-start');
+      state.set(null);
+      await settle(fixture);
+      http.expectOne(ENROLMENT_URL).flush(ENROLMENT);
+      await settle(fixture);
+
+      expect(textOf(host)).toContain(ENROLMENT.secret);
+      expect(unsaved()).toBe('once');
+    });
+
+    it('a code typed once the state is unknown stays and is sent', async () => {
+      await create();
+      state.set(null);
+      await settle(fixture);
+      await click('kc-totp-start');
+      http.expectOne(ENROLMENT_URL).flush(ENROLMENT);
+      await settle(fixture);
+      type('#kc-totp-confirm-code', '123456');
+      await settle(fixture);
+      expect(value('#kc-totp-confirm-code')).toBe('123456');
+      await click('kc-totp-confirm');
+
+      expect(http.expectOne('/api/session/totp').request.body).toMatchObject({ code: '123456' });
+    });
+
     it('nothing goes while the session stays or was never known', async () => {
       state.set(null);
       await started();
@@ -151,15 +178,70 @@ describe('secret values when the session ends', () => {
     });
   });
 
-  it.each(ENDS)('the password and the code of the step-up form go when the session %s', async (_how, end) => {
-    configureAuthTest(KcStepUpFormComponent, [session]);
+  const stepUpForm = async (): Promise<ComponentFixture<KcStepUpFormComponent>> => {
+    http = configureAuthTest(KcStepUpFormComponent, [session]).http;
     const fixture = TestBed.createComponent(KcStepUpFormComponent);
     fixture.componentRef.setInput('needsCode', true);
     host = fixture.nativeElement as HTMLElement;
     await settle(fixture);
+    return fixture;
+  };
+  const typeProof = async (fixture: ComponentFixture<unknown>): Promise<void> => {
     type('input[type="password"]', 'correct horse battery');
     type('input[name="one-time-code"]', '123456');
     await settle(fixture);
+  };
+  const close = vi.fn();
+  const proofDialog = async (): Promise<ComponentFixture<KcOwnProofDialogComponent>> => {
+    http = configureAuthTest(KcOwnProofDialogComponent, [session, { provide: NgbActiveModal, useValue: { close, dismiss: vi.fn() } }]).http;
+    const fixture = TestBed.createComponent(KcOwnProofDialogComponent);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance.configure({ mode: 'confirm', action: null, errorKey: null });
+    http.expectOne(STATUS_URL).flush({ totpEnabled: true });
+    await settle(fixture);
+    return fixture;
+  };
+  const turnsTo = async (fixture: ComponentFixture<unknown>, next: SessionState | null): Promise<void> => {
+    state.set(next);
+    await settle(fixture);
+  };
+
+  it('a password and a code typed into the step-up form once the state is unknown stay and are sent', async () => {
+    const fixture = await stepUpForm();
+    await turnsTo(fixture, null);
+    await typeProof(fixture);
+    expect(value('input[type="password"]')).toBe('correct horse battery');
+    (host.querySelector('#kc-step-up-submit') as HTMLButtonElement).click();
+
+    expect(http.expectOne('/api/session/step-up').request.body).toMatchObject({ password: 'correct horse battery', code: '123456' });
+  });
+
+  it('a password and a code typed into the proof dialog once the state is unknown stay and are handed on', async () => {
+    close.mockClear();
+    const fixture = await proofDialog();
+    await turnsTo(fixture, null);
+    await typeProof(fixture);
+    (host.querySelector('#kc-own-proof-submit') as HTMLButtonElement).click();
+
+    expect(close).toHaveBeenCalledExactlyOnceWith({ password: 'correct horse battery', code: '123456' });
+  });
+
+  it.each<[string, (SessionState | null)[]]>([
+    ['is unknown a second time', [SIGNED_IN, null]],
+    ['has ended after all', [SIGNED_OUT]],
+  ])('what was typed while the state was unknown goes when it %s', async (_how, states) => {
+    const fixture = await stepUpForm();
+    await turnsTo(fixture, null);
+    await typeProof(fixture);
+    for (const next of states) await turnsTo(fixture, next);
+
+    expect(value('input[type="password"]')).toBe('');
+    expect(value('input[name="one-time-code"]')).toBe('');
+  });
+
+  it.each(ENDS)('the password and the code of the step-up form go when the session %s', async (_how, end) => {
+    const fixture = await stepUpForm();
+    await typeProof(fixture);
 
     state.set(end);
     await settle(fixture);
@@ -169,15 +251,8 @@ describe('secret values when the session ends', () => {
   });
 
   it.each(ENDS)('the password and the code of the proof dialog go when the session %s', async (_how, end) => {
-    http = configureAuthTest(KcOwnProofDialogComponent, [session, { provide: NgbActiveModal, useValue: { close: vi.fn(), dismiss: vi.fn() } }]).http;
-    const fixture = TestBed.createComponent(KcOwnProofDialogComponent);
-    host = fixture.nativeElement as HTMLElement;
-    fixture.componentInstance.configure({ mode: 'confirm', action: null, errorKey: null });
-    http.expectOne(STATUS_URL).flush({ totpEnabled: true });
-    await settle(fixture);
-    type('#kc-own-proof-password', 'correct horse battery');
-    type('#kc-own-proof-code', '123456');
-    await settle(fixture);
+    const fixture = await proofDialog();
+    await typeProof(fixture);
 
     state.set(end);
     await settle(fixture);

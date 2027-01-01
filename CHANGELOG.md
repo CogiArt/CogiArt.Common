@@ -23,8 +23,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   and the own proof dialog drop the typed password and code. Before, they stayed on screen until the sign-in page was loaded, and for
   good when it could not be loaded. New recovery codes stay as before: they are valid already and shown only once.
 - **Ui:** new `kcForgetOnSessionEnd(holds, forget)` (entry auth) for a component of an app that shows such values itself.
-- Ended means signed out, a set-up is needed, or `state()` is null after a sign-out without an answer. A state that could not be read
-  again drops nothing. An app that puts its own service in the place of `SessionStateService` must likewise keep the last state then.
+- Ended means signed out or a set-up is needed. When `state()` becomes null after a sign-out without an answer, the values go once; what
+  is typed or answered after that stays, because the session may still live. A state that could not be read again drops nothing. An app that puts its own service in the place of `SessionStateService` must likewise keep the last state then.
 
 ## Unreleased (signing out no longer waits forever)
 
