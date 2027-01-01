@@ -10,7 +10,7 @@ import type { SpeechInputController } from '../../speech/input/speech-input.cont
 import type { RecognisedSpeech } from '../../speech/shared/recognised-speech.interface';
 import type { KcFrameBarSpeech, KcFrameBarState } from '../../bar/remote/kc-frame-bar.interface';
 
-type SpeechCommand = 'microphone' | 'talk' | 'endTalk' | 'cancelTalk' | 'barHidden';
+type SpeechCommand = 'microphone' | 'talk' | 'endTalk' | 'cancelTalk' | 'barHidden' | 'barShown';
 
 export function kcRemoteSpeech(state: Signal<KcFrameBarState | null>, tell: (command: SpeechCommand) => void): SpeechInputController {
   const read = <K extends keyof KcFrameBarSpeech>(key: K, otherwise: KcFrameBarSpeech[K]) => computed(() => state()?.speech?.[key] ?? otherwise);
@@ -26,6 +26,7 @@ export function kcRemoteSpeech(state: Signal<KcFrameBarState | null>, tell: (com
     uncorrected: read('uncorrected', false),
     messageKey: read('messageKey', null),
     messageParams: read('messageParams', {}),
+    barUnseen: computed(() => state()?.speech?.barUnseen === true),
     conversationRuns: computed(() => state()?.speech?.conversation === true),
     get talkModeOffered() {
       return state()?.speech?.talkModeOffered === true;
@@ -37,6 +38,7 @@ export function kcRemoteSpeech(state: Signal<KcFrameBarState | null>, tell: (com
     endTalk: () => tell('endTalk'),
     cancel: () => tell('cancelTalk'),
     endForHiddenBar: () => tell('barHidden'),
+    barShown: () => tell('barShown'),
     lockMicrophone: () => undefined,
     follow: () => false,
     refresh: () => undefined,

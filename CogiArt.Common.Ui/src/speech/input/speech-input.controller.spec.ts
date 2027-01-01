@@ -547,6 +547,32 @@ describe('SpeechInputController', () => {
       expect(api.transcribe).not.toHaveBeenCalled();
     });
 
+    it('stops listening when its bar is gone, lets the reply be read and does not open again until the bar is shown', async () => {
+      preferences.bargeIn.set(true);
+      ready();
+      await startReply();
+      expect(microphone.listening()).toBe(true);
+      output.stop.mockClear();
+      capture.start.mockClear();
+
+      microphone.endForHiddenBar();
+      TestBed.tick();
+
+      expect(microphone.listening()).toBe(false);
+      expect(microphone.barUnseen()).toBe(true);
+      expect(output.stop).not.toHaveBeenCalled();
+
+      output.answering.set(false);
+      TestBed.tick();
+      await startReply();
+      expect(capture.start).not.toHaveBeenCalled();
+
+      microphone.barShown();
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(microphone.listening()).toBe(true);
+    });
+
     it('never shows anything for a missing or muted microphone while it only listens over a reply', async () => {
       storeChoice('LH-97D LED');
       unplugged();

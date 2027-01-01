@@ -258,6 +258,17 @@ describe('a bar the frame draws for the app in front', () => {
     expect(apps[0].side.state()?.speech?.conversation).toBe(true);
   });
 
+  it('tells the app that the bar is shown again, and learns from it that it was taken for gone', async () => {
+    const speech = { ...kcRemoteSpeech(signal(null), () => undefined), barUnseen: signal(true), barShown: vi.fn() };
+    app().speech.set(speech as unknown as SpeechInputController);
+    await settle();
+    expect(apps[0].side.state()?.speech?.barUnseen).toBe(true);
+
+    apps[0].side.act({ type: 'bar', command: { type: 'barShown' } });
+
+    expect(speech.barShown).toHaveBeenCalled();
+  });
+
   /** One key, without giving the app or the frame time to answer. */
   const key = (text: string): void => {
     field().dispatchEvent(beforeInput('insertText', text));

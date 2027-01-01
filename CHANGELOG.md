@@ -14,6 +14,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   command `barHidden`.
 - **Ui:** a conversation mode ends the same way when its bar is no longer on the screen, also while it waits for the answer or reads it:
   with the message of a folded bar, and nothing that was not sent yet is sent. Work the app already does is not stopped.
+- **Ui:** the listening for a speech interruption ends the same way when its bar is no longer on the screen; the answer is still read.
+  It listens again only once the bar is shown (`SpeechInputController.barShown()`, frame command `barShown`).
 - **Ui:** where a frame draws the bar (today only the house behind the switch `home.one-bar`), the field of the frame and the unseen
   one of the app both listen. Both fixes work only when the house AND the app have this version.
 

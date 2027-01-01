@@ -69,6 +69,7 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
               messageKey: speech.messageKey(),
               messageParams: speech.messageParams(),
               conversation: speech.conversationRuns?.() === true,
+              barUnseen: speech.barUnseen?.() === true,
             },
     };
   };
@@ -131,6 +132,9 @@ export function kcBarRemote(parts: KcBarRemoteParts): Signal<boolean> {
         break;
       case 'endTalk':
         bar.speech()?.endTalk();
+        break;
+      case 'barShown':
+        bar.speech()?.barShown?.();
         break;
       case 'barHidden':
         bar.speech()?.endForHiddenBar();
