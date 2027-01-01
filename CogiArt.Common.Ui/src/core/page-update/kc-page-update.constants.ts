@@ -8,6 +8,8 @@ export const KC_PAGE_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
 export const KC_PAGE_UPDATE_QUIET_MS = 10 * 1000;
 export const KC_PAGE_UPDATE_TRIED_KEY = 'kc-page-update-tried';
 export const KC_PAGE_UPDATE_FETCH_OPTIONS: RequestInit = { cache: 'no-cache' };
+/** The methods of a request that changes nothing. */
+export const KC_PAGE_READING_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
 export const KC_MAIN_SCRIPT_PATTERN = /\/main(-[A-Za-z0-9_-]+)?\.js$/;
 export const KC_SCRIPT_SELECTOR = 'script[src]';
 export const KC_PAGE_FIELD_SELECTOR = 'input, textarea, select';

@@ -1,8 +1,12 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
-import { ApplicationConfig, Component, inject } from '@angular/core';
+import { HttpRequest } from '@angular/common/http';
+import { ApplicationConfig, Component, EnvironmentInjector, inject, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, ROUTER_CONFIGURATION, withNavigationErrorHandler } from '@angular/router';
+import { NEVER } from 'rxjs';
+import { kcBackgroundContext } from '../../core/background/kc-background-context.helper';
+import { kcPageHoldInterceptor } from '../../core/page-update/kc-page-hold.interceptor';
 import { KcPageHoldService } from '../../core/page-update/kc-page-hold.service';
 import { kcReportUnsavedInput } from '../../core/unsaved-input/kc-report-unsaved-input.helper';
 import { KC_PAGE_LOADER } from '../../reload/kc-page-loader.token';
@@ -19,11 +23,13 @@ const failing = () =>
 
 let ownUnsaved = false;
 let held = false;
+const injectors: Record<'reading' | 'writing', EnvironmentInjector | null> = { reading: null, writing: null };
 
 @Component({ selector: 'kc-reading-stub', template: '<input class="own" />' })
 class ReadingComponent {
   constructor() {
     kcReportUnsavedInput({ input: () => ownUnsaved });
+    injectors.reading = inject(EnvironmentInjector);
   }
 }
 
@@ -32,6 +38,7 @@ class ReadingComponent {
 class WritingComponent {
   constructor() {
     inject(KcPageHoldService).hold(() => held);
+    injectors.writing = inject(EnvironmentInjector);
   }
 }
 
@@ -49,6 +56,9 @@ describe('the reload after an update inside a frame', () => {
   const type = (selector: string): void => {
     document.body.querySelector<HTMLInputElement>(selector)!.value = 'invented words';
   };
+  /** A request that gets no answer while the test runs. */
+  const request = (app: 'reading' | 'writing', sent: HttpRequest<unknown>): void =>
+    void runInInjectionContext(injectors[app]!, () => kcPageHoldInterceptor(sent, () => NEVER)).subscribe();
   const settled = () => vi.waitFor(() => expect(assign.mock.calls.length > 0 || notice() !== null).toBe(true));
 
   async function mount(root: typeof ReadingComponent | typeof WritingComponent, name: string, othersUnsaved: () => boolean): Promise<KcFrameHandle> {
@@ -130,6 +140,35 @@ describe('the reload after an update inside a frame', () => {
 
     expect(assign).not.toHaveBeenCalled();
     expect(notice()).not.toBeNull();
+  });
+
+  it.each(['reading', 'writing'] as const)('happens by itself while %s only reads or asks in the background', async (app) => {
+    request(app, new HttpRequest('GET', '/api/entries'));
+    request(app, new HttpRequest('POST', '/api/bell', null, { context: kcBackgroundContext() }));
+
+    reading.navigate('/settings');
+    await settled();
+
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(notice()).toBeNull();
+  });
+
+  it.each(['reading', 'writing'] as const)('asks first while a request of the person in %s has no answer yet', async (app) => {
+    request(app, new HttpRequest('POST', '/api/entries', null));
+
+    reading.navigate('/settings');
+    await settled();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(notice()).not.toBeNull();
+  });
+
+  it('lets the frame finish a sign-out while an app only reads, not while it writes', () => {
+    request('writing', new HttpRequest('GET', '/api/entries'));
+    expect(writing.unsaved()).toBe(false);
+
+    request('writing', new HttpRequest('PUT', '/api/entries/1', null));
+    expect(writing.unsaved()).toBe(true);
   });
 
   it('takes a discard for its own page, but not for the text of another app', async () => {

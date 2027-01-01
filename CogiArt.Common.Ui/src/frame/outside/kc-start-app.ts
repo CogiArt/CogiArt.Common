@@ -111,7 +111,7 @@ async function mount(root: Type<unknown>, config: ApplicationConfig, options: Kc
       if (focused instanceof HTMLElement && node.contains(focused)) focused.blur();
     },
     act: (action) => actions.forEach((handler) => handler(action)),
-    unsaved: () => injector.get(KcUnsavedInputService).state() !== null || injector.get(KcPageHoldService).held(),
+    unsaved: () => injector.get(KcUnsavedInputService).state() !== null || injector.get(KcPageHoldService).working(),
     destroy: () => {
       app.destroy();
       node.remove();

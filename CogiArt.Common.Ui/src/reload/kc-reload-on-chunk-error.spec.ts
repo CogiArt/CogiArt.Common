@@ -3,7 +3,7 @@
 import { Component, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withNavigationErrorHandler } from '@angular/router';
-import { KcUnsavedInputService } from '../core';
+import { KcPageHoldService, KcUnsavedInputService } from '../core';
 import { KC_SECTIONS_CONFIG } from '../frame/app-sections/kc-sections-config.token';
 import { KcLeaveAnswerService } from '../frame/leave-guard/kc-leave-answer.service';
 import { kcTestTranslation, useEnglish } from '../testing/kc-translation.testing';
@@ -127,6 +127,17 @@ describe('kcReloadOnChunkError', () => {
     await fail(router, '/settings');
 
     expect(button('stay')).not.toBeNull();
+  });
+
+  it('asks first while a recording or a conversation runs, without a frame too', async () => {
+    const router = start();
+    const release = TestBed.inject(KcPageHoldService).hold(() => true);
+
+    await fail(router, '/settings');
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(notice()).not.toBeNull();
+    release();
   });
 
   it('does not ask again when the owner already agreed to discard for this navigation', async () => {
