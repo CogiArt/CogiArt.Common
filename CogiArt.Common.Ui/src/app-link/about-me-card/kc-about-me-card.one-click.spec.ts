@@ -240,6 +240,35 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     expect(box()).toContain(ADDRESS_HELD);
   });
 
+  it.each([
+    ['saved on the click', {}, 1, { street: 'Musterweg 7' }],
+    ['stored before', { street: 'Musterweg 7' }, 1, { street: 'Musterweg 7', postalCode: '1234' }],
+  ])('saves the rest of an address on the button beside a part of the same one that was %s', async (_, before, failAt, there) => {
+    await create({ save: true, ...ADDRESS }, before);
+    await reads(before);
+    saves(failAt);
+    await settle(fixture);
+    await reads(there);
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    await reads(there);
+
+    expect(saves()).toEqual(Object.entries(ADDRESS).filter(([key]) => !(key in there)).map(([key, value]) => ({ key, value })));
+    await reads(ADDRESS);
+    expect(box()).not.toContain(ADDRESS_HELD);
+    expect(field('homeTown').value).toBe('Exampleton');
+  });
+
+  it('marks no field as wrong when the look before the save fails', async () => {
+    await create({ callName: 'Mira', homeTown: 'Exampleton' });
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    http.expectOne({ url: URL, method: 'GET' }).flush(null, { status: 500, statusText: 'No' });
+    await settle(fixture);
+
+    expect(textOf(host)).toContain('the connection is missing');
+    expect(textOf(host)).not.toContain('(error)');
+    expect(field('homeTown').value).toBe('Exampleton');
+  });
+
   it('saves the suggested rest beside a part the person typed', async () => {
     await create({ ...ADDRESS });
     typeInto(field('street'), 'Musterweg 9');

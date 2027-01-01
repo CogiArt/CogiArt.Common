@@ -309,6 +309,7 @@ export class KcAboutMeCardComponent implements OnInit {
     const stored: string[] = [];
     let changes = this.changes();
     let leftOut = false;
+    let saving: string | undefined;
     const sent = { typed: this.typed(), labels: this.typedLabels() };
     this.withoutMixedAddress(changes)
       .pipe(
@@ -318,7 +319,10 @@ export class KcAboutMeCardComponent implements OnInit {
           changes = left;
           return from(left);
         }),
-        concatMap(({ slot, entry }) => this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }))),
+        concatMap(({ slot, entry }) => {
+          saving = slot;
+          return this.api.save(entry).pipe(tap({ complete: () => stored.push(slot) }));
+        }),
         toArray(),
         finalize(() => this.busy.set(false)),
       )
@@ -332,7 +336,7 @@ export class KcAboutMeCardComponent implements OnInit {
         },
         error: (error: unknown) => {
           this.errorKey.set(this.saveErrorKey(error));
-          this.leadTo(changes[stored.length]?.slot);
+          this.leadTo(saving);
           if (stored.length === 0) return;
           this.noteContinued(changes.slice(0, stored.length).map(({ entry }) => entry));
           this.unshown.set(this.untouchedSince(sent, stored));
@@ -436,17 +440,20 @@ export class KcAboutMeCardComponent implements OnInit {
     return own.length > 0 ? 'suggested' : null;
   }
 
-  /** A suggested address is looked at again before it is saved: beside a part that was stored elsewhere since, it would become a mixture. */
+  /**
+   * A suggested address is looked at again before it is saved: beside a part that was stored elsewhere since, it would become a mixture. It is
+   * compared with the whole suggestion, because what is still offered no longer names the parts that were saved on the click.
+   */
   private withoutMixedAddress(changes: readonly AboutMeChange[]): Observable<readonly AboutMeChange[]> {
     const suggestedPart = ({ suggested, entry }: AboutMeChange): boolean => suggested && isAddressPart(entry.key);
     if (!changes.some(suggestedPart)) return of(changes);
     const typed = this.typed();
-    const offered = this.offered() as Readonly<Record<string, unknown>> | null;
+    const whole = this.suggestion() as Readonly<Record<string, unknown>> | null;
     return this.api.read().pipe(
       map(({ kinds }) => {
         const mixed = kinds.some((kind) => {
           if (!isAddressPart(kind.key) || typed[kind.key] !== undefined) return false;
-          return this.standsAgainst(kind.key, kind.rows[0]?.value ?? '', String(offered?.[kind.key] ?? ''));
+          return this.standsAgainst(kind.key, kind.rows[0]?.value ?? '', String(whole?.[kind.key] ?? ''));
         });
         return mixed ? changes.filter((change) => !suggestedPart(change)) : changes;
       }),
