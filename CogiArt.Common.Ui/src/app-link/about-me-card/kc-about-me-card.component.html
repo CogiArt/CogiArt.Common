@@ -5,23 +5,42 @@
     </div>
     <div class="container-line"></div>
     <div class="card-body">
-      <div [class]="notice() ? 'alert alert-warning suggestion-box' : ''">
+      <div [class]="boxClass()">
         <div role="status">
+          @if (savedLabelKeys().length > 0) {
+            <p class="suggestion-text">{{ 'app-link.about-me.suggestion-saved' | translate: { fields: names(savedLabelKeys()) } }}</p>
+          }
+          @if (undone()) {
+            <p class="suggestion-text">{{ 'app-link.about-me.suggestion-undone' | translate }}</p>
+          }
           @if (notice(); as shown) {
             <p class="suggestion-text">{{ shown.textKey | translate: { fields: names(shown.labelKeys) } }}</p>
           }
         </div>
-        @if (notice()?.labelKeys?.length) {
+        @if (notice()?.labelKeys?.length || savedLabelKeys().length > 0) {
           @if (errorKey(); as key) {
             <p class="error-text">{{ key | translate }}</p>
           }
+        }
+        @if (savedLabelKeys().length > 0) {
+          <button type="button" class="btn btn-secondary" id="kc-about-me-suggestion-undo" [disabled]="busy()" (click)="undo()">
+            {{ 'app-link.about-me.suggestion-undo' | translate }}
+          </button>
+        }
+        @if (notice()?.labelKeys?.length) {
           <button type="button" class="btn btn-primary" id="kc-about-me-suggestion-save" [disabled]="busy() || !changed()"
             (click)="saveFromNotice()">
             {{ 'app-link.about-me.save' | translate }}
           </button>
         }
       </div>
-      <p class="intro">{{ 'app-link.about-me.intro' | translate }}</p>
+      <p class="intro">
+        {{ 'app-link.about-me.intro' | translate }}
+        {{ 'app-link.about-me.empty-optional' | translate }}
+        @if (fromConversation()) {
+          {{ 'app-link.about-me.empty-sure-only' | translate }}
+        }
+      </p>
       @if (gone()) {
         <p class="note suggestion-gone" role="status">{{ 'app-link.about-me.suggestion-gone' | translate }}</p>
       }

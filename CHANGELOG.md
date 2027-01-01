@@ -2,6 +2,15 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (one click saves the details of a conversation)
+
+- **Ui:** `KcAboutMeSuggestion` has `save` and `street`. With `save: true` `<kc-about-me-card>` saves the values at once into the fields that
+  are empty in the store, names what the server confirmed and offers to undo exactly that. Set it only after the person clicked a button that
+  says it saves, never because an address was opened. Another value already stored stays, and the parts of an address are saved together
+  or, where one of them differs, left as a suggestion. Without `save` nothing changes. A frame that rebuilds the suggestion has to let both
+  fields through.
+- **Ui:** the address form is labelled by its choices, and the card says that empty fields are optional.
+
 ## Unreleased (a hidden bar does not listen to the space bar)
 
 - **Ui:** holding the space bar outside a field (`kcBarField`, `kcHoldToTalk`) talks only while that field is on the screen. Before, a

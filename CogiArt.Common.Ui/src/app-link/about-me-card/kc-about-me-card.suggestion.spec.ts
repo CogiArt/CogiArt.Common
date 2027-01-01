@@ -182,7 +182,7 @@ describe('KcAboutMeCardComponent with a suggestion', () => {
     await create();
 
     const text = textOf(notice()!.querySelector('[role="status"]') as HTMLElement);
-    expect(text).toContain(`${TAKEN} Call me, How to address you, Postal code, Home town.`);
+    expect(text).toContain(`${TAKEN} Call me, Informal or formal address, Postal code, Home town.`);
     expect(text).toContain('Not saved yet.');
     expect(host.querySelector('.card-body')!.firstElementChild!.contains(notice())).toBe(true);
     expect(noticeSave()!.disabled).toBe(false);

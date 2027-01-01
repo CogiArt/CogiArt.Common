@@ -37,6 +37,9 @@ const choice = (key: string, label: string, choices: readonly AboutMeChoice[]): 
   choices,
 });
 
+/** The parts of one address: a suggestion is saved by itself for all of them or for none. */
+export const isAddressPart = (key: string): boolean => ABOUT_ME_LOOKS.some((look) => look.key === key && look.groupKey === ADDRESS_GROUP);
+
 /** The kinds this card knows, in the order shown; a kind the server names beyond these is left out. */
 export const ABOUT_ME_LOOKS: readonly AboutMeLook[] = [
   text('callName', 'call-name'),

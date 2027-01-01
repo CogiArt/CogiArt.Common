@@ -1,0 +1,273 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { KcAboutMeSuggestion } from '../../frame/outside/kc-about-me-suggestion.interface';
+import { settle, textOf, typeInto } from '../../testing/dom.testing';
+import { kcTestConfig } from '../../testing/kc-test-config.testing';
+import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
+import { KcAboutMeCardComponent } from './kc-about-me-card.component';
+
+const URL = '/api/about-me';
+const SAVED = 'Saved from the conversation:';
+const UNDONE = 'Undone.';
+const NOT_SAVED = 'Not saved yet';
+const OPTIONAL = 'Empty fields are optional.';
+const SURE_ONLY = 'Only what was understood for certain in the conversation is entered.';
+const KINDS: readonly (readonly [string, number, boolean])[] = [
+  ['callName', 40, false],
+  ['addressForm', 8, false],
+  ['street', 120, false],
+  ['postalCode', 12, false],
+  ['homeTown', 60, false],
+  ['country', 60, false],
+  ['hobby', 60, true],
+];
+const ADDRESS = { street: 'Musterweg 7', postalCode: '1234', homeTown: 'Exampleton', country: 'Nowhereland' };
+
+type Stored = Readonly<Record<string, string>>;
+
+describe('KcAboutMeCardComponent with a suggestion the person clicked to save', () => {
+  let fixture: ComponentFixture<KcAboutMeCardComponent>;
+  let host: HTMLElement;
+  let http: HttpTestingController;
+  let used: number;
+
+  const view = (stored: Stored = {}, recipients = ['Planner']) => ({
+    changedUtc: null,
+    unlinked: [],
+    kinds: KINDS.map(([key, maxLength, multiple]) => ({
+      key,
+      maxLength,
+      multiple,
+      labelled: false,
+      recipients,
+      rows: key in stored ? [{ id: multiple ? 'row-1' : key, value: stored[key], label: '', origin: 'owner', changedUtc: '2026-03-01T08:00:00Z' }] : [],
+    })),
+  });
+  const reads = async (stored: Stored = {}): Promise<void> => {
+    http.expectOne({ url: URL, method: 'GET' }).flush(view(stored));
+    await settle(fixture);
+  };
+  const saves = (failAt = Infinity): unknown[] => {
+    const sent: unknown[] = [];
+    for (let [request] = http.match({ url: URL, method: 'PUT' }); request; [request] = http.match({ url: URL, method: 'PUT' })) {
+      if (sent.length === failAt) {
+        request.flush(null, { status: 500, statusText: 'Server Error' });
+        break;
+      }
+      sent.push(request.request.body);
+      request.flush(null);
+    }
+    return sent;
+  };
+  const create = async (suggestion: KcAboutMeSuggestion | null, stored: Stored = {}): Promise<void> => {
+    TestBed.configureTestingModule({
+      imports: [KcAboutMeCardComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), kcTestConfig({}), kcTestTranslation()],
+    });
+    useEnglish();
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(KcAboutMeCardComponent);
+    used = 0;
+    fixture.componentInstance.suggestionUsed.subscribe(() => used++);
+    fixture.componentRef.setInput('suggestion', suggestion);
+    host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await reads(stored);
+  };
+  const field = (key: string): HTMLInputElement => host.querySelector('#kc-about-me-' + key) as HTMLInputElement;
+  const box = (): string => textOf(host.querySelector('.suggestion-box') ?? document.createElement('p'));
+  const undo = (): HTMLButtonElement | null => host.querySelector('#kc-about-me-suggestion-undo');
+
+  afterEach(() => http.verify());
+
+  it('saves the empty fields without another click and names what the server confirmed', async () => {
+    await create({ save: true, callName: 'Mira', hobby: 'Kite flying' });
+    await reads();
+    expect(box()).not.toContain(SAVED);
+    expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }, { key: 'hobby', value: 'Kite flying' }]);
+    await reads({ callName: 'Mira', hobby: 'Kite flying' });
+
+    expect(box()).toContain(`${SAVED} Call me, Hobbies.`);
+    expect(textOf(host)).not.toContain(NOT_SAVED);
+    expect(textOf(host)).not.toContain('not saved yet');
+    expect(field('callName').value).toBe('Mira');
+    expect(undo()).not.toBeNull();
+  });
+
+  it('saves nothing by itself without the mark of the click', async () => {
+    await create({ callName: 'Mira' });
+
+    http.expectNone(URL);
+    expect(box()).toContain(NOT_SAVED);
+  });
+
+  it('asks the server again first: a value stored meanwhile stays', async () => {
+    await create(null);
+    fixture.componentRef.setInput('suggestion', { save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await settle(fixture);
+    await reads({ callName: 'Sam' });
+
+    expect(saves()).toEqual([{ key: 'homeTown', value: 'Exampleton' }]);
+    await reads({ callName: 'Sam', homeTown: 'Exampleton' });
+    expect(field('callName').value).toBe('Sam');
+    expect(box()).toContain(`${SAVED} Home town.`);
+  });
+
+  it('leaves what the person is typing alone', async () => {
+    await create(null);
+    typeInto(field('callName'), 'Sam');
+    fixture.componentRef.setInput('suggestion', { save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await settle(fixture);
+    await reads();
+    expect(saves()).toEqual([{ key: 'homeTown', value: 'Exampleton' }]);
+    await reads({ homeTown: 'Exampleton' });
+
+    expect(field('callName').value).toBe('Sam');
+  });
+
+  it('says what is saved and what is not when it stops midway, and saves the rest on the button', async () => {
+    await create({ save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await reads();
+    expect(saves(1)).toHaveLength(1);
+    await settle(fixture);
+    await reads({ callName: 'Mira' });
+
+    expect(box()).toContain(`${SAVED} Call me.`);
+    expect(box()).toContain('Taken from the conversation: Home town. Not saved yet.');
+    expect(box()).toContain('the connection is missing');
+    (host.querySelector('#kc-about-me-suggestion-save') as HTMLButtonElement).click();
+    expect(saves()).toEqual([{ key: 'homeTown', value: 'Exampleton' }]);
+    await reads({ callName: 'Mira', homeTown: 'Exampleton' });
+  });
+
+  it('never says saved when nothing was confirmed, and does not try again by itself', async () => {
+    await create({ save: true, callName: 'Mira' });
+    await reads();
+    saves(0);
+    await settle(fixture);
+
+    expect(box()).not.toContain(SAVED);
+    expect(box()).toContain(NOT_SAVED);
+    expect(undo()).toBeNull();
+    http.expectNone(URL);
+  });
+
+  it('keeps the suggestion when the stored details cannot be read before saving', async () => {
+    await create({ save: true, callName: 'Mira' });
+    http.expectOne({ url: URL, method: 'GET' }).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+
+    http.expectNone(URL);
+    expect(box()).toContain(NOT_SAVED);
+  });
+
+  it('calls a confirmed value saved also when it cannot be read back', async () => {
+    await create({ save: true, callName: 'Mira' });
+    await reads();
+    saves();
+    http.expectOne({ url: URL, method: 'GET' }).flush(null, { status: 500, statusText: 'Server Error' });
+    await settle(fixture);
+
+    expect(box()).toContain(SAVED);
+    expect(box()).not.toContain(NOT_SAVED);
+    expect(field('callName').value).toBe('Mira');
+    expect(textOf(host)).not.toContain('not saved yet');
+  });
+
+  it.each(['street', 'postalCode', 'homeTown', 'country'])('saves no part of an address by itself when another %s is stored', async (key) => {
+    const stored = { [key]: key === 'postalCode' ? '9876' : 'Otherwise' };
+    await create({ save: true, callName: 'Mira', ...ADDRESS }, stored);
+    await reads(stored);
+
+    expect(saves()).toEqual([{ key: 'callName', value: 'Mira' }]);
+    await reads({ ...stored, callName: 'Mira' });
+    expect(field(key).value).toBe(stored[key]);
+    expect(box()).toContain(`${SAVED} Call me.`);
+    expect(box()).toContain(NOT_SAVED);
+  });
+
+  it('saves the rest of an address whose stored part is the same', async () => {
+    await create({ save: true, ...ADDRESS }, { homeTown: 'exampleton' });
+    await reads({ homeTown: 'exampleton' });
+
+    expect(saves()).toEqual([
+      { key: 'street', value: 'Musterweg 7' },
+      { key: 'postalCode', value: '1234' },
+      { key: 'country', value: 'Nowhereland' },
+    ]);
+    await reads({ ...ADDRESS, homeTown: 'exampleton' });
+  });
+
+  it('saves no detail the card does not show', async () => {
+    await create({ save: true, callName: 'Mira' });
+    http.expectOne({ url: URL, method: 'GET' }).flush(view({}, []));
+    await settle(fixture);
+
+    http.expectNone({ url: URL, method: 'PUT' });
+    await reads();
+  });
+
+  describe('undone', () => {
+    const saved = async (): Promise<void> => {
+      await create({ save: true, callName: 'Mira', homeTown: 'Exampleton', hobby: 'Kite flying' });
+      await reads();
+      saves();
+      await reads({ callName: 'Mira', homeTown: 'Exampleton', hobby: 'Kite flying' });
+      undo()!.click();
+    };
+
+    it('deletes exactly what was saved and still stands there, and offers it no more', async () => {
+      await saved();
+      await reads({ callName: 'Sam', homeTown: 'Exampleton', hobby: 'Kite flying' });
+      expect(saves()).toEqual([{ key: 'homeTown', value: '' }, { key: 'hobby', value: '', id: 'row-1' }]);
+      await reads({ callName: 'Sam' });
+
+      expect(box()).toContain(UNDONE);
+      expect(box()).not.toContain(SAVED);
+      expect(undo()).toBeNull();
+      expect(field('homeTown').value).toBe('');
+      expect(field('hobby').value).toBe('');
+      expect(used).toBe(1);
+    });
+
+    it('stays possible when it did not work', async () => {
+      await saved();
+      await reads({ callName: 'Mira', homeTown: 'Exampleton', hobby: 'Kite flying' });
+      expect(saves(1)).toHaveLength(1);
+      await settle(fixture);
+      await reads({ homeTown: 'Exampleton', hobby: 'Kite flying' });
+
+      expect(box()).not.toContain(UNDONE);
+      expect(undo()!.disabled).toBe(false);
+      undo()!.click();
+      await reads({ homeTown: 'Exampleton', hobby: 'Kite flying' });
+      expect(saves()).toHaveLength(2);
+      await reads();
+      expect(box()).toContain(UNDONE);
+    });
+  });
+
+  describe('the word on empty fields', () => {
+    it('is only that they are optional without a conversation', async () => {
+      await create(null);
+
+      expect(textOf(host)).toContain(OPTIONAL);
+      expect(textOf(host)).not.toContain(SURE_ONLY);
+    });
+
+    it('also says what is entered when something came from a conversation', async () => {
+      await create({ callName: 'Mira' });
+
+      expect(textOf(host)).toContain(`${OPTIONAL} ${SURE_ONLY}`);
+    });
+
+    it('does not say so when the conversation brought nothing', async () => {
+      await create({ callName: 'Mira' }, { callName: 'Sam' });
+
+      expect(textOf(host)).not.toContain(SURE_ONLY);
+    });
+  });
+});
