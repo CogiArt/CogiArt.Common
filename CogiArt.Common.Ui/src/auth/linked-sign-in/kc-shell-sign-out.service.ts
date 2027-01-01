@@ -8,6 +8,8 @@
  * replaced: holding stays true, the notice says so, and the app's own 401 handling must leave the page alone until release.
  * Secret values (kcForgetOnSessionEnd) leave the page first, with the click, so they never hold it; once more when the session has ended
  * or the server stayed silent. On signed-out the retries drop nothing until the session has ended: what was typed since then stays.
+ * Other windows of an app that names a channel (KcSignOutWindowsService) hear of both moments. A window that only hears of the end ends,
+ * reports and passes on nothing: it shows the app as signed out, or holds its unsaved input like after a sign-out of its own.
  * The app is shown as signed out only a moment after the signal, because a reload or a new document in the same task would
  * swallow the signal and the source would stay signed in. When the own server cannot be reached on signed-out, the session is
  * ended again after short pauses, a few times; a new sign-in of the person or a new message ends those retries.
@@ -21,6 +23,7 @@
  * @param release - The person has seen the notice: show the app as signed out
  */
 import { computed, inject, Injectable, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { defaultIfEmpty, firstValueFrom, map } from 'rxjs';
 import { HttpStatus, KcSessionEndService, KcShellBridgeService, KcShellMessageType, KcUnsavedInputService, statusOf } from '../../core';
 import { KC_SHELL_DONE_PARAM, KC_SHELL_SIGNED_OUT_PATH } from '../../core/shell/kc-shell-bridge.constants';
@@ -29,6 +32,7 @@ import { KcLinkedSignInService } from './kc-linked-sign-in.service';
 import { KC_SHOW_SIGNED_OUT_DELAY_MS, KC_SIGN_OUT_WAIT_MS, KC_SIGNED_OUT_RETRY_DELAYS_MS } from './kc-shell-sign-out.constants';
 import { KcShellSignOutHost } from './kc-shell-sign-out-host.interface';
 import { KcSignInAnswerService } from './kc-sign-in-answer.service';
+import { KcSignOutWindowsService } from './kc-sign-out-windows.service';
 
 type Ending = 'ended' | 'failed' | 'unanswered';
 
@@ -40,6 +44,7 @@ export class KcShellSignOutService {
   private readonly unsaved = inject(KcUnsavedInputService);
   private readonly sections = inject(KC_SECTIONS_CONFIG);
   private readonly sessionEnd = inject(KcSessionEndService);
+  private readonly windows = inject(KcSignOutWindowsService);
   private readonly held = signal(false);
   private readonly over = signal(false);
   private host: KcShellSignOutHost | null = null;
@@ -55,10 +60,12 @@ export class KcShellSignOutService {
     this.bridge.onMessage((message) => {
       if (message.type === KcShellMessageType.SIGNED_OUT) void this.follow(message.ref);
     });
+    this.windows.ended.pipe(takeUntilDestroyed()).subscribe(() => this.endedElsewhere());
   }
 
   start(host: KcShellSignOutHost): () => void {
     this.host = host;
+    if (host.windows) this.windows.open(host.windows);
     if (this.bridge.passesSignIn()) this.bridge.start();
     const early = this.early;
     this.early = null;
@@ -73,7 +80,7 @@ export class KcShellSignOutService {
     if (host === null) return false;
     this.stopRetrying();
     this.abortSignIns();
-    this.sessionEnd.leave();
+    this.leave();
     this.holdUnsaved();
     const ending = await this.end(host);
     if (ending === 'unanswered') this.sessionEnd.leave();
@@ -106,7 +113,7 @@ export class KcShellSignOutService {
   }
 
   private async confirm(host: KcShellSignOutHost, ref: string, round: number, uses: number, retries: number): Promise<void> {
-    if (retries === 0) this.sessionEnd.leave();
+    if (retries === 0) this.leave();
     this.holdUnsaved();
     if ((await this.end(host)) !== 'ended') {
       this.held.set(false);
@@ -155,8 +162,25 @@ export class KcShellSignOutService {
     if (ending === 'ended') {
       this.sessionEnd.leave();
       this.over.set(true);
+      this.windows.sayEnded();
     }
     return ending;
+  }
+
+  private leave(): void {
+    this.sessionEnd.leave();
+    this.windows.sayLeaving();
+  }
+
+  private endedElsewhere(): void {
+    this.sessionEnd.leave();
+    // The own sign-out that is still on its way shows the page itself, after its signal.
+    if (this.host === null || this.endings > 0) return;
+    this.abortSignIns();
+    this.linked.signOutEnded();
+    this.holdUnsaved();
+    this.over.set(true);
+    if (!this.held()) this.show(this.host);
   }
 
   private holdUnsaved(): void {

@@ -44,6 +44,7 @@ export * from './linked-sign-in/kc-shell-sign-out.service';
 export * from './linked-sign-in/kc-sign-in-answer.service';
 export * from './linked-sign-in/kc-sign-in-phase.constants';
 export * from './linked-sign-in/kc-sign-in-phase.type';
+export * from './linked-sign-in/kc-sign-out-windows.service';
 export * from './linked-sign-in/kc-signed-out-notice.component';
 export * from './owner-notices/kc-owner-notices.component';
 export * from './owner-notices/kc-owner-notices-window-step.constants';
