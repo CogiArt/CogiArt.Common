@@ -11,4 +11,5 @@ export type KcStorageKey =
   | 'conversation-notice'
   | 'assistant-bar-offset'
   | 'assistant-bar-collapsed'
+  | 'signed-out-by-person'
   | 'expandedExplanations';

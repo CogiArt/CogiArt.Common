@@ -1,7 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 /**
- * Reads and writes the non-secret display preferences (theme, UI language) in localStorage under the app's prefix
+ * Reads and writes the non-secret display preferences (theme, UI language) and whether the person signed out on a page (KcKeptSignOutService) in localStorage under the app's prefix
  * (KC_STORAGE_PREFIX + key). Every access is guarded: in a private window or with blocked site data the storage throws or is
  * missing, and the app must work without it. Only the listed keys can be used, so no page can store anything else in the browser.
  * concerns tells whether a storage event (a change made in another window) touches a key: the key itself changed, or the whole

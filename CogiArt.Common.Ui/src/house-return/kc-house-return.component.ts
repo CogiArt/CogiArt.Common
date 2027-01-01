@@ -20,6 +20,7 @@ import { kcHouseTextKey } from '../auth/shared/house-text-key.helper';
 import { KcSignOutWindowsService } from '../auth/linked-sign-in/kc-sign-out-windows.service';
 import { SessionStateService } from '../auth/shared/session-state.service';
 import { HttpStatus, KcShellHostService, statusOf } from '../core';
+import { KcKeptSignOutService } from '../core/session/kc-kept-sign-out.service';
 import { KC_HOUSE_RETURN_PATH } from '../house-way/kc-house.constants';
 import { parseKcHouseOrigin } from '../house-way/kc-house-origin.helper';
 import { kcTakeFragment } from '../house-way/kc-take-fragment.helper';
@@ -76,6 +77,7 @@ export class KcHouseReturnComponent implements OnInit {
   private readonly data = inject(DataHouseReturnService);
   private readonly session = inject(SessionStateService);
   private readonly windows = inject(KcSignOutWindowsService);
+  private readonly kept = inject(KcKeptSignOutService);
   private readonly router = inject(Router);
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly openChannel = inject(KC_HOUSE_CHANNEL);
@@ -254,13 +256,15 @@ export class KcHouseReturnComponent implements OnInit {
     this.view?.close();
   }
 
-  /** This document knew no state before, so the session state tells no other window of the new session: this page does. */
+  /** This document knew no state before, so the session state neither tells other windows of the new session nor forgets a sign-out: this page does. */
   private goOn(): void {
     this.session
       .load()
       .pipe(
         tap((state) => {
-          if (state?.state === 'SignedIn') this.windows.saySignedIn();
+          if (state?.state !== 'SignedIn') return;
+          this.windows.saySignedIn();
+          this.kept.forget();
         }),
         switchMap(() => this.router.navigateByUrl(takeKcHouseWanted(), { replaceUrl: true })),
         takeUntilDestroyed(this.destroyRef),

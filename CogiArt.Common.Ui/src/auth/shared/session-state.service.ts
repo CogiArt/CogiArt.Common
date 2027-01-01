@@ -14,7 +14,9 @@
  * one that is older than the last one taken changes nothing, and its caller gets what is known now. signOut also tells the app's other windows, where the app takes
  * part (kcFollowSignOutWindows): with the click that the person leaves, and of the end once the server has confirmed it, however late.
  * A window that was signed out and reads that the person is signed in tells them so too; they read the state again.
- * From the click on signOut asks for no silent sign-in until the person signs in, unless the server refused the sign-out. It does not
+ * From the click on signOut asks for no silent sign-in until the person signs in, unless the server refused the sign-out. The browser
+ * remembers that for documents loaded later; only a window that was signed out forgets it with a sign-in, for one that still counts as
+ * signed in may read an answer from before the end. It does not
  * tell the client shell: the client keeps a sign-out for every app until that app's bar confirms it, and a bar that loads only after the
  * next sign-in would end the new session.
  * endedElsewhere is for a window that hears of an end: it reads the state, and when it cannot be read in time the end it heard of counts.
@@ -23,6 +25,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { AsyncSubject, catchError, defer, map, Observable, of, switchMap, tap, timeout } from 'rxjs';
 import { errorKeyFor, HttpStatus, KcSessionRestrictionService, statusOf } from '../../core';
+import { KcKeptSignOutService } from '../../core/session/kc-kept-sign-out.service';
 import { KcSessionEndService } from '../../core/session/kc-session-end.service';
 import { KcLinkedSignInService } from '../linked-sign-in/kc-linked-sign-in.service';
 import { KcSignOutWindowsService } from '../linked-sign-in/kc-sign-out-windows.service';
@@ -37,6 +40,7 @@ export class SessionStateService {
   private readonly api = inject(DataAuthService);
   private readonly restriction = inject(KcSessionRestrictionService);
   private readonly sessionEnd = inject(KcSessionEndService);
+  private readonly kept = inject(KcKeptSignOutService);
   private readonly windows = inject(KcSignOutWindowsService);
   private readonly linked = inject(KcLinkedSignInService);
   private readonly current = signal<SessionState | null>(null);
@@ -67,6 +71,7 @@ export class SessionStateService {
       this.sessionEnd.leave();
       this.windows.sayLeaving();
       this.linked.signOutStarted();
+      this.kept.keep();
       this.quiet = true;
       const ended = new AsyncSubject<void>();
       let confirmed = false;
@@ -77,9 +82,13 @@ export class SessionStateService {
         since = this.asked;
         this.windows.sayEnded();
       };
+      const refuse = (): void => {
+        refused = true;
+        this.kept.forget();
+      };
       this.api
         .signOut()
-        .pipe(tap({ complete: confirm, error: (error: unknown) => (statusOf(error) === HttpStatus.UNAUTHORIZED ? confirm() : (refused = true)) }))
+        .pipe(tap({ complete: confirm, error: (error: unknown) => (statusOf(error) === HttpStatus.UNAUTHORIZED ? confirm() : refuse()) }))
         .subscribe(ended);
       return ended.pipe(
         timeout(KC_SIGN_OUT_WAIT_MS),
@@ -144,6 +153,7 @@ export class SessionStateService {
         if (this.overtaken(question, state.state)) return this.current();
         if (state.state === 'SignedIn' && this.current()?.state === 'SignedOut') {
           this.windows.saySignedIn();
+          this.kept.forget();
           if (this.quiet) this.linked.signedIn();
           this.quiet = false;
         }

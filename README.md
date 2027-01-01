@@ -3325,7 +3325,9 @@ Everything is inert unless the client shell's marker says `signIn: true`. Never 
   (or `KC_SECTIONS_CONFIG.hasUnsavedInput`) is not replaced: `kc-signed-out-notice` asks the person to copy it and then continue.
   Report the bar's text there too. The text stays readable until then.
 - **The sign-out button of an app's page** (main window, no bar or text window) uses `SessionStateService.signOut()`. It blocks
-  every silent sign-in on the page from the click on, until the person signs in or the server has refused the sign-out. It does not signal
+  every silent sign-in on the page from the click on, until the person signs in or the server has refused the sign-out. The browser
+  remembers it under the app's prefix (`signed-out-by-person`, no other data), so a page or bar loaded later asks for none either while the
+  house still has a session; the sign-in button always works. A sign-out in the client or the house is not remembered there. It does not signal
   `/__shell/signed-out`, and the app must not do so either: the client keeps a sign-out for every app until that app's bar confirms it, so a
   bar that loads only after the next sign-in would end the new session.
 - **Other windows of the app.** `SessionStateService.signOut()` tells the app's other windows at the same address once each of them called

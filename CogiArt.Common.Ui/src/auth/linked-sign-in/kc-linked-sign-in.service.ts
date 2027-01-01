@@ -6,7 +6,7 @@
  * finishes it. One attempt runs at a time and callers share it. It never opens a second silent attempt by itself: open asks once
  * per document, afterUnauthorized once and then pauses (after a failure until a sign-in succeeded). The shell's signed-out aborts
  * a running attempt here too, whether or not the app has a sign-out service yet. Request and release are held
- * only while an attempt runs; every error is dropped here, so neither reaches a log or an error message.
+ * only while an attempt runs; after a sign-out on a page (KcKeptSignOutService) no document asks silently, only the button asks; every error is dropped here, so neither reaches a log or an error message.
  * @param phase - Where the sign-in stands
  * @param sourceName - The name of the app that signs in: the link's, else as the app's server or the shell names it, or null
  * @param loadSource - Asks the app's server for the source of the link (the sign-in page has no session)
@@ -27,6 +27,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Subject, takeUntil } from 'rxjs';
 import { HttpStatus, statusOf, KcLinkedSourceService, kcSourcePlace, KcShellBridgeService, KcShellMessage, KcShellMessageType, KcShellSignInMode, KcShellSignInModeName, KcShellSignInStatus } from '../../core';
+import { KcKeptSignOutService } from '../../core/session/kc-kept-sign-out.service';
 import { KC_SHELL_MODE_PARAM, KC_SHELL_SIGN_IN_PATH } from '../../core/shell/kc-shell-bridge.constants';
 import { DataLinkedSignInService } from './data-linked-sign-in.service';
 import { KC_SIGN_IN_SILENT_WAIT_MS, KC_SIGN_IN_UNAUTHORIZED_PAUSE_MS, KC_SIGN_IN_VISIBLE_WAIT_MS, KcSignInRefusal } from './kc-linked-sign-in.constants';
@@ -45,6 +46,7 @@ export class KcLinkedSignInService {
   private readonly bridge = inject(KcShellBridgeService);
   private readonly api = inject(DataLinkedSignInService);
   private readonly linkedSource = inject(KcLinkedSourceService);
+  private readonly kept = inject(KcKeptSignOutService);
   private readonly current = signal<KcSignInPhaseName>(KcSignInPhase.IDLE);
   private running: Promise<boolean> | null = null;
   private answer: ((result: SignInResult | null) => void) | null = null;
@@ -99,7 +101,7 @@ export class KcLinkedSignInService {
   open(): Promise<boolean> {
     this.uses++;
     if (!this.takesPart()) return this.stay(KcSignInPhase.OWN_SIGN_IN);
-    if (this.muted || this.ending) return this.stay(KcSignInPhase.NEEDS_PERSON);
+    if (this.muted || this.ending || this.kept.stands()) return this.stay(KcSignInPhase.NEEDS_PERSON);
     if (this.running !== null) return this.running;
     const phase = this.current();
     if (phase === KcSignInPhase.IDLE) return this.run(KcShellSignInMode.SILENT);
@@ -108,7 +110,7 @@ export class KcLinkedSignInService {
   }
 
   retryQuietly(): Promise<boolean> {
-    if (!this.takesPart() || this.ending || this.unanswered) return Promise.resolve(false);
+    if (!this.takesPart() || this.ending || this.unanswered || this.kept.stands()) return Promise.resolve(false);
     if (this.running !== null) return this.running;
     const phase = this.current();
     if (!RETRY_PHASES.has(phase)) return Promise.resolve(false);
@@ -119,12 +121,13 @@ export class KcLinkedSignInService {
     if (!this.takesPart() || this.ending) return Promise.resolve(false);
     this.muted = false;
     this.unanswered = false;
+    this.kept.forget();
     return this.run(KcShellSignInMode.VISIBLE);
   }
 
   afterUnauthorized(): Promise<boolean> {
     this.uses++;
-    if (!this.takesPart() || this.muted || this.ending) return Promise.resolve(false);
+    if (!this.takesPart() || this.muted || this.ending || this.kept.stands()) return Promise.resolve(false);
     if (this.running !== null) return this.running;
     if (Date.now() < this.pausedUntil) return Promise.resolve(false);
     this.pausedUntil = Number.POSITIVE_INFINITY;
@@ -203,6 +206,8 @@ export class KcLinkedSignInService {
       const result = await this.ask(mode, started.request);
       if (stale()) return KcSignInPhase.NEEDS_PERSON;
       if (result === null || result.status !== KcShellSignInStatus.DONE) return this.without(mode, result);
+      // Another window may have signed out meanwhile. A finish that is already on its way is undone by the server with the sign-out.
+      if (background && this.kept.stands()) return KcSignInPhase.NEEDS_PERSON;
       await firstValueFrom(this.api.finish(started.attemptId, result.release, background).pipe(takeUntil(this.aborted)));
       return KcSignInPhase.SIGNED_IN;
     } catch (error) {

@@ -68,12 +68,14 @@ describe('KcHouseReturnComponent', () => {
     await create(`#kc1=${ATTEMPT}.${RELEASE}`);
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const say = vi.spyOn(TestBed.inject(KcSignOutWindowsService), 'saySignedIn');
+    localStorage.setItem('test.signed-out-by-person', '1');
 
     await finish(null);
     context.http.expectOne(SESSION).flush(body, { status, statusText: 'x' });
     await settle(fixture);
 
     expect(say).toHaveBeenCalledTimes(told);
+    expect(localStorage.getItem('test.signed-out-by-person')).toBe(told === 1 ? null : '1');
   });
 
   it.each(['//other.example', '/\\other', '\\\\other.example', 'https://other.example', 'javascript:alert(1)', '/from-house'])('ignores the kept path %s and goes to the start page', async (path) => {
