@@ -1,0 +1,228 @@
+// Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
+
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace CogiArt.Common.Api.Llm.Masking;
+
+/// <summary>
+/// The masking of one request and the way back. Forward it replaces, in this order, values of a fixed shape, text that already looks
+/// like a code, the given values, the longest first, and the given names, each in every reading of the text (<see cref="LlmMaskView"/>).
+/// Matches never overlap; what an earlier one leaves of a given value or name is replaced by itself. Back it accepts a code also with
+/// another separator or in other letter case, unless it is the end of a longer word. A code in its exact form that nobody gave out
+/// becomes <see cref="LlmMaskDefaults.Withheld"/>; one in another form or cut short stays and is only counted. No value holds a quote, a backslash or a
+/// control character, so putting it back never breaks JSON. Its string form prints a count only. Not thread-safe.
+/// </summary>
+internal sealed partial class LlmMask
+{
+    private const string NumberGroup = "number";
+    private const string PlaceGroup = "place";
+    private const string KindGroup = "kind";
+    private const string AnySpace = @"\s+";
+    private const string WordStart = @"(?<![\p{L}\p{N}])";
+    private const char Zero = '0';
+
+    private readonly LlmMaskCodes _codes = new();
+    private readonly LlmMaskNames _names;
+    private readonly IReadOnlyList<(LlmMaskKind Kind, Regex Pattern)> _literals;
+
+    /// <param name="values">The app's own values, which take the first numbers</param>
+    internal LlmMask(IReadOnlyList<LlmMaskValue> values)
+    {
+        var names = new List<string>();
+        var literals = new List<LlmMaskValue>();
+        foreach (var value in values.Select(given => given with { Value = Clean(given.Value) }))
+        {
+            var isPhrase = value.Kind == LlmMaskKind.Name && LlmMaskNames.IsPhrase(value.Value);
+            if (!isPhrase && value.Value.Length < LlmMaskDefaults.MinimumLiteralChars)
+            {
+                continue;
+            }
+
+            if (!isPhrase)
+            {
+                literals.Add(value);
+            }
+
+            if (value.Kind == LlmMaskKind.Name)
+            {
+                names.Add(value.Value);
+            }
+
+            _codes.CodeFor(value.Kind, value.Value);
+        }
+
+        _literals = literals.OrderByDescending(value => value.Value.Length).Select(value => (value.Kind, Literal(value.Value))).ToList();
+        _names = new LlmMaskNames(names);
+        _codes.AddNameWords(LlmMaskNames.WordsOf(names));
+    }
+
+    /// <summary>True once a text got a code.</summary>
+    internal bool WroteCodes { get; private set; }
+
+    internal string Mask(string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var readings = LlmMaskView.Readings(text);
+        var covered = new bool[text.Length];
+        var found = new List<(int Start, int End, LlmMaskKind Kind, string Value)>();
+        Take(view => LlmMaskPatterns.Find(view.Text), false);
+        Take(view => CodeLike().Matches(view.Text).Select(match => new LlmMaskMatch(LlmMaskKind.Reference, match.Index, match.Length)), false);
+        foreach (var (kind, pattern) in _literals)
+        {
+            Take(view => pattern.Matches(view.Text).Select(match => new LlmMaskMatch(kind, match.Index, match.Length)), true);
+        }
+
+        Take(view => _names.Find(view.Text), true);
+        WroteCodes |= found.Count > 0;
+        return Replaced(text, found.OrderBy(match => match.Start), match => (match.Start, match.End), match => _codes.CodeFor(match.Kind, match.Value));
+
+        void Take(Func<LlmMaskView, IEnumerable<LlmMaskMatch>> find, bool takesRest)
+        {
+            foreach (var view in readings)
+            {
+                foreach (var match in find(view))
+                {
+                    var (start, end) = (view.RawIndex(match.Index), view.RawIndex(match.Index + match.Length));
+                    if (!covered.AsSpan(start, end - start).Contains(true))
+                    {
+                        Add(view, match);
+                    }
+                    else if (takesRest)
+                    {
+                        Rests(view, match, covered).ForEach(rest => Add(view, rest));
+                    }
+                }
+            }
+        }
+
+        void Add(LlmMaskView view, LlmMaskMatch match)
+        {
+            var (start, end) = (view.RawIndex(match.Index), view.RawIndex(match.Index + match.Length));
+            covered.AsSpan(start, end - start).Fill(true);
+            found.Add((start, end, match.Kind, view.ValueOf(match.Index, match.Length)));
+        }
+    }
+
+    internal string Restore(string? text) => Restore(text, out _);
+
+    /// <param name="text">What the model wrote</param>
+    /// <param name="unknown">How many codes nobody gave out</param>
+    internal string Restore(string? text, out int unknown)
+    {
+        unknown = 0;
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var view = new LlmMaskView(text);
+        var codes = CodeLike().Matches(view.Text).Select(match => (Match: match, Value: Read(view.Text, match))).ToList();
+        unknown = codes.Count(code => code.Value is null && (IsExact(code.Match) || IsOtherForm(view.Text, code.Match)));
+        return Replaced(
+            text,
+            codes.Where(code => code.Value is not null || IsExact(code.Match)),
+            code => (view.RawIndex(code.Match.Index), view.RawIndex(code.Match.Index + code.Match.Length)),
+            code => code.Value ?? LlmMaskDefaults.Withheld);
+    }
+
+    public override string ToString() => $"{nameof(LlmMask)} ({_codes})";
+
+    private string? Read(string text, Match match)
+    {
+        if (!IsExact(match) && IsInsideWord(text, match))
+        {
+            return null;
+        }
+
+        var place = match.Groups[PlaceGroup].Value;
+        var code = Code(match);
+        return place.Length > 0 && _codes.TryRead(code + place, out var word) ? word
+            : _codes.TryRead(code, out var value) ? value + place
+            : null;
+    }
+
+    private bool IsOtherForm(string text, Match match)
+    {
+        var number = match.Groups[NumberGroup].Value;
+        return !IsInsideWord(text, match) && (number[0] == Zero || _codes.TryRead(Prefix(match) + number.PadLeft(LlmMaskDefaults.CodeDigits, Zero), out _));
+    }
+
+    private static bool IsInsideWord(string text, Match match) => match.Index > 0 && char.IsLetterOrDigit(text[match.Index - 1]);
+
+    private static bool IsExact(Match match) =>
+        match.Groups[NumberGroup].Length >= LlmMaskDefaults.CodeDigits && match.Value.StartsWith(Code(match), StringComparison.Ordinal);
+
+    private static string Code(Match match) => Prefix(match) + match.Groups[NumberGroup].Value;
+
+    private static string Prefix(Match match) => LlmMaskDefaults.CodeMark + match.Groups[KindGroup].Value.ToUpperInvariant() + LlmMaskDefaults.CodeSeparator;
+
+    private static List<LlmMaskMatch> Rests(LlmMaskView view, LlmMaskMatch match, bool[] covered)
+    {
+        var rests = new List<LlmMaskMatch>();
+        var end = match.Index + match.Length;
+        for (var start = match.Index; start < end; start++)
+        {
+            var stop = start;
+            while (stop < end && !covered.AsSpan(view.RawIndex(stop), view.RawIndex(stop + 1) - view.RawIndex(stop)).Contains(true))
+            {
+                stop++;
+            }
+
+            var (first, last) = (start, stop - 1);
+            while (first < last && !char.IsLetterOrDigit(view.Text[first]))
+            {
+                first++;
+            }
+
+            while (last > first && !char.IsLetterOrDigit(view.Text[last]))
+            {
+                last--;
+            }
+
+            if (last - first + 1 >= LlmMaskDefaults.MinimumRestChars)
+            {
+                rests.Add(new LlmMaskMatch(match.Kind, first, last - first + 1));
+            }
+
+            start = stop;
+        }
+
+        return rests;
+    }
+
+    private static string Replaced<T>(string text, IEnumerable<T> matches, Func<T, (int Start, int End)> range, Func<T, string> replacement)
+    {
+        var builder = new StringBuilder(text.Length);
+        var position = 0;
+        foreach (var match in matches)
+        {
+            var (start, end) = range(match);
+            builder.Append(text, position, start - position).Append(replacement(match));
+            position = end;
+        }
+
+        return builder.Append(text, position, text.Length - position).ToString();
+    }
+
+    private static string Clean(string value)
+    {
+        var plain = new string(value.Select(character => char.IsControl(character) || character is '"' or '\\' ? ' ' : character).ToArray());
+        return string.Join(' ', plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static Regex Literal(string value) =>
+        new(
+            @"(?<![\p{L}\p{N}])" + string.Join(AnySpace, new LlmMaskView(value).Text.Split(' ').Select(Regex.Escape)) + @"(?![\p{L}\p{N}])",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    [GeneratedRegex(
+        "X(?<kind>" + LlmMaskDefaults.KindAlternation + ")(?:[-_ ]?(?<number>[0-9]{4,})|(?<=" + WordStart + "X(?:" + LlmMaskDefaults.KindAlternation
+        + "))[-_ ](?<number>[0-9]{1,3})(?![0-9]))(?<place>(?-i:[A-W]))?",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CodeLike();
+}

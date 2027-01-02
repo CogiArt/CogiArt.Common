@@ -117,4 +117,7 @@ public class LLMProviderRequest
     /// word such as "kurz" in a fixed prompt segment is not taken for an employee named Kurz and stored in a translation.
     /// </summary>
     public bool IsKlacksAuthoredText { get; set; }
+
+    /// <summary>A shallow copy: its lists are the same objects until one is set anew.</summary>
+    internal LLMProviderRequest Copy() => (LLMProviderRequest)MemberwiseClone();
 }
