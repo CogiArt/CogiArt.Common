@@ -4,6 +4,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (showing a page on request)
 
+- **Ui:** `kcPointOut(document, "role/page")` scrolls to the card marked `data-kc-shown`, outlines it briefly and focuses it.
 - **Api and Ui:** one list of pages by role and name (`KcShownPages`, `KC_SHOWN_PAGES`); `kcShownAddress` turns a name into the address inside a frame.
 - **Ui:** the marker `showPage`, the client address `/__shell/show?role=&page=` and the messages `show` and `show-result`: a frame's window shows a named page while the role stays.
 
