@@ -4,8 +4,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 ## Unreleased (a postcode is no amount)
 
-- **Api:** a postcode an app gives as a value (`LlmMaskKind.Address`, digits only) is not replaced where the figures are an amount, a year, a date or part
-  of a calculation, so a model can go on reckoning with them.
+- **Api:** a postcode an app gives as a value (`LlmMaskKind.Address`, digits only) is not replaced right beside a currency, with two decimals or behind
+  «in the year», so a model can go on reckoning with an amount. In every doubt it is replaced.
 
 ## Unreleased (undo after a save in two steps)
 

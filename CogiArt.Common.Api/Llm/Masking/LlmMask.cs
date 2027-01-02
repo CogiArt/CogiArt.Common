@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace CogiArt.Common.Api.Llm.Masking;
@@ -215,11 +216,15 @@ internal sealed partial class LlmMask
         return string.Join(' ', plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
+    private static bool CanBeYear(string figures) =>
+        int.TryParse(figures, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year is >= LlmMaskDefaults.EarliestYear and <= LlmMaskDefaults.LatestYear;
+
     private static Regex Literal(LlmMaskValue value)
     {
         var isPostalCode = value.Kind == LlmMaskKind.Address && value.Value.All(char.IsAsciiDigit);
         return new(
             (isPostalCode ? LlmMaskDefaults.NoAmountBefore : string.Empty)
+            + (isPostalCode && CanBeYear(value.Value) ? LlmMaskDefaults.NoYearBefore : string.Empty)
             + @"(?<![\p{L}\p{N}])" + string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(Regex.Escape)) + @"(?![\p{L}\p{N}])"
             + (isPostalCode ? LlmMaskDefaults.NoAmountBehind : string.Empty),
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

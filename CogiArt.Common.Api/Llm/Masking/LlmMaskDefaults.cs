@@ -49,19 +49,20 @@ internal static class LlmMaskDefaults
         exactly where you need it. Never invent, change, translate or explain a code, and never mention that there are codes.
         """;
 
-    private const string Currency = @"(?:chf|s?fr\.?|eur|usd|gbp|franken|francs?|franchi|euros?|dollars?|dollari|pounds?|[€$£])";
+    internal const int EarliestYear = 1900;
+    internal const int LatestYear = 2100;
 
-    /// <summary>In front of a given postcode: no currency, no sign of a calculation, no decimal part and no word for a year.</summary>
-    internal const string NoAmountBefore =
-        @"(?<!\d[.,'’/-])(?<!(?:(?<![\p{L}\p{N}])" + Currency + @"|\d\s*[+*×÷=<>≈]|(?<!\p{L})(?:mal|times|fois|per|jahre?s?|seit|year|since|années?|an|depuis|en|anno|dal|nel"
-        + @"|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december"
-        + @"|janvier|février|mars|avril|juin|juillet|août|septembre|octobre|novembre|décembre|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre"
-        + @"|ottobre|dicembre))\s*)";
+    /// <summary>Right in front of a given postcode: a currency. In doubt the figures are the postcode.</summary>
+    internal const string NoAmountBefore = @"(?<!(?:(?<![\p{L}\p{N}])(?:chf|s?fr\.|eur|usd)|[€$])[ \t]*)";
 
-    /// <summary>Behind a given postcode: no decimal part, no currency, no unit and no sign of a calculation.</summary>
+    /// <summary>Right in front of a given postcode that can be a year: the words for one.</summary>
+    internal const string NoYearBefore = @"(?<!(?<![\p{L}\p{N}])(?:im jahre?|in the year|en l['’]an|nell['’]anno)[ \t]+)";
+
+    /// <summary>
+    /// Right behind a given postcode: two decimals, the dash of a round sum or a currency; «Fr.» in front of a capital is a person.
+    /// </summary>
     internal const string NoAmountBehind =
-        @"(?!['’.,][\d–-]|\+\d|\s+\+\s|\s*(?:[*×÷=<>≈]\s*\d|[%€$£]|(?:" + Currency + @"|rappen|cents?|prozent|percent|pour cent|stück|stk|mal|times|fois|volte|km|m2|m²|kg|kwh|liter|litres?|litri"
-        + @"|meter|metres?|metri|stunden|hours|heures|ore|personen|people|personnes|persone)(?![\p{L}\p{N}])))";
+        @"(?!\.[-–]|[.,]\d{2}(?![.,]?\d)|[ \t]*(?:[€$]|s?fr\.(?!\s*(?-i:\p{Lu}))|(?:chf|franken|francs?|franchi|euros?|eur)(?![\p{L}\p{N}])))";
 
     internal static readonly FrozenSet<string> SmallNameWords = new[]
     {
