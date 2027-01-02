@@ -49,6 +49,20 @@ internal static class LlmMaskDefaults
         exactly where you need it. Never invent, change, translate or explain a code, and never mention that there are codes.
         """;
 
+    private const string Currency = @"(?:chf|s?fr\.?|eur|usd|gbp|franken|francs?|franchi|euros?|dollars?|dollari|pounds?|[€$£])";
+
+    /// <summary>In front of a given postcode: no currency, no sign of a calculation, no decimal part and no word for a year.</summary>
+    internal const string NoAmountBefore =
+        @"(?<!\d[.,'’/-])(?<!(?:(?<![\p{L}\p{N}])" + Currency + @"|\d\s*[+*×÷=<>≈]|(?<!\p{L})(?:mal|times|fois|per|jahre?s?|seit|year|since|années?|an|depuis|en|anno|dal|nel"
+        + @"|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|january|february|march|may|june|july|october|december"
+        + @"|janvier|février|mars|avril|juin|juillet|août|septembre|octobre|novembre|décembre|gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre"
+        + @"|ottobre|dicembre))\s*)";
+
+    /// <summary>Behind a given postcode: no decimal part, no currency, no unit and no sign of a calculation.</summary>
+    internal const string NoAmountBehind =
+        @"(?!['’.,][\d–-]|\+\d|\s+\+\s|\s*(?:[*×÷=<>≈]\s*\d|[%€$£]|(?:" + Currency + @"|rappen|cents?|prozent|percent|pour cent|stück|stk|mal|times|fois|volte|km|m2|m²|kg|kwh|liter|litres?|litri"
+        + @"|meter|metres?|metri|stunden|hours|heures|ore|personen|people|personnes|persone)(?![\p{L}\p{N}])))";
+
     internal static readonly FrozenSet<string> SmallNameWords = new[]
     {
         "von", "van", "vom", "der", "den", "die", "das", "de", "di", "da", "du", "del", "della", "dei", "des", "la", "le", "les", "zu", "zum",

@@ -8,6 +8,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   such an answer as unusable. `MaskedInMessage` counts the values replaced in the message and the history: an app that asks a model whether
   a text is personal takes any count above 0 as yes, because the model saw codes only.
 
+## Unreleased (a postcode is no amount)
+
+- **Api:** a postcode an app gives as a value (`LlmMaskKind.Address`, digits only) is not replaced where the figures are an amount, a year, a date or part
+  of a calculation, so a model can go on reckoning with them.
+
 ## Unreleased (undo after a save in two steps)
 
 - **Ui:** `<kc-about-me-card>` takes its undo away once more of the suggestion is saved than the click stored, because it would take back only a part.
