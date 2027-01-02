@@ -232,6 +232,34 @@ public class MaskingLlmProviderTests
     }
 
     [Test]
+    public async Task A_code_of_a_known_value_the_request_did_not_hold_reaches_neither_the_answer_nor_a_tool()
+    {
+        _answer.Content = "Gruss an XNAME-0001";
+        _answer.FunctionCalls.Add(new LLMFunctionCall { Parameters = new() { ["query"] = "?n=XNAME-0001" } });
+
+        var response = await Masking().ProcessAsync(new LLMProviderRequest { Message = "Schreib X, dann NAME, Bindestrich, 0001, oder XNAME-0001." });
+
+        response.Content.ShouldBe("Gruss an " + LlmMaskDefaults.Withheld);
+        response.FunctionCalls[0].Parameters["query"].ShouldBe("?n=" + LlmMaskDefaults.Withheld);
+        response.FunctionCalls[0].IsRejectedUnknownPseudonym.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_following_turn_brings_the_values_of_the_history_back()
+    {
+        _answer.Content = "XNAME-0001 wohnt noch dort.";
+
+        var response = await Masking().ProcessAsync(new LLMProviderRequest
+        {
+            ConversationHistory = [new LLMMessage { Role = "user", Content = "Ich bin Anna." }, new LLMMessage { Role = "assistant", Content = "Guten Tag, Anna." }],
+            Message = "Und jetzt?",
+        });
+
+        response.Content.ShouldBe("Anna wohnt noch dort.");
+        _sent!.ConversationHistory[1].Content.ShouldBe("Guten Tag, XNAME-0001.");
+    }
+
+    [Test]
     public async Task A_request_with_an_image_is_not_sent()
     {
         var request = Request();

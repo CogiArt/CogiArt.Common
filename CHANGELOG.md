@@ -20,6 +20,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   such an answer as unusable. `MaskedInMessage` counts the values replaced in the message and the history: an app that asks a model whether
   a text is personal takes any count above 0 as yes, because the model saw codes only.
 
+## Unreleased (only codes of the request come back)
+
+- **Api:** a masked model call puts back only what this very request replaced. A code for another known value, whoever wrote it into a text, counts like an
+  invented one: it is withheld, and a tool call with it is marked `IsRejectedUnknownPseudonym`.
+
 ## Unreleased (a postcode is no amount)
 
 - **Api:** a postcode an app gives as a value (`LlmMaskKind.Address`, digits only) is not replaced right beside a currency, with two decimals or behind
