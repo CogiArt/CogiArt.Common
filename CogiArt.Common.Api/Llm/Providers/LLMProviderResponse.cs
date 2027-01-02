@@ -31,4 +31,16 @@ public class LLMProviderResponse
     /// Tokens the model spent on internal reasoning, when the provider reports them; 0 otherwise.
     /// </summary>
     public int ReasoningTokens { get; set; }
+
+    /// <summary>
+    /// How many codes in <see cref="Content"/> stand for nothing, when personal values were replaced in the request; 0 otherwise. An app
+    /// that takes the content as data treats an answer with one as unusable. The codes in a tool call are marked at the call.
+    /// </summary>
+    public int UnknownPseudonyms { get; set; }
+
+    /// <summary>
+    /// How many personal values were replaced in the message and the history of the request, not in its system texts; 0 for a model
+    /// that is not masked. The model saw codes there, so an app must not ask it whether the message holds anything personal.
+    /// </summary>
+    public int MaskedInMessage { get; set; }
 }

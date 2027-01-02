@@ -7,13 +7,13 @@ using System.Text.Json.Nodes;
 namespace CogiArt.Common.Api.Llm.Masking;
 
 /// <summary>
-/// Masks the texts of a tool's parameter schema: every string under description, title, enum, const, default and examples, at any
-/// depth. Names of properties and every other keyword stay, and so does a property that is only named like one of these keywords.
+/// Masks the texts of a tool's parameter schema: every string under description, title, enum, const, default, examples and the
+/// names and comments beside them, at any depth. Names of properties and every other keyword stay, and so does a property that is only named like one of these keywords.
 /// </summary>
 internal static class LlmMaskSchema
 {
     private static readonly FrozenSet<string> TextKeywords =
-        new[] { "description", "title", "enum", "const", "default", "examples" }.ToFrozenSet(StringComparer.Ordinal);
+        new[] { "description", "title", "enum", "const", "default", "examples", "$comment", "enumNames", "x-enumDescriptions" }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly FrozenSet<string> NamedSchemaKeywords =
         new[] { "properties", "patternProperties", "$defs", "definitions", "dependentSchemas" }.ToFrozenSet(StringComparer.Ordinal);

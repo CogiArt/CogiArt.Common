@@ -37,7 +37,7 @@ public class LlmMaskTests
 
         masked.ShouldBe($"Bitte {code} notieren.");
         mask.Restore(masked).ShouldBe(text);
-        mask.WroteCodes.ShouldBeTrue();
+        mask.Replacements.ShouldBeGreaterThan(0);
     }
 
     [TestCase("Anna kommt.", "XNAME-0001 kommt.")]
@@ -238,7 +238,7 @@ public class LlmMaskTests
 
         mask.Mask(text).ShouldBe(text);
         mask.Restore(text).ShouldBe(text);
-        mask.WroteCodes.ShouldBeFalse();
+        mask.Replacements.ShouldBe(0);
     }
 
     [TestCase("12345678Anna")]

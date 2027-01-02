@@ -58,7 +58,8 @@ internal sealed partial class LlmMask
     }
 
     /// <summary>True once a text got a code.</summary>
-    internal bool WroteCodes { get; private set; }
+    /// <summary>How many places got a code so far.</summary>
+    internal int Replacements { get; private set; }
 
     internal string Mask(string? text)
     {
@@ -78,7 +79,7 @@ internal sealed partial class LlmMask
         }
 
         Take(view => _names.Find(view.Text), true);
-        WroteCodes |= found.Count > 0;
+        Replacements += found.Count;
         return Replaced(text, found.OrderBy(match => match.Start), match => (match.Start, match.End), match => _codes.CodeFor(match.Kind, match.Value));
 
         void Take(Func<LlmMaskView, IEnumerable<LlmMaskMatch>> find, bool takesRest)

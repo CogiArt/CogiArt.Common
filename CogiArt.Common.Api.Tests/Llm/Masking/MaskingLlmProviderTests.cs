@@ -92,15 +92,15 @@ public class MaskingLlmProviderTests
         const string Schema =
             """
             {"type":"object","title":"Anna","description":"For Anna","format":"Anna","pattern":"Anna","required":["Anna"],
-             "default":{"Anna":"Anna"},"examples":["Anna",5],
-             "properties":{"Anna":{"type":"string","enum":["Anna","other"]},"title":{"type":"string","const":"Anna"}},
+             "default":{"Anna":"Anna"},"examples":["Anna",5],"$comment":"Anna",
+             "properties":{"Anna":{"type":"string","enum":["Anna","other"],"enumNames":["Anna"],"x-enumDescriptions":{"Anna":"Anna"}},"title":{"type":"string","const":"Anna"}},
              "items":{"anyOf":[{"description":"Anna","minLength":2}]}}
             """;
         const string Expected =
             """
             {"type":"object","title":"XNAME-0001","description":"For XNAME-0001","format":"Anna","pattern":"Anna","required":["Anna"],
-             "default":{"Anna":"XNAME-0001"},"examples":["XNAME-0001",5],
-             "properties":{"Anna":{"type":"string","enum":["XNAME-0001","other"]},"title":{"type":"string","const":"XNAME-0001"}},
+             "default":{"Anna":"XNAME-0001"},"examples":["XNAME-0001",5],"$comment":"XNAME-0001",
+             "properties":{"Anna":{"type":"string","enum":["XNAME-0001","other"],"enumNames":["XNAME-0001"],"x-enumDescriptions":{"Anna":"XNAME-0001"}},"title":{"type":"string","const":"XNAME-0001"}},
              "items":{"anyOf":[{"description":"XNAME-0001","minLength":2}]}}
             """;
         var request = Request();
@@ -194,6 +194,30 @@ public class MaskingLlmProviderTests
         _answer.Content = null!;
 
         (await Masking().ProcessAsync(Request())).Content.ShouldBeNullOrEmpty();
+    }
+
+    [TestCase("XNAME-0001 und XMAIL-0001", 0)]
+    [TestCase("XNAME-0001 und XMAIL-0009", 1)]
+    [TestCase("XNAME-0008, XMAIL-0009", 2)]
+    [TestCase("nichts", 0)]
+    public async Task The_answer_counts_the_codes_in_its_content_that_stand_for_nothing(string content, int unknown)
+    {
+        _answer.Content = content;
+
+        (await Masking().ProcessAsync(Request())).UnknownPseudonyms.ShouldBe(unknown);
+    }
+
+    [TestCase("Anna", "und Anna", 2)]
+    [TestCase("Anna", "nichts", 1)]
+    [TestCase("nichts", "Anna", 1)]
+    [TestCase("nichts", "nichts", 0)]
+    public async Task The_answer_counts_what_was_replaced_in_the_message_and_the_history_only(string history, string message, int count)
+    {
+        var request = Request();
+        request.ConversationHistory[0].Content = history;
+        request.Message = message;
+
+        (await Masking().ProcessAsync(request)).MaskedInMessage.ShouldBe(count);
     }
 
     [Test]

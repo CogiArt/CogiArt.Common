@@ -60,8 +60,11 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
         }
 
         var mask = new LlmMask(values);
-        var response = await inner.ProcessAsync(Masked(request, mask), cancellationToken);
-        response.Content = mask.Restore(response.Content);
+        var masked = Masked(request, mask, out var inMessage);
+        var response = await inner.ProcessAsync(masked, cancellationToken);
+        response.Content = mask.Restore(response.Content, out var unknown);
+        response.UnknownPseudonyms = unknown;
+        response.MaskedInMessage = inMessage;
         foreach (var call in response.FunctionCalls)
         {
             Restore(call, mask);
@@ -73,7 +76,7 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
     private static LLMProviderResponse Refused(string error) => new() { Success = false, Error = error };
 
     // In the order the provider's cache reads a request, so a new value at its end never renumbers its start.
-    private static LLMProviderRequest Masked(LLMProviderRequest request, LlmMask mask)
+    private static LLMProviderRequest Masked(LLMProviderRequest request, LlmMask mask, out int inMessage)
     {
         var masked = request.Copy();
         masked.AvailableFunctions = request.AvailableFunctions.Select(tool => new LLMFunction
@@ -84,12 +87,14 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
             RequiredParameters = tool.RequiredParameters,
         }).ToList();
         masked.SystemPrompt = mask.Mask(request.SystemPrompt);
+        var before = mask.Replacements;
         masked.ConversationHistory = request.ConversationHistory
             .Select(message => new LLMMessage { Role = message.Role, Content = mask.Mask(message.Content), Timestamp = message.Timestamp })
             .ToList();
         masked.Message = mask.Mask(request.Message);
+        inMessage = mask.Replacements - before;
         masked.VolatileSystemPrompt = request.VolatileSystemPrompt is { } text ? mask.Mask(text) : null;
-        if (mask.WroteCodes)
+        if (mask.Replacements > 0)
         {
             masked.SystemPrompt = masked.SystemPrompt.Length == 0
                 ? LlmMaskDefaults.Explanation

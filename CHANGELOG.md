@@ -2,6 +2,12 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (what a masked answer tells the app)
+
+- **Api:** `LLMProviderResponse.UnknownPseudonyms` counts the codes in the content that stand for nothing: an app that reads the content as data takes
+  such an answer as unusable. `MaskedInMessage` counts the values replaced in the message and the history: an app that asks a model whether
+  a text is personal takes any count above 0 as yes, because the model saw codes only.
+
 ## Unreleased (undo after a save in two steps)
 
 - **Ui:** `<kc-about-me-card>` takes its undo away once more of the suggestion is saved than the click stored, because it would take back only a part.
