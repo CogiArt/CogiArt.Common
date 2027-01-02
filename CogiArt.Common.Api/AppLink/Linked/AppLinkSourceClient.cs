@@ -130,13 +130,15 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     {
         var requestNumber = RandomNumberGenerator.GetBytes(AppLinkProtocol.RequestNumberBytes);
         using var request = SectionRequest(address, AppLinkRoutes.SectionOf(section), token, requestNumber, contentTag, thisMachineOnly);
-        var notKnown = false;
+        HttpStatusCode? refusal = null;
         var (body, problem) = await SendAsync(
             request, cancellationToken,
-            status => notKnown = status == HttpStatusCode.NotFound);
+            status => refusal = status);
         if (body is null)
         {
-            return new AppLinkSectionFetchResult(null, Unreachable: problem == AppLinkProblem.Unreachable, NotKnown: notKnown);
+            return new AppLinkSectionFetchResult(
+                null, Unreachable: problem == AppLinkProblem.Unreachable, NotKnown: refusal == HttpStatusCode.NotFound,
+                LinkRefused: refusal is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
         }
 
         try

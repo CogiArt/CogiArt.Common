@@ -23,6 +23,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app. Inside a frame it tells on or off, with a button that opens the
   protected window `app-mask` (`<kc-app-mask-window-step>`, reference `on-` or `off-` and the connection); a server whose pages the frame shows adds that kind. Both directions ask for the proof there. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
+- **Api:** a house that refuses the link (401 or 403), as after the owner ended the connection there, counts as an answer without details and no longer as
+  `Unreachable`; an app that keeps the last details through an outage drops them then.
 - **Ui:** the proof dialog keeps its buttons in sight in a low window; only its text scrolls, as in every other dialog.
 
 ## Unreleased (what a masked answer tells the app)

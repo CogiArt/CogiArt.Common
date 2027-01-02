@@ -11,7 +11,8 @@ namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>
 /// Asks the house live and keeps nothing but the short memory: no database row, and nothing of a value in a log. Each kind is a
-/// section of its own; a slow house is given a few seconds, then the app goes on without the details.
+/// section of its own; a slow house is given a few seconds, then the app goes on without the details. A house that refuses the link has
+/// taken the details back: that is an answer without details, not an outage.
 /// </summary>
 /// <param name="services">The linked side of AppLink, absent in an app that has none</param>
 /// <param name="wanted">The kinds this app asks for</param>
@@ -60,21 +61,21 @@ public sealed class LinkedAboutMeReader(
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(AskTimeout);
             IReadOnlyList<string> value = [];
-            var (answered, notKnown) = (false, false);
+            var (answered, notKnown, refused) = (false, false, false);
             try
             {
                 var fetched = await client.FetchSectionAsync(
                     source.SourceAddress, Encoding.UTF8.GetString(token), source.LinkId, linkKey, AboutMeKinds.Section(kind),
                     contentTag: null, source.ThisMachineOnly, limit.Token);
                 value = ValuesOf(kind, fetched.Answer);
-                (answered, notKnown) = (fetched.Answer is not null, fetched.NotKnown);
+                (answered, notKnown, refused) = (fetched.Answer is not null, fetched.NotKnown, fetched.LinkRefused);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 logger.LogWarning("The house did not answer in time for a detail");
             }
 
-            return (Kind: kind, Value: value, Unreachable: !answered, NotKnown: notKnown, Answered: answered, FromMemory: false);
+            return (Kind: kind, Value: value, Unreachable: !answered && !refused, NotKnown: notKnown, Answered: answered, FromMemory: false);
         }));
 
         // A house too old to know a kind is reached all the same, and the kind is just empty. Only an answer to another kind, now or

@@ -359,6 +359,42 @@ public class AboutMeLinkTests
         (await ReadAsync()).Unreachable.ShouldBeFalse();
     }
 
+    [TestCase(HttpStatusCode.Unauthorized)]
+    [TestCase(HttpStatusCode.Forbidden)]
+    public async Task A_house_that_refuses_the_link_has_taken_the_details_back(HttpStatusCode status)
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.CallName).ShouldBe("Sam");
+        _way.Instead = _ => new HttpResponseMessage(status);
+
+        var details = await ReadAsync(fresh: true);
+
+        details.Of(AboutMeKind.CallName).ShouldBeNull();
+        details.Unreachable.ShouldBeFalse();
+        (await ReadAsync()).Unreachable.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_connection_ended_at_the_house_alone_has_taken_the_details_back()
+    {
+        await ConnectAsync();
+        await SaveAsync(AboutMeKind.CallName, "Sam");
+        (await ReadAsync(fresh: true)).Of(AboutMeKind.CallName).ShouldBe("Sam");
+
+        using (var scope = _source.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<AboutMeSourceTestDbContext>();
+            using var ended = await _owner.DeleteAsync($"{AppLinkRoutes.Clients}/{(await context.Set<AppLinkClient>().SingleAsync()).Id}");
+            ended.IsSuccessStatusCode.ShouldBeTrue();
+        }
+
+        var details = await ReadAsync(fresh: true);
+
+        details.Of(AboutMeKind.CallName).ShouldBeNull();
+        details.Unreachable.ShouldBeFalse();
+    }
+
     [Test]
     public async Task A_house_that_answers_with_an_error_counts_as_not_read()
     {
