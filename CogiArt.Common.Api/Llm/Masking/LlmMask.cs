@@ -11,8 +11,9 @@ namespace CogiArt.Common.Api.Llm.Masking;
 /// like a code, the given values, the longest first, and the given names, each in every reading of the text (<see cref="LlmMaskView"/>).
 /// Matches never overlap; what an earlier one leaves of a given value or name is replaced by itself. Back it accepts a code also with
 /// another separator or in other letter case, unless it is the end of a longer word. A capital behind the code of a name that stands for none of its words makes the code unknown,
-/// but for the S of a genitive; a word written onto a code stays whole. Only a code this mask wrote into a text is given
-/// out: what it stands for was in the request, so an answer can bring back nothing else. A code that nobody gave out becomes
+/// but for the S of a genitive; a word written onto a code stays whole.
+/// The code of a name without its letter stands for the whole name when a word of that name was given out. Only a code this mask wrote into a text is given
+/// out: what it stands for, or a word of it, was in the request, so an answer can bring back nothing else. A code that nobody gave out becomes
 /// <see cref="LlmMaskDefaults.Withheld"/>, also one in another form or cut short; a word that only resembles one stays. No value holds a quote, a backslash or a
 /// control character, so putting it back never breaks JSON. Its string form prints a count only. Not thread-safe.
 /// </summary>
@@ -156,8 +157,12 @@ internal sealed partial class LlmMask
         var given = _given.Contains(code);
         return place.Length > 0 && StandsAlone(text, match) && (given || _given.Contains(code + place)) && _codes.TryRead(code + place, out var word) ? word
             : given && !IsInventedWord(text, match) && _codes.TryRead(code, out var value) ? value + place
+            : place.Length == 0 && !IsLetterAt(text, match.Index + match.Length) && IsWordGiven(code) && _codes.TryRead(code, out var whole) ? whole
             : null;
     }
+
+    /// <summary>A word of this name went out under the same number, so the code without a letter can mean no other name.</summary>
+    private bool IsWordGiven(string code) => _given.Any(other => other.Length == code.Length + 1 && other.StartsWith(code, StringComparison.Ordinal) && char.IsLetter(other[^1]));
 
     private bool IsOtherForm(string text, Match match)
     {

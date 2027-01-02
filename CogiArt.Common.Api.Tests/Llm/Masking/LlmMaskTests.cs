@@ -306,14 +306,29 @@ public class LlmMaskTests
     }
 
     [Test]
-    public void A_word_of_a_name_gives_out_neither_the_whole_name_nor_another_word()
+    public void A_word_of_a_name_gives_out_the_whole_name_but_no_other_word()
     {
         var mask = new LlmMask([Name("Anna Muster")]);
 
         mask.Mask("Anna kommt.").ShouldBe("XNAME-0001A kommt.");
 
-        mask.Restore("XNAME-0001A, XNAME-0001 und XNAME-0001B", out var unknown).ShouldBe("Anna, […] und […]");
-        unknown.ShouldBe(2);
+        mask.Restore("XNAME-0001A, XNAME-0001 und XNAME-0001B", out var unknown).ShouldBe("Anna, Anna Muster und […]");
+        unknown.ShouldBe(1);
+    }
+
+    [TestCase("Hallo XNAME-0001!", "Hallo Anna Muster!", 0)]
+    [TestCase("xname 0001", "Anna Muster", 0)]
+    [TestCase("XNAME-0001Office", "[…]Office", 1)]
+    [TestCase("XNAME-00012", "[…]", 1)]
+    [TestCase("XNAME-0001s Velo", "[…]s Velo", 1)]
+    [TestCase("XNAME-0002", "[…]", 1)]
+    public void A_code_without_its_letter_is_the_whole_name_only_where_it_stands_alone(string answer, string expected, int withheld)
+    {
+        var mask = new LlmMask([Name("Anna Muster"), Name("Beat Sommer")]);
+        mask.Mask("Anna kommt.");
+
+        mask.Restore(answer, out var unknown).ShouldBe(expected);
+        unknown.ShouldBe(withheld);
     }
 
     [Test]
