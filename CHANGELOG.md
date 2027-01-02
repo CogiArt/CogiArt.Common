@@ -2,6 +2,10 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (undo after a save in two steps)
+
+- **Ui:** `<kc-about-me-card>` takes its undo away once more of the suggestion is saved than the click stored, because it would take back only a part.
+
 ## Unreleased (small points after the one click)
 
 - **Ui:** in a frame outside that draws the input bar the page is lower by that bar, so no page shows a second scrollbar any more.

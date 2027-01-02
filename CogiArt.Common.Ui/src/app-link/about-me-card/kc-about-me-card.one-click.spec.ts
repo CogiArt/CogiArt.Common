@@ -148,6 +148,50 @@ describe('KcAboutMeCardComponent with a suggestion the person clicked to save', 
     await reads({ callName: 'Mira', homeTown: 'Exampleton' });
   });
 
+  it('offers no undo any more once the rest of the suggestion is saved too, because it would take back only a part', async () => {
+    await create({ save: true, callName: 'Mira', homeTown: 'Exampleton' });
+    await reads();
+    saves(1);
+    await settle(fixture);
+    await reads({ callName: 'Mira' });
+    expect(undo()).not.toBeNull();
+    (host.querySelector('#kc-about-me-suggestion-save') as HTMLButtonElement).click();
+    await reads({ callName: 'Mira' });
+    saves();
+    await reads({ callName: 'Mira', homeTown: 'Exampleton' });
+
+    expect(undo()).toBeNull();
+  });
+
+  it('offers no undo any more when only a part of the rest could be saved', async () => {
+    await create({ save: true, firstName: 'Mira', lastName: 'Muster', callName: 'Mimi' });
+    await reads();
+    saves(1);
+    await settle(fixture);
+    await reads({ firstName: 'Mira' });
+    (host.querySelector('#kc-about-me-suggestion-save') as HTMLButtonElement).click();
+    saves(1);
+    await settle(fixture);
+    await reads({ firstName: 'Mira', lastName: 'Muster' });
+
+    expect(undo()).toBeNull();
+    expect(box()).toContain('Call me');
+  });
+
+  it('keeps the undo of the click when the person saves only something of their own', async () => {
+    await create({ save: true, callName: 'Mira' });
+    await reads();
+    saves();
+    await reads({ callName: 'Mira' });
+    typeInto(field('lastName'), 'Muster');
+    await settle(fixture);
+    (host.querySelector('#kc-about-me-save') as HTMLButtonElement).click();
+    expect(saves()).toEqual([{ key: 'lastName', value: 'Muster' }]);
+    await reads({ callName: 'Mira', lastName: 'Muster' });
+
+    expect(undo()).not.toBeNull();
+  });
+
   it('never says saved when nothing was confirmed, and does not try again by itself', async () => {
     await create({ save: true, callName: 'Mira' });
     await reads();

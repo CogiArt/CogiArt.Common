@@ -7,7 +7,8 @@
  * sent again and the rest stays typed. Shows nothing where the server knows no details.
  * A kind the server names no app for is left out unless something is stored in it. A box at the top says what a suggestion filled
  * and offers to save it there. What the person has already clicked to save (suggestion.save) is saved at once into the empty fields,
- * after another look at what is stored; the box then names what the server confirmed and can undo exactly that.
+ * after another look at what is stored; the box then names what the server confirmed and can undo exactly that,
+ * until more of the suggestion is saved.
  * The fields stand on three tabs with one save and one undo for all of them; what is typed stays on a change of tab. A tab with
  * something unsaved, suggested or refused carries a sign, and a save that fails at a field opens its tab and leads there.
  * @param notes - Translation keys of the app's own notes under the general one, for what only the app knows
@@ -328,6 +329,7 @@ export class KcAboutMeCardComponent implements OnInit {
       )
       .subscribe({
         next: () => {
+          this.dropPartialUndo(changes);
           this.spendSuggestion();
           this.addressHeld.set(leftOut);
           this.noteContinued(changes.map(({ entry }) => entry));
@@ -338,11 +340,17 @@ export class KcAboutMeCardComponent implements OnInit {
           this.errorKey.set(this.saveErrorKey(error));
           this.leadTo(saving);
           if (stored.length === 0) return;
+          this.dropPartialUndo(changes.slice(0, stored.length));
           this.noteContinued(changes.slice(0, stored.length).map(({ entry }) => entry));
           this.unshown.set(this.untouchedSince(sent, stored));
           this.details.load();
         },
       });
+  }
+
+  /** Once more of the suggestion is stored than the click saved, the undo would take back only a part of it. */
+  private dropPartialUndo(stored: readonly AboutMeChange[]): void {
+    if (stored.some(({ suggested }) => suggested)) this.savedAtOnce.set([]);
   }
 
   /** Deletes what was saved at once, as far as it still stands there unchanged, and takes the suggestion away with it. */
