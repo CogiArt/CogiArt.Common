@@ -11,8 +11,8 @@ namespace CogiArt.Common.Api.Llm.Masking;
 /// like a code, the given values, the longest first, and the given names, each in every reading of the text (<see cref="LlmMaskView"/>).
 /// Matches never overlap; what an earlier one leaves of a given value or name is replaced by itself. Back it accepts a code also with
 /// another separator or in other letter case, unless it is the end of a longer word. Only a code this mask wrote into a text is given
-/// out: what it stands for was in the request, so an answer can bring back nothing else. A code in its exact form that nobody gave out
-/// becomes <see cref="LlmMaskDefaults.Withheld"/>; one in another form or cut short stays and is only counted. No value holds a quote, a backslash or a
+/// out: what it stands for was in the request, so an answer can bring back nothing else. A code that nobody gave out becomes
+/// <see cref="LlmMaskDefaults.Withheld"/>, also one in another form or cut short; a word that only resembles one stays. No value holds a quote, a backslash or a
 /// control character, so putting it back never breaks JSON. Its string form prints a count only. Not thread-safe.
 /// </summary>
 internal sealed partial class LlmMask
@@ -36,7 +36,8 @@ internal sealed partial class LlmMask
         var literals = new List<LlmMaskValue>();
         foreach (var value in values.Select(given => given with { Value = Clean(given.Value) }))
         {
-            var isPhrase = value.Kind == LlmMaskKind.Name && LlmMaskNames.IsPhrase(value.Value);
+            var isName = value is { Kind: LlmMaskKind.Name, WholeOnly: false };
+            var isPhrase = isName && LlmMaskNames.IsPhrase(value.Value);
             if (!isPhrase && value.Value.Length < LlmMaskDefaults.MinimumLiteralChars)
             {
                 continue;
@@ -47,7 +48,7 @@ internal sealed partial class LlmMask
                 literals.Add(value);
             }
 
-            if (value.Kind == LlmMaskKind.Name)
+            if (isName)
             {
                 names.Add(value.Value);
             }
@@ -131,10 +132,11 @@ internal sealed partial class LlmMask
 
         var view = new LlmMaskView(text);
         var codes = CodeLike().Matches(view.Text).Select(match => (Match: match, Value: Read(view.Text, match))).ToList();
-        unknown = codes.Count(code => code.Value is null && (IsExact(code.Match) || IsOtherForm(view.Text, code.Match)));
+        codes.RemoveAll(code => code.Value is null && !IsExact(code.Match) && !IsOtherForm(view.Text, code.Match));
+        unknown = codes.Count(code => code.Value is null);
         return Replaced(
             text,
-            codes.Where(code => code.Value is not null || IsExact(code.Match)),
+            codes,
             code => (view.RawIndex(code.Match.Index), view.RawIndex(code.Match.Index + code.Match.Length)),
             code => code.Value ?? LlmMaskDefaults.Withheld);
     }
@@ -159,7 +161,7 @@ internal sealed partial class LlmMask
     private bool IsOtherForm(string text, Match match)
     {
         var number = match.Groups[NumberGroup].Value;
-        return !IsInsideWord(text, match) && (number[0] == Zero || _codes.TryRead(Prefix(match) + number.PadLeft(LlmMaskDefaults.CodeDigits, Zero), out _));
+        return !IsInsideWord(text, match) && (number[0] == Zero || match.Value.StartsWith(Prefix(match), StringComparison.Ordinal) || _codes.TryRead(Prefix(match) + number.PadLeft(LlmMaskDefaults.CodeDigits, Zero), out _));
     }
 
     private static bool IsInsideWord(string text, Match match) => match.Index > 0 && char.IsLetterOrDigit(text[match.Index - 1]);
@@ -234,10 +236,13 @@ internal sealed partial class LlmMask
         return new(
             (isPostalCode ? LlmMaskDefaults.NoAmountBefore : string.Empty)
             + (isPostalCode && CanBeYear(value.Value) ? LlmMaskDefaults.NoYearBefore : string.Empty)
-            + @"(?<![\p{L}\p{N}])" + string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(Regex.Escape)) + @"(?![\p{L}\p{N}])"
+            + @"(?<![\p{L}\p{N}])" + (isPostalCode ? LlmMaskNumberWords.Pattern(value.Value) : string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(word => SharpS().Replace(Regex.Escape(word), "(?:ss|ß)")))) + @"(?![\p{L}\p{N}])"
             + (isPostalCode ? LlmMaskDefaults.NoAmountBehind : string.Empty),
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
+
+    [GeneratedRegex("ss|ß", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SharpS();
 
     [GeneratedRegex(
         "X(?<kind>" + LlmMaskDefaults.KindAlternation + ")(?:[-_ ]?(?<number>[0-9]{4,})|(?<=" + WordStart + "X(?:" + LlmMaskDefaults.KindAlternation
