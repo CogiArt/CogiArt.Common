@@ -1,5 +1,6 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.Tests.Architecture;
 using CogiArt.Common.Api.Auth.Sessions;
 using CogiArt.Common.Api.Auth.Accounts;
@@ -327,6 +328,7 @@ public class OwnProofTests
 
     [TestCase("POST", Codes)]
     [TestCase("POST", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings")]
+    [TestCase("POST", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/masking")]
     [TestCase("PUT", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/sign-in")]
     [TestCase("POST", Providers)]
     [TestCase("POST", "/api/session/password")]
@@ -756,6 +758,7 @@ public class OwnProofTests
             {
                 options.Llm.Enabled = true;
                 options.Llm.SecretPurpose = TestHost.TestSecretPurpose;
+                options.AboutMe.Recipients = [new KcAboutMeRecipient("other-app", "Other") { MaskKinds = [AboutMeKind.Street] }];
                 options.AppLink.SourceEnabled = !linked;
                 options.AppLink.LinkedEnabled = linked;
                 AppLinkSourceHost.Valid(options.AppLink);
@@ -839,7 +842,7 @@ public class OwnProofTests
     // Given with password and code, as the sign-in itself.
     private static readonly string[] LastingAccess =
     [
-        AppLinkRoutes.Codes, AppLinkRoutes.Source, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right, SignInRoutes.ApproveFresh,
+        AppLinkRoutes.Codes, AppLinkRoutes.Source, AppLinkRoutes.ClientMasking, AppLinkRoutes.ClientSharedSettings, SignInRoutes.Right, SignInRoutes.ApproveFresh,
         McpRoutes.Tokens, DevicesRoutes.PairingCode, McpClientRoutes.Connections, McpClientRoutes.Endpoint, McpClientRoutes.Token,
     ];
 

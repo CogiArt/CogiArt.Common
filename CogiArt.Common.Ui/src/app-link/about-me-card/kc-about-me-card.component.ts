@@ -125,8 +125,9 @@ export class KcAboutMeCardComponent implements OnInit {
     return ABOUT_ME_LOOKS.flatMap((look) => {
       const kind = kinds.get(look.key);
       const unlinked = this.loaded()?.unlinked ?? [];
-      const later = kind?.recipients.filter((name) => unlinked.includes(name)) ?? [];
-      const shown = kind && (kind.recipients.length > 0 || kind.rows.length > 0);
+      const receiving = [...new Set([...(kind?.recipients ?? []), ...(kind?.maskRecipients ?? [])])];
+      const later = receiving.filter((name) => unlinked.includes(name));
+      const shown = kind && (receiving.length > 0 || kind.rows.length > 0);
       return shown ? [{ ...kind, ...look, later, lines: this.linesOf(kind) }] : [];
     });
   });

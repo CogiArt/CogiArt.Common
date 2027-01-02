@@ -219,6 +219,26 @@
                         </span>
                       }
                     }
+                    @if (!framed() && client.maskKinds) {
+                      <div class="form-check">
+                        <input
+                          #masking
+                          class="form-check-input client-masking"
+                          type="checkbox"
+                          id="kc-app-link-masks-{{ client.id }}"
+                          [checked]="client.masks"
+                          [disabled]="busy()"
+                          [attr.aria-describedby]="'kc-app-link-masks-hint-' + client.id"
+                          (change)="changeMasking(client, masking)"
+                        />
+                        <label class="form-check-label" for="kc-app-link-masks-{{ client.id }}">
+                          {{ 'app-link.clients.masking' | translate }}
+                        </label>
+                      </div>
+                      <span class="meta" id="kc-app-link-masks-hint-{{ client.id }}">
+                        {{ 'app-link.clients.masking-hint' | translate: { app: client.label, fields: maskFields(client) } }}
+                      </span>
+                    }
                   </div>
                 }
                 @if (olderDuplicates().has(client.id)) {

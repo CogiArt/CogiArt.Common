@@ -16,5 +16,8 @@ public sealed class AboutMeKindView
     /// <summary>The apps this kind is handed to.</summary>
     public required IReadOnlyList<string> Recipients { get; init; }
 
+    /// <summary>The apps the owner allowed to get this kind only to replace it on the way to a cloud model.</summary>
+    public required IReadOnlyList<string> MaskRecipients { get; init; }
+
     public required IReadOnlyList<AboutMeRowView> Rows { get; init; }
 }

@@ -286,7 +286,7 @@ public class AboutMeLinkTests
             .Where(endpoint => KcRecoveryRestriction.RouteKey(endpoint).Contains("sections/me-", StringComparison.Ordinal))
             .ToList();
 
-        routes.Count.ShouldBe(AboutMeKinds.All.Count);
+        routes.Count.ShouldBe(AboutMeKinds.All.Count + 1, "one more for the values for replacing");
         routes.ShouldAllBe(endpoint => KcRecoveryRestriction.RouteKey(endpoint).StartsWith("GET ", StringComparison.Ordinal));
         routes.ShouldAllBe(endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>()
             .All(data => data.AuthenticationSchemes == KcAppLinkAuthentication.SchemeName));
@@ -337,6 +337,26 @@ public class AboutMeLinkTests
 
         (await ReadAsync()).Unreachable.ShouldBeTrue();
         (await ReadAsync()).Unreachable.ShouldBeTrue();
+    }
+
+    [Test]
+    public async Task A_first_outage_counts_for_a_few_seconds_and_a_later_one_for_a_minute()
+    {
+        await ConnectAsync();
+        _way.Instead = _ => throw new HttpRequestException("down");
+        (await ReadAsync()).Unreachable.ShouldBeTrue();
+
+        _way.Instead = null;
+        _time.Advance(AboutMeMemory.FirstFailureLifetime);
+        (await ReadAsync()).Unreachable.ShouldBeFalse();
+
+        _way.Instead = _ => throw new HttpRequestException("down");
+        (await ReadAsync(fresh: true)).Unreachable.ShouldBeTrue();
+        _way.Instead = null;
+        _time.Advance(AboutMeMemory.FirstFailureLifetime);
+        (await ReadAsync()).Unreachable.ShouldBeTrue();
+        _time.Advance(AboutMeMemory.Lifetime);
+        (await ReadAsync()).Unreachable.ShouldBeFalse();
     }
 
     [Test]

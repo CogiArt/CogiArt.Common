@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Text;
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink;
 using CogiArt.Common.Api.AppLink.Linked;
 using CogiArt.Common.Api.AppLink.SignIn.Source;
@@ -62,7 +63,7 @@ public class AppRulesBeforeProofGuardTests
 
     private static readonly string[] AskedAtTheSource =
     [
-        "POST api/app-link/clients/{clientId:guid}/shared-settings", "POST api/app-link/codes", "PUT api/app-link/clients/{clientId:guid}/sign-in",
+        "POST api/app-link/clients/{clientId:guid}/masking", "POST api/app-link/clients/{clientId:guid}/shared-settings", "POST api/app-link/codes", "PUT api/app-link/clients/{clientId:guid}/sign-in",
     ];
 
     private static readonly string[] AskedAtTheLinkedApp =
@@ -171,6 +172,7 @@ public class AppRulesBeforeProofGuardTests
             options.Devices.Enabled = true;
             KcDevicesOptionsTests.Valid(options.Devices);
             options.Devices.Scopes = [KcDevicesOptionsTests.ValidScope];
+            options.AboutMe.Recipients = [new KcAboutMeRecipient("other-app", "Other") { MaskKinds = [AboutMeKind.Street] }];
             options.AppLink.SourceEnabled = !linked;
             options.AppLink.LinkedEnabled = linked;
             AppLinkSourceHost.Valid(options.AppLink);

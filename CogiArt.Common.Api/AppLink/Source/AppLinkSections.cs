@@ -57,17 +57,26 @@ internal static class AppLinkSections
     /// <summary>The stored list with the sign-in right added.</summary>
     internal static string WithSignIn(string allowed) => string.Join(Separator, allowed, AllowedSectionSignInRight.Section);
 
+    /// <summary>The stored list with the right to the values for replacing added or taken; other entries stay.</summary>
+    internal static string WithMasking(string allowed, bool allow)
+    {
+        var others = allowed.Split(Separator).Where(entry => !string.Equals(entry, AboutMeMaskSection.Name, StringComparison.Ordinal));
+        return string.Join(Separator, allow ? others.Append(AboutMeMaskSection.Name) : others);
+    }
+
     internal static IReadOnlyList<string> Entries(string allowed) => allowed.Split(Separator);
 
     internal static bool Allows(string allowed, string section) => allowed.Split(Separator).Contains(section, StringComparer.Ordinal);
 
     /// <summary>
     /// The right a section needs: an about-me section travels with the right of the profile and the conversation retention with the
-    /// right of the providers, so no link needs a new code.
+    /// right of the providers, so no link needs a new code. The values for replacing need a right of their own, which neither a code nor
+    /// a pairing ever brings: the owner gives it at the link.
     /// </summary>
     internal static string RightOf(string section) => section switch
     {
         AppLinkProtocol.ConversationRetentionSection => AppLinkProtocol.AiProvidersSection,
+        AboutMeMaskSection.Name => section,
         _ when AboutMeKinds.IsSection(section) => AppLinkProtocol.ProfileSection,
         _ => section,
     };

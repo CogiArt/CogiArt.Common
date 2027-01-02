@@ -25,4 +25,6 @@ export const appLinkClientRoute = (clientId: string): string => `${AppLinkRoutes
 
 export const appLinkSharedSettingsRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/shared-settings`;
 
+export const appLinkMaskingRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/masking`;
+
 export const appLinkSignInRoute = (clientId: string): string => `${appLinkClientRoute(clientId)}/sign-in`;

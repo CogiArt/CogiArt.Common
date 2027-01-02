@@ -109,8 +109,11 @@
                       <p class="recipients" [id]="'kc-about-me-' + block.key + '-for'">
                         @if (block.recipients.length > 0) {
                           {{ 'app-link.about-me.for' | translate: { apps: apps(block.recipients) } }}
-                        } @else {
+                        } @else if (!block.maskRecipients?.length) {
                           {{ 'app-link.about-me.for-nobody' | translate }}
+                        }
+                        @if (block.maskRecipients?.length) {
+                          <span class="mask-only">{{ 'app-link.about-me.for-masking' | translate: { apps: apps(block.maskRecipients ?? []) } }}</span>
                         }
                       </p>
                       @for (line of block.lines; track line.slot) {

@@ -3,7 +3,7 @@
 /**
  * HTTP client of the AppLink routes below the app's API base (KC_API_BASE), through the app's HttpClient. Source side: list the
  * connected apps, create a one-time code with the chosen sections, add the shared settings to a connection or take them away, read,
- * give or take away its right to the shared sign-in, revoke one.
+ * give or take away its right to the shared sign-in or to details only for replacing them, revoke one.
  * Linked side: status, connect with the code (only in the body), preview, apply the previewed content, answer the question about the
  * default model, check now, disconnect (true when the source could not be told and still lists this app). Every write is sent once, with no retry.
  * @param background - True for a check nobody asked for with a click (start, focus, a card opening)
@@ -26,7 +26,7 @@ import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkCodeCreated } from './app-link-code-created.interface';
 import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
 import { AppLinkPreview } from './app-link-preview.interface';
-import { appLinkClientRoute, AppLinkRoutes, appLinkSharedSettingsRoute, appLinkSignInRoute } from './app-link-routes.constants';
+import { appLinkClientRoute, appLinkMaskingRoute, AppLinkRoutes, appLinkSharedSettingsRoute, appLinkSignInRoute } from './app-link-routes.constants';
 import { AppLinkStatus } from './app-link-status.interface';
 
 const SIGN_IN_RIGHT = 'sign-in';
@@ -56,6 +56,11 @@ export class DataAppLinkService {
 
   stopSharingSettings(clientId: string): Observable<void> {
     return this.http.delete<void>(this.url(appLinkSharedSettingsRoute(clientId)));
+  }
+
+  setMasking(clientId: string, allowed: boolean, appName = ''): Observable<void> {
+    const url = this.url(appLinkMaskingRoute(clientId));
+    return allowed ? this.http.post<void>(url, null, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName) }) : this.http.delete<void>(url);
   }
 
   signIn(clientId: string): Observable<boolean | null> {

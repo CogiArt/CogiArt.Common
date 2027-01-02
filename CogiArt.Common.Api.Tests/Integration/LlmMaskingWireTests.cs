@@ -145,6 +145,24 @@ public class LlmMaskingWireTests
     }
 
     [Test]
+    public async Task The_values_of_the_house_reach_the_resolved_model()
+    {
+        await AddModelAsync("local-test", CloudUrl);
+        var services = new ServiceCollection().AddLogging().AddSingleton<ISecretProtector>(_protector).AddScoped(_ => TestDatabase.CreateContext());
+        services.AddCogiArtCommon<TestDbContext>(options =>
+        {
+            options.Llm.Enabled = true;
+            options.Llm.SecretPurpose = LlmFactoryBuilder.SecretPurpose;
+        });
+        services.AddCogiArtCommonLlmMasking<FixedMaskValues>().AddSingleton<IHouseMaskValues>(new FixedHouseMaskValues(null));
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var llm = (await scope.ServiceProvider.GetRequiredService<ILlmProviderFactory>().ResolveDefaultAsync(CancellationToken.None)).ShouldNotBeNull();
+
+        (await llm.Provider.ProcessAsync(Request("test-model"))).Error.ShouldBe(LlmMaskDefaults.ValuesUnknownError);
+    }
+
+    [Test]
     public void The_registration_keeps_one_source_for_the_whole_app()
     {
         var descriptor = new ServiceCollection().AddCogiArtCommonLlmMasking<FixedMaskValues>().ShouldHaveSingleItem();

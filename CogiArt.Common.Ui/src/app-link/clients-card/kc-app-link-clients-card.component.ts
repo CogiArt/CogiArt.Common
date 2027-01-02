@@ -41,12 +41,13 @@ import { focusCardHeading } from '../../core/focus/kc-focus-card-heading.helper'
 import { KcRefuseHeldKeyDirective } from '../../core/refuse-held-key/kc-refuse-held-key.directive';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FaIconComponent } from '@fortawesome/angular-fontawesome';
-import { TranslateModule } from '@ngx-translate/core';
-import { catchError, finalize, forkJoin, map, of, Subscription, tap } from 'rxjs';
+import { TranslateModule, TranslateService } from '@ngx-translate/core';
+import { catchError, finalize, forkJoin, map, Observable, of, Subscription, tap } from 'rxjs';
 import { HttpStatus, injectErrorHandledByApp, KC_NOTIFIER, KcIconCommandDirective, KcTimestampPipe, LoadedResource, statusOf } from '../../core';
 import { KC_CONFIRM_DIALOG_TITLE_ID, KC_DIALOG_OPENER, KcConfirmDialogComponent } from '../../core/dialog';
 import { LanguageService } from '../../language';
 import { copyToClipboard } from '../../mcp/shared/copy-to-clipboard.helper';
+import { ABOUT_ME_LOOKS } from '../about-me-card/kc-about-me-card.constants';
 import { AppLinkClientList } from '../shared/app-link-client-list.interface';
 import { AppLinkClient } from '../shared/app-link-client.interface';
 import { AppLinkClientState } from '../shared/app-link-client-state.type';
@@ -107,6 +108,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly handledByApp = injectErrorHandledByApp();
   protected readonly language = inject(LanguageService).language;
+  private readonly translate = inject(TranslateService);
   protected readonly icons = APP_LINK_ICONS;
   protected readonly stepUp = inject(AppLinkStepUpService);
 
@@ -297,6 +299,20 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   }
 
   protected changeSignIn(client: AppLinkClient, box: HTMLInputElement): void {
+    this.changeRight(client, box, (wanted) => this.api.setSignIn(client.id, wanted, client.label));
+  }
+
+  protected changeMasking(client: AppLinkClient, box: HTMLInputElement): void {
+    this.changeRight(client, box, (wanted) => this.api.setMasking(client.id, wanted, client.label));
+  }
+
+  /** The details an app can get only to replace them, as the card «About me» names them. */
+  protected maskFields(client: AppLinkClient): string {
+    const labels = ABOUT_ME_LOOKS.filter((look) => client.maskKinds?.includes(look.key)).map((look) => this.translate.instant(look.labelKey) as string);
+    return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(labels);
+  }
+
+  private changeRight(client: AppLinkClient, box: HTMLInputElement, change: (wanted: boolean) => Observable<void>): void {
     if (this.busy()) {
       box.checked = !box.checked;
       return;
@@ -305,8 +321,7 @@ export class KcAppLinkClientsCardComponent implements OnInit {
     this.busy.set(true);
     this.errorKey.set(null);
     this.stepUp.close();
-    this.api
-      .setSignIn(client.id, wanted, client.label)
+    change(wanted)
       .pipe(finalize(() => this.busy.set(false)), takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => this.clientList.load(),

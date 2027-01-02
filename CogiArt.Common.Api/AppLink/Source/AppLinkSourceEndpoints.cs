@@ -77,6 +77,18 @@ public static class AppLinkSourceEndpoints
         AppLinkOwnerRoutes.DemandFreshSignIn(share, freshSignIn);
         Owner(endpoints.MapDelete(AppLinkRoutes.ClientSharedSettings, StopSharingSettingsAsync).WithWriteKind(KcWriteKind.Ordinary), ownerScheme, KcEndpointKind.Destructive, configure);
 
+        if (options.AboutMe.Recipients.Any(recipient => recipient.MaskKinds.Count > 0))
+        {
+            var mask = endpoints.MapPost(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+                Shared(await service.SetMaskingAsync(clientId, allow: true, cancellationToken)));
+            Owner(mask, ownerScheme, KcEndpointKind.SecretWrite, configure);
+            AppLinkOwnerRoutes.DemandFreshSignIn(mask, freshSignIn);
+            Owner(
+                endpoints.MapDelete(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+                    Shared(await service.SetMaskingAsync(clientId, allow: false, cancellationToken))).WithWriteKind(KcWriteKind.Ordinary),
+                ownerScheme, KcEndpointKind.Destructive, configure);
+        }
+
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).WithWriteKind(KcWriteKind.Program).AllowAnonymous();
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AiProvidersSection, FetchAsync));
         Shared(endpoints, AppLinkRoutes.ProfileSection, AppLinkProtocol.ProfileSection);
@@ -90,6 +102,8 @@ public static class AppLinkSourceEndpoints
                 var section = AboutMeKinds.Section(kind);
                 Shared(endpoints, AppLinkRoutes.SectionOf(section), section);
             }
+
+            Shared(endpoints, AppLinkRoutes.SectionOf(AboutMeMaskSection.Name), AboutMeMaskSection.Name);
         }
 
         LinkTokenOnly(endpoints.MapGet(AppLinkRoutes.AppsSection, AppsAsync));

@@ -30,6 +30,9 @@ public static class AppLinkRoutes
     public const string ClientApps = "api/app-link/clients/apps";
 
     public const string ClientSharedSettings = "api/app-link/clients/{clientId:guid}/shared-settings";
+
+    /// <summary>What an app gets only to replace it on the way to a cloud model: a right of its own, given by the owner at the link.</summary>
+    public const string ClientMasking = "api/app-link/clients/{clientId:guid}/masking";
     public const string Codes = "api/app-link/codes";
     public const string Source = "api/app-link/source";
     public const string SourcePreview = "api/app-link/source/preview";

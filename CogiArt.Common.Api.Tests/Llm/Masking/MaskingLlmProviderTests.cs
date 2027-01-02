@@ -255,6 +255,32 @@ public class MaskingLlmProviderTests
     }
 
     [Test]
+    public async Task The_values_of_the_house_are_replaced_too_and_come_back()
+    {
+        _answer.Content = "XADDR-0001";
+        var request = Request();
+        request.Message = "Seeweg, Anna";
+
+        var response = await WithHouse([new(LlmMaskKind.Address, "Seeweg")]).ProcessAsync(request);
+
+        _sent!.Message.ShouldBe("XADDR-0001, XNAME-0001");
+        response.Content.ShouldBe("Seeweg");
+    }
+
+    [Test]
+    public async Task While_the_values_of_the_house_are_not_known_nothing_is_sent()
+    {
+        var response = await WithHouse(null).ProcessAsync(Request());
+
+        response.Success.ShouldBeFalse();
+        response.Error.ShouldBe(LlmMaskDefaults.ValuesUnknownError);
+        _sent.ShouldBeNull();
+    }
+
+    private MaskingLlmProvider WithHouse(IReadOnlyList<LlmMaskValue>? values) =>
+        new(_inner, new FixedMaskValues([new(LlmMaskKind.Name, "Anna")]), new FixedHouseMaskValues(values));
+
+    [Test]
     public void It_offers_no_stream()
     {
         _inner.SupportsStreaming.Returns(true);

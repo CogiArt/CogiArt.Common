@@ -11,6 +11,8 @@ public sealed class KcAboutMeOptions
     public const string NotEnabledMessage =
         "The about-me area is off: set options.AboutMe.Enabled = true in the AddCogiArtCommon callback.";
 
+    public const string MaskKindMessage = "Only names, the street, the postcode and the phone can be given for replacing.";
+
     public bool Enabled { get; set; }
 
     /// <summary>
@@ -25,6 +27,14 @@ public sealed class KcAboutMeOptions
 
     public IReadOnlyList<string> NamesFor(AboutMeKind kind) =>
         Recipients.Where(recipient => recipient.Kinds.Contains(kind)).Select(recipient => recipient.Name).ToList();
+
+    /// <summary>What an app gets only to replace it; empty for an app that is not listed.</summary>
+    public IReadOnlyList<AboutMeKind> MaskKindsOf(string? appKind) =>
+        Recipients.FirstOrDefault(recipient => recipient.AppKind == appKind)?.MaskKinds ?? [];
+
+    /// <summary>The apps that get a kind only to replace it, among those the owner allowed it.</summary>
+    public IReadOnlyList<string> MaskNamesFor(AboutMeKind kind, IReadOnlyList<string> allowed) =>
+        Recipients.Where(recipient => recipient.MaskKinds.Contains(kind) && allowed.Contains(recipient.AppKind)).Select(recipient => recipient.Name).ToList();
 
     /// <returns>The app a pairing command with this name is for; null when it names none of the list</returns>
     public string? AppKindOfPairing(string commandName) =>

@@ -14,6 +14,13 @@ public sealed class KcAboutMeRecipient(string appKind, string name, params About
 
     public IReadOnlyList<AboutMeKind> Kinds { get; } = kinds;
 
+    /// <summary>What it gets only to replace it on the way to a cloud model; it cannot ask for these kinds themselves. Nothing goes out before the owner allows it at the link.</summary>
+    public IReadOnlyList<AboutMeKind> MaskKinds
+    {
+        get;
+        init => field = value.All(AboutMeMaskSection.CanMask) ? value : throw new ArgumentException(KcAboutMeOptions.MaskKindMessage, nameof(value));
+    } = [];
+
     /// <summary>The app names a pairing command of this app may be given; the name shown when empty.</summary>
     public IReadOnlyList<string> PairingNames { get; init; } = [];
 

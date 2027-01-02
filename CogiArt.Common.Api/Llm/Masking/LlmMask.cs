@@ -58,7 +58,6 @@ internal sealed partial class LlmMask
         _codes.AddNameWords(LlmMaskNames.WordsOf(names));
     }
 
-    /// <summary>True once a text got a code.</summary>
     /// <summary>How many places got a code so far.</summary>
     internal int Replacements { get; private set; }
 

@@ -327,8 +327,13 @@ public sealed class AppLinkSourceService(
     public async Task<AppLinkSealedResponse?> FetchSharedAsync(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
-        var offered = sections.Concat(aboutSections).Concat(baseSections).FirstOrDefault(source => source.Section == section);
-        var withheld = offered is AboutMeSectionSource detail && !await ReceivesAsync(linkId, detail.Kind, cancellationToken);
+        var maskKinds = section == AboutMeMaskSection.Name ? options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(linkId, cancellationToken)) : [];
+        var offered = section == AboutMeMaskSection.Name
+            ? aboutMe is null ? null : new AboutMeMaskSection(maskKinds, aboutMe)
+            : sections.Concat(aboutSections).Concat(baseSections).FirstOrDefault(source => source.Section == section);
+        var withheld = offered is AboutMeSectionSource detail
+            ? !options.Value.AboutMe.Receives(await AppKindOfAsync(linkId, cancellationToken), detail.Kind)
+            : offered is AboutMeMaskSection && maskKinds.Count == 0;
         return await AnswerAsync(
             linkId, section, requestNumber,
             linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
@@ -341,8 +346,8 @@ public sealed class AppLinkSourceService(
             cancellationToken);
     }
 
-    private async Task<bool> ReceivesAsync(Guid linkId, AboutMeKind kind, CancellationToken cancellationToken) =>
-        options.Value.AboutMe.Receives(appMarks is null ? null : await appMarks.ReadAsync(linkId, cancellationToken), kind);
+    private async Task<string?> AppKindOfAsync(Guid linkId, CancellationToken cancellationToken) =>
+        appMarks is null ? null : await appMarks.ReadAsync(linkId, cancellationToken);
 
     private Task UnmarkAsync(Guid linkId, CancellationToken cancellationToken) =>
         appMarks?.RemoveAsync(linkId, cancellationToken) ?? Task.CompletedTask;
@@ -456,7 +461,11 @@ public sealed class AppLinkSourceService(
                 client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client),
                 AppLinkSections.SharedOf(client.AllowedSections),
                 options.Value.Auth.OwnProofPerAction && AppLinkSections.Allows(client.AllowedSections, AllowedSectionSignInRight.Section),
-                AboutMeApp: options.Value.AboutMe.AppNameOf(marks?.GetValueOrDefault(client.Id))))
+                AboutMeApp: options.Value.AboutMe.AppNameOf(marks?.GetValueOrDefault(client.Id)),
+                MaskKinds: options.Value.AboutMe.MaskKindsOf(marks?.GetValueOrDefault(client.Id)) is { Count: > 0 } kinds
+                    ? kinds.Select(AboutMeKinds.Key).ToList()
+                    : null,
+                Masks: AppLinkSections.Allows(client.AllowedSections, AboutMeMaskSection.Name)))
                 .ToList(),
             AppLinkSections.SharedAmong(sections.Select(source => source.Section)),
             OwnProof: options.Value.Auth.OwnProofPerAction);
@@ -477,6 +486,18 @@ public sealed class AppLinkSourceService(
         }
 
         var offered = sections.Select(source => source.Section).ToList();
+        return await ChangeSectionsAsync(id, allowed => AppLinkSections.WithShared(allowed, offered, share), cancellationToken);
+    }
+
+    /// <summary>Lets an app get the details it is listed for only to replace them, or takes that away; the linked app notices at its next fetch.</summary>
+    /// <returns>Not found for an app that is listed for none; taking away is never refused</returns>
+    public async Task<AppLinkShareOutcome> SetMaskingAsync(Guid id, bool allow, CancellationToken cancellationToken) =>
+        allow && options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(id, cancellationToken)).Count == 0
+            ? AppLinkShareOutcome.NotFound
+            : await ChangeSectionsAsync(id, allowed => AppLinkSections.WithMasking(allowed, allow), cancellationToken);
+
+    private async Task<AppLinkShareOutcome> ChangeSectionsAsync(Guid id, Func<string, string> change, CancellationToken cancellationToken)
+    {
         for (var attempt = 1; attempt <= AppLinkLimits.SharedSettingsAttempts; attempt++)
         {
             var client = await repository.FindAsync(id, cancellationToken);
@@ -485,10 +506,10 @@ public sealed class AppLinkSourceService(
                 return AppLinkShareOutcome.NotFound;
             }
 
-            var next = AppLinkSections.WithShared(client.AllowedSections, offered, share);
+            var next = change(client.AllowedSections);
             if (await repository.ReplaceSectionsAsync(id, client.AllowedSections, next, cancellationToken))
             {
-                logger.LogInformation("The shared settings of link {LinkId} were changed (shared: {Shared})", id, share);
+                logger.LogInformation("The rights of link {LinkId} were changed", id);
                 return AppLinkShareOutcome.Done;
             }
         }

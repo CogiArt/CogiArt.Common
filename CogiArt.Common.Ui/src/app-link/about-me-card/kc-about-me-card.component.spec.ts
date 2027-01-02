@@ -317,6 +317,17 @@ describe('KcAboutMeCardComponent', () => {
     expect(textOf(host.querySelector('.field-error'))).not.toContain('Marker');
   });
 
+  it('says which app gets a detail only to replace it, and no longer that nobody gets it', async () => {
+    await create([{ ...kind('callName', 40, [], ['Writer']), maskRecipients: ['Planner'] }, { ...kind('homeTown', 60, [], []), maskRecipients: ['Planner'] }, { ...kind('occupation', 120, [], ['Writer']), maskRecipients: [] }]);
+
+    const line = (key: string): string => textOf(host.querySelector(`#kc-about-me-${key}-for`));
+    expect(line('callName')).toContain('Writer');
+    expect(host.querySelector('#kc-about-me-callName-for .mask-only')?.textContent).toContain('Planner');
+    expect(line('homeTown')).toContain('Planner');
+    expect(line('homeTown')).not.toContain('No app');
+    expect(host.querySelector('#kc-about-me-occupation-for .mask-only')).toBeNull();
+  });
+
   it('deletes everything after the question was answered with yes', async () => {
     await create();
     const answer = Promise.resolve();

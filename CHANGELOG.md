@@ -2,6 +2,18 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (values an app gets only to replace them)
+
+- **Api:** the house gives an app the street, the postcode, the phone or the names for replacing only: `MaskKinds` of a `KcAboutMeRecipient`. They travel in
+  a section of their own; the kinds themselves stay refused. `GET api/about-me` names these apps in `maskRecipients`.
+- **Api:** nothing goes out before the owner allows it at the connection: `POST` and `DELETE api/app-link/clients/{clientId}/masking`, a right of its own that no
+  code, pairing or connection made before brings. Giving it asks for the proof like the shared settings.
+- **Api:** an app takes them with `AddCogiArtCommonHouseMaskValues()` beside `AddCogiArtCommonLlmMasking`. Only the masking holds them, in memory: no code of the
+  app, no database and no log sees one. The last values count while the house is away; when it was never read, the request is answered as failed. A house
+  from before this gives none.
+- **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
+- **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app, on the own page only. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
+
 ## Unreleased (what a masked answer tells the app)
 
 - **Api:** `LLMProviderResponse.UnknownPseudonyms` counts the codes in the content that stand for nothing: an app that reads the content as data takes

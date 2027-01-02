@@ -14,4 +14,7 @@ export interface AppLinkClient {
   readonly sharedSections: readonly string[];
   readonly signIn?: boolean;
   readonly aboutMeApp?: string;
+  /** The details this app can get only to replace them; absent when it is listed for none. */
+  readonly maskKinds?: readonly string[];
+  readonly masks?: boolean;
 }

@@ -15,7 +15,8 @@ namespace CogiArt.Common.Api.Llm.Masking;
 /// </summary>
 /// <param name="inner">The client of the provider, counting included</param>
 /// <param name="source">Gives the app's own values at every call</param>
-internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource source) : ILLMProvider
+/// <param name="house">Gives what the house hands out only for replacing; null when the app does not take it</param>
+internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource source, IHouseMaskValues? house = null) : ILLMProvider
 {
     private const string ParagraphBreak = "\n\n";
 
@@ -54,12 +55,13 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
             return Refused(LlmMaskDefaults.ImageRefusedError);
         }
 
-        if (await source.ReadAsync(cancellationToken) is not { } values)
+        var given = house is null ? [] : await house.ReadAsync(cancellationToken);
+        if (given is null || await source.ReadAsync(cancellationToken) is not { } own)
         {
             return Refused(LlmMaskDefaults.ValuesUnknownError);
         }
 
-        var mask = new LlmMask(values);
+        var mask = new LlmMask([.. own, .. given]);
         var masked = Masked(request, mask, out var inMessage);
         var response = await inner.ProcessAsync(masked, cancellationToken);
         response.Content = mask.Restore(response.Content, out var unknown);

@@ -226,6 +226,54 @@ describe('KcAppLinkClientsCardComponent', () => {
     expect(textOf(byId('kc-app-link-clients-error'))).not.toBe('');
   });
 
+  describe('details only for replacing', () => {
+    const MASKING_URL = `${CLIENTS_URL}/a1/masking`;
+    const listed = (masks?: boolean) => list([{ ...ACTIVE, maskKinds: ['lastName', 'street'], ...(masks ? { masks } : {}) }]);
+    const tick = () => host.querySelector<HTMLInputElement>('.client-masking');
+
+    it('offers no tick for an app that is listed for none', async () => {
+      await create();
+      expect(tick()).toBeNull();
+    });
+
+    it('is off until the owner sets it, names the fields and gives it on the click', async () => {
+      await create(listed());
+      expect(tick()?.checked).toBe(false);
+      expect(textOf(byId('kc-app-link-masks-hint-a1'))).toContain('Last name and Street and house number');
+
+      await click(tick()!);
+      const post = http.expectOne(MASKING_URL);
+      expect(post.request.method).toBe('POST');
+      post.flush(null);
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(listed(true));
+      await settle(fixture);
+      expect(tick()?.checked).toBe(true);
+    });
+
+    it('takes it away again', async () => {
+      await create(listed(true));
+      await click(tick()!);
+      const taken = http.expectOne(MASKING_URL);
+      expect(taken.request.method).toBe('DELETE');
+      taken.flush(null);
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(listed());
+      await settle(fixture);
+      expect(tick()?.checked).toBe(false);
+    });
+
+    it('leaves the tick off when giving it was refused', async () => {
+      await create(listed());
+      await click(tick()!);
+      http.expectOne(MASKING_URL).flush(null, { status: 404, statusText: 'Not Found' });
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(listed());
+      await settle(fixture);
+      expect(tick()?.checked).toBe(false);
+    });
+  });
+
   describe('shared sign-in', () => {
     const tick = () => host.querySelector<HTMLInputElement>('.client-sign-in');
     const answer = async (allowed: unknown): Promise<void> => {

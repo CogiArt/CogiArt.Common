@@ -118,7 +118,7 @@ public sealed class LlmProviderFactory(
         var counted = Counted(provider);
         var masks = maskValues is not null && !LlmLocalModelRule.IsLocal(localCandidate, model.ApiModelId);
         return new ConfiguredLlm(
-            masks ? new MaskingLlmProvider(counted, maskValues!) : counted,
+            masks ? new MaskingLlmProvider(counted, maskValues!, serviceProvider.GetService<IHouseMaskValues>()) : counted,
             model.ApiModelId,
             localCandidate,
             stored!.ProviderName,
