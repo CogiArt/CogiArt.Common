@@ -55,6 +55,11 @@ stage="${out:?}/${app:?}-${version:?}"
 rm -rf "${stage:?}"
 mkdir -p "$stage/api"
 
+# A web UI that shows which build runs keeps that in src/build-info.ts; the committed file stands for a development build.
+if [[ -f "$build/$ui/src/build-info.ts" ]]; then
+  printf "export const BUILD_INFO_VALUE = { version: '%s', buildKey: '%s' };\n" "$version" "$commit" > "$build/$ui/src/build-info.ts"
+fi
+
 echo "== UI"
 ( cd "$build/$ui" && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error && npm run build --silent )
 [[ -s "$build/$project/wwwroot/index.html" ]] || { echo "The UI build left no index.html." >&2; exit 1; }

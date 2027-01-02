@@ -21,6 +21,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Check the shell scripts
-        run: shellcheck --severity=warning --external-sources --source-path=deploy/server deploy/server/*.sh deploy/server/test/run.sh
+        run: shellcheck --severity=warning --external-sources --source-path=deploy/server deploy/server/*.sh deploy/server/test/*.sh
+      - name: Build a release with stand-ins for npm and dotnet
+        run: bash deploy/server/test/build-release.sh
       - name: Install, upgrade, broken release, backup and restore with two stand-in apps
         run: sudo CI=true bash deploy/server/test/run.sh

@@ -86,7 +86,8 @@ in its folder `api/` (the working folder of the service), and `ENTRY` names a fi
 `build-release.sh <app checkout> <out folder>` builds `<app>-<version>.tar.gz` from a clean checkout: UI, API (`ENTRY` names the
 project), `deploy/` and the server scripts of the pinned submodule commit, with LF line ends; it prints the SHA-256. An app's own
 `deploy/build-release.sh` only calls it. The build runs in a fresh clone of the two commits, so ignored files of the checkout stay
-out. `<app>-install-release` says when the release's `deploy/app.conf` or server scripts differ from the last setup.
+out. A web UI with a `src/build-info.ts` gets version and commit of the release in it.
+`<app>-install-release` says when the release's `deploy/app.conf` or server scripts differ from the last setup.
 
 ## Getting the scripts to the server
 

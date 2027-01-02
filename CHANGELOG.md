@@ -6,6 +6,11 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 
 - **Ui:** `<kc-about-me-card>` takes its undo away once more of the suggestion is saved than the click stored, because it would take back only a part.
 
+## Unreleased (a release names its build)
+
+- **Server scripts:** `build-release.sh` fills `src/build-info.ts` of a web UI that has one: `BUILD_INFO_VALUE` with the `version` of the release and the whole
+  commit as `buildKey`. An app that links to its source code from it links to the commit, because these builds have no tag.
+
 ## Unreleased (small points after the one click)
 
 - **Ui:** in a frame outside that draws the input bar the page is lower by that bar, so no page shows a second scrollbar any more.
