@@ -255,6 +255,19 @@ public class HouseMaskValuesTests
     }
 
     [Test]
+    public async Task Taking_the_right_away_needs_the_fresh_sign_in_too()
+    {
+        await AllowedAsync();
+
+        (await MaskingAsync(HttpMethod.Delete, stale: true)).ShouldBe(HttpStatusCode.Forbidden);
+        (await ClientAsync()).GetProperty("masks").GetBoolean().ShouldBeTrue();
+        (await ReadAsync()).ShouldNotBeNull().Count.ShouldBe(3);
+
+        (await MaskingAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+        ((await ClientAsync()).TryGetProperty("masks", out var masks) && masks.GetBoolean()).ShouldBeFalse();
+    }
+
+    [Test]
     public async Task The_note_of_the_right_holds_no_value_and_goes_with_the_link()
     {
         await AllowedAsync();
@@ -414,15 +427,18 @@ public class HouseMaskValuesTests
         (await _owner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients)).GetProperty("clients").EnumerateArray()
             .Last(client => client.GetProperty("state").GetString() != "Revoked");
 
-    private async Task<HttpStatusCode> MaskingAsync(HttpMethod method, params string[] shown)
+    private async Task<HttpStatusCode> MaskingAsync(HttpMethod method, string[]? kinds = null, bool stale = false)
     {
         var client = await ClientAsync();
         var id = client.GetProperty("id").GetString();
-        var kinds = shown.Length > 0 || !client.TryGetProperty("maskKinds", out var listed)
-            ? shown
-            : [.. listed.EnumerateArray().Select(kind => kind.GetString()!)];
+        var shown = kinds ?? (client.TryGetProperty("maskKinds", out var listed) ? [.. listed.EnumerateArray().Select(kind => kind.GetString()!)] : []);
         using var request = new HttpRequestMessage(method, AppLinkRoutes.ClientMasking.Replace("{clientId:guid}", id, StringComparison.Ordinal));
-        request.Content = method == HttpMethod.Post ? JsonContent.Create(new { kinds }) : null;
+        request.Content = method == HttpMethod.Post ? JsonContent.Create(new { kinds = shown }) : null;
+        if (stale)
+        {
+            request.Headers.Add(AppLinkTestSignIn.StaleHeader, "1");
+        }
+
         using var response = await _owner.SendAsync(request);
         return response.StatusCode;
     }

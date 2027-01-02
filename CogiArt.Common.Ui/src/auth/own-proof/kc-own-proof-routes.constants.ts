@@ -10,6 +10,7 @@ export const KC_OWN_PROOF_ROUTES: Readonly<Record<keyof typeof KC_OWN_PROOF_ACTI
   appCode: ['POST api/app-link/codes'],
   appShare: ['POST api/app-link/clients/{clientId:guid}/shared-settings'],
   appMask: ['POST api/app-link/clients/{clientId:guid}/masking'],
+  appMaskStop: ['DELETE api/app-link/clients/{clientId:guid}/masking'],
   appSignIn: ['PUT api/app-link/clients/{clientId:guid}/sign-in'],
   appFresh: ['POST api/app-link/sign-in/approve-fresh'],
   appRevoke: ['DELETE api/app-link/clients/{clientId:guid}'],

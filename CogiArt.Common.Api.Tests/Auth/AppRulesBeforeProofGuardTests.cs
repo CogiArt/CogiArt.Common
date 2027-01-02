@@ -63,7 +63,7 @@ public class AppRulesBeforeProofGuardTests
 
     private static readonly string[] AskedAtTheSource =
     [
-        "POST api/app-link/clients/{clientId:guid}/masking", "POST api/app-link/clients/{clientId:guid}/shared-settings", "POST api/app-link/codes", "PUT api/app-link/clients/{clientId:guid}/sign-in",
+        "DELETE api/app-link/clients/{clientId:guid}/masking", "POST api/app-link/clients/{clientId:guid}/masking", "POST api/app-link/clients/{clientId:guid}/shared-settings", "POST api/app-link/codes", "PUT api/app-link/clients/{clientId:guid}/sign-in",
     ];
 
     private static readonly string[] AskedAtTheLinkedApp =

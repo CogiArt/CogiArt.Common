@@ -191,7 +191,7 @@
   "auth.proof.action.app-code-about-me": "Créer un code pour {{target}}. La connexion reçoit les informations « À propos de moi » destinées à {{target}}.",
   "auth.proof.action.app-fresh": "L’application pourra ensuite faire des modifications sensibles pendant 15 minutes.",
   "auth.proof.action.app-mask": "Donner à {{target}} des informations de « À propos de moi », uniquement pour les remplacer avant une IA dans le cloud",
-  "auth.proof.action.app-mask-stop": "Ne plus donner à {{target}} d’informations à remplacer. Les textes envoyés à une IA dans le cloud pourront alors les contenir en clair.",
+  "auth.proof.action.app-mask-stop": "Ne plus donner à {{target}} d’informations à remplacer. Ensuite, ces informations partent de nouveau lisibles vers une IA dans le cloud lorsqu’elles figurent dans un texte :",
   "auth.proof.action.app-revoke": "Déconnecter {{target}}",
   "auth.proof.action.app-share": "Partager les réglages communs avec {{target}}",
   "auth.proof.action.app-sign-in": "Autoriser {{target}} à se connecter avec ce compte",

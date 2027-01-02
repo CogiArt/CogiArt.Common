@@ -307,7 +307,9 @@ export class KcAppLinkClientsCardComponent implements OnInit {
 
   protected changeMasking(client: AppLinkClient, box: HTMLInputElement): void {
     const shown = ABOUT_ME_LOOKS.map((look) => look.key).filter((key) => client.maskKinds?.includes(key));
-    this.changeRight(client, box, (wanted) => this.api.setMasking(client.id, wanted, shown, client.label));
+    this.changeRight(client, box, (wanted) =>
+      this.api.setMasking(client.id, wanted, wanted ? shown : shown.filter((kind) => !client.unconfirmedMaskKinds?.includes(kind)), client.label),
+    );
   }
 
   /** Inside a frame the row only tells the state; the change is made in the protected window. */

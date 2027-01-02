@@ -166,7 +166,24 @@ public class LlmMaskTests
         mask.Restore(expected).ShouldBe(text);
     }
 
+    [TestCase("XNAME-0001C", "[…]", 1)]
+    [TestCase("XNAME-0001C, XNAME-0001B", "[…], Müller", 1)]
+    [TestCase("xname-0001C", "[…]", 1)]
+    [TestCase("XNAME-0001s Velo", "Anna Müllers Velo", 0)]
+    [TestCase("XNAME-0001S VELO", "Anna MüllerS VELO", 0)]
+    [TestCase("XNAME-0001Café", "Anna MüllerCafé", 0)]
+    [TestCase("XTEL-0001F", "079 123 45 67F", 0)]
+    public void A_letter_for_a_word_the_name_does_not_have_is_unknown(string answer, string expected, int count)
+    {
+        var mask = new LlmMask([Name("Anna Müller")]);
+        mask.Mask("Anna Müller, Müller, 079 123 45 67");
+
+        mask.Restore(answer, out var unknown).ShouldBe(expected);
+        unknown.ShouldBe(count);
+    }
+
     [TestCase("ANNA")]
+    [TestCase("ANNAS VELO")]
     [TestCase("Anna2026")]
     [TestCase("Mueller")]
     [TestCase("Müller")]

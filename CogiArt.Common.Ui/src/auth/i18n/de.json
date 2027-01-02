@@ -191,7 +191,7 @@
   "auth.proof.action.app-code-about-me": "Einen Code für {{target}} erstellen. Die Verbindung erhält die «Über mich»-Angaben für {{target}}.",
   "auth.proof.action.app-fresh": "Danach darf die App 15 Minuten lang heikle Änderungen machen.",
   "auth.proof.action.app-mask": "{{target}} Angaben aus «Über mich» geben, nur um sie vor einer Cloud-KI zu ersetzen",
-  "auth.proof.action.app-mask-stop": "{{target}} keine Angaben zum Ersetzen mehr geben. Texte an eine Cloud-KI können sie dann lesbar enthalten.",
+  "auth.proof.action.app-mask-stop": "{{target}} keine Angaben zum Ersetzen mehr geben. Diese Angaben gehen danach wieder lesbar an eine Cloud-KI, wenn sie in einem Text vorkommen:",
   "auth.proof.action.app-revoke": "Die Verbindung zu {{target}} trennen",
   "auth.proof.action.app-share": "Gemeinsame Einstellungen an {{target}} mitteilen",
   "auth.proof.action.app-sign-in": "{{target}} die Anmeldung mit diesem Konto erlauben",

@@ -82,10 +82,11 @@ public static class AppLinkSourceEndpoints
             var mask = endpoints.MapPost(AppLinkRoutes.ClientMasking, AllowMaskingAsync);
             Owner(mask, ownerScheme, KcEndpointKind.SecretWrite, configure);
             AppLinkOwnerRoutes.DemandFreshSignIn(mask, freshSignIn);
-            Owner(
-                endpoints.MapDelete(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-                    Shared(await service.StopMaskingAsync(clientId, cancellationToken))).WithWriteKind(KcWriteKind.Ordinary),
-                ownerScheme, KcEndpointKind.Destructive, configure);
+            // Taking it away lets the details go out readable again, so it is proven like giving it.
+            var unmask = endpoints.MapDelete(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
+                Shared(await service.StopMaskingAsync(clientId, cancellationToken)));
+            Owner(unmask, ownerScheme, KcEndpointKind.Destructive, configure);
+            AppLinkOwnerRoutes.DemandFreshSignIn(unmask, freshSignIn);
         }
 
         endpoints.MapPost(AppLinkRoutes.Exchange, ExchangeAsync).WithWriteKind(KcWriteKind.Program).AllowAnonymous();

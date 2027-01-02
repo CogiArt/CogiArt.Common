@@ -7,7 +7,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** the house gives an app the street, the postcode, the phone or the names for replacing only: `MaskKinds` of a `KcAboutMeRecipient`. They travel in
   a section of their own; the kinds themselves stay refused. `GET api/about-me` names these apps in `maskRecipients`.
 - **Api:** nothing goes out before the owner allows it at the connection: `POST` and `DELETE api/app-link/clients/{clientId}/masking`, a right of its own that no
-  code, pairing or connection made before brings. Giving it asks for the proof like the shared settings.
+  code, pairing or connection made before brings. Giving it and taking it away ask for the proof, whatever page the request comes from.
 - **Api:** an app takes them with `AddCogiArtCommonHouseMaskValues()` beside `AddCogiArtCommonLlmMasking`. Only the masking holds them, in memory: no database, no log and
   no public member of the library holds one. A value given once counts until the app restarts, also after a change on the card; taking the right away or
   ending the link forgets all with the next answer, at most a minute later. The app notes in `app_link_shared_section`, as an empty row, that it had the right: only then
@@ -16,6 +16,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7), a given postcode also as it is spoken or with
   spaces between its figures, and a given value with ss as well as with ß.
 - **Api:** a code nobody gave out is withheld also in another form or cut short (Xname 0099, XNAME-99); until now it stayed and was only counted.
+- **Api:** a name's code with a capital for a word the name does not have (XNAME-0001C of two words) is such a code too.
 - **Api:** a house the reader of the details just found away is not waited for a second time by the masking.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app. Inside a frame it tells on or off, with a button that opens the

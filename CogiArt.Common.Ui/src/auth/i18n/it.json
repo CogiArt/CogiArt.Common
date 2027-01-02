@@ -191,7 +191,7 @@
   "auth.proof.action.app-code-about-me": "Creare un codice per {{target}}. Il collegamento riceve i dati «Su di me» destinati a {{target}}.",
   "auth.proof.action.app-fresh": "L’app potrà poi fare modifiche delicate per 15 minuti.",
   "auth.proof.action.app-mask": "Dare a {{target}} dati da «Su di me», solo per sostituirli prima di un’IA nel cloud",
-  "auth.proof.action.app-mask-stop": "Non dare più a {{target}} dati da sostituire. I testi inviati a un’IA nel cloud potranno allora contenerli in chiaro.",
+  "auth.proof.action.app-mask-stop": "Non dare più a {{target}} dati da sostituire. In seguito questi dati vanno di nuovo in chiaro a un’IA nel cloud quando compaiono in un testo:",
   "auth.proof.action.app-revoke": "Scollegare {{target}}",
   "auth.proof.action.app-share": "Condividere le impostazioni comuni con {{target}}",
   "auth.proof.action.app-sign-in": "Consentire a {{target}} di accedere con questo account",

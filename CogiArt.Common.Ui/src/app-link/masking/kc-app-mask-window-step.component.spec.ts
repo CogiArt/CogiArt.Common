@@ -7,7 +7,6 @@ import { settle } from '../../testing/dom.testing';
 import { kcTestConfig } from '../../testing/kc-test-config.testing';
 import { kcTestTranslation, useEnglish } from '../../testing/kc-translation.testing';
 import { KC_OWN_PROOF_ACTION } from '../../auth/own-proof/kc-own-proof-action.token';
-import { KcWindowStep } from '../../auth/own-proof/kc-window-step.service';
 import { KcAppMaskWindowStepComponent } from './kc-app-mask-window-step.component';
 
 const CLIENTS_URL = '/api/app-link/clients';
@@ -53,16 +52,19 @@ describe('KcAppMaskWindowStepComponent', () => {
     expect(ended).toEqual([true]);
   });
 
-  it('takes them back with the step held, so that the server asks for the proof', async () => {
+  it('takes them back, and the proof names the app, the details and what follows', async () => {
     await open('off-' + ID);
 
     const sent = http.expectOne({ method: 'DELETE', url: URL_OF });
-    expect(TestBed.inject(KcWindowStep).current()).toMatchObject({ method: 'DELETE', action: { target: 'Ratio' } });
+    expect(sent.request.context.get(KC_OWN_PROOF_ACTION)).toMatchObject({
+      text: 'auth.proof.action.app-mask-stop',
+      target: 'Ratio',
+      lines: ['app-link.about-me.field.last-name', 'app-link.about-me.field.street'],
+    });
     sent.flush(null);
     await settle(fixture);
 
     expect(ended).toEqual([true]);
-    expect(TestBed.inject(KcWindowStep).current()).toBeNull();
   });
 
   it.each(['on-', 'off-'])('counts a given-up proof as given up (%s)', async (what) => {

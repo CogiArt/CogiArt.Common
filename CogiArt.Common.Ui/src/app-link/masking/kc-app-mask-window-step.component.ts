@@ -2,23 +2,20 @@
 
 /**
  * Giving a linked app the owner's details only for replacing, or taking that back, in the protected window: it reads the connection
- * from the server and sends the change at once, which asks for the own proof in both directions. The proof dialog names the app and,
- * when giving, every detail that goes out; exactly these are allowed. Opening the window alone changes nothing.
+ * from the server and sends the change at once, which asks for the own proof in both directions. The proof dialog names the app,
+ * the details and what follows; when giving, exactly these are allowed. Opening the window alone changes nothing.
  * @param reference - What to do and the id of the connection: «on-» or «off-» in front of the id
  * @param stepEnded - Emits true once changed, false once given up
  */
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslateModule } from '@ngx-translate/core';
-import { finalize, switchMap, throwError } from 'rxjs';
-import { KC_OWN_PROOF_ACTIONS } from '../../auth/own-proof/kc-own-proof-actions.constants';
-import { KcWindowStep } from '../../auth/own-proof/kc-window-step.service';
+import { switchMap, throwError } from 'rxjs';
 import { AuthErrorKeys } from '../../auth/shared/auth-error-keys.constants';
 import { HttpStatus, statusOf } from '../../core';
 import { KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON } from '../../llm/shared/llm-window-step.constants';
 import { appLinkErrorKey } from '../shared/app-link-error-key.helper';
 import { APP_LINK_CLIENT_GONE_KEY } from '../shared/app-link-error-keys.constants';
-import { appLinkMaskingRoute } from '../shared/app-link-routes.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 
 @Component({
@@ -39,12 +36,10 @@ export class KcAppMaskWindowStepComponent implements OnInit {
   readonly stepEnded = output<boolean>();
 
   private readonly api = inject(DataAppLinkService);
-  private readonly windowStep = inject(KcWindowStep);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly errorKey = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.destroyRef.onDestroy(() => this.windowStep.release());
     const reference = this.reference();
     const allow = reference.startsWith(KC_LLM_SWITCH_ON);
     const prefix = allow ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF;
@@ -55,10 +50,9 @@ export class KcAppMaskWindowStepComponent implements OnInit {
         switchMap((list) => {
           const client = list.clients.find((entry) => entry.id === id && entry.state !== 'Revoked' && entry.maskKinds);
           if (client === undefined) return throwError(() => APP_LINK_CLIENT_GONE_KEY);
-          if (!allow) this.windowStep.hold({ ...KC_OWN_PROOF_ACTIONS.appMaskStop, target: client.label }, 'DELETE', appLinkMaskingRoute(client.id));
-          return this.api.setMasking(client.id, allow, client.maskKinds ?? [], client.label);
+          const kinds = (client.maskKinds ?? []).filter((kind) => allow || !client.unconfirmedMaskKinds?.includes(kind));
+          return this.api.setMasking(client.id, allow, kinds, client.label);
         }),
-        finalize(() => this.windowStep.release()),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
