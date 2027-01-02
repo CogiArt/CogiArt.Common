@@ -21,9 +21,12 @@ internal static class LlmMaskDefaults
     internal const int MinimumNameLetters = 2;
     internal const int MinimumFreeCaseLetters = 3;
     internal const int MinimumLiteralChars = 3;
+    internal const int MinimumRestChars = 2;
+    internal const int CodeDigits = 4;
     internal const int MaxEscapeDepth = 4;
 
     internal const int MinimumPhoneDigits = 9;
+    internal const int MaximumPhoneDigits = 15;
     internal const int MinimumCardDigits = 13;
     internal const int MaximumCardDigits = 19;
     internal const int MinimumIbanLength = 15;

@@ -176,6 +176,7 @@ public class LlmMaskTests
 
     [TestCase("Das Nextel 5000 und die xref 1234 bleiben, auch Nextel 0001.")]
     [TestCase("Siehe xname_4711.")]
+    [TestCase("Siehe XNAME 12 und surxname-0099.")]
     public void Words_of_the_model_that_only_resemble_a_code_stay(string text)
     {
         var mask = new LlmMask([Name("Anna"), new(LlmMaskKind.Phone, Phone)]);
@@ -253,6 +254,116 @@ public class LlmMaskTests
         mask.Restore(masked).ShouldBe(text);
     }
 
+    [TestCase("C:\\Users\\tom\\brief", "C:\\Users\\XNAME-0001\\brief")]
+    [TestCase("FIRMA\\bruno meldet sich", "FIRMA\\XNAME-0002 meldet sich")]
+    [TestCase("D:\\nora", "D:\\XNAME-0003")]
+    [TestCase("D:\\\\tom", "D:\\\\XNAME-0001")]
+    [TestCase("{\"who\":\"x\\nora\"}", "{\"who\":\"x\\XNAME-0003\"}")]
+    public void A_name_behind_a_backslash_is_found_in_ordinary_text(string text, string expected)
+    {
+        var mask = new LlmMask([Name("tom"), Name("bruno"), Name("nora")]);
+
+        mask.Mask(text).ShouldBe(expected);
+        mask.Restore(expected).ShouldBe(text);
+    }
+
+    [TestCase("C:\\temp\\thomas@example.net", "thomas")]
+    [TestCase("x\\n079 555 01 01", "079")]
+    [TestCase("x\\r1234567890", "1234567890")]
+    [TestCase("x\\b0795550101 und x\\f+41 79 555 01 01", "555")]
+    [TestCase("x\\u0020anna@example.net", "anna")]
+    public void A_value_behind_a_backslash_is_found_in_both_readings(string text, string part)
+    {
+        var mask = new LlmMask([]);
+
+        var masked = mask.Mask(text);
+
+        masked.ShouldNotContain(part);
+        mask.Restore(masked).ShouldBe(text);
+    }
+
+    [TestCase("{\"t\":\"x\\nanna@example.net\"}", "{\"t\":\"x\\nXMAIL-0001\"}")]
+    [TestCase("{\"t\":\"x\\u00201234567890\"}", "{\"t\":\"x\\u0020XREF-0001\"}")]
+    public void An_escape_in_front_of_a_value_stays_whole(string text, string expected) =>
+        new LlmMask([]).Mask(text).ShouldBe(expected);
+
+    [Test]
+    public void What_another_value_leaves_of_a_given_one_is_replaced_too()
+    {
+        var mask = new LlmMask([new(LlmMaskKind.Reference, "Muster AG, www.muster.ch")]);
+        const string Text = "An Muster AG, www.muster.ch senden";
+
+        var masked = mask.Mask(Text);
+
+        masked.ShouldNotContain("uster");
+        mask.Restore(masked).ShouldBe(Text);
+    }
+
+    [Test]
+    public void The_longer_of_two_given_values_wins_and_each_keeps_its_number()
+    {
+        var mask = new LlmMask([new(LlmMaskKind.Reference, "AB-12"), new(LlmMaskKind.Reference, "AB-12 Muster/Nord")]);
+
+        mask.Mask("AB-12 Muster/Nord und AB-12").ShouldBe("XREF-0002 und XREF-0001");
+    }
+
+    [TestCase("Das Müller-Projekt")]
+    [TestCase("Herr Müller-Meier")]
+    [TestCase("Peter-Müller und Projekt-Müllers Plan")]
+    [TestCase("peter-müller und peter müller-projekt")]
+    [TestCase("Müller\u2011Projekt")]
+    public void A_name_joined_to_another_word_by_a_hyphen_is_replaced(string text)
+    {
+        var mask = new LlmMask([Name("Peter Müller")]);
+
+        var masked = mask.Mask(text);
+
+        masked.ShouldNotContain("üller");
+        masked.ShouldNotContain("eter");
+        mask.Restore(masked).ShouldBe(text);
+    }
+
+    [TestCase("Anna Müller-Lüdenscheidt", "XNAME-0001")]
+    [TestCase("Müller-Lüdenscheidt", "XNAME-0001B")]
+    [TestCase("Frau Müller", "Frau XNAME-0001C")]
+    [TestCase("Frau Lüdenscheidt", "Frau XNAME-0001D")]
+    [TestCase("anna müller lüdenscheidt", "XNAME-0002")]
+    public void A_name_with_a_hyphen_stays_whole_first_and_its_halves_count_as_words(string text, string expected)
+    {
+        var mask = new LlmMask([Name("Anna Müller-Lüdenscheidt")]);
+
+        mask.Mask(text).ShouldBe(expected);
+        mask.Restore(expected).ShouldBe(text);
+    }
+
+    [Test]
+    public void A_single_name_with_a_hyphen_gives_no_halves() =>
+        new LlmMask([Name("Garten-Verein")]).Mask("Garten, Verein, Garten-Verein").ShouldBe("Garten, Verein, XNAME-0001");
+
+    [TestCase("xname-0099")]
+    [TestCase("Xname_0099")]
+    [TestCase("xname 0099")]
+    [TestCase("XNAME-001")]
+    [TestCase("xname-1")]
+    [TestCase("XNAME 001")]
+    public void An_invented_code_in_another_form_stays_and_is_counted(string code)
+    {
+        var mask = new LlmMask([Name("Anna")]);
+
+        mask.Restore($"Gruss an {code}!", out var unknown).ShouldBe($"Gruss an {code}!");
+        unknown.ShouldBe(1);
+    }
+
+    [Test]
+    public void Foreign_text_that_looks_like_a_short_code_comes_back_and_is_not_counted()
+    {
+        var mask = new LlmMask([Name("Anna")]);
+        const string Text = "Siehe XNAME-001 und xname-0099.";
+
+        mask.Restore(mask.Mask(Text), out var unknown).ShouldBe(Text);
+        unknown.ShouldBe(0);
+    }
+
     [Test]
     public void A_name_over_two_lines_comes_back_on_one_and_keeps_json_whole()
     {
@@ -278,6 +389,25 @@ public class LlmMaskTests
 
             values.ShouldAllBe(value => !masked.Contains(value), text);
             mask.Restore(masked).ShouldBe(json);
+        }
+    }
+
+    [Test]
+    public void Mixed_text_with_backslashes_and_hyphens_comes_back_unchanged_and_no_value_is_left()
+    {
+        string[] values = ["tom", "bruno", "Müller", "nora@example.net", "079.555.01.01", "0795550101", Iban, "Seeweg 3", "4111 1111 1111 1111"];
+        string[] between = ["\\", " \\", " x\\\\", "\n", " ", ", ", " \\n", " KW12 ", ": ", " – ", " (", " \\t\\", " und "];
+        var random = new Random(11);
+        for (var run = 0; run < 500; run++)
+        {
+            var text = string.Concat(Enumerable.Range(0, 10).Select(_ => between[random.Next(between.Length)] + values[random.Next(values.Length)])) + "-Ende";
+            var mask = new LlmMask([Name("tom"), Name("bruno"), Name("Peter Müller")]);
+
+            var masked = mask.Mask(text);
+
+            values.ShouldAllBe(value => !masked.Contains(value), text);
+            mask.Restore(masked, out var unknown).ShouldBe(text);
+            unknown.ShouldBe(0, text);
         }
     }
 
