@@ -12,7 +12,7 @@ public static class KcShownPages
     [
         new("listen", "overview"), new("listen", "notes"), new("listen", "messages"), new("listen", "mailboxes"), new("listen", "settings"), new("listen", "profile"),
         new("write", "overview"), new("write", "drafts"), new("write", "filed"), new("write", "settings"), new("write", "profile"),
-        new("conduct", "overview"), new("conduct", "memory"), new("conduct", "settings"), new("conduct", "settings-ai"), new("conduct", "settings-apps"), new("conduct", "settings-speech"), new("conduct", "profile"),
+        new("conduct", "overview"), new("conduct", "memory"), new("conduct", "settings"), new("conduct", "settings-ai"), new("conduct", "settings-apps"), new("conduct", "settings-speech"), new("conduct", "profile"), new("conduct", "about-me"),
         new("research", "overview"), new("research", "ask"), new("research", "settings"), new("research", "profile"),
     ];
 

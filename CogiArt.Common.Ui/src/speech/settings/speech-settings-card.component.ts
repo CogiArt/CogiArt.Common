@@ -65,6 +65,7 @@ import { KC_SPEECH_AGREE_STEP, KC_SPEECH_WINDOW_STEP, kcSpeechStepReference } fr
 
 @Component({
   selector: 'kc-speech-settings-card',
+  host: { 'data-kc-shown': 'conduct/settings-speech' },
   hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcExplanationComponent, KcLinkedSourceLinkComponent, KcStepUpAgainComponent],
   providers: [SpeechSettingsPageService],

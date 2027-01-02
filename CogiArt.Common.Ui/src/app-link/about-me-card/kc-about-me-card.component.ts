@@ -57,6 +57,7 @@ const DELETE_DIALOG = {
 
 @Component({
   selector: 'kc-about-me-card',
+  host: { 'data-kc-shown': 'conduct/about-me' },
   hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, KcTimestampPipe, KcExplanationComponent],
   templateUrl: './kc-about-me-card.component.html',

@@ -21,6 +21,7 @@ export const KC_SHOWN_PAGES: Readonly<Record<KcShellRoleName, Readonly<Record<st
     'settings-ai': 'settings?section=ai',
     'settings-apps': 'settings?section=app-link',
     'settings-speech': 'settings?section=speech',
+    'about-me': 'profile',
     profile: 'profile',
   },
   research: { overview: 'overview', ask: 'ask', settings: 'settings', profile: 'profile' },

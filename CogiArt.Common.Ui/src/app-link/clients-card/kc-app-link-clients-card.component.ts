@@ -91,6 +91,7 @@ const STATE_KEYS: Readonly<Record<AppLinkClientState, string>> = {
 
 @Component({
   selector: 'kc-app-link-clients-card',
+  host: { 'data-kc-shown': 'conduct/settings-apps' },
   hostDirectives: [KcRefuseHeldKeyDirective],
   imports: [TranslateModule, FaIconComponent, KcIconCommandDirective, KcTimestampPipe, KcStepUpFormComponent],
   providers: [AppLinkStepUpService],

@@ -10,6 +10,7 @@ import { KC_POINT_OUT_MARK_MS, KC_POINT_OUT_OUTLINE, KC_POINT_OUT_RETRIES, KC_PO
 
 export function kcPointOut(document: Document, shown: string, retries = KC_POINT_OUT_RETRIES): void {
   const card = [...document.querySelectorAll<HTMLElement>(`[${KC_SHOWN_ATTRIBUTE}]`)].find((element) => element.getAttribute(KC_SHOWN_ATTRIBUTE) === shown);
+  if (card) unfold(document, card);
   if (!card || card.getClientRects().length === 0) {
     if (retries > 0) setTimeout(() => kcPointOut(document, shown, retries - 1), KC_POINT_OUT_RETRY_MS);
     return;
@@ -20,4 +21,11 @@ export function kcPointOut(document: Document, shown: string, retries = KC_POINT
   card.focus({ preventScroll: true });
   card.style.outline = KC_POINT_OUT_OUTLINE;
   setTimeout(() => (card.style.outline = ''), KC_POINT_OUT_MARK_MS);
+}
+
+/** Opens every folded section the card lies in, by the button that belongs to its body. */
+function unfold(document: Document, card: HTMLElement): void {
+  for (let body = card.closest<HTMLElement>('[hidden]'); body?.id; body = body.parentElement?.closest<HTMLElement>('[hidden]') ?? null) {
+    document.querySelector<HTMLElement>(`[aria-controls="${body.id}"][aria-expanded="false"]`)?.click();
+  }
 }

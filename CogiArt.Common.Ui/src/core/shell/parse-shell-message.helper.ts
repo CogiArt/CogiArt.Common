@@ -81,7 +81,7 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
     case KcShellMessageType.SHOW:
       return isKcShellAppRole(role) && typeof page === 'string' && KC_SHELL_NAV_NAME_PATTERN.test(page) ? { type, role, page } : null;
     case KcShellMessageType.SHOW_RESULT:
-      return status === KcShellShowStatus.SHOWN || status === KcShellShowStatus.REFUSED ? { type, status, reason: textOrNull(data['reason']) } : null;
+      return status === KcShellShowStatus.SHOWN || status === KcShellShowStatus.REFUSED ? { type, role: textOrNull(role), page: textOrNull(page), status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.MICROPHONE: {
       const { on, withinMs } = data;
       return typeof on === 'boolean' && typeof withinMs === 'number' && Number.isInteger(withinMs) && withinMs > 0 ? { type, on, withinMs } : null;
@@ -99,7 +99,7 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       const { release } = data;
       if (status === KcShellSignInStatus.DONE) return isSignInRelease(release) ? { type, status, release } : null;
       if (status === KcShellSignInStatus.SIGNED_OUT || status === KcShellSignInStatus.REFUSED) return { type, status };
-      return status === KcShellSignInStatus.FAILED ? { type, status, reason: textOrNull(data['reason']) } : null;
+      return status === KcShellSignInStatus.FAILED ? { type, role: textOrNull(role), page: textOrNull(page), status, reason: textOrNull(data['reason']) } : null;
     }
     case KcShellMessageType.CONFIRM_RESULT:
       return isId(id) && typeof status === 'string' ? { type, id, status } : null;
