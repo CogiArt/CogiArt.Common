@@ -22,6 +22,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext, KcLinkedSourceService } from '../../core';
+import { ABOUT_ME_LOOKS } from '../about-me-card/kc-about-me-card.constants';
 import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkCodeCreated } from './app-link-code-created.interface';
 import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
@@ -58,10 +59,12 @@ export class DataAppLinkService {
     return this.http.delete<void>(this.url(appLinkSharedSettingsRoute(clientId)));
   }
 
-  /** @param kinds - The details the owner saw at the tick; the server allows exactly these or refuses */
+  /** @param kinds - The details the proof names: those the owner saw at the tick, of which the server allows exactly these or refuses, or those taken back */
   setMasking(clientId: string, allowed: boolean, kinds: readonly string[], appName = ''): Observable<void> {
     const url = this.url(appLinkMaskingRoute(clientId));
-    return allowed ? this.http.post<void>(url, { kinds }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName) }) : this.http.delete<void>(url);
+    const lines = ABOUT_ME_LOOKS.filter((look) => kinds.includes(look.key)).map((look) => look.labelKey);
+    if (!allowed) return this.http.delete<void>(url, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMaskStop, appName, lines) });
+    return this.http.post<void>(url, { kinds }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName, lines) });
   }
 
   signIn(clientId: string): Observable<boolean | null> {

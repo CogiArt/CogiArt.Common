@@ -15,6 +15,7 @@ internal static class LlmMaskDefaults
     internal const char CodeSeparator = '-';
     internal const char FirstWordLetter = 'A';
     internal const char LastWordLetter = 'W';
+    internal const char GenitiveCapital = 'S';
     internal const string OrdinalFormat = "D4";
 
     internal const int MaxNameWords = 4;

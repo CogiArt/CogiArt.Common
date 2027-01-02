@@ -35,6 +35,10 @@ public sealed class AboutMeMemory(TimeProvider time)
         return true;
     }
 
+    /// <summary>True while a failure to read from this house still counts, so that nobody waits for it a second time.</summary>
+    internal bool IsAway(Guid link) =>
+        held.Keys.Any(key => key.Link == link && TryGet(link, key.Kind, out _, out var unreachable) && unreachable);
+
     public void Keep(Guid link, AboutMeKind kind, IReadOnlyList<string> value, bool unreachable)
     {
         held[(link, kind)] = (value, unreachable, time.GetUtcNow());

@@ -329,6 +329,7 @@ public class OwnProofTests
     [TestCase("POST", Codes)]
     [TestCase("POST", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/shared-settings")]
     [TestCase("POST", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/masking")]
+    [TestCase("DELETE", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/masking")]
     [TestCase("PUT", Clients + "/6f9619ff-8b86-d011-b42d-00c04fc964ff/sign-in")]
     [TestCase("POST", Providers)]
     [TestCase("POST", "/api/session/password")]

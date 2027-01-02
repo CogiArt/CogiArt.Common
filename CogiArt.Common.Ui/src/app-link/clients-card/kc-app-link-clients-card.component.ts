@@ -10,6 +10,8 @@
  * The tick for a new code names exactly the parts of the shared settings the source says it offers, and is missing when it offers none.
  * Each connection that is not revoked has one tick for the shared settings, set and taken back without a new code (setting it
  * may ask for a fresh sign-in); further rights of a connection belong below it.
+ * An app listed for details only for replacing has a tick for them; inside a frame a line tells whether they are on, with a button that
+ * opens the protected window.
  * Where the source offers the shared sign-in, each such connection has a second tick for it, shown only once its state was read,
  * and a new code has one that is not preselected: the right is given after the code exists, and a failure is said.
  * For an app the revocation cannot reach (revocationDeliverable false) the question and a lasting notice say that it keeps the
@@ -59,7 +61,8 @@ import { appLinkRightKey } from '../shared/app-link-right-keys.constants';
 import { APP_LINK_ICONS } from '../shared/app-link-icons.constants';
 import { APP_LINK_BASE_SECTIONS, APP_LINK_SPEECH_SECTION } from '../shared/app-link-routes.constants';
 import { kcLlmWindowAsker } from '../../llm/shared/llm-window-asker.helper';
-import { KC_APP_REVOKE_WINDOW_STEP, KC_APP_SHARE_WINDOW_STEP } from '../shared/app-link-window-step.constants';
+import { KC_LLM_SWITCH_OFF, KC_LLM_SWITCH_ON } from '../../llm/shared/llm-window-step.constants';
+import { KC_APP_MASK_WINDOW_STEP, KC_APP_REVOKE_WINDOW_STEP, KC_APP_SHARE_WINDOW_STEP } from '../shared/app-link-window-step.constants';
 import { DataAppLinkService } from '../shared/data-app-link.service';
 import { APP_LINK_STEP_UP_DONE_KEY } from '../shared/app-link-step-up.constants';
 import { AppLinkStepUpService } from '../shared/app-link-step-up.service';
@@ -304,7 +307,15 @@ export class KcAppLinkClientsCardComponent implements OnInit {
 
   protected changeMasking(client: AppLinkClient, box: HTMLInputElement): void {
     const shown = ABOUT_ME_LOOKS.map((look) => look.key).filter((key) => client.maskKinds?.includes(key));
-    this.changeRight(client, box, (wanted) => this.api.setMasking(client.id, wanted, shown, client.label));
+    this.changeRight(client, box, (wanted) =>
+      this.api.setMasking(client.id, wanted, wanted ? shown : shown.filter((kind) => !client.unconfirmedMaskKinds?.includes(kind)), client.label),
+    );
+  }
+
+  /** Inside a frame the row only tells the state; the change is made in the protected window. */
+  protected askMasking(client: AppLinkClient, allow: boolean): void {
+    const at = this.windowAt();
+    if (at !== null) this.ask(at, KC_APP_MASK_WINDOW_STEP, (allow ? KC_LLM_SWITCH_ON : KC_LLM_SWITCH_OFF) + client.id, () => this.clientList.load());
   }
 
   /** The details an app can get only to replace them, as the card «About me» names them. */

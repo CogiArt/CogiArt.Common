@@ -55,6 +55,12 @@ internal sealed class HouseMaskValues(IServiceScopeFactory scopes, TimeProvider 
             return held.Result;
         }
 
+        // The values of the last answer count anyway, so a house just found away is not waited for once more.
+        if (held?.Values is not null && services.GetService<AboutMeMemory>()?.IsAway(source.LinkId) == true)
+        {
+            return held.Result;
+        }
+
         var mark = new HouseMaskMark(services.GetRequiredService<IAppLinkSharedSectionStore>(), source.LinkId);
         var answer = await AskAsync(services, source, cancellationToken);
         var values = answer is { Allowed: true } ? [.. (held?.Values ?? []).Union(answer.Values)] : answer?.Values ?? held?.Values;
