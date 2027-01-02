@@ -191,6 +191,7 @@
   "auth.proof.action.app-code-about-me": "Create a code for {{target}}. The connection gets the “About me” details meant for {{target}}.",
   "auth.proof.action.app-fresh": "The app may then make sensitive changes for 15 minutes.",
   "auth.proof.action.app-mask": "Give {{target}} details from “About me”, only to replace them before a cloud AI",
+  "auth.proof.action.app-mask-stop": "Give {{target}} no more details for replacing. Texts to a cloud AI may then contain them readable.",
   "auth.proof.action.app-revoke": "Disconnect {{target}}",
   "auth.proof.action.app-share": "Share the common settings with {{target}}",
   "auth.proof.action.app-sign-in": "Allow {{target}} to sign in with this account",
@@ -219,6 +220,7 @@
   "auth.proof.button.app-code": "Create code",
   "auth.proof.button.app-fresh": "Allow",
   "auth.proof.button.app-mask": "Allow",
+  "auth.proof.button.app-mask-stop": "Switch off",
   "auth.proof.button.app-revoke": "Disconnect",
   "auth.proof.button.app-share": "Share",
   "auth.proof.button.app-sign-in": "Allow sign-in",
@@ -249,7 +251,6 @@
   "auth.proof.hint-app-fresh": "Enter your password and the code from the authenticator app.",
   "auth.proof.hint-password": "Enter your password. This counts for this one action only.",
   "auth.proof.locked": "Too many wrong attempts. Sign out and sign in again, or wait and try again later.",
-
   "auth.proof.locked-wait": "It works again in about {{minutes}} minutes.",
   "auth.proof.locked-wait-one": "It works again in about a minute.",
   "auth.proof.needed": "Not confirmed, nothing was changed.",

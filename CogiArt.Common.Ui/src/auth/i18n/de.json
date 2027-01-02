@@ -191,6 +191,7 @@
   "auth.proof.action.app-code-about-me": "Einen Code für {{target}} erstellen. Die Verbindung erhält die «Über mich»-Angaben für {{target}}.",
   "auth.proof.action.app-fresh": "Danach darf die App 15 Minuten lang heikle Änderungen machen.",
   "auth.proof.action.app-mask": "{{target}} Angaben aus «Über mich» geben, nur um sie vor einer Cloud-KI zu ersetzen",
+  "auth.proof.action.app-mask-stop": "{{target}} keine Angaben zum Ersetzen mehr geben. Texte an eine Cloud-KI können sie dann lesbar enthalten.",
   "auth.proof.action.app-revoke": "Die Verbindung zu {{target}} trennen",
   "auth.proof.action.app-share": "Gemeinsame Einstellungen an {{target}} mitteilen",
   "auth.proof.action.app-sign-in": "{{target}} die Anmeldung mit diesem Konto erlauben",
@@ -219,6 +220,7 @@
   "auth.proof.button.app-code": "Code erstellen",
   "auth.proof.button.app-fresh": "Erlauben",
   "auth.proof.button.app-mask": "Erlauben",
+  "auth.proof.button.app-mask-stop": "Ausschalten",
   "auth.proof.button.app-revoke": "Trennen",
   "auth.proof.button.app-share": "Mitteilen",
   "auth.proof.button.app-sign-in": "Anmeldung erlauben",
@@ -249,7 +251,6 @@
   "auth.proof.hint-app-fresh": "Gib dein Passwort und den Code aus der Authenticator-App ein.",
   "auth.proof.hint-password": "Gib dein Passwort ein. Das gilt nur für diese eine Aktion.",
   "auth.proof.locked": "Zu viele Fehlversuche. Melde dich ab und wieder an, oder warte und versuche es später noch einmal.",
-
   "auth.proof.locked-wait": "In etwa {{minutes}} Minuten geht es wieder.",
   "auth.proof.locked-wait-one": "In etwa einer Minute geht es wieder.",
   "auth.proof.needed": "Nicht bestätigt, es wurde nichts geändert.",

@@ -655,6 +655,53 @@ describe('KcAppLinkClientsCardComponent', () => {
     });
   });
 
+  describe('details only for replacing, inside a frame', () => {
+    const LISTED = { ...ACTIVE, maskKinds: ['lastName', 'street'] };
+    const open = async (client: object) => {
+      const confirm = vi.fn(() => Promise.resolve());
+      TestBed.configureTestingModule({ providers: [{ provide: KC_FRAME_OUTSIDE, useValue: { ownAddress: 'http://localhost:5100', confirm } }] });
+      await create(list([client as never]));
+      fixture.componentRef.setInput('windowAt', 'home');
+      await settle(fixture);
+      return confirm;
+    };
+    const state = () => textOf(host.querySelector<HTMLElement>('.client-masking-state')!);
+    const change = () => host.querySelector<HTMLButtonElement>('.client-masking-change')!;
+
+    it('tells that they are off and which they are, and after the window what the server says then', async () => {
+      const confirm = await open(LISTED);
+      expect(state()).toContain('off');
+      expect(textOf(byId('kc-app-link-masks-hint-a1'))).toContain('Last name and Street and house number');
+      expect(host.querySelector('.client-masking')).toBeNull();
+
+      await click(change());
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'app-mask', ref: 'on-a1' });
+      http.expectOne(CLIENTS_URL).flush(list([{ ...LISTED, masks: true } as never]));
+      await settle(fixture);
+      expect(state()).toContain('on');
+    });
+
+    it('leads to the window that takes them back', async () => {
+      const confirm = await open({ ...LISTED, masks: true });
+
+      await click(change());
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'app-mask', ref: 'off-a1' });
+      http.match(CLIENTS_URL).forEach((request) => request.flush(list()));
+    });
+
+    it('offers added details on their own', async () => {
+      const confirm = await open({ ...LISTED, masks: true, unconfirmedMaskKinds: ['street'] });
+      expect(textOf(host.querySelector<HTMLElement>('.client-masking-new')!)).not.toContain('tick');
+
+      await click(host.querySelector<HTMLButtonElement>('.client-masking-allow')!);
+
+      expect(confirm).toHaveBeenCalledWith({ at: 'home', kind: 'app-mask', ref: 'on-a1' });
+      http.match(CLIENTS_URL).forEach((request) => request.flush(list()));
+    });
+  });
+
   describe('unsaved input', () => {
     const unsaved = (): boolean => TestBed.inject(KcUnsavedInputService).hasUnsavedInput();
     const once = (): boolean => TestBed.inject(KcUnsavedInputService).hasOnceValue();

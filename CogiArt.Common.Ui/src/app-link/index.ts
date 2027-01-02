@@ -1,6 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
 export * from './clients-card/kc-app-link-clients-card.component';
+export * from './masking/kc-app-mask-window-step.component';
 export * from './revoke/kc-app-revoke-window-step.component';
 export * from './shared/app-link-window-step.constants';
 export * from './shared/app-link-address-change.interface';

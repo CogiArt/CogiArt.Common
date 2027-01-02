@@ -54,6 +54,17 @@
   margin-top: var(--spaceXs);
 }
 
+.masking-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm);
+}
+
+.client-masking-allow {
+  align-self: flex-start;
+}
+
 .meta {
   font-size: var(--fontSizeLabel);
   color: var(--colorInactive);

@@ -219,27 +219,49 @@
                         </span>
                       }
                     }
-                    @if (!framed() && client.maskKinds) {
-                      <div class="form-check">
-                        <input
-                          #masking
-                          class="form-check-input client-masking"
-                          type="checkbox"
-                          id="kc-app-link-masks-{{ client.id }}"
-                          [checked]="client.masks"
-                          [disabled]="busy()"
-                          [attr.aria-describedby]="'kc-app-link-masks-hint-' + client.id"
-                          (change)="changeMasking(client, masking)"
-                        />
-                        <label class="form-check-label" for="kc-app-link-masks-{{ client.id }}">
-                          {{ 'app-link.clients.masking' | translate }}
-                        </label>
-                      </div>
+                    @if (client.maskKinds) {
+                      @if (framed()) {
+                        <div class="masking-line">
+                          <span class="client-masking-state">{{ (client.masks ? 'app-link.clients.masking-on' : 'app-link.clients.masking-off') | translate }}</span>
+                          <button
+                            type="button"
+                            class="btn btn-secondary client-masking-change"
+                            [attr.aria-label]="'app-link.clients.masking-change-label' | translate: { app: client.label }"
+                            [attr.aria-describedby]="'kc-app-link-masks-hint-' + client.id"
+                            (click)="askMasking(client, !client.masks)"
+                          >
+                            {{ 'app-link.clients.masking-change' | translate }}
+                          </button>
+                        </div>
+                      } @else {
+                        <div class="form-check">
+                          <input
+                            #masking
+                            class="form-check-input client-masking"
+                            type="checkbox"
+                            id="kc-app-link-masks-{{ client.id }}"
+                            [checked]="client.masks"
+                            [disabled]="busy()"
+                            [attr.aria-describedby]="'kc-app-link-masks-hint-' + client.id"
+                            (change)="changeMasking(client, masking)"
+                          />
+                          <label class="form-check-label" for="kc-app-link-masks-{{ client.id }}">
+                            {{ 'app-link.clients.masking' | translate }}
+                          </label>
+                        </div>
+                      }
                       <span class="meta" id="kc-app-link-masks-hint-{{ client.id }}">
                         {{ 'app-link.clients.masking-hint' | translate: { app: client.label, fields: maskFields(client) } }}
                       </span>
                       @if (client.unconfirmedMaskKinds; as added) {
-                        <span class="meta client-masking-new">{{ 'app-link.clients.masking-new' | translate: { fields: fieldNames(added) } }}</span>
+                        @if (framed()) {
+                          <span class="meta client-masking-new">{{ 'app-link.clients.masking-added' | translate: { fields: fieldNames(added) } }}</span>
+                          <button type="button" class="btn btn-secondary client-masking-allow" (click)="askMasking(client, true)">
+                            {{ 'app-link.clients.masking-allow' | translate }}
+                          </button>
+                        } @else {
+                          <span class="meta client-masking-new">{{ 'app-link.clients.masking-new' | translate: { fields: fieldNames(added) } }}</span>
+                        }
                       }
                     }
                   </div>

@@ -191,6 +191,7 @@
   "auth.proof.action.app-code-about-me": "Créer un code pour {{target}}. La connexion reçoit les informations « À propos de moi » destinées à {{target}}.",
   "auth.proof.action.app-fresh": "L’application pourra ensuite faire des modifications sensibles pendant 15 minutes.",
   "auth.proof.action.app-mask": "Donner à {{target}} des informations de « À propos de moi », uniquement pour les remplacer avant une IA dans le cloud",
+  "auth.proof.action.app-mask-stop": "Ne plus donner à {{target}} d’informations à remplacer. Les textes envoyés à une IA dans le cloud pourront alors les contenir en clair.",
   "auth.proof.action.app-revoke": "Déconnecter {{target}}",
   "auth.proof.action.app-share": "Partager les réglages communs avec {{target}}",
   "auth.proof.action.app-sign-in": "Autoriser {{target}} à se connecter avec ce compte",
@@ -219,6 +220,7 @@
   "auth.proof.button.app-code": "Créer le code",
   "auth.proof.button.app-fresh": "Autoriser",
   "auth.proof.button.app-mask": "Autoriser",
+  "auth.proof.button.app-mask-stop": "Désactiver",
   "auth.proof.button.app-revoke": "Déconnecter",
   "auth.proof.button.app-share": "Partager",
   "auth.proof.button.app-sign-in": "Autoriser la connexion",
@@ -249,7 +251,6 @@
   "auth.proof.hint-app-fresh": "Saisissez votre mot de passe et le code de l’application d’authentification.",
   "auth.proof.hint-password": "Saisissez votre mot de passe. Cela ne vaut que pour cette action.",
   "auth.proof.locked": "Trop de tentatives incorrectes. Déconnectez-vous puis reconnectez-vous, ou réessayez plus tard.",
-
   "auth.proof.locked-wait": "Cela fonctionnera de nouveau dans environ {{minutes}} minutes.",
   "auth.proof.locked-wait-one": "Cela fonctionnera de nouveau dans environ une minute.",
   "auth.proof.needed": "Non confirmé, rien n’a été modifié.",

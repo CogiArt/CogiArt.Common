@@ -332,6 +332,28 @@ public class HouseMaskValuesTests
     }
 
     [Test]
+    public async Task A_house_just_found_away_by_the_reader_of_the_details_is_not_waited_for_a_second_time()
+    {
+        await AllowedAsync();
+        await ReadAsync();
+        _way.Instead = _ => throw new HttpRequestException("down");
+        _time.Advance(TimeSpan.FromSeconds(61));
+        await using (var scope = _app.Services.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IAboutMeReader>().ReadAsync(false, CancellationToken.None)).Unreachable.ShouldBeTrue();
+        }
+
+        _asked.Clear();
+        (await ReadAsync()).ShouldNotBeNull().Count.ShouldBe(3);
+        _asked.ShouldBeEmpty();
+
+        _way.Instead = null;
+        await SaveAsync(AboutMeKind.PostalCode, "8998");
+        _time.Advance(TimeSpan.FromSeconds(61));
+        (await ReadAsync()).ShouldNotBeNull().ShouldContain(value => value.Value == "8998");
+    }
+
+    [Test]
     public async Task An_app_without_a_house_has_none()
     {
         (await ReadAsync()).ShouldNotBeNull().ShouldBeEmpty();

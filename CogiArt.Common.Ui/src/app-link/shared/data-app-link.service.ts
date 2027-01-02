@@ -22,6 +22,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable, tap } from 'rxjs';
 import { KC_API_BASE, kcBackgroundContext, KcLinkedSourceService } from '../../core';
+import { ABOUT_ME_LOOKS } from '../about-me-card/kc-about-me-card.constants';
 import { AppLinkClientList } from './app-link-client-list.interface';
 import { AppLinkCodeCreated } from './app-link-code-created.interface';
 import { normalizeAppLinkClients, normalizeAppLinkPreview, normalizeAppLinkStatus } from './app-link-normalize.helper';
@@ -61,7 +62,9 @@ export class DataAppLinkService {
   /** @param kinds - The details the owner saw at the tick; the server allows exactly these or refuses */
   setMasking(clientId: string, allowed: boolean, kinds: readonly string[], appName = ''): Observable<void> {
     const url = this.url(appLinkMaskingRoute(clientId));
-    return allowed ? this.http.post<void>(url, { kinds }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName) }) : this.http.delete<void>(url);
+    if (!allowed) return this.http.delete<void>(url);
+    const lines = ABOUT_ME_LOOKS.filter((look) => kinds.includes(look.key)).map((look) => look.labelKey);
+    return this.http.post<void>(url, { kinds }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName, lines) });
   }
 
   signIn(clientId: string): Observable<boolean | null> {

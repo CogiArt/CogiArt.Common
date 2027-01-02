@@ -16,8 +16,10 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
 - **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7), a given postcode also as it is spoken or with
   spaces between its figures, and a given value with ss as well as with ß.
 - **Api:** a code nobody gave out is withheld also in another form or cut short (Xname 0099, XNAME-99); until now it stayed and was only counted.
+- **Api:** a house the reader of the details just found away is not waited for a second time by the masking.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
-- **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app, on the own page only. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
+- **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app. Inside a frame it tells on or off, with a button that opens the
+  protected window `app-mask` (`<kc-app-mask-window-step>`, reference `on-` or `off-` and the connection); a server whose pages the frame shows adds that kind. Both directions ask for the proof there. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
 
 ## Unreleased (what a masked answer tells the app)
 
