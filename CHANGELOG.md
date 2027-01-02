@@ -17,6 +17,7 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   spaces between its figures, and a given value with ss as well as with ß.
 - **Api:** a code nobody gave out is withheld also in another form or cut short (Xname 0099, XNAME-99); until now it stayed and was only counted.
 - **Api:** a name's code with a capital for a word the name does not have (XNAME-0001C of two words) is such a code too.
+- **Api:** a word a model writes onto a code (XNAME-0001Office) stays whole; its first letter is no longer read as the letter for a word of the name.
 - **Api:** a house the reader of the details just found away is not waited for a second time by the masking.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app. Inside a frame it tells on or off, with a button that opens the

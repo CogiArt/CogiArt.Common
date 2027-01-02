@@ -11,7 +11,7 @@ namespace CogiArt.Common.Api.Llm.Masking;
 /// like a code, the given values, the longest first, and the given names, each in every reading of the text (<see cref="LlmMaskView"/>).
 /// Matches never overlap; what an earlier one leaves of a given value or name is replaced by itself. Back it accepts a code also with
 /// another separator or in other letter case, unless it is the end of a longer word. A capital behind the code of a name that stands for none of its words makes the code unknown,
-/// but for the S of a genitive. Only a code this mask wrote into a text is given
+/// but for the S of a genitive; a word written onto a code stays whole. Only a code this mask wrote into a text is given
 /// out: what it stands for was in the request, so an answer can bring back nothing else. A code that nobody gave out becomes
 /// <see cref="LlmMaskDefaults.Withheld"/>, also one in another form or cut short; a word that only resembles one stays. No value holds a quote, a backslash or a
 /// control character, so putting it back never breaks JSON. Its string form prints a count only. Not thread-safe.
@@ -139,7 +139,7 @@ internal sealed partial class LlmMask
             text,
             codes,
             code => (view.RawIndex(code.Match.Index), view.RawIndex(code.Match.Index + code.Match.Length)),
-            code => code.Value ?? LlmMaskDefaults.Withheld);
+            code => code.Value ?? LlmMaskDefaults.Withheld + (StandsAlone(view.Text, code.Match) ? string.Empty : code.Match.Groups[PlaceGroup].Value));
     }
 
     public override string ToString() => $"{nameof(LlmMask)} ({_codes})";
@@ -154,7 +154,7 @@ internal sealed partial class LlmMask
         var place = match.Groups[PlaceGroup].Value;
         var code = Code(match);
         var given = _given.Contains(code);
-        return place.Length > 0 && (given || _given.Contains(code + place)) && _codes.TryRead(code + place, out var word) ? word
+        return place.Length > 0 && StandsAlone(text, match) && (given || _given.Contains(code + place)) && _codes.TryRead(code + place, out var word) ? word
             : given && !IsInventedWord(text, match) && _codes.TryRead(code, out var value) ? value + place
             : null;
     }
@@ -165,11 +165,20 @@ internal sealed partial class LlmMask
         return !IsInsideWord(text, match) && (number[0] == Zero || match.Value.StartsWith(Prefix(match), StringComparison.Ordinal) || _codes.TryRead(Prefix(match) + number.PadLeft(LlmMaskDefaults.CodeDigits, Zero), out _));
     }
 
+    /// <summary>The letter for a word, with or without a genitive s behind it, and not the first one of a word written onto the code.</summary>
+    private static bool StandsAlone(string text, Match match)
+    {
+        var end = match.Index + match.Length;
+        return !IsLetterAt(text, end) || (char.ToUpperInvariant(text[end]) == LlmMaskDefaults.GenitiveCapital && !IsLetterAt(text, end + 1));
+    }
+
+    private static bool IsLetterAt(string text, int index) => index < text.Length && char.IsLetter(text[index]);
+
     private static bool IsInventedWord(string text, Match match)
     {
         var (place, end) = (match.Groups[PlaceGroup].Value, match.Index + match.Length);
         return place.Length > 0 && place[0] != LlmMaskDefaults.GenitiveCapital && Prefix(match) == LlmMaskDefaults.PrefixOf(LlmMaskKind.Name)
-            && (end == text.Length || !char.IsLetter(text[end]));
+            && !IsLetterAt(text, end);
     }
 
     private static bool IsInsideWord(string text, Match match) => match.Index > 0 && char.IsLetterOrDigit(text[match.Index - 1]);

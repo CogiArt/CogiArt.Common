@@ -172,6 +172,11 @@ public class LlmMaskTests
     [TestCase("XNAME-0001s Velo", "Anna Müllers Velo", 0)]
     [TestCase("XNAME-0001S VELO", "Anna MüllerS VELO", 0)]
     [TestCase("XNAME-0001Café", "Anna MüllerCafé", 0)]
+    [TestCase("XNAME-0001Büro", "Anna MüllerBüro", 0)]
+    [TestCase("XNAME-0001B-Büro", "Müller-Büro", 0)]
+    [TestCase("XNAME-0001Bs Büro", "Müllers Büro", 0)]
+    [TestCase("XNAME-0001BS BÜRO", "MüllerS BÜRO", 0)]
+    [TestCase("XNAME-0099Büro", "[…]Büro", 1)]
     [TestCase("XTEL-0001F", "079 123 45 67F", 0)]
     public void A_letter_for_a_word_the_name_does_not_have_is_unknown(string answer, string expected, int count)
     {
