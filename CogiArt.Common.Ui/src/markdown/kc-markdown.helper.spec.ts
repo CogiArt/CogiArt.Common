@@ -13,6 +13,44 @@ const paragraph = (...runs: KcMarkdownRun[]): KcMarkdownBlock => ({ kind: 'parag
 const textOf = (blocks: readonly KcMarkdownBlock[]): string =>
   blocks.map((block) => block.items.map((item) => item.map((run) => run.text).join('')).join('|')).join('/');
 
+const MEASURED_ROUNDS = 30;
+const FEWEST_ROUNDS = 3;
+const LONGEST_MEASUREMENT_MS = 3000;
+// Four times the text takes about four times the time when the scan is linear and 16 times when it is quadratic.
+const LINEAR_WHEN_FOURFOLD = 8;
+
+/**
+ * How many times longer the second work takes, so the result does not depend on how fast the machine is. The fastest of many alternating
+ * rounds counts: it leaves out the pauses of a busy machine and the first rounds, which run before the code is compiled. That works only with
+ * short work, a few milliseconds at most; longer work is interrupted in every round when many processes run at once. Work that became very
+ * slow gets fewer rounds, so the test fails soon.
+ */
+const timesLonger = (base: () => void, other: () => void): number => {
+  const timeOf = (work: () => void): number => {
+    const started = performance.now();
+    work();
+    return performance.now() - started;
+  };
+  const started = performance.now();
+  let fastestBase = Infinity;
+  let fastestOther = Infinity;
+  for (let round = 0; round < MEASURED_ROUNDS; round++) {
+    if (round >= FEWEST_ROUNDS && performance.now() - started > LONGEST_MEASUREMENT_MS) break;
+    fastestBase = Math.min(fastestBase, timeOf(base));
+    fastestOther = Math.min(fastestOther, timeOf(other));
+  }
+  return fastestOther / fastestBase;
+};
+
+const growthWhenFourfold = (build: (repeats: number) => string, repeats: number): number => {
+  const single = build(repeats);
+  const fourfold = build(4 * repeats);
+  return timesLonger(
+    () => parseKcMarkdown(single),
+    () => parseKcMarkdown(fourfold),
+  );
+};
+
 describe('parseKcMarkdown', () => {
   it('gives no block for an empty or blank text', () => {
     expect(parseKcMarkdown('')).toEqual([]);
@@ -142,41 +180,30 @@ describe('parseKcMarkdown', () => {
   it('parses a long text of unclosed markers and unclosed link addresses in time', () => {
     const noisy = (repeats: number): string => '*a [c **d (x) '.repeat(repeats) + '`';
     const addresses = (repeats: number): string => '[a](x'.repeat(repeats);
-    const linearOnly = 8;
-    const rounds = 5;
-    const timeOf = (text: string): number => {
-      const started = performance.now();
-      parseKcMarkdown(text);
-      return performance.now() - started;
-    };
-    // Four times the text takes about four times the time when the scan is linear and 16 times when it is quadratic. The fastest of
-    // several alternating rounds leaves out pauses of the machine, and a ratio does not depend on how fast the machine is.
-    const growthWhenFourfold = (build: (repeats: number) => string, repeats: number): number => {
-      const single = build(repeats);
+    const cases: readonly (readonly [(repeats: number) => string, number])[] = [
+      [noisy, 600],
+      [addresses, 3000],
+      [(repeats) => '[a](('.repeat(repeats), 2500],
+      [(repeats) => '*3 **a ***b `c`d '.repeat(repeats), 400],
+      [(repeats) => '**ab *cd '.repeat(repeats), 800],
+      [(repeats) => `+${' '.repeat(repeats)}5 *${' '.repeat(repeats)}*3`, 7000],
+    ];
+    for (const [build, repeats] of cases) {
       const fourfold = build(4 * repeats);
       expect(textOf(parseKcMarkdown(fourfold))).toBe(fourfold.trim());
-      const times = Array.from({ length: rounds }, () => [timeOf(single), timeOf(fourfold)]);
-      return Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]));
-    };
-
-    expect(growthWhenFourfold(noisy, 10000)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold(addresses, 2500)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold((repeats) => '[a](('.repeat(repeats), 10000)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold((repeats) => '*3 **a ***b `c`d '.repeat(repeats), 10000)).toBeLessThan(linearOnly);
-    expect(growthWhenFourfold((repeats) => `+${' '.repeat(repeats)}5 *${' '.repeat(repeats)}*3`, 20000)).toBeLessThan(linearOnly);
+      expect(growthWhenFourfold(build, repeats)).toBeLessThan(LINEAR_WHEN_FOURFOLD);
+    }
   }, 120000);
 
   it('takes no longer for 64 KB of link starts than for the same text in small pieces', () => {
     const pieces = 128;
-    const timeOf = (text: string, times: number): number => {
-      const started = performance.now();
-      for (let round = 0; round < times; round++) parseKcMarkdown(text);
-      return performance.now() - started;
-    };
     for (const start of ['[a](', '[a]((((']) {
       const piece = start.repeat(Math.floor(512 / start.length));
-      const times = Array.from({ length: 5 }, () => [timeOf(piece, pieces), timeOf(piece.repeat(pieces), 1)]);
-      expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(3);
+      const whole = piece.repeat(pieces);
+      const inPieces = (): void => {
+        for (let count = 0; count < pieces; count++) parseKcMarkdown(piece);
+      };
+      expect(timesLonger(inPieces, () => parseKcMarkdown(whole))).toBeLessThan(3);
     }
   }, 60000);
 
@@ -254,18 +281,12 @@ describe('parseKcMarkdown', () => {
     });
 
     it('parses long tables, long lists and many would-be delimiter rows in time', () => {
-      const timeOf = (text: string): number => {
-        const started = performance.now();
-        parseKcMarkdown(text);
-        return performance.now() - started;
-      };
       const table = (repeats: number): string => `${'|a'.repeat(MAX_COLUMNS)}\n${'|---'.repeat(MAX_COLUMNS)}\n${'|x\n'.repeat(repeats)}`;
       const mismatched = (repeats: number): string => '|a|b|\n|---|\n'.repeat(repeats);
       const surplus = (repeats: number): string => `|a|\n|---|\n${'|x|y|z\n'.repeat(repeats)}`;
       const list = (repeats: number): string => '- 5 x\n- y\n'.repeat(repeats);
-      for (const [build, repeats] of [[table, 2000], [mismatched, 10000], [surplus, 5000], [list, 10000]] as const) {
-        const times = Array.from({ length: 5 }, () => [timeOf(build(repeats)), timeOf(build(4 * repeats))]);
-        expect(Math.min(...times.map((time) => time[1])) / Math.min(...times.map((time) => time[0]))).toBeLessThan(8);
+      for (const [build, repeats] of [[table, 1000], [mismatched, 400], [surplus, 500], [list, 500]] as const) {
+        expect(growthWhenFourfold(build, repeats)).toBeLessThan(LINEAR_WHEN_FOURFOLD);
       }
     }, 120000);
   });
