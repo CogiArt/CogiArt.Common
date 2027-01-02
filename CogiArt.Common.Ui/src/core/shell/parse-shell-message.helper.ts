@@ -19,6 +19,7 @@ import {
   KC_SHELL_HOME,
   KcShellSignInMode,
   KcShellSignInStatus,
+  KcShellShowStatus,
 } from './kc-shell-message.constants';
 import { KcShellMessage } from './kc-shell-message.type';
 import { isKcShellAppRole } from './kc-shell-app-role.helper';
@@ -77,6 +78,10 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       return { type };
     case KcShellMessageType.FRONT:
       return isKcShellAppRole(role) ? { type, role } : null;
+    case KcShellMessageType.SHOW:
+      return isKcShellAppRole(role) && typeof page === 'string' && KC_SHELL_NAV_NAME_PATTERN.test(page) ? { type, role, page } : null;
+    case KcShellMessageType.SHOW_RESULT:
+      return status === KcShellShowStatus.SHOWN || status === KcShellShowStatus.REFUSED ? { type, status, reason: textOrNull(data['reason']) } : null;
     case KcShellMessageType.MICROPHONE: {
       const { on, withinMs } = data;
       return typeof on === 'boolean' && typeof withinMs === 'number' && Number.isInteger(withinMs) && withinMs > 0 ? { type, on, withinMs } : null;

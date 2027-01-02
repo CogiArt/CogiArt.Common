@@ -2,6 +2,11 @@
 
 Changes an app has to know about when it raises its version of CogiArt.Common.
 
+## Unreleased (showing a page on request)
+
+- **Api and Ui:** one list of pages by role and name (`KcShownPages`, `KC_SHOWN_PAGES`); `kcShownAddress` turns a name into the address inside a frame.
+- **Ui:** the marker `showPage`, the client address `/__shell/show?role=&page=` and the messages `show` and `show-result`: a frame's window shows a named page while the role stays.
+
 ## Unreleased (values an app gets only to replace them)
 
 - **Api:** the house gives an app the street, the postcode, the phone or the names for replacing only: `MaskKinds` of a `KcAboutMeRecipient`. They travel in

@@ -21,6 +21,9 @@ export type KcShellMessage =
   | { readonly type: 'handover-commit'; readonly id: string }
   | { readonly type: 'handover-result'; readonly id: string; readonly status: 'taken' | 'refused'; readonly reason: string | null }
   | { readonly type: 'folded' }
+  /** To the window of a frame: show this page of the one list; the role stays. */
+  | { readonly type: 'show'; readonly role: KcShellRoleName; readonly page: string }
+  | { readonly type: 'show-result'; readonly status: 'shown' | 'refused'; readonly reason: string | null }
   | { readonly type: 'front'; readonly role: KcShellRoleName }
   | { readonly type: 'microphone'; readonly on: boolean; readonly withinMs: number }
   | { readonly type: 'sign-in-request'; readonly ref: string; readonly from: KcShellRoleName | null; readonly mode: KcShellSignInModeName; readonly request: string; readonly origin?: string }

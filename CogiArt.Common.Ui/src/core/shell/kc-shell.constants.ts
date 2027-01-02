@@ -23,6 +23,9 @@ export const KC_SHELL_SWITCHES_ROLE_PROPERTY = 'switchesRole';
 export const KC_SHELL_APPEARANCE_PROPERTY = 'appearance';
 export const KC_SHELL_OPEN_ITEM_PROPERTY = 'openItem';
 export const KC_SHELL_OPEN_ITEM_FROM_PANEL_PROPERTY = 'openItemFromPanel';
+/** True on the bar and chat window of a frame whose client can show a named page in the frame's window without a role switch. */
+export const KC_SHELL_SHOW_PAGE_PROPERTY = 'showPage';
+export const KC_SHELL_SHOW_PATH = '/__shell/show';
 export const KC_SHELL_PANEL_PATH = '/panel';
 export const KC_SHELL_BAR_PATH = '/bar';
 export const KC_SHELL_FOLLOWS_MICROPHONE_PROPERTY = 'followsMicrophone';

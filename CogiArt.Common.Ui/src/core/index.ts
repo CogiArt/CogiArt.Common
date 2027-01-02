@@ -63,6 +63,8 @@ export * from './shell/kc-shell-place-name.type';
 export * from './shell/kc-shell-role-name.type';
 export * from './shell/kc-shell-source-place.interface';
 export * from './shell/kc-source-place.helper';
+export * from './shell/kc-shell-pages.constants';
+export * from './shell/kc-shown-address.helper';
 export * from './shell/kc-shell-role.interface';
 export * from './shell/kc-shell-run.interface';
 export * from './shell/kc-shell-sign-in-mode.type';
