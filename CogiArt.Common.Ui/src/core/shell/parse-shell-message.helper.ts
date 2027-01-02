@@ -99,7 +99,7 @@ export function parseShellMessage(data: unknown): KcShellMessage | null {
       const { release } = data;
       if (status === KcShellSignInStatus.DONE) return isSignInRelease(release) ? { type, status, release } : null;
       if (status === KcShellSignInStatus.SIGNED_OUT || status === KcShellSignInStatus.REFUSED) return { type, status };
-      return status === KcShellSignInStatus.FAILED ? { type, role: textOrNull(role), page: textOrNull(page), status, reason: textOrNull(data['reason']) } : null;
+      return status === KcShellSignInStatus.FAILED ? { type, status, reason: textOrNull(data['reason']) } : null;
     }
     case KcShellMessageType.CONFIRM_RESULT:
       return isId(id) && typeof status === 'string' ? { type, id, status } : null;
