@@ -19,43 +19,59 @@ public class LlmMaskTests
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [TestCase("2000.50")]
-    [TestCase("2'000.50 und 1.2000")]
+    [TestCase("2000,50")]
+    [TestCase("2000.- und 2000.–")]
     [TestCase("CHF 2000")]
     [TestCase("Fr. 2000.-")]
+    [TestCase("SFr. 2000")]
+    [TestCase("EUR\t2000")]
+    [TestCase("USD 2000")]
+    [TestCase("€2000 und $ 2000")]
     [TestCase("2000 Franken")]
+    [TestCase("2000 CHF")]
+    [TestCase("2000 Fr. im Monat")]
     [TestCase("2000 € im Monat")]
-    [TestCase("€2000")]
+    [TestCase("2000 euros, 2000 francs, 2000 franchi")]
     [TestCase("im Jahr 2000")]
-    [TestCase("seit 2000")]
-    [TestCase("Mai 2000")]
-    [TestCase("12.05.2000")]
-    [TestCase("2000 × 4")]
-    [TestCase("3 + 2000")]
-    [TestCase("2000 + 3")]
-    [TestCase("2000+3")]
-    [TestCase("4 = 2000")]
-    [TestCase("2000 km")]
+    [TestCase("im Jahre 2000")]
     [TestCase("in the year 2000")]
-    [TestCase("2000 euros")]
-    [TestCase("en 2000")]
-    [TestCase("nel 2000")]
-    public void A_given_postcode_stays_an_amount_or_a_year_where_it_is_one(string text) =>
+    [TestCase("en l’an 2000")]
+    [TestCase("nell'anno 2000")]
+    public void A_given_postcode_stays_an_amount_or_a_year_where_it_surely_is_one(string text) =>
         new LlmMask([new(LlmMaskKind.Address, "2000")]).Mask(text).ShouldBe(text);
 
-    [TestCase("2000 Neuenburg")]
-    [TestCase("2000, Neuenburg")]
-    [TestCase("Ich wohne in 2000 Neuenburg.")]
-    [TestCase("Die Postleitzahl ist 2000.")]
-    [TestCase("2000")]
-    [TestCase("Ort: 2000 Neuenburg, seit 1999")]
-    [TestCase("CH-2000 Neuenburg")]
-    [TestCase("2000 Meterstadt")]
-    [TestCase("2000 +41 79 555 01 01")]
-    [TestCase("zip=2000")]
-    [TestCase("<b>2000</b>")]
-    [TestCase("Seeweg 7, 2000 Neuenburg")]
-    public void A_given_postcode_is_masked_everywhere_else(string text) =>
-        new LlmMask([new(LlmMaskKind.Address, "2000")]).Mask(text).ShouldNotContain("2000");
+    [TestCase("8400")]
+    [TestCase("Schick die Offerte an 8400 Winterthur")]
+    [TestCase("Post an 8400")]
+    [TestCase("per 8400 Winterthur")]
+    [TestCase("Schau mal 8400 Winterthur an")]
+    [TestCase("Seit Mai 8400 Winterthur")]
+    [TestCase("I may 8400")]
+    [TestCase("Termin im Mai\n8400 Winterthur")]
+    [TestCase("Betrag in CHF\n8400 Winterthur")]
+    [TestCase("8400\nFranken")]
+    [TestCase("Nr. 3/8400")]
+    [TestCase("12-8400")]
+    [TestCase("5,8400")]
+    [TestCase("8400 Fr. Meier wohnt dort")]
+    [TestCase("8400 Frankenstein")]
+    [TestCase("im Jahr 8400")]
+    [TestCase("Seeweg 7, 8400 Winterthur")]
+    [TestCase("8400 +41 79 555 01 01")]
+    [TestCase("CH-8400 Winterthur")]
+    [TestCase("zip=8400")]
+    [TestCase("<b>8400</b>")]
+    [TestCase("8400.12.20")]
+    [TestCase("8400 Leute")]
+    public void A_given_postcode_is_masked_in_every_doubt(string text) =>
+        new LlmMask([new(LlmMaskKind.Address, "8400")]).Mask(text).ShouldNotContain("8400");
+
+    [Test]
+    public void A_postcode_is_masked_beside_an_amount_of_its_own_figures()
+    {
+        new LlmMask([new(LlmMaskKind.Address, "8400")]).Mask("Ich zahle in 8400 Winterthur 2000 Franken").ShouldBe("Ich zahle in XADDR-0001 Winterthur 2000 Franken");
+        new LlmMask([new(LlmMaskKind.Address, "8400")]).Mask("Ich zahle in 8400 Winterthur 8400 Franken").ShouldBe("Ich zahle in XADDR-0001 Winterthur 8400 Franken");
+    }
 
     [TestCase("Frei", "Ich habe morgen frei.")]
     [TestCase("Will Muster", "Er will das nicht.")]
