@@ -136,6 +136,7 @@
   "app-link.error.code-not-valid": "Ce n'est pas un code de liaison valide.",
   "app-link.error.code-refused": "Le code n'est plus valide. Créez-en un nouveau dans l'autre application ou mettez celle-ci à jour.",
   "app-link.error.is-linked": "Cette application est elle-même liée à une autre et ne peut pas en connecter d'autres.",
+  "app-link.error.mask-kinds-changed": "La liste a changé. Veuillez la regarder à nouveau.",
   "app-link.error.not-connected": "La connexion n'existe plus.",
   "app-link.error.preview-outdated": "Les réglages ont changé entre-temps. Vérifiez-les à nouveau.",
   "app-link.error.settings-locked": "Aucun code ne peut être créé tant que les réglages d'IA sont verrouillés.",

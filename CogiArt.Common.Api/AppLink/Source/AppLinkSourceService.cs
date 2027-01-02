@@ -504,15 +504,22 @@ public sealed class AppLinkSourceService(
         return await ChangeSectionsAsync(id, allowed => AppLinkSections.WithShared(allowed, offered, share), cancellationToken);
     }
 
-    /// <summary>Lets an app get the details it is listed for only to replace them, or takes that away; the linked app notices at its next fetch.</summary>
-    /// <returns>Not found for an app that is listed for none; taking away is never refused</returns>
-    public async Task<AppLinkShareOutcome> SetMaskingAsync(Guid id, bool allow, CancellationToken cancellationToken)
+    /// <summary>Lets an app get the details it is listed for, only to replace them; the linked app notices at its next fetch.</summary>
+    /// <param name="id">The link</param>
+    /// <param name="shown">The kinds the owner saw; refused unless they are the current ones, so nothing unseen is ever allowed</param>
+    /// <param name="cancellationToken">Cancels</param>
+    /// <returns>Not found for an app that is listed for none</returns>
+    public async Task<AppLinkShareOutcome> AllowMaskingAsync(Guid id, IReadOnlyList<string?> shown, CancellationToken cancellationToken)
     {
-        var kinds = allow ? options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(id, cancellationToken)) : [];
-        return allow && kinds.Count == 0
-            ? AppLinkShareOutcome.NotFound
+        var kinds = options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(id, cancellationToken));
+        return kinds.Count == 0 ? AppLinkShareOutcome.NotFound
+            : !kinds.Select(AboutMeKinds.Key).ToHashSet(StringComparer.Ordinal).SetEquals(shown.OfType<string>()) ? AppLinkShareOutcome.KindsChanged
             : await ChangeSectionsAsync(id, allowed => AppLinkSections.WithMasking(allowed, kinds), cancellationToken);
     }
+
+    /// <summary>Takes that away again; never refused for a link in use.</summary>
+    public Task<AppLinkShareOutcome> StopMaskingAsync(Guid id, CancellationToken cancellationToken) =>
+        ChangeSectionsAsync(id, allowed => AppLinkSections.WithMasking(allowed, []), cancellationToken);
 
     private static AppLinkClientSummary WithMasking(AppLinkClient client, IReadOnlyList<AboutMeKind> listed, AppLinkClientSummary summary)
     {

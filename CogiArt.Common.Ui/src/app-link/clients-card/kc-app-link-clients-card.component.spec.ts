@@ -244,6 +244,7 @@ describe('KcAppLinkClientsCardComponent', () => {
       await click(tick()!);
       const post = http.expectOne(MASKING_URL);
       expect(post.request.method).toBe('POST');
+      expect([...post.request.body.kinds].sort()).toEqual(['lastName', 'street']);
       post.flush(null);
       await settle(fixture);
       http.expectOne(CLIENTS_URL).flush(listed(true));
@@ -268,6 +269,18 @@ describe('KcAppLinkClientsCardComponent', () => {
       http.expectOne(CLIENTS_URL).flush(listed());
       await settle(fixture);
       expect(tick()?.checked).toBe(false);
+    });
+
+    it('says that the list changed and loads the new one', async () => {
+      await create(listed());
+      await click(tick()!);
+      http.expectOne(MASKING_URL).flush({ title: 'appLinkMaskKindsChanged' }, { status: 409, statusText: 'Conflict' });
+      await settle(fixture);
+      http.expectOne(CLIENTS_URL).flush(list([{ ...ACTIVE, maskKinds: ['lastName', 'street', 'phone'] }]));
+      await settle(fixture);
+      expect(tick()?.checked).toBe(false);
+      expect(textOf(byId('kc-app-link-clients-error'))).toContain('The list has changed');
+      expect(textOf(byId('kc-app-link-masks-hint-a1'))).toContain('Phone');
     });
 
     it('leaves the tick off when giving it was refused', async () => {

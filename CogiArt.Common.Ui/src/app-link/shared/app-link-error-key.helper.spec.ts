@@ -10,6 +10,7 @@ describe('appLinkErrorKey', () => {
   it.each([
     [409, 'appLinkSettingsLocked', 'app-link.error.settings-locked'],
     [409, 'appLinkIsLinked', 'app-link.error.is-linked'],
+    [409, 'appLinkMaskKindsChanged', 'app-link.error.mask-kinds-changed'],
     [409, 'appLinkAlreadyConnected', 'app-link.error.already-connected'],
     [400, 'appLinkCodeNotValid', 'app-link.error.code-not-valid'],
     [409, 'appLinkCodeRefused', 'app-link.error.code-refused'],

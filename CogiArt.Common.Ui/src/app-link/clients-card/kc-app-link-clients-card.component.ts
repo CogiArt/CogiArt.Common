@@ -303,7 +303,8 @@ export class KcAppLinkClientsCardComponent implements OnInit {
   }
 
   protected changeMasking(client: AppLinkClient, box: HTMLInputElement): void {
-    this.changeRight(client, box, (wanted) => this.api.setMasking(client.id, wanted, client.label));
+    const shown = ABOUT_ME_LOOKS.map((look) => look.key).filter((key) => client.maskKinds?.includes(key));
+    this.changeRight(client, box, (wanted) => this.api.setMasking(client.id, wanted, shown, client.label));
   }
 
   /** The details an app can get only to replace them, as the card «About me» names them. */

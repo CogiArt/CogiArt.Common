@@ -58,9 +58,10 @@ export class DataAppLinkService {
     return this.http.delete<void>(this.url(appLinkSharedSettingsRoute(clientId)));
   }
 
-  setMasking(clientId: string, allowed: boolean, appName = ''): Observable<void> {
+  /** @param kinds - The details the owner saw at the tick; the server allows exactly these or refuses */
+  setMasking(clientId: string, allowed: boolean, kinds: readonly string[], appName = ''): Observable<void> {
     const url = this.url(appLinkMaskingRoute(clientId));
-    return allowed ? this.http.post<void>(url, null, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName) }) : this.http.delete<void>(url);
+    return allowed ? this.http.post<void>(url, { kinds }, { context: ownProofContext(KC_OWN_PROOF_ACTIONS.appMask, appName) }) : this.http.delete<void>(url);
   }
 
   signIn(clientId: string): Observable<boolean | null> {

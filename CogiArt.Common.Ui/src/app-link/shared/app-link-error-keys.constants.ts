@@ -17,6 +17,7 @@ export const APP_LINK_TITLE_KEYS: Readonly<Record<string, string>> = {
   appLinkPreviewOutdated: 'app-link.error.preview-outdated',
   appLinkBusy: 'app-link.error.busy',
   appLinkApplyFailed: 'app-link.error.apply-failed',
+  appLinkMaskKindsChanged: 'app-link.error.mask-kinds-changed',
   [PROVIDER_SETTINGS_LOCKED_TITLE]: PROVIDER_SETTINGS_LOCKED_KEY,
 };
 

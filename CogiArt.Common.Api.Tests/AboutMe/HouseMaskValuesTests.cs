@@ -289,6 +289,20 @@ public class HouseMaskValuesTests
         (await ClientAsync()).TryGetProperty("unconfirmedMaskKinds", out _).ShouldBeFalse();
     }
 
+    [TestCase("street", "postalCode")]
+    [TestCase("street", "postalCode", "phone", "lastName")]
+    [TestCase("street", "postalCode", "other")]
+    public async Task Only_exactly_the_list_the_owner_saw_is_allowed(params string[] shown)
+    {
+        await ConnectAsync(OwnApp);
+        await SaveAllAsync();
+
+        (await MaskingAsync(HttpMethod.Post, shown)).ShouldBe(HttpStatusCode.Conflict);
+
+        (await ReadAsync()).ShouldNotBeNull().ShouldBeEmpty();
+        (await ClientAsync()).TryGetProperty("masks", out _).ShouldBeFalse();
+    }
+
     [Test]
     public async Task No_public_way_of_the_client_asks_for_the_values_for_replacing()
     {
@@ -378,10 +392,15 @@ public class HouseMaskValuesTests
         (await _owner.GetFromJsonAsync<JsonElement>(AppLinkRoutes.Clients)).GetProperty("clients").EnumerateArray()
             .Last(client => client.GetProperty("state").GetString() != "Revoked");
 
-    private async Task<HttpStatusCode> MaskingAsync(HttpMethod method)
+    private async Task<HttpStatusCode> MaskingAsync(HttpMethod method, params string[] shown)
     {
-        var id = (await ClientAsync()).GetProperty("id").GetString();
+        var client = await ClientAsync();
+        var id = client.GetProperty("id").GetString();
+        var kinds = shown.Length > 0 || !client.TryGetProperty("maskKinds", out var listed)
+            ? shown
+            : [.. listed.EnumerateArray().Select(kind => kind.GetString()!)];
         using var request = new HttpRequestMessage(method, AppLinkRoutes.ClientMasking.Replace("{clientId:guid}", id, StringComparison.Ordinal));
+        request.Content = method == HttpMethod.Post ? JsonContent.Create(new { kinds }) : null;
         using var response = await _owner.SendAsync(request);
         return response.StatusCode;
     }

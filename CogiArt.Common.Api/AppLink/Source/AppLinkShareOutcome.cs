@@ -8,4 +8,5 @@ public enum AppLinkShareOutcome
     NotFound,
     SettingsLocked,
     IsLinked,
+    KindsChanged,
 }

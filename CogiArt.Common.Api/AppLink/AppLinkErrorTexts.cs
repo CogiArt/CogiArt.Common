@@ -22,6 +22,7 @@ public static class AppLinkErrorTexts
     public const string OwnProvidersTitle = "appLinkOwnProviders";
     public const string NothingChosenTitle = "appLinkNothingChosen";
     public const string ApplyFailedTitle = "appLinkApplyFailed";
+    public const string MaskKindsChangedTitle = "appLinkMaskKindsChanged";
     public const string BodyKey = "$";
 
     public const string BodyNotValid = "The body is not a valid JSON request.";

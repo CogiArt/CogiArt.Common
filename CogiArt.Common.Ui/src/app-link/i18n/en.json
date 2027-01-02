@@ -136,6 +136,7 @@
   "app-link.error.code-not-valid": "This is not a valid link code.",
   "app-link.error.code-refused": "The code is no longer valid. Create a new one in the other app or update the other app.",
   "app-link.error.is-linked": "This app is itself linked to another app, so it cannot connect further apps.",
+  "app-link.error.mask-kinds-changed": "The list has changed. Please look at it again.",
   "app-link.error.not-connected": "The connection no longer exists.",
   "app-link.error.preview-outdated": "The settings changed meanwhile. Check them again.",
   "app-link.error.settings-locked": "No code can be created while the AI settings are locked.",

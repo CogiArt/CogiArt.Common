@@ -79,13 +79,12 @@ public static class AppLinkSourceEndpoints
 
         if (options.AboutMe.Recipients.Any(recipient => recipient.MaskKinds.Count > 0))
         {
-            var mask = endpoints.MapPost(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-                Shared(await service.SetMaskingAsync(clientId, allow: true, cancellationToken)));
+            var mask = endpoints.MapPost(AppLinkRoutes.ClientMasking, AllowMaskingAsync);
             Owner(mask, ownerScheme, KcEndpointKind.SecretWrite, configure);
             AppLinkOwnerRoutes.DemandFreshSignIn(mask, freshSignIn);
             Owner(
                 endpoints.MapDelete(AppLinkRoutes.ClientMasking, async (Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
-                    Shared(await service.SetMaskingAsync(clientId, allow: false, cancellationToken))).WithWriteKind(KcWriteKind.Ordinary),
+                    Shared(await service.StopMaskingAsync(clientId, cancellationToken))).WithWriteKind(KcWriteKind.Ordinary),
                 ownerScheme, KcEndpointKind.Destructive, configure);
         }
 
@@ -237,11 +236,21 @@ public static class AppLinkSourceEndpoints
         Guid clientId, AppLinkSourceService service, CancellationToken cancellationToken) =>
         Shared(await service.SetSharedSettingsAsync(clientId, share: false, cancellationToken));
 
+    private static async Task<IResult> AllowMaskingAsync(
+        Guid clientId, HttpRequest request, AppLinkSourceService service, IOptions<JsonOptions> json, CancellationToken cancellationToken)
+    {
+        var (input, refusal) = await JsonRequestBody.ReadAsync<AppLinkMaskingRequest>(
+            request, AppLinkLimits.MaxExchangeBodyBytes, json.Value.SerializerOptions, AppLinkErrorTexts.BodyKey,
+            AppLinkErrorTexts.BodyNotValid, cancellationToken);
+        return input is null ? refusal! : Shared(await service.AllowMaskingAsync(clientId, input.Kinds ?? [], cancellationToken));
+    }
+
     private static IResult Shared(AppLinkShareOutcome outcome) => outcome switch
     {
         AppLinkShareOutcome.Done => Results.NoContent(),
         AppLinkShareOutcome.IsLinked => Conflict(AppLinkErrorTexts.IsLinkedTitle),
         AppLinkShareOutcome.SettingsLocked => Conflict(AppLinkErrorTexts.SettingsLockedTitle),
+        AppLinkShareOutcome.KindsChanged => Conflict(AppLinkErrorTexts.MaskKindsChangedTitle),
         _ => Results.NotFound(),
     };
 

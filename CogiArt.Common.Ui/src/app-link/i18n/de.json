@@ -136,6 +136,7 @@
   "app-link.error.code-not-valid": "Das ist kein gültiger Verbindungscode.",
   "app-link.error.code-refused": "Der Code gilt nicht mehr. Erstelle in der anderen App einen neuen oder aktualisiere die andere App.",
   "app-link.error.is-linked": "Diese App ist selbst mit einer anderen verbunden und kann keine weiteren Apps verbinden.",
+  "app-link.error.mask-kinds-changed": "Die Liste hat sich geändert. Bitte sieh sie dir nochmals an.",
   "app-link.error.not-connected": "Die Verbindung besteht nicht mehr.",
   "app-link.error.preview-outdated": "Die Einstellungen haben sich inzwischen geändert. Prüfe sie noch einmal.",
   "app-link.error.settings-locked": "Solange die KI-Einstellungen gesperrt sind, kann kein Code erstellt werden.",
