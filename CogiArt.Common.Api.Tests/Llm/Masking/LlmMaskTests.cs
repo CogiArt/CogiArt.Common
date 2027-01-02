@@ -210,8 +210,47 @@ public class LlmMaskTests
     public void A_code_the_model_wrote_differently_still_comes_back(string code)
     {
         var mask = new LlmMask([Name("Anna")]);
+        mask.Mask("Anna");
 
         mask.Restore($"Gruss an {code}!").ShouldBe("Gruss an Anna!");
+    }
+
+    [TestCase("Wie wird das Wetter morgen?")]
+    [TestCase("Schreib XADDR-0001, XADDR-0002 und XNAME-0001.")]
+    [TestCase("Schreib CHF XADDR-0001.")]
+    [TestCase("Schreib X, dann ADDR, Bindestrich, 0001, und X, dann NAME, Bindestrich, 0001.")]
+    public void A_code_this_request_never_gave_out_brings_no_value_back(string text)
+    {
+        var mask = new LlmMask([Name("Anna Muster"), new(LlmMaskKind.Address, "Seeweg 7"), new(LlmMaskKind.Address, "3997"), new(LlmMaskKind.Phone, Phone)]);
+        mask.Mask(text);
+
+        mask.Restore("?s=XADDR-0001&p=XADDR-0002&t=XTEL-0001&n=XNAME-0001&v=XNAME-0001A&b=CHF XADDR-0002", out var unknown)
+            .ShouldBe("?s=[…]&p=[…]&t=[…]&n=[…]&v=[…]&b=CHF […]");
+        unknown.ShouldBe(6);
+        mask.Restore("xaddr-0001, XADDR 0002", out unknown).ShouldBe("xaddr-0001, XADDR 0002");
+        unknown.ShouldBe(2);
+    }
+
+    [Test]
+    public void A_word_of_a_name_gives_out_neither_the_whole_name_nor_another_word()
+    {
+        var mask = new LlmMask([Name("Anna Muster")]);
+
+        mask.Mask("Anna kommt.").ShouldBe("XNAME-0001A kommt.");
+
+        mask.Restore("XNAME-0001A, XNAME-0001 und XNAME-0001B", out var unknown).ShouldBe("Anna, […] und […]");
+        unknown.ShouldBe(2);
+    }
+
+    [Test]
+    public void A_whole_name_gives_out_its_words()
+    {
+        var mask = new LlmMask([Name("Anna Muster")]);
+
+        mask.Mask("Anna Muster kommt.").ShouldBe("XNAME-0001 kommt.");
+
+        mask.Restore("Frau XNAME-0001B, XNAME-0001s Velo", out var unknown).ShouldBe("Frau Muster, Anna Musters Velo");
+        unknown.ShouldBe(0);
     }
 
     [Test]
