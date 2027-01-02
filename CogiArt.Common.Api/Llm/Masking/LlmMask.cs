@@ -52,7 +52,7 @@ internal sealed partial class LlmMask
             _codes.CodeFor(value.Kind, value.Value);
         }
 
-        _literals = literals.OrderByDescending(value => value.Value.Length).Select(value => (value.Kind, Literal(value.Value))).ToList();
+        _literals = literals.OrderByDescending(value => value.Value.Length).Select(value => (value.Kind, Literal(value))).ToList();
         _names = new LlmMaskNames(names);
         _codes.AddNameWords(LlmMaskNames.WordsOf(names));
     }
@@ -215,10 +215,15 @@ internal sealed partial class LlmMask
         return string.Join(' ', plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
-    private static Regex Literal(string value) =>
-        new(
-            @"(?<![\p{L}\p{N}])" + string.Join(AnySpace, new LlmMaskView(value).Text.Split(' ').Select(Regex.Escape)) + @"(?![\p{L}\p{N}])",
+    private static Regex Literal(LlmMaskValue value)
+    {
+        var isPostalCode = value.Kind == LlmMaskKind.Address && value.Value.All(char.IsAsciiDigit);
+        return new(
+            (isPostalCode ? LlmMaskDefaults.NoAmountBefore : string.Empty)
+            + @"(?<![\p{L}\p{N}])" + string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(Regex.Escape)) + @"(?![\p{L}\p{N}])"
+            + (isPostalCode ? LlmMaskDefaults.NoAmountBehind : string.Empty),
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
 
     [GeneratedRegex(
         "X(?<kind>" + LlmMaskDefaults.KindAlternation + ")(?:[-_ ]?(?<number>[0-9]{4,})|(?<=" + WordStart + "X(?:" + LlmMaskDefaults.KindAlternation

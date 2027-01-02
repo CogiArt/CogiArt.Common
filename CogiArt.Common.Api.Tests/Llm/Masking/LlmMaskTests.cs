@@ -18,6 +18,50 @@ public class LlmMaskTests
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    [TestCase("2000.50")]
+    [TestCase("2'000.50 und 1.2000")]
+    [TestCase("CHF 2000")]
+    [TestCase("Fr. 2000.-")]
+    [TestCase("2000 Franken")]
+    [TestCase("2000 € im Monat")]
+    [TestCase("€2000")]
+    [TestCase("im Jahr 2000")]
+    [TestCase("seit 2000")]
+    [TestCase("Mai 2000")]
+    [TestCase("12.05.2000")]
+    [TestCase("2000 × 4")]
+    [TestCase("3 + 2000")]
+    [TestCase("2000 + 3")]
+    [TestCase("2000+3")]
+    [TestCase("4 = 2000")]
+    [TestCase("2000 km")]
+    [TestCase("in the year 2000")]
+    [TestCase("2000 euros")]
+    [TestCase("en 2000")]
+    [TestCase("nel 2000")]
+    public void A_given_postcode_stays_an_amount_or_a_year_where_it_is_one(string text) =>
+        new LlmMask([new(LlmMaskKind.Address, "2000")]).Mask(text).ShouldBe(text);
+
+    [TestCase("2000 Neuenburg")]
+    [TestCase("2000, Neuenburg")]
+    [TestCase("Ich wohne in 2000 Neuenburg.")]
+    [TestCase("Die Postleitzahl ist 2000.")]
+    [TestCase("2000")]
+    [TestCase("Ort: 2000 Neuenburg, seit 1999")]
+    [TestCase("CH-2000 Neuenburg")]
+    [TestCase("2000 Meterstadt")]
+    [TestCase("2000 +41 79 555 01 01")]
+    [TestCase("zip=2000")]
+    [TestCase("<b>2000</b>")]
+    [TestCase("Seeweg 7, 2000 Neuenburg")]
+    public void A_given_postcode_is_masked_everywhere_else(string text) =>
+        new LlmMask([new(LlmMaskKind.Address, "2000")]).Mask(text).ShouldNotContain("2000");
+
+    [TestCase("Frei", "Ich habe morgen frei.")]
+    [TestCase("Will Muster", "Er will das nicht.")]
+    public void A_name_that_is_an_everyday_word_counts_with_a_capital_only(string name, string text) =>
+        new LlmMask([Name(name)]).Mask(text).ShouldBe(text);
+
     private static LlmMaskValue Name(string value) => new(LlmMaskKind.Name, value);
 
     [TestCase(Phone, "XTEL-0001")]
