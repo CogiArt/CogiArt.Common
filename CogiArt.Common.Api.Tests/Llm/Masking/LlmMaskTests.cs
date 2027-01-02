@@ -66,6 +66,34 @@ public class LlmMaskTests
     public void A_given_postcode_is_masked_in_every_doubt(string text) =>
         new LlmMask([new(LlmMaskKind.Address, "8400")]).Mask(text).ShouldNotContain("8400");
 
+    [TestCase("Ich wohne in fünf fünf neun neun.", "Ich wohne in XADDR-0002.")]
+    [TestCase("Meine Postleitzahl ist Fünfundfünfzig Neunundneunzig", "Meine Postleitzahl ist XADDR-0002")]
+    [TestCase("fünftausend fünfhundertneunundneunzig oder fünftausendfünfhundertundneunundneunzig", "XADDR-0002 oder XADDR-0003")]
+    [TestCase("My postcode is five five nine nine.", "My postcode is XADDR-0002.")]
+    [TestCase("C'est le cinq, cinq, neuf, neuf.", "C'est le XADDR-0002.")]
+    [TestCase("Il CAP è cinque cinque nove nove.", "Il CAP è XADDR-0002.")]
+    public void A_given_postcode_is_masked_as_it_is_spoken(string text, string expected)
+    {
+        var mask = new LlmMask([new(LlmMaskKind.Address, "5599")]);
+
+        mask.Mask(text).ShouldBe(expected);
+        mask.Restore(expected).ShouldBe(text);
+    }
+
+    [TestCase("8005", "Es ist achtzig null fünf.")]
+    [TestCase("8000", "Es ist achttausend.")]
+    [TestCase("1201", "Es ist zwölf null eins.")]
+    [TestCase("3030", "Es ist dreissig dreissig.")]
+    [TestCase("10115", "Es ist eins null eins eins fünf.")]
+    public void Zeros_and_five_figures_are_spoken_too(string postcode, string text) =>
+        new LlmMask([new(LlmMaskKind.Address, postcode)]).Mask(text).ShouldBe("Es ist XADDR-0002.");
+
+    [TestCase("Fünf von neun kamen, neunundneunzig blieben.")]
+    [TestCase("fünfundfünfzig Franken")]
+    [TestCase("fünftausend fünfhundertneunundneunzig Franken")]
+    public void Other_spoken_numbers_stay(string text) =>
+        new LlmMask([new(LlmMaskKind.Address, "5599")]).Mask(text).ShouldBe(text);
+
     [Test]
     public void A_postcode_is_masked_beside_an_amount_of_its_own_figures()
     {
@@ -227,7 +255,7 @@ public class LlmMaskTests
         mask.Restore("?s=XADDR-0001&p=XADDR-0002&t=XTEL-0001&n=XNAME-0001&v=XNAME-0001A&b=CHF XADDR-0002", out var unknown)
             .ShouldBe("?s=[…]&p=[…]&t=[…]&n=[…]&v=[…]&b=CHF […]");
         unknown.ShouldBe(6);
-        mask.Restore("xaddr-0001, XADDR 0002", out unknown).ShouldBe("xaddr-0001, XADDR 0002");
+        mask.Restore("xaddr-0001, XADDR 0002", out unknown).ShouldBe("[…], […]");
         unknown.ShouldBe(2);
     }
 
@@ -440,16 +468,18 @@ public class LlmMaskTests
         new LlmMask([Name("Garten-Verein")]).Mask("Garten, Verein, Garten-Verein").ShouldBe("Garten, Verein, XNAME-0001");
 
     [TestCase("xname-0099")]
+    [TestCase("Xname 0099")]
+    [TestCase("XNAME-99")]
     [TestCase("Xname_0099")]
     [TestCase("xname 0099")]
     [TestCase("XNAME-001")]
     [TestCase("xname-1")]
     [TestCase("XNAME 001")]
-    public void An_invented_code_in_another_form_stays_and_is_counted(string code)
+    public void An_invented_code_in_another_form_is_withheld_and_counted(string code)
     {
         var mask = new LlmMask([Name("Anna")]);
 
-        mask.Restore($"Gruss an {code}!", out var unknown).ShouldBe($"Gruss an {code}!");
+        mask.Restore($"Gruss an {code}!", out var unknown).ShouldBe("Gruss an […]!");
         unknown.ShouldBe(1);
     }
 

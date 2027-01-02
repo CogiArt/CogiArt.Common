@@ -13,7 +13,8 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   ending the link forgets all with the next answer, at most a minute later. The app notes in `app_link_shared_section`, as an empty row, that it had the right: only then
   a house it never read since its start makes the request fail. A house from before this gives none and holds nothing up.
 - **Api:** the right names the kinds the owner confirmed: `POST` takes the list the page showed (`kinds`) and answers 409 `appLinkMaskKindsChanged` unless it is the current one. A kind an update adds to `MaskKinds` waits for a new confirmation (`unconfirmedMaskKinds` at the connection).
-- **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7).
+- **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7), and a given postcode also as it is spoken.
+- **Api:** a code nobody gave out is withheld also in another form or cut short (Xname 0099, XNAME-99); until now it stayed and was only counted.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app, on the own page only. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
 
