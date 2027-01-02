@@ -75,7 +75,7 @@ internal sealed class MaskingLlmProvider(ILLMProvider inner, ILlmMaskValueSource
         return response;
     }
 
-    private static LLMProviderResponse Refused(string error) => new() { Success = false, Error = error };
+    private static LLMProviderResponse Refused(string error) => new() { Success = false, Error = error, ValuesUnknown = error == LlmMaskDefaults.ValuesUnknownError };
 
     // In the order the provider's cache reads a request, so a new value at its end never renumbers its start.
     private static LLMProviderRequest Masked(LLMProviderRequest request, LlmMask mask, out int inMessage)

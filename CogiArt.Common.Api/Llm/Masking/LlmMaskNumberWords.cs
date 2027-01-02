@@ -3,13 +3,16 @@
 namespace CogiArt.Common.Api.Llm.Masking;
 
 /// <summary>
-/// The pattern of a postcode as figures and as it is spoken: figure by figure in German, English, French and Italian, and in German also
+/// The pattern of a postcode as figures, also with spaces between them where no other figure stands beside (8 4 0 0, 84 00), and as it is spoken: figure by figure in German, English, French and Italian, and in German also
 /// in pairs (fünfundfünfzig neunundneunzig) and with its thousands (fünftausendfünfhundertneunundneunzig).
 /// </summary>
 internal static class LlmMaskNumberWords
 {
     private const string Between = @"[\s,\-]+";
     private const string Joined = @"[\s\-]*";
+    private const string AtMostOneSpace = "[ ]?";
+    private const string NoFigureBefore = @"(?<!\d[\s.,/'’\-]?)";
+    private const string NoFigureBehind = @"(?![\s.,/'’\-]?\d)";
     private const string GermanThousand = "tausend";
     private const string GermanHundred = "hundert";
     private const string GermanAnd = "und";
@@ -25,7 +28,7 @@ internal static class LlmMaskNumberWords
         "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn",
     ];
 
-    private static readonly string[] GermanTens = ["", "", "zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
+    private static readonly string[] GermanTens = ["", "", "zwanzig", "drei(?:ss|ß)ig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
 
     private static readonly string[][] Figures =
     [
@@ -38,7 +41,7 @@ internal static class LlmMaskNumberWords
     /// <param name="postcode">ASCII figures only</param>
     internal static string Pattern(string postcode)
     {
-        var forms = new List<string> { postcode };
+        var forms = new List<string> { postcode, NoFigureBefore + string.Join(AtMostOneSpace, postcode.ToCharArray()) + NoFigureBehind };
         forms.AddRange(Figures.Select(words => string.Join(Between, postcode.Select(figure => words[figure - '0']))));
         if (postcode.Length == PairedLength && postcode[0] != '0')
         {

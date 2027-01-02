@@ -36,7 +36,8 @@ internal sealed partial class LlmMask
         var literals = new List<LlmMaskValue>();
         foreach (var value in values.Select(given => given with { Value = Clean(given.Value) }))
         {
-            var isPhrase = value.Kind == LlmMaskKind.Name && LlmMaskNames.IsPhrase(value.Value);
+            var isName = value is { Kind: LlmMaskKind.Name, WholeOnly: false };
+            var isPhrase = isName && LlmMaskNames.IsPhrase(value.Value);
             if (!isPhrase && value.Value.Length < LlmMaskDefaults.MinimumLiteralChars)
             {
                 continue;
@@ -47,7 +48,7 @@ internal sealed partial class LlmMask
                 literals.Add(value);
             }
 
-            if (value.Kind == LlmMaskKind.Name)
+            if (isName)
             {
                 names.Add(value.Value);
             }
@@ -235,10 +236,13 @@ internal sealed partial class LlmMask
         return new(
             (isPostalCode ? LlmMaskDefaults.NoAmountBefore : string.Empty)
             + (isPostalCode && CanBeYear(value.Value) ? LlmMaskDefaults.NoYearBefore : string.Empty)
-            + @"(?<![\p{L}\p{N}])" + (isPostalCode ? LlmMaskNumberWords.Pattern(value.Value) : string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(Regex.Escape))) + @"(?![\p{L}\p{N}])"
+            + @"(?<![\p{L}\p{N}])" + (isPostalCode ? LlmMaskNumberWords.Pattern(value.Value) : string.Join(AnySpace, new LlmMaskView(value.Value).Text.Split(' ').Select(word => SharpS().Replace(Regex.Escape(word), "(?:ss|ß)")))) + @"(?![\p{L}\p{N}])"
             + (isPostalCode ? LlmMaskDefaults.NoAmountBehind : string.Empty),
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
+
+    [GeneratedRegex("ss|ß", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SharpS();
 
     [GeneratedRegex(
         "X(?<kind>" + LlmMaskDefaults.KindAlternation + ")(?:[-_ ]?(?<number>[0-9]{4,})|(?<=" + WordStart + "X(?:" + LlmMaskDefaults.KindAlternation

@@ -269,6 +269,7 @@ public class MaskingLlmProviderTests
 
         response.Success.ShouldBeFalse();
         response.Error.ShouldBe(LlmMaskDefaults.ImageRefusedError);
+        response.ValuesUnknown.ShouldBeFalse();
         _sent.ShouldBeNull();
     }
 
@@ -279,6 +280,7 @@ public class MaskingLlmProviderTests
 
         response.Success.ShouldBeFalse();
         response.Error.ShouldBe(LlmMaskDefaults.ValuesUnknownError);
+        response.ValuesUnknown.ShouldBeTrue();
         _sent.ShouldBeNull();
     }
 
@@ -302,6 +304,7 @@ public class MaskingLlmProviderTests
 
         response.Success.ShouldBeFalse();
         response.Error.ShouldBe(LlmMaskDefaults.ValuesUnknownError);
+        response.ValuesUnknown.ShouldBeTrue();
         _sent.ShouldBeNull();
     }
 

@@ -84,6 +84,9 @@ public class LlmMaskTests
     [TestCase("8000", "Es ist achttausend.")]
     [TestCase("1201", "Es ist zwölf null eins.")]
     [TestCase("3030", "Es ist dreissig dreissig.")]
+    [TestCase("3030", "Es ist dreißig dreißig.")]
+    [TestCase("8400", "Es ist 8 4 0 0.")]
+    [TestCase("8400", "Es ist 84 00.")]
     [TestCase("10115", "Es ist eins null eins eins fünf.")]
     public void Zeros_and_five_figures_are_spoken_too(string postcode, string text) =>
         new LlmMask([new(LlmMaskKind.Address, postcode)]).Mask(text).ShouldBe("Es ist XADDR-0002.");
@@ -93,6 +96,27 @@ public class LlmMaskTests
     [TestCase("fünftausend fünfhundertneunundneunzig Franken")]
     public void Other_spoken_numbers_stay(string text) =>
         new LlmMask([new(LlmMaskKind.Address, "5599")]).Mask(text).ShouldBe(text);
+
+    [TestCase("Ruf 044 384 00 12 an.")]
+    [TestCase("84 00 12")]
+    [TestCase("CHF 84 00")]
+    [TestCase("8 400 Franken")]
+    [TestCase("1 8 4 0 0")]
+    public void A_postcode_with_spaces_is_no_part_of_a_longer_number_or_an_amount(string text) =>
+        new LlmMask([new(LlmMaskKind.Address, "8400")]).Mask(text).ShouldNotContain("XADDR");
+
+    [TestCase("Bahnhofstrasse", "In der Bahnhofstraße.")]
+    [TestCase("Bahnhofstraße", "In der BAHNHOFSTRASSE.")]
+    [TestCase("Im Großacher 3", "In der Im Grossacher 3.")]
+    public void A_given_street_counts_with_either_spelling_of_the_sharp_s(string given, string text)
+    {
+        var mask = new LlmMask([new(LlmMaskKind.Address, given)]);
+
+        var masked = mask.Mask(text);
+
+        masked.ShouldBe("In der XADDR-0002.");
+        mask.Restore(masked).ShouldBe(text);
+    }
 
     [Test]
     public void A_postcode_is_masked_beside_an_amount_of_its_own_figures()
@@ -268,6 +292,18 @@ public class LlmMaskTests
 
         mask.Restore("XNAME-0001A, XNAME-0001 und XNAME-0001B", out var unknown).ShouldBe("Anna, […] und […]");
         unknown.ShouldBe(2);
+    }
+
+    [Test]
+    public void A_name_that_counts_as_a_whole_only_leaves_its_words_readable()
+    {
+        var mask = new LlmMask([new(LlmMaskKind.Name, "Garten Muster AG", WholeOnly: true), new(LlmMaskKind.Name, "Eva Sommer", WholeOnly: true)]);
+        const string Text = "An Garten Muster AG und Eva Sommer: Der Garten ist ein Muster, der Sommer kommt.";
+
+        var masked = mask.Mask(Text);
+
+        masked.ShouldBe("An XNAME-0001 und XNAME-0002: Der Garten ist ein Muster, der Sommer kommt.");
+        mask.Restore(masked).ShouldBe(Text);
     }
 
     [Test]

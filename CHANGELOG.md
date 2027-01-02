@@ -13,13 +13,17 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   ending the link forgets all with the next answer, at most a minute later. The app notes in `app_link_shared_section`, as an empty row, that it had the right: only then
   a house it never read since its start makes the request fail. A house from before this gives none and holds nothing up.
 - **Api:** the right names the kinds the owner confirmed: `POST` takes the list the page showed (`kinds`) and answers 409 `appLinkMaskKindsChanged` unless it is the current one. A kind an update adds to `MaskKinds` waits for a new confirmation (`unconfirmedMaskKinds` at the connection).
-- **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7), and a given postcode also as it is spoken.
+- **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7), a given postcode also as it is spoken or with
+  spaces between its figures, and a given value with ss as well as with ß.
 - **Api:** a code nobody gave out is withheld also in another form or cut short (Xname 0099, XNAME-99); until now it stayed and was only counted.
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app, on the own page only. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
 
 ## Unreleased (what a masked answer tells the app)
 
+- **Api:** `LlmMaskValue.WholeOnly` keeps a name from being found by its single words: a company, or a name of everyday words.
+- **Api:** `LLMProviderResponse.ValuesUnknown` tells that a request was not sent because the values to replace are not known yet, so an app names that reason
+  and not a failed model.
 - **Api:** `LLMProviderResponse.UnknownPseudonyms` counts the codes in the content that stand for nothing: an app that reads the content as data takes
   such an answer as unusable. `MaskedInMessage` counts the values replaced in the message and the history: an app that asks a model whether
   a text is personal takes any count above 0 as yes, because the model saw codes only.

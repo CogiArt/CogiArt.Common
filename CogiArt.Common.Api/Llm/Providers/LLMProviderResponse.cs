@@ -43,4 +43,10 @@ public class LLMProviderResponse
     /// that is not masked. The model saw codes there, so an app must not ask it whether the message holds anything personal.
     /// </summary>
     public int MaskedInMessage { get; set; }
+
+    /// <summary>
+    /// True when the request was not sent because the values to replace are not known yet, those of the app or those of the house. It is
+    /// no failure of the model: the same request can go out once the values are read.
+    /// </summary>
+    public bool ValuesUnknown { get; set; }
 }
