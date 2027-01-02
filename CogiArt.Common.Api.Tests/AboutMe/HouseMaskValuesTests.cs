@@ -207,30 +207,100 @@ public class HouseMaskValuesTests
     [Test]
     public async Task An_address_that_knows_no_section_at_all_is_no_house_and_leaves_the_values_unknown()
     {
-        await ConnectAsync(OwnApp);
+        await AllowedAsync();
+        await ReadAsync();
         _way.Instead = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
 
-        (await ReadAsync()).ShouldBeNull();
+        (await Restarted().ReadAsync(CancellationToken.None)).ShouldBeNull();
     }
 
     [Test]
     public async Task A_house_that_was_never_read_leaves_the_values_unknown_and_is_asked_again_after_a_few_seconds()
     {
         await AllowedAsync();
+        await ReadAsync();
         _asked.Clear();
         _way.Instead = _ => throw new HttpRequestException("down");
+        var restarted = Restarted();
 
-        (await ReadAsync()).ShouldBeNull();
-        (await ReadAsync()).ShouldBeNull();
+        (await restarted.ReadAsync(CancellationToken.None)).ShouldBeNull();
+        (await restarted.ReadAsync(CancellationToken.None)).ShouldBeNull();
         _asked.Count.ShouldBe(1);
 
         _way.Instead = null;
         _time.Advance(AboutMeMemory.FirstFailureLifetime);
-        (await ReadAsync()).ShouldNotBeNull().Count.ShouldBe(3);
+        (await restarted.ReadAsync(CancellationToken.None)).ShouldNotBeNull().Count.ShouldBe(3);
     }
 
     [Test]
-    public async Task The_last_values_go_on_counting_while_the_house_is_away_and_a_removed_one_ends_with_the_next_answer()
+    public async Task A_house_that_was_never_read_holds_up_only_an_app_that_noted_the_right()
+    {
+        await ConnectAsync(OwnApp);
+        await SaveAllAsync();
+        _way.Instead = _ => throw new HttpRequestException("down");
+        (await ReadAsync()).ShouldNotBeNull().ShouldBeEmpty();
+
+        _way.Instead = null;
+        (await MaskingAsync(HttpMethod.Post)).ShouldBe(HttpStatusCode.NoContent);
+        _time.Advance(AboutMeMemory.FirstFailureLifetime);
+        (await ReadAsync()).ShouldNotBeNull().Count.ShouldBe(3);
+        _way.Instead = _ => throw new HttpRequestException("down");
+        (await Restarted().ReadAsync(CancellationToken.None)).ShouldBeNull();
+
+        _way.Instead = null;
+        (await MaskingAsync(HttpMethod.Delete)).ShouldBe(HttpStatusCode.NoContent);
+        (await Restarted().ReadAsync(CancellationToken.None)).ShouldNotBeNull().ShouldBeEmpty();
+        _way.Instead = _ => throw new HttpRequestException("down");
+        (await Restarted().ReadAsync(CancellationToken.None)).ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task The_note_of_the_right_holds_no_value_and_goes_with_the_link()
+    {
+        await AllowedAsync();
+        await ReadAsync();
+        (await NotesAsync()).ShouldHaveSingleItem().Content.ShouldBeNull();
+
+        using var left = await _linked.DeleteAsync(AppLinkRoutes.Source);
+        left.EnsureSuccessStatusCode();
+
+        (await NotesAsync()).ShouldBeEmpty();
+        (await ReadAsync()).ShouldNotBeNull().ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_kind_an_update_adds_waits_for_a_new_confirmation()
+    {
+        await AllowedAsync();
+        await SaveAsync(AboutMeKind.LastName, "Zqxmann");
+        var options = _source.Services.GetRequiredService<IOptions<CogiArtCommonOptions>>().Value;
+        options.AboutMe.Recipients =
+            [new KcAboutMeRecipient(OwnApp, AppLinkLinkedHost.AppName) { MaskKinds = [AboutMeKind.Street, AboutMeKind.LastName] }];
+
+        (await ReadAsync()).ShouldNotBeNull().Select(value => value.Value).ShouldBe([StreetName]);
+        var client = await ClientAsync();
+        client.GetProperty("masks").GetBoolean().ShouldBeTrue();
+        client.GetProperty("unconfirmedMaskKinds").EnumerateArray().Select(kind => kind.GetString()).ShouldBe(["lastName"]);
+        (await MaskRecipientKeysAsync()).ShouldBe(["street"]);
+
+        (await MaskingAsync(HttpMethod.Post)).ShouldBe(HttpStatusCode.NoContent);
+        _time.Advance(TimeSpan.FromSeconds(61));
+        (await ReadAsync()).ShouldNotBeNull().Select(value => value.Value).ShouldBe([StreetName, "Zqxmann"]);
+        (await ClientAsync()).TryGetProperty("unconfirmedMaskKinds", out _).ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task No_public_way_of_the_client_asks_for_the_values_for_replacing()
+    {
+        using var scope = _app.Services.CreateScope();
+        var client = scope.ServiceProvider.GetRequiredService<AppLinkSourceClient>();
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(async () => await client.FetchSectionAsync(
+            "https://house.example", "token", Guid.NewGuid(), [], AboutMeMaskSection.Name, null, false, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task The_last_values_go_on_counting_while_the_house_is_away_and_a_changed_or_removed_one_until_a_restart()
     {
         await AllowedAsync();
         await ReadAsync();
@@ -240,9 +310,11 @@ public class HouseMaskValuesTests
 
         _way.Instead = null;
         await SaveAsync(AboutMeKind.Street, string.Empty);
+        await SaveAsync(AboutMeKind.PostalCode, "8998");
         _time.Advance(TimeSpan.FromSeconds(61));
 
-        (await ReadAsync()).ShouldNotBeNull().Select(value => value.Value).ShouldBe([PostalCode, Phone]);
+        (await ReadAsync()).ShouldNotBeNull().Select(value => value.Value).ShouldBe([StreetName, PostalCode, Phone, "8998"]);
+        (await Restarted().ReadAsync(CancellationToken.None)).ShouldNotBeNull().Select(value => value.Value).ShouldBe(["8998", Phone]);
     }
 
     [Test]
@@ -284,6 +356,16 @@ public class HouseMaskValuesTests
 
     private async Task<IReadOnlyList<LlmMaskValue>?> ReadAsync() =>
         await _app.Services.GetRequiredService<IHouseMaskValues>().ReadAsync(CancellationToken.None);
+
+    /// <summary>The same app after a restart: nothing in memory, its database as it was.</summary>
+    private HouseMaskValues Restarted() => ActivatorUtilities.CreateInstance<HouseMaskValues>(_app.Services);
+
+    private async Task<List<AppLinkSharedSection>> NotesAsync()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return (await scope.ServiceProvider.GetRequiredService<IAppLinkSharedSectionStore>().ListAsync(CancellationToken.None))
+            .Where(row => row.Section == AboutMeMaskSection.Name).ToList();
+    }
 
     private async Task AllowedAsync()
     {

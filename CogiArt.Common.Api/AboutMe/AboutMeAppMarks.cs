@@ -28,14 +28,12 @@ public sealed class AboutMeAppMarks<TContext>(TContext context) : IAboutMeAppMar
             .Where(mark => context.Set<AppLinkClient>().Any(client => client.Id == mark.LinkId && client.State == AppLinkClientState.Active))
             .Select(mark => mark.AppKind).Distinct().ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<string>> ReadMaskingKindsAsync(CancellationToken cancellationToken)
-    {
-        var links = await context.Set<AboutMeAppMark>().AsNoTracking()
+    public async Task<IReadOnlyList<(string AppKind, string Rights)>> ReadRightsAsync(CancellationToken cancellationToken) =>
+        (await context.Set<AboutMeAppMark>().AsNoTracking()
             .Join(context.Set<AppLinkClient>().Where(client => client.State == AppLinkClientState.Active),
                 mark => mark.LinkId, client => client.Id, (mark, client) => new { mark.AppKind, client.AllowedSections })
-            .ToListAsync(cancellationToken);
-        return links.Where(link => AppLinkSections.Allows(link.AllowedSections, AboutMeMaskSection.Name)).Select(link => link.AppKind).Distinct().ToList();
-    }
+            .ToListAsync(cancellationToken))
+            .Select(link => (link.AppKind, link.AllowedSections)).ToList();
 
     public async Task RemoveAsync(Guid linkId, CancellationToken cancellationToken) =>
         await context.Set<AboutMeAppMark>().Where(mark => mark.LinkId == linkId).ExecuteDeleteAsync(cancellationToken);

@@ -1,5 +1,7 @@
 // Copyright (c) Heribert Gasparoli. SPDX-License-Identifier: AGPL-3.0-only
 
+using CogiArt.Common.Api.AppLink.Source;
+
 namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>The about-me area: the owner's own details, kept by the app that hands them to linked apps. Off by default.</summary>
@@ -32,9 +34,13 @@ public sealed class KcAboutMeOptions
     public IReadOnlyList<AboutMeKind> MaskKindsOf(string? appKind) =>
         Recipients.FirstOrDefault(recipient => recipient.AppKind == appKind)?.MaskKinds ?? [];
 
-    /// <summary>The apps that get a kind only to replace it, among those the owner allowed it.</summary>
-    public IReadOnlyList<string> MaskNamesFor(AboutMeKind kind, IReadOnlyList<string> allowed) =>
-        Recipients.Where(recipient => recipient.MaskKinds.Contains(kind) && allowed.Contains(recipient.AppKind)).Select(recipient => recipient.Name).ToList();
+    /// <summary>The apps that get a kind only to replace it, because the owner confirmed it at a connection.</summary>
+    /// <param name="kind">The kind</param>
+    /// <param name="rights">The app and the stored rights of every connection in use</param>
+    internal IReadOnlyList<string> MaskNamesFor(AboutMeKind kind, IReadOnlyList<(string AppKind, string Rights)> rights) =>
+        Recipients
+            .Where(recipient => rights.Any(link => link.AppKind == recipient.AppKind && AppLinkSections.MaskingOf(link.Rights, recipient.MaskKinds).Contains(kind)))
+            .Select(recipient => recipient.Name).ToList();
 
     /// <returns>The app a pairing command with this name is for; null when it names none of the list</returns>
     public string? AppKindOfPairing(string commandName) =>

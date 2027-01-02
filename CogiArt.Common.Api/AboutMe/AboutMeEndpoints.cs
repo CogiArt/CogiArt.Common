@@ -38,7 +38,7 @@ public static class AboutMeEndpoints
                 var rows = await store.ReadRowsAsync(cancellationToken);
                 var recipients = options.Value.AboutMe.Recipients;
                 IReadOnlyList<string> linked = recipients.Count == 0 ? [] : await marks.ReadActiveKindsAsync(cancellationToken);
-                IReadOnlyList<string> masking = recipients.Count == 0 ? [] : await marks.ReadMaskingKindsAsync(cancellationToken);
+                IReadOnlyList<(string AppKind, string Rights)> rights = recipients.Count == 0 ? [] : await marks.ReadRightsAsync(cancellationToken);
                 return new AboutMeView
                 {
                     Unlinked = recipients.Where(recipient => !linked.Contains(recipient.AppKind)).Select(recipient => recipient.Name).ToList(),
@@ -50,7 +50,7 @@ public static class AboutMeEndpoints
                         MaxLength = AboutMeKinds.MaxLength(kind),
                         Labelled = AboutMeKinds.Labelled(kind),
                         Recipients = options.Value.AboutMe.NamesFor(kind),
-                        MaskRecipients = options.Value.AboutMe.MaskNamesFor(kind, masking),
+                        MaskRecipients = options.Value.AboutMe.MaskNamesFor(kind, rights),
                         Rows = rows.Where(row => row.Kind == AboutMeKinds.Key(kind)).Select(row => new AboutMeRowView
                         {
                             Id = row.Id,

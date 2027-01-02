@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
+using CogiArt.Common.Api.AboutMe;
 using CogiArt.Common.Api.AppLink.Protocol;
 using CogiArt.Common.Api.AppLink.Wire;
 
@@ -114,7 +115,16 @@ public sealed class AppLinkSourceClient(IHttpClientFactory clients)
     /// <param name="contentTag">The tag of the content held, so an unchanged source sends none</param>
     /// <param name="thisMachineOnly">The link is one root attested: the token never leaves this machine</param>
     /// <param name="cancellationToken">Cancels</param>
-    public async Task<AppLinkSectionFetchResult> FetchSectionAsync(
+    public Task<AppLinkSectionFetchResult> FetchSectionAsync(
+        string address, string token, Guid linkId, byte[] linkKey, string section, string? contentTag,
+        bool thisMachineOnly, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(section, AboutMeMaskSection.Name);
+        return FetchAnySectionAsync(address, token, linkId, linkKey, section, contentTag, thisMachineOnly, cancellationToken);
+    }
+
+    /// <summary>The same also for the values for replacing, which only the masking asks for.</summary>
+    internal async Task<AppLinkSectionFetchResult> FetchAnySectionAsync(
         string address, string token, Guid linkId, byte[] linkKey, string section, string? contentTag,
         bool thisMachineOnly, CancellationToken cancellationToken)
     {

@@ -8,9 +8,12 @@ Changes an app has to know about when it raises its version of CogiArt.Common.
   a section of their own; the kinds themselves stay refused. `GET api/about-me` names these apps in `maskRecipients`.
 - **Api:** nothing goes out before the owner allows it at the connection: `POST` and `DELETE api/app-link/clients/{clientId}/masking`, a right of its own that no
   code, pairing or connection made before brings. Giving it asks for the proof like the shared settings.
-- **Api:** an app takes them with `AddCogiArtCommonHouseMaskValues()` beside `AddCogiArtCommonLlmMasking`. Only the masking holds them, in memory: no code of the
-  app, no database and no log sees one. The last values count while the house is away; when it was never read, the request is answered as failed. A house
-  from before this gives none.
+- **Api:** an app takes them with `AddCogiArtCommonHouseMaskValues()` beside `AddCogiArtCommonLlmMasking`. Only the masking holds them, in memory: no database, no log and
+  no public member of the library holds one. A value given once counts until the app restarts, also after a change on the card; taking the right away or
+  ending the link forgets all with the next answer, at most a minute later. The app notes in `app_link_shared_section`, as an empty row, that it had the right: only then
+  a house it never read since its start makes the request fail. A house from before this gives none and holds nothing up.
+- **Api:** the right names the kinds the owner confirmed. A kind an update adds to `MaskKinds` waits for a new confirmation (`unconfirmedMaskKinds` at the connection).
+- **Api:** a street is recognised also with the word for its number (Nr. 7, no 7, n. 7).
 - **Api:** until a house answered for the first time, a failed question for the details counts for five seconds instead of sixty.
 - **Ui:** `<kc-app-link-clients-card>` has the tick for it at each connection of a listed app, on the own page only. `<kc-about-me-card>` says at each kind which app gets it only for replacing.
 

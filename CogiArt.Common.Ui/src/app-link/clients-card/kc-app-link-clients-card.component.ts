@@ -308,7 +308,11 @@ export class KcAppLinkClientsCardComponent implements OnInit {
 
   /** The details an app can get only to replace them, as the card «About me» names them. */
   protected maskFields(client: AppLinkClient): string {
-    const labels = ABOUT_ME_LOOKS.filter((look) => client.maskKinds?.includes(look.key)).map((look) => this.translate.instant(look.labelKey) as string);
+    return this.fieldNames((client.maskKinds ?? []).filter((kind) => !client.unconfirmedMaskKinds?.includes(kind)));
+  }
+
+  protected fieldNames(kinds: readonly string[]): string {
+    const labels = ABOUT_ME_LOOKS.filter((look) => kinds.includes(look.key)).map((look) => this.translate.instant(look.labelKey) as string);
     return new Intl.ListFormat(this.language(), { type: 'conjunction' }).format(labels);
   }
 

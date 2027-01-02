@@ -327,13 +327,14 @@ public sealed class AppLinkSourceService(
     public async Task<AppLinkSealedResponse?> FetchSharedAsync(
         Guid linkId, string section, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
     {
-        var maskKinds = section == AboutMeMaskSection.Name ? options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(linkId, cancellationToken)) : [];
-        var offered = section == AboutMeMaskSection.Name
-            ? aboutMe is null ? null : new AboutMeMaskSection(maskKinds, aboutMe)
-            : sections.Concat(aboutSections).Concat(baseSections).FirstOrDefault(source => source.Section == section);
+        if (section == AboutMeMaskSection.Name && aboutMe is not null)
+        {
+            return await FetchMaskingAsync(linkId, aboutMe, requestNumber, contentTag, cancellationToken);
+        }
+
+        var offered = sections.Concat(aboutSections).Concat(baseSections).FirstOrDefault(source => source.Section == section);
         var withheld = offered is AboutMeSectionSource detail
-            ? !options.Value.AboutMe.Receives(await AppKindOfAsync(linkId, cancellationToken), detail.Kind)
-            : offered is AboutMeMaskSection && maskKinds.Count == 0;
+            && !options.Value.AboutMe.Receives(await AppKindOfAsync(linkId, cancellationToken), detail.Kind);
         return await AnswerAsync(
             linkId, section, requestNumber,
             linkKey => SharedAnswerAsync(offered!, linkKey, contentTag, cancellationToken),
@@ -343,6 +344,24 @@ public sealed class AppLinkSourceService(
                 : !withheld && AppLinkSections.Allows(allowed, AppLinkSections.RightOf(section))
                     ? null
                     : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted },
+            cancellationToken);
+    }
+
+    /// <summary>The values for replacing, of the kinds the owner confirmed at this link; neither a code nor a pairing ever brings that right.</summary>
+    private async Task<AppLinkSealedResponse?> FetchMaskingAsync(
+        Guid linkId, IOwnerAboutMeReader details, byte[] requestNumber, string? contentTag, CancellationToken cancellationToken)
+    {
+        var listed = options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(linkId, cancellationToken));
+        IReadOnlyList<AboutMeKind> confirmed = [];
+        return await AnswerAsync(
+            linkId, AboutMeMaskSection.Name, requestNumber,
+            linkKey => SharedAnswerAsync(new AboutMeMaskSection(confirmed, details), linkKey, contentTag, cancellationToken),
+            new AppLinkSharedAnswer { State = AppLinkAnswerStates.Revoked },
+            allowed =>
+            {
+                confirmed = AppLinkSections.MaskingOf(allowed, listed);
+                return confirmed.Count > 0 ? null : new AppLinkSharedAnswer { State = AppLinkAnswerStates.NotGranted };
+            },
             cancellationToken);
     }
 
@@ -457,15 +476,11 @@ public sealed class AppLinkSourceService(
         return new AppLinkClientList(
             await reader.IsLockedAsync(cancellationToken),
             await upstream.IsLinkedAsync(cancellationToken),
-            clients.Select(client => new AppLinkClientSummary(
+            clients.Select(client => WithMasking(client, options.Value.AboutMe.MaskKindsOf(marks?.GetValueOrDefault(client.Id)), new AppLinkClientSummary(
                 client.Id, client.Label, client.State, client.CreatedUtc, client.CodeExpiresUtc, client.LastUsedUtc, client.RevokedUtc, IsDeliverable(client),
                 AppLinkSections.SharedOf(client.AllowedSections),
                 options.Value.Auth.OwnProofPerAction && AppLinkSections.Allows(client.AllowedSections, AllowedSectionSignInRight.Section),
-                AboutMeApp: options.Value.AboutMe.AppNameOf(marks?.GetValueOrDefault(client.Id)),
-                MaskKinds: options.Value.AboutMe.MaskKindsOf(marks?.GetValueOrDefault(client.Id)) is { Count: > 0 } kinds
-                    ? kinds.Select(AboutMeKinds.Key).ToList()
-                    : null,
-                Masks: AppLinkSections.Allows(client.AllowedSections, AboutMeMaskSection.Name)))
+                AboutMeApp: options.Value.AboutMe.AppNameOf(marks?.GetValueOrDefault(client.Id)))))
                 .ToList(),
             AppLinkSections.SharedAmong(sections.Select(source => source.Section)),
             OwnProof: options.Value.Auth.OwnProofPerAction);
@@ -491,10 +506,29 @@ public sealed class AppLinkSourceService(
 
     /// <summary>Lets an app get the details it is listed for only to replace them, or takes that away; the linked app notices at its next fetch.</summary>
     /// <returns>Not found for an app that is listed for none; taking away is never refused</returns>
-    public async Task<AppLinkShareOutcome> SetMaskingAsync(Guid id, bool allow, CancellationToken cancellationToken) =>
-        allow && options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(id, cancellationToken)).Count == 0
+    public async Task<AppLinkShareOutcome> SetMaskingAsync(Guid id, bool allow, CancellationToken cancellationToken)
+    {
+        var kinds = allow ? options.Value.AboutMe.MaskKindsOf(await AppKindOfAsync(id, cancellationToken)) : [];
+        return allow && kinds.Count == 0
             ? AppLinkShareOutcome.NotFound
-            : await ChangeSectionsAsync(id, allowed => AppLinkSections.WithMasking(allowed, allow), cancellationToken);
+            : await ChangeSectionsAsync(id, allowed => AppLinkSections.WithMasking(allowed, kinds), cancellationToken);
+    }
+
+    private static AppLinkClientSummary WithMasking(AppLinkClient client, IReadOnlyList<AboutMeKind> listed, AppLinkClientSummary summary)
+    {
+        if (listed.Count == 0)
+        {
+            return summary;
+        }
+
+        var confirmed = AppLinkSections.MaskingOf(client.AllowedSections, listed);
+        return summary with
+        {
+            MaskKinds = listed.Select(AboutMeKinds.Key).ToList(),
+            Masks = confirmed.Count > 0,
+            UnconfirmedMaskKinds = confirmed.Count > 0 && confirmed.Count < listed.Count ? listed.Except(confirmed).Select(AboutMeKinds.Key).ToList() : null,
+        };
+    }
 
     private async Task<AppLinkShareOutcome> ChangeSectionsAsync(Guid id, Func<string, string> change, CancellationToken cancellationToken)
     {

@@ -15,6 +15,8 @@ namespace CogiArt.Common.Api.AppLink.Source;
 internal static class AppLinkSections
 {
     private const char Separator = ',';
+    private const char KindSeparator = '+';
+    private const string MaskingPrefix = AboutMeMaskSection.Name + ":";
 
     /// <summary>The sections of shared settings, the ones behind the one tick of the owner.</summary>
     private static readonly string[] Shared =
@@ -57,11 +59,20 @@ internal static class AppLinkSections
     /// <summary>The stored list with the sign-in right added.</summary>
     internal static string WithSignIn(string allowed) => string.Join(Separator, allowed, AllowedSectionSignInRight.Section);
 
-    /// <summary>The stored list with the right to the values for replacing added or taken; other entries stay.</summary>
-    internal static string WithMasking(string allowed, bool allow)
+    /// <summary>The stored list with the right to the values for replacing set to these kinds, or taken without any; other entries stay.</summary>
+    internal static string WithMasking(string allowed, IReadOnlyList<AboutMeKind> kinds)
     {
-        var others = allowed.Split(Separator).Where(entry => !string.Equals(entry, AboutMeMaskSection.Name, StringComparison.Ordinal));
-        return string.Join(Separator, allow ? others.Append(AboutMeMaskSection.Name) : others);
+        var others = allowed.Split(Separator).Where(entry => !entry.StartsWith(MaskingPrefix, StringComparison.Ordinal));
+        return string.Join(
+            Separator, kinds.Count == 0 ? others : others.Append(MaskingPrefix + string.Join(KindSeparator, kinds.Select(AboutMeKinds.Key))));
+    }
+
+    /// <summary>The kinds the owner confirmed for replacing, among those the app is listed for now: a kind an update adds waits for a confirmation.</summary>
+    internal static IReadOnlyList<AboutMeKind> MaskingOf(string allowed, IReadOnlyList<AboutMeKind> listed)
+    {
+        var confirmed = allowed.Split(Separator).FirstOrDefault(entry => entry.StartsWith(MaskingPrefix, StringComparison.Ordinal))?[MaskingPrefix.Length..]
+            .Split(KindSeparator) ?? [];
+        return listed.Where(kind => confirmed.Contains(AboutMeKinds.Key(kind), StringComparer.Ordinal)).ToList();
     }
 
     internal static IReadOnlyList<string> Entries(string allowed) => allowed.Split(Separator);
@@ -70,13 +81,11 @@ internal static class AppLinkSections
 
     /// <summary>
     /// The right a section needs: an about-me section travels with the right of the profile and the conversation retention with the
-    /// right of the providers, so no link needs a new code. The values for replacing need a right of their own, which neither a code nor
-    /// a pairing ever brings: the owner gives it at the link.
+    /// right of the providers, so no link needs a new code.
     /// </summary>
     internal static string RightOf(string section) => section switch
     {
         AppLinkProtocol.ConversationRetentionSection => AppLinkProtocol.AiProvidersSection,
-        AboutMeMaskSection.Name => section,
         _ when AboutMeKinds.IsSection(section) => AppLinkProtocol.ProfileSection,
         _ => section,
     };

@@ -9,7 +9,7 @@ namespace CogiArt.Common.Api.Llm.Masking;
 /// street counts on its own when its word says so (Hauptstrasse 5, rue de la Gare 12), and with a house number of up to three
 /// digits also Seeweg, Dorfplatz, Steinrain or Via Roma, but not a word that is no street (Umweg, Parkplatz, Via Teams); words that also mean other
 /// things (Bahnhof, Ring) count only in front of a postcode and a place. A postcode counts after a street, with a country letter (CH-8000 Zürich) or
-/// after a label (PLZ 8000). The place itself stays readable, and so do times and distances behind a street.
+/// after a label (PLZ 8000). The house number may carry its word (Nr. 7). The place itself stays readable, and so do times and distances behind a street.
 /// </summary>
 internal static partial class LlmMaskAddressPatterns
 {
@@ -18,7 +18,8 @@ internal static partial class LlmMaskAddressPatterns
 
     private const string Start = @"(?<![\p{L}\p{N}])";
     private const string NoQuantity = @"(?!\d+(?:[.:,]\d|[ ]?(?:Uhr|h|km|m|Min|Minuten|Meter|Stunden|Prozent|CHF|Fr|EUR|heures|minuti|ore)(?![\p{L}\p{N}])|[ ]?[%€]))";
-    private const string HouseNumber = NoQuantity + @"\d{1,4}(?:[ ]?[a-zA-Z](?![\p{L}\p{N}]))?(?:[\-/]\d{1,4}[a-zA-Z]?)?(?![\p{L}\p{N}])";
+    private const string NumberWord = @"(?:(?i:Nr|No|n°|nº|n)\.?[ ]?(?=\d))?";
+    private const string HouseNumber = NumberWord + NoQuantity + @"\d{1,4}(?:[ ]?[a-zA-Z](?![\p{L}\p{N}]))?(?:[\-/]\d{1,4}[a-zA-Z]?)?(?![\p{L}\p{N}])";
 
     private const string GermanStreet =
         @"(?:\p{Lu}[\p{L}\-]{0,60}(?i:strasse|straße|gasse|allee|str\.?)|\p{Lu}[\p{L}\-]{1,60}[ ](?:Strasse|Straße|Gasse|Allee))";
@@ -47,7 +48,7 @@ internal static partial class LlmMaskAddressPatterns
         @"(?:\p{Lu}[\p{L}\-]{1,60}(?i:weg|platz|rain)(?<!(?i:" + OtherPlace + "|" + OtherWay + "|" + OtherRain + "))"
         + "|(?:Via" + NoMeans + @"|Viale|Piazza)(?:[ ](?:(?:di|dei|del|della|delle|al|alla)[ ]){0,2}\p{Lu}[\p{L}\-'’]{0,60}){1,3})";
 
-    private const string LoneHouseNumber = NoQuantity + @"\d{1,3}(?:[ ]?[a-zA-Z](?![\p{L}\p{N}]))?(?:[\-/]\d{1,3}[a-zA-Z]?)?(?![\p{L}\p{N}])";
+    private const string LoneHouseNumber = NumberWord + NoQuantity + @"\d{1,3}(?:[ ]?[a-zA-Z](?![\p{L}\p{N}]))?(?:[\-/]\d{1,3}[a-zA-Z]?)?(?![\p{L}\p{N}])";
 
     private const string Country = @"(?:(?:CH|FL|LI|DE?|AT|FR?|IT?)-)?";
     private const string Postcode = @"(?<postcode>\d{4,5})(?=[ ]{1,2}\p{Lu}\p{L})";

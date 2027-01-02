@@ -17,4 +17,6 @@ export interface AppLinkClient {
   /** The details this app can get only to replace them; absent when it is listed for none. */
   readonly maskKinds?: readonly string[];
   readonly masks?: boolean;
+  /** Details an update added since the owner allowed it; they wait for a new tick. */
+  readonly unconfirmedMaskKinds?: readonly string[];
 }

@@ -238,6 +238,9 @@
                       <span class="meta" id="kc-app-link-masks-hint-{{ client.id }}">
                         {{ 'app-link.clients.masking-hint' | translate: { app: client.label, fields: maskFields(client) } }}
                       </span>
+                      @if (client.unconfirmedMaskKinds; as added) {
+                        <span class="meta client-masking-new">{{ 'app-link.clients.masking-new' | translate: { fields: fieldNames(added) } }}</span>
+                      }
                     }
                   </div>
                 }

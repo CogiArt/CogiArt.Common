@@ -17,8 +17,8 @@ public interface IAboutMeAppMarks
     /// <returns>The apps a connection in use is marked for</returns>
     Task<IReadOnlyList<string>> ReadActiveKindsAsync(CancellationToken cancellationToken);
 
-    /// <returns>The apps with a connection in use that the owner allowed to get details only for replacing them</returns>
-    Task<IReadOnlyList<string>> ReadMaskingKindsAsync(CancellationToken cancellationToken);
+    /// <returns>The app and the stored rights of every connection in use that is marked for one</returns>
+    Task<IReadOnlyList<(string AppKind, string Rights)>> ReadRightsAsync(CancellationToken cancellationToken);
 
     /// <summary>Called when a connection ends, so nothing of it stays.</summary>
     Task RemoveAsync(Guid linkId, CancellationToken cancellationToken);

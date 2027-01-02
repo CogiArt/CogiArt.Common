@@ -251,6 +251,13 @@ describe('KcAppLinkClientsCardComponent', () => {
       expect(tick()?.checked).toBe(true);
     });
 
+    it('names a field an update added apart from the allowed ones', async () => {
+      await create(list([{ ...ACTIVE, maskKinds: ['lastName', 'street'], masks: true, unconfirmedMaskKinds: ['street'] }]));
+      expect(tick()?.checked).toBe(true);
+      expect(textOf(byId('kc-app-link-masks-hint-a1'))).not.toContain('Street and house number');
+      expect(textOf(host.querySelector<HTMLElement>('.client-masking-new')!)).toContain('Street and house number');
+    });
+
     it('takes it away again', async () => {
       await create(listed(true));
       await click(tick()!);

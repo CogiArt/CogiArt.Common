@@ -12,7 +12,9 @@ namespace CogiArt.Common.Api.AboutMe;
 
 /// <summary>
 /// Asks the house for the values to replace and keeps them in memory only. An answer counts for sixty seconds, a failure too once there
-/// are values, and until then for a few seconds; while the house does not answer, the last values it gave go on counting. A house too old to know the section gives none.
+/// are values, and until then for a few seconds. A value the house gave once goes on counting until the app restarts, because texts from
+/// before a change still hold it; when the house takes the right away or the link ends, all are forgotten. Only an app that noted the right
+/// (<see cref="HouseMaskMark"/>) is held up by a house it never read.
 /// </summary>
 /// <param name="scopes">A scope of its own for each question, because this reader lives as long as the app</param>
 /// <param name="time">The clock</param>
@@ -32,7 +34,7 @@ internal sealed class HouseMaskValues(IServiceScopeFactory scopes, TimeProvider 
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("The values of the house for replacing could not be read ({ExceptionType})", exception.GetType().Name);
-            return _held?.Values;
+            return _held?.Result;
         }
     }
 
@@ -43,39 +45,49 @@ internal sealed class HouseMaskValues(IServiceScopeFactory scopes, TimeProvider 
         if (services.GetService<IAppLinkLinkedStore>() is not { } links
             || await links.ReadAsync(cancellationToken) is not { State: AppLinkLinkState.Active } source)
         {
+            _held = null;
             return [];
         }
 
         var held = _held is { } last && last.Link == source.LinkId ? last : null;
         if (held is not null && time.GetUtcNow() - held.Read < (held.Values is null ? AboutMeMemory.FirstFailureLifetime : AboutMeMemory.Lifetime))
         {
-            return held.Values;
+            return held.Result;
         }
 
+        var mark = new HouseMaskMark(services.GetRequiredService<IAppLinkSharedSectionStore>(), source.LinkId);
+        var answer = await AskAsync(services, source, cancellationToken);
+        var values = answer is { Allowed: true } ? [.. (held?.Values ?? []).Union(answer.Values)] : answer?.Values ?? held?.Values;
+        _held = new Held(source.LinkId, values, values is null && await mark.IsSetAsync(cancellationToken), time.GetUtcNow());
+        if (answer is not null)
+        {
+            await mark.SetAsync(answer.Allowed, cancellationToken);
+        }
+
+        return _held.Result;
+    }
+
+    private async Task<Answer?> AskAsync(IServiceProvider services, AppLinkSource source, CancellationToken cancellationToken)
+    {
         var protector = services.GetRequiredService<AppLinkSecretProtector>();
         if (protector.Unprotect(source.ProtectedToken) is not { } token || protector.Unprotect(source.ProtectedLinkKey) is not { } linkKey)
         {
-            return [];
+            return null;
         }
 
         var client = services.GetRequiredService<AppLinkSourceClient>();
-        var values = await AskAsync(section => FetchAsync(client, source, Encoding.UTF8.GetString(token), linkKey, section, cancellationToken), cancellationToken);
-        _held = new Held(source.LinkId, values ?? held?.Values, time.GetUtcNow());
-        return _held.Values;
-    }
-
-    private async Task<IReadOnlyList<LlmMaskValue>?> AskAsync(Func<string, Task<AppLinkSectionFetchResult>> fetch, CancellationToken cancellationToken)
-    {
+        Task<AppLinkSectionFetchResult> Fetch(string section) =>
+            FetchAsync(client, source, Encoding.UTF8.GetString(token), linkKey, section, cancellationToken);
         try
         {
-            var fetched = await fetch(AboutMeMaskSection.Name);
+            var fetched = await Fetch(AboutMeMaskSection.Name);
             if (fetched.Answer is { } answer)
             {
-                return answer.State == AppLinkAnswerStates.Content ? AboutMeMaskSection.Parse(answer.Content) : [];
+                return answer.State == AppLinkAnswerStates.Content ? new Answer(true, AboutMeMaskSection.Parse(answer.Content)) : Answer.NotAllowed;
             }
 
             // A wrong address or a proxy does not know the section either; only a sealed answer to an older one tells an old house.
-            return fetched.NotKnown && (await fetch(AboutMeKinds.Section(AboutMeKind.CallName))).Answer is not null ? [] : null;
+            return fetched.NotKnown && (await Fetch(AboutMeKinds.Section(AboutMeKind.CallName))).Answer is not null ? Answer.NotAllowed : null;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -89,16 +101,27 @@ internal sealed class HouseMaskValues(IServiceScopeFactory scopes, TimeProvider 
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(AskTimeout);
-        return await client.FetchSectionAsync(
+        return await client.FetchAnySectionAsync(
             source.SourceAddress, token, source.LinkId, linkKey, section, contentTag: null, source.ThisMachineOnly, limit.Token);
     }
 
-    private sealed class Held(Guid link, IReadOnlyList<LlmMaskValue>? values, DateTimeOffset read)
+    private sealed class Answer(bool allowed, IReadOnlyList<LlmMaskValue> values)
+    {
+        internal static readonly Answer NotAllowed = new(false, []);
+
+        internal bool Allowed { get; } = allowed;
+
+        internal IReadOnlyList<LlmMaskValue> Values { get; } = values;
+    }
+
+    private sealed class Held(Guid link, IReadOnlyList<LlmMaskValue>? values, bool isMissed, DateTimeOffset read)
     {
         internal Guid Link { get; } = link;
 
         internal IReadOnlyList<LlmMaskValue>? Values { get; } = values;
 
         internal DateTimeOffset Read { get; } = read;
+
+        internal IReadOnlyList<LlmMaskValue>? Result => Values ?? (isMissed ? null : []);
     }
 }
